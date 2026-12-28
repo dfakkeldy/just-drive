@@ -91,8 +91,11 @@ export const CATTLE_ALIGHT_PHASES = Object.freeze({
 /** Local roof stand point (in car.body / truck.body space, metres) where the Highland bull rides. */
 export const CATTLE_ROOF = Object.freeze({
   car: Object.freeze({ y: 1.64, z: 0.45 }),
+  gt: Object.freeze({ y: 1.32, z: 0.3 }),
   truck: Object.freeze({ y: 2.02, z: -0.05 }),
 });
+export const cattleRoof = (rideKind: string): { readonly y: number; readonly z: number } =>
+  rideKind === 'truck' ? CATTLE_ROOF.truck : rideKind === 'gt' ? CATTLE_ROOF.gt : CATTLE_ROOF.car;
 
 /** Local trailer deck and ramp coordinates (in trailer.root space, metres; forward is -Z). */
 export const CATTLE_TRAILER = Object.freeze({
@@ -274,7 +277,7 @@ export function offerRangeFor(kind: CattleAnimalKind): number {
 }
 
 export function canCarryBullOnRoof(rideKind: string): boolean {
-  return rideKind === 'car' || rideKind === 'truck';
+  return rideKind === 'car' || rideKind === 'gt' || rideKind === 'truck';
 }
 
 export function straightLineDistance(x0: number, z0: number, x1: number, z1: number): number {
@@ -838,7 +841,7 @@ export function triggerCattleAction(
       slot.jumpLift = clamp(Math.max(1.0, needed), 1.0, 4.5);
     } else if (rail) {
       slot.jumpPhase = 'toRoof';
-      const roof = v.rideKind === 'truck' ? CATTLE_ROOF.truck : CATTLE_ROOF.car;
+      const roof = cattleRoof(v.rideKind);
       const roofY = v.y + roof.y;
       const crossT = clamp(rail.crossT, 0.12, 0.88);
       const baseY = slot.fromY + (roofY - slot.fromY) * crossT;
@@ -1139,7 +1142,7 @@ export function stepCattle(
         continue;
       }
       s.boardProgress = Math.min(1, s.boardProgress + dt / CATTLE.bullJumpDuration);
-      const roof = v.rideKind === 'truck' ? CATTLE_ROOF.truck : CATTLE_ROOF.car;
+      const roof = cattleRoof(v.rideKind);
       const targetX = v.x - Math.sin(v.heading) * roof.z;
       const targetZ = v.z + Math.cos(v.heading) * roof.z;
       const targetY = v.y + roof.y;
@@ -1157,7 +1160,7 @@ export function stepCattle(
         emergencyDismount(s, v, 'roof', hazards, notices, 'He had enough of that and hopped down unhurt.');
         continue;
       }
-      const roof = v.rideKind === 'truck' ? CATTLE_ROOF.truck : CATTLE_ROOF.car;
+      const roof = cattleRoof(v.rideKind);
       s.x = v.x - Math.sin(v.heading) * roof.z;
       s.z = v.z + Math.cos(v.heading) * roof.z;
       s.y = v.y + roof.y;

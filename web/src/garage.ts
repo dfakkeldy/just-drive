@@ -43,6 +43,18 @@ type NoneMissing<Missing extends never> = Missing;
 export type GarageHasEveryRideKind = NoneMissing<Exclude<RideId, typeof ENTRIES[number]['id']>>;
 export const GARAGE: readonly GarageEntry[] = ENTRIES;
 export const VEHICLE_KEY = 'mmm.vehicle';
+/** The racing car (gameplay/gt.ts) is a choice in the picker, like the drone. It drives in the car's place, so rooms and
+ *  replays still read the ride kind 'car'. */
+export const RACING_CAR = 'gt';
+/** True when Just Drive chose the racing car, on any modern map. Never in mail play or 1884. */
+export function isRacingCar(params: URLSearchParams, explore = false, storage: () => Pick<Storage, 'getItem'> = () => localStorage): boolean {
+  if (!explore || periodRides(params)) return false;
+  const rides = (id: string | null) => GARAGE.some(entry => entry.id === id && id !== 'horse');
+  const rawCar = params.get('car'), param = params.get('vehicle') ?? (rides(rawCar) || rawCar === 'drone' ? rawCar : null);
+  if (param === RACING_CAR) return true;
+  if (param === 'drone' || rides(param)) return false;
+  try { return storage().getItem(VEHICLE_KEY) === RACING_CAR; } catch { return false; }
+}
 /** True when Just Drive (explore mode) chose the standalone camera drone. Never active in mail play. */
 export function isDroneVehicle(params: URLSearchParams, explore = false, storage: () => Pick<Storage, 'getItem'> = () => localStorage): boolean {
   if (!explore) return false;
@@ -50,7 +62,7 @@ export function isDroneVehicle(params: URLSearchParams, explore = false, storage
   const param = params.get('vehicle') ?? (rawCar === 'drone' || GARAGE.some(entry => entry.id === rawCar) ? rawCar : null);
   if (param === 'drone') return true;
   const period = periodRides(params);
-  if (GARAGE.some(entry => entry.id === param && (entry.id !== 'horse' || period))) return false;
+  if (param === 'gt' && !period || GARAGE.some(entry => entry.id === param && (entry.id !== 'horse' || period))) return false;
   try { return storage().getItem(VEHICLE_KEY) === 'drone'; } catch { return false; }
 }
 /** Address bar wins in every mode (`?vehicle=` or `?car=`). A saved garage id is read only for explore; ordinary mail keeps the car. */
@@ -61,6 +73,7 @@ export function readVehicle(params: URLSearchParams, explore = false, storage: (
   const rawCar = params.get('car');
   const param = params.get('vehicle') ?? (GARAGE.some(entry => entry.id === rawCar) ? rawCar : null);
   const query = allowed(GARAGE.find(entry => entry.id === param)); if (query) return query;
+  if (isRacingCar(params, explore, storage)) return GARAGE.find(entry => entry.id === 'car')!;
   if (explore) { try { const saved = storage().getItem(VEHICLE_KEY), entry = allowed(GARAGE.find(e => e.id === saved)); if (entry) return entry; } catch { /* private window */ } }
   return period ? GARAGE.find(e => e.id === 'horse')! : GARAGE[0];
 }

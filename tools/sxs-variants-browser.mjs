@@ -46,7 +46,7 @@ try {
     kinds: [...document.querySelectorAll('#vehicleChoice button')].map(b => b.dataset.vehicle),
     sub: !!document.querySelector('#vehicleChoice [data-sxs-models]')
   })`);
-  check(JSON.stringify(beforeRow.kinds) === JSON.stringify(['car', 'sxs', 'bike', 'drone']) && !beforeRow.sub,
+  check(JSON.stringify(beforeRow.kinds) === JSON.stringify(['car', 'gt', 'sxs', 'bike', 'drone']) && !beforeRow.sub,
     'title card shows Side by side in the top row and hides model sub-row when car is active', beforeRow);
 
   // Settings panel ride picker must wrap without overflowing when Car is active (desktop and narrow phone).
@@ -70,7 +70,7 @@ try {
   const settingsDesktop = await p.read(measureSettings);
   check(
     settingsDesktop.open && settingsDesktop.vehicleId === 'car' && settingsDesktop.carPressed === 'true'
-    && settingsDesktop.count === 4 && settingsDesktop.panelWidth > 200 && settingsDesktop.minWidth >= 60 && settingsDesktop.minHeight >= 40
+    && settingsDesktop.count === 5 && settingsDesktop.panelWidth > 200 && settingsDesktop.minWidth >= 60 && settingsDesktop.minHeight >= 40
     && settingsDesktop.overflow <= 1 && settingsDesktop.maxRight <= 1,
     'desktop Settings ride picker wraps inside open panel when Car is active', settingsDesktop,
   );
@@ -79,7 +79,7 @@ try {
   const settingsPhone = await p.read(measureSettings);
   check(
     settingsPhone.open && settingsPhone.vehicleId === 'car' && settingsPhone.carPressed === 'true'
-    && settingsPhone.count === 4 && settingsPhone.panelWidth > 200 && settingsPhone.minWidth >= 60 && settingsPhone.minHeight >= 40
+    && settingsPhone.count === 5 && settingsPhone.panelWidth > 200 && settingsPhone.minWidth >= 60 && settingsPhone.minHeight >= 40
     && settingsPhone.overflow <= 1 && settingsPhone.maxRight <= 1,
     'phone Settings ride picker wraps inside open panel when Car is active', settingsPhone,
   );

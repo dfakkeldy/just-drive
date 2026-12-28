@@ -55,7 +55,7 @@ import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition 
 import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
 import { loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
 import { areaScreen } from './area-screen';
-import { GARAGE, isDroneVehicle, readVehicle } from './garage';
+import { GARAGE, RACING_CAR, isDroneVehicle, isRacingCar, readVehicle } from './garage';
 import { rideFeatures } from './ride-features';
 import { legacyVehicle, type RideInput } from './ride';
 import { Landmarks } from './landmarks';
@@ -306,9 +306,12 @@ const smashEligible = ERA.modern && !tourConfig && !droneVehicle && !DAILY && !p
   !['1','empty'].includes(params.get('trailer') ?? '');
 const tourChunk = tourConfig ? early(import('./tour')) : null;
 if (!mailMode) prepareExplore();
+// The racing car is a ride of its own on every modern map. Crash Drive always uses it.
+const racingCar = crashMode || !tourConfig && !droneVehicle && isRacingCar(params, !mailMode);
+const gtChunk = racingCar ? early(import('./gameplay/gt')) : null;
 // A vehicle whose model is a file starts its download now, beside the land. The game waits for it once, just before
 // the vehicle is built (below); the entry's own time limit counts from that wait, not from here.
-if (!droneVehicle) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode))
+if (!droneVehicle && !racingCar) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode))
   .preload?.(params, LOW, () => import('./car-model'));   // the import stands here, so the published app.js names its chunk
 // The player's date, time and weather mood (weather.ts). The light study, when it is on, keeps its own clock and light.
 const weather = weatherSettings(params, { modern: ERA.modern });
@@ -1346,7 +1349,14 @@ const towingChunk = ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].i
 const fleetChunk = towingChunk && fleetEnabled(garageEntry, params, !mailMode, ERA.modern) ? early(import('./fleet')) : null;
 // A vehicle whose model is a file (the mail car): its download began at the top of this file. A load that fails must
 // never stop the game: the entry builds its fallback, and a rejection is swallowed here.
-const gt = crashMode || highway19?.gt ? await import('./gameplay/gt') : null;
+// The same holds for the racing car in free driving. Crash Drive has no other car, so it offers a retry.
+const gtFailed = (error: unknown) => {
+  if (crashMode) return partFailed(error);
+  console.warn('The racing car did not load. The ordinary car is used instead.', error);
+  return null;
+};
+const gtPart = gtChunk ? await gtChunk!.take().catch(gtFailed) : null;
+const gt = gtPart ?? (highway19?.gt ? await import('./gameplay/gt') : null);
 if (gt) vehicleSpec = gt.GT_SPEC;
 if (!droneVehicle && !gt) await garageEntry.ready?.(params, LOW).catch((error: unknown) => { console.warn('The vehicle model did not load.', error); });
 const horse = !droneVehicle && vehicleSpec.locomotion === 'horse';
@@ -1355,12 +1365,14 @@ if (!droneVehicle) scene.add(car.root);
 let vehicle = garageEntry.ride
   ? legacyVehicle(garageEntry.ride(car, terrain, roads, SEA_LEVEL, vehicleSpec))
   : new Vehicle(car, terrain, roads, SEA_LEVEL, vehicleSpec);
+/** The ride by its picker name. The racing car sits in the car's garage entry; a switch on the road can replace it. */
+const rideId = (): string => droneVehicle ? 'drone' : gt && garageEntry.id === 'car' ? RACING_CAR : garageEntry.id;
 /** Live selection seam for journey HUDs, saves and other host consumers. */
 export function getDrivenVehicle(): Vehicle { return vehicle; }
 if (terrain.paved) terrain.paved.car = vehicle;
 if (!mailMode) vehicle.touchSpeedLimit = false;
 if (vehicleSpec.drift?.rearDrive) vehicle.assist = 0;
-const ride = rideFeatures(vehicle, garageEntry, terrain, !mailMode, SITE.brand !== 'just', SITE.brand === 'just', droneVehicle);
+const ride = rideFeatures(vehicle, garageEntry, terrain, !mailMode, SITE.brand !== 'just', SITE.brand === 'just', droneVehicle, !!gt);
 const reducedMotionQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null;
@@ -1494,6 +1506,7 @@ const roomQuiet = () => quietPlaces ??= [
   })(),
 ];
 const multiplayer = MULTIPLAYER ? multiplayerSwitch({ scene, roads: roads.roads, quiet: roomQuiet, get vehicle() { return vehicle; }, low: LOW, bare, params, area: AREA.id, touch: touchDevice, label: SITE.brand === 'just' ? (_name, id) => `Driver ${id}` : undefined,
+  // Other players see the racing car as the ordinary car: its shape is not in the room models.
   ride: () => ({ kind: (horse ? 'car' : garageEntry.id) as import('./mp/wire').RideKind, trailer: towing?.attached ?? false }),
   settings: document.getElementById('settings'), before: document.getElementById('startOver'),
   heightScale:EXAG,seaLevel:SEA_LEVEL,ground: (x, z, referenceY) => terrain.heightAt(x,z,referenceY) }) : null;
@@ -1928,7 +1941,17 @@ if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.g
 if (edge && ERA.modern && !tourConfig) edge.attachCrossings(crossingsForArea(AREA.id, manifest.mid), manifest.village, mailMode, mailMode || !!fleet);
 // The animals keep clear of a hitched trailer as well as the truck.
 if (roadAnimals && towing) roadAnimals.towed = towing;
-if (touchDevice && !bare && !horse && !droneVehicle && ride.drivingHelp && !gt) drivingHelpSetting(document.getElementById('settings'), document.getElementById('startOver'), strong => { vehicle.strongHelp = strong; if (fleet) for (const m of fleet.members) m.vehicle.strongHelp = strong; });
+// The racing car has no driving help. Keep the player's choice for the side by side that can replace it on the road.
+let strongHelp = false;
+if (touchDevice && !bare && !horse && !droneVehicle && ride.drivingHelp) {
+  drivingHelpSetting(document.getElementById('settings'), document.getElementById('startOver'), strong => {
+    strongHelp = strong;
+    if (rideId() !== RACING_CAR) vehicle.strongHelp = strong;
+    if (fleet) for (const m of fleet.members) m.vehicle.strongHelp = strong;
+  });
+  const help = document.getElementById('drivingHelp');
+  if (help) help.hidden = !!gt;   // ride.select shows it after the change of ride
+}
 bindShiftWear(vehicle, shift.damage, horse, !touchDevice && !LOW);
 if (import.meta.env.DEV) expose({ shift, roadScene, schoolBus, animals, sidewalks, aiDriver });
 if (import.meta.env.DEV && night) expose({ night });   // for tools/night-shots.mjs and the guard rail night pictures
@@ -2318,7 +2341,7 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
     next.touchSpeedLimit = vehicle.touchSpeedLimit;
     next.reducedMotion = reducedMotion;
     next.desktopPull = vehicle.desktopPull;
-    next.strongHelp = vehicle.strongHelp;
+    next.strongHelp = gt ? strongHelp : vehicle.strongHelp;
     next.damage = vehicle.damage;
     next.placementGuard = cleanHooks.placementGuard;
     next.canDrift = vehicle.canDrift;
@@ -2488,7 +2511,7 @@ const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCross
     return captureCanvasSnapshot(canvas, LOW ? 640 : 960);
   },
   runtimeState: () => ({
-    vehicleId: garageEntry.id,
+    vehicleId: rideId(),
     trailerAttached: !!towing?.attached,
     trailerPolicy: fleet ? 'drop' : mailMode ? 'empty' : 'keep',
     view,
@@ -3279,7 +3302,7 @@ cattleRustling = animals && !tourConfig && !droneVehicle ? new CattleRustling({
   time: shift instanceof Shift ? () => shift.elapsed / CLOCK_FACTOR : undefined,
   shiftKey: () => shift instanceof Shift ? `day:${shift.career.day}:run:${shift.score.runs}` : 'free',
   award: fired ? e => fired.awardOf(e) : undefined,
-  rideKind: () => ride.kind,
+  rideKind: rideId,
   vehicle: () => vehicle,
   rig: () => car,
   towing: () => towing,
@@ -3636,7 +3659,7 @@ if (placesUI && showFuturePortHastingsControls(AREA.id, ERA.modern, mailMode, fu
   }
 }
 if (import.meta.env.DEV) {
-  expose({ gameMode, get vehicleId() { return droneVehicle ? 'drone' : garageEntry.id; }, quarry, journey, places: placesUI, miniMap, cemeteries, stockpiles, bigMap, hikes, footpaths });
+  expose({ gameMode, get vehicleId() { return rideId(); }, quarry, journey, places: placesUI, miniMap, cemeteries, stockpiles, bigMap, hikes, footpaths });
   // Internal diagnostics preserve the established enumerable dev API.
   expose({ ride, frame }, false);
 }
@@ -3875,7 +3898,10 @@ function drawWorld(): void {
   const cabin = driverCabin && garageEntry.id === 'car' && view === 'seat' && mode === 'drive' && car.root.visible &&
     !vehicle.flipped && !replay.active && !bullPaint?.busy && !driveIn?.screenView && (gt || highway19?.inside(vehicle.x, vehicle.z, 40)) ? driverCabin : null;
   const hideCar = (!!bullPaint?.busy || (!!cabin && (LOW || !sunShadows?.enabled))) && car.root.visible;
-  if (hideCar) car.root.visible = false;
+  // The head lamps hang on the car, and a hidden group lights nothing. From the cockpit at night, hide only the car's parts.
+  const parts = hideCar && cabin && night ? car.root.children.filter(part => part.visible && !(part instanceof THREE.Light)) : null;
+  if (parts) for (const part of parts) part.visible = false;
+  else if (hideCar) car.root.visible = false;
   try {
     cabin?.show(camera, vehicle, engineThrottle, reducedMotion);
     drawProbe?.before?.();
@@ -3885,7 +3911,8 @@ function drawWorld(): void {
     cabin?.reflect(camera);
   } finally {
     cabin?.hide();
-    if (hideCar) car.root.visible = true;
+    if (parts) for (const part of parts) part.visible = true;
+    else if (hideCar) car.root.visible = true;
   }
 }
 async function drawPicture(): Promise<void> {
@@ -4579,7 +4606,7 @@ function frame(now: number) {
     camReady = false;
   }
   interiors.update(realDt, driveInput(), vehicle, playing && !vehicle.flipped && (mailMode || !churchParcel?.promptVisible));
-  if (airportDrag) airportDrag.sync(vehicle, garageEntry.id, jumpPlacement, driving, driving && !scenePaused() && !fleet?.busy);
+  if (airportDrag) airportDrag.sync(vehicle, rideId(), jumpPlacement, driving, driving && !scenePaused() && !fleet?.busy);
   pad?.show(padVisible && gamepad.device !== 'gamepad');   // a controller in use hides the phone pad; a touch brings it back
   if (mode === 'drive' && ride.kind !== 'drone') {
     const input = pause.blocked ? driveInput() : tour ? tour.driveInput(dt, vehicle, trafficSignals, loaded) : devHooks.inputEnabled ? devHooks.demoInput(drove, vehicle, roads, props, lawnDemo, mailMode, driveInput) : driveInput();

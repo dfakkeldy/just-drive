@@ -20,6 +20,10 @@ import { Shift } from '../web/src/shift.ts';
 import { allowsCrashDrive, smashPreference } from '../web/src/gameplay/drive-mode.ts';
 import { AREAS } from '../web/src/area.ts';
 import { GT_SPEC } from '../web/src/gameplay/gt.ts';
+import { isDroneVehicle, isRacingCar, readVehicle } from '../web/src/garage.ts';
+import { vehicleChoice } from '../web/src/vehicle-choice.ts';
+import { bullPaintParams } from '../web/src/bull-paint-rules.ts';
+import { canCarryBullOnRoof, cattleRoof } from '../web/src/cattle-rules.ts';
 import { bindShiftWear } from '../web/src/mail/vehicle-wear.ts';
 import { Damage } from '../web/src/damage-rules.ts';
 
@@ -34,6 +38,52 @@ for (const {id} of AREAS) {
     q.delete(key);
   }
   q.set('mp','0'); assert.ok(allowsCrashDrive(q,true,false,false));
+}
+// The racing car is a ride of its own on every modern map, by link or by the saved choice. It drives as the car.
+{
+  const saved=ride=>()=>({getItem:()=>ride}), q=text=>new URLSearchParams(text);
+  for (const {id} of AREAS) {
+    for (const [text,ride] of [['vehicle=gt',null],['vehicle=gt','bike'],['vehicle=gt','drone'],['','gt']]) {
+      const params=q('area='+id+'&'+text);
+      assert.ok(isRacingCar(params,true,saved(ride)),`${id} ${text} saved ${ride}`);
+      assert.equal(readVehicle(params,true,saved(ride)).id,'car');
+      assert.equal(isDroneVehicle(params,true,saved(ride)),false);
+      assert.equal(isRacingCar(params,false,saved(ride)),false,'mail play keeps the mail car');
+      assert.equal(readVehicle(params,false,saved(ride)).id,'car');
+    }
+    for (const text of ['vehicle=car','vehicle=bike','vehicle=drone','car=sxs'])
+      assert.equal(isRacingCar(q('area='+id+'&'+text),true,saved('gt')),false,text+' wins over the saved racing car');
+    assert.equal(isRacingCar(q('area='+id),true,saved(null)),false,'the ordinary car stays the default');
+  }
+  assert.ok(isRacingCar(q('vehicle=unknown'),true,saved('gt')) && isRacingCar(q('car=code'),true,saved('gt')),'a car body choice is not a ride');
+  assert.equal(isRacingCar(q('era=1884&vehicle=gt'),true,saved('gt')),false);
+  assert.equal(readVehicle(q('era=1884'),true,saved('gt')).id,'horse','1884 keeps its horse');
+  assert.equal(isRacingCar(q('vehicle=gt'),true,()=>{throw Error('blocked');}),true);
+  assert.equal(isRacingCar(q(''),true,()=>{throw Error('blocked');}),false);
+  const paint=bullPaintParams(q('trip=paint-bull&vehicle=gt'));
+  assert.ok(paint.get('trip')==='paint-bull' && paint.get('vehicle')==='gt','the painting trip keeps the racing car');
+  // Another ride leaves Crash Drive and the Highway 19 race. Without a ride in the address, that needs a new address too.
+  const names=['location','localStorage','sessionStorage'], real=names.map(n=>Object.getOwnPropertyDescriptor(globalThis,n));
+  const kept=new Map(), store={getItem:k=>kept.get(k)??null,setItem:(k,v)=>kept.set(k,String(v)),removeItem:k=>kept.delete(k)};
+  try {
+    for (const [kind,next,search,want] of [
+      ['gt','car','?mode=explore&crash=1','mode=explore&vehicle=car'],
+      ['gt','bike','?mode=explore&crash=1&area=judique','mode=explore&area=judique&vehicle=bike'],
+      ['gt','car','?mode=explore&astra=highway19&vehicle=car&race=1','mode=explore&astra=highway19&vehicle=car'],
+      ['car','gt','?mode=explore&vehicle=car','mode=explore&vehicle=gt'],
+      ['car','gt','?mode=explore','reload'],
+      ['gt','gt','?mode=explore&crash=1','?mode=explore&crash=1'],
+    ]) {
+      kept.clear();
+      const place={hostname:'localhost',pathname:'/',search,reload(){this.search='reload';}};
+      for (const [i,value] of [place,store,store].entries()) Object.defineProperty(globalThis,names[i],{value,configurable:true,writable:true});
+      vehicleChoice(kind,{x:0,z:0,y:0,heading:0}).choose(next);
+      assert.equal(place.search,want,`${kind} to ${next} from ${search}`);
+      assert.equal(store.getItem('mmm.vehicle'),kind===next?null:next);
+    }
+  } finally { names.forEach((n,i)=>real[i]?Object.defineProperty(globalThis,n,real[i]):delete globalThis[n]); }
+  assert.ok(canCarryBullOnRoof('gt') && Math.abs(cattleRoof('gt').y-GT_SPEC.height)<.02,'the bull stands on the low roof');
+  assert.ok(cattleRoof('car').y>cattleRoof('gt').y && cattleRoof('truck').y>cattleRoof('car').y);
 }
 const a={vx:-27,vz:6}, b={vx:7,vz:-5};
 const energy=()=>a.vx**2+a.vz**2+1.12*(b.vx**2+b.vz**2);

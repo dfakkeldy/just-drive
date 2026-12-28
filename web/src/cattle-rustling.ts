@@ -18,7 +18,7 @@ import { DEFAULT_SEA_LEVEL, WATER_COVER_CLASS, isDryGround, localGroundSlope } f
 import { LOOK as RAIL_LOOK } from './guardrail-look';
 import { ScoreStream, type ScoreEvent } from './score-events';
 import {
-  CATTLE, CATTLE_ALIGHT_PHASES, CATTLE_BOARD_PHASES, CATTLE_ROOF, CATTLE_TRAILER,
+  CATTLE, CATTLE_ALIGHT_PHASES, CATTLE_BOARD_PHASES, CATTLE_TRAILER, cattleRoof,
   createCattleSlot, evaluateOffer, isCattleAboard, isCattleControlled, isTrailerOccupiedByCattle,
   parkControlledCattle, resetAllCattle, stepCattle, taintCattle, trailerAlightRampPose, trailerBoardRampPose, triggerCattleAction,
   type CattleHazards, type CattleOffer, type CattleRailCrossing, type CattleSlot, type CattleVehicleSample,
@@ -437,7 +437,7 @@ export class CattleRustling {
         this.animateCalm(rig, dt);
       } else if (s.state === 'onRoof') {
         carRig.body.updateMatrixWorld(true);
-        const roof = rideKind === 'truck' ? CATTLE_ROOF.truck : CATTLE_ROOF.car;
+        const roof = cattleRoof(rideKind);
         this.placeInParent(rig, carRig.body, 0, roof.y, roof.z, 0);
         s.x = rig.root.position.x; s.y = rig.root.position.y; s.z = rig.root.position.z;
         this.resetLegs(rig, false);
@@ -458,7 +458,7 @@ export class CattleRustling {
           this.animateCalm(rig, dt);
         } else {
           carRig.body.updateMatrixWorld(true);
-          const roof = rideKind === 'truck' ? CATTLE_ROOF.truck : CATTLE_ROOF.car;
+          const roof = cattleRoof(rideKind);
           this.tmpPos.set(0, roof.y, roof.z).applyMatrix4(carRig.body.matrixWorld);
           const t = s.boardProgress;
           const x = s.fromX + (this.tmpPos.x - s.fromX) * t;

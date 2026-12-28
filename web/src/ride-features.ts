@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { HudState } from './hud-text';
 import type { Input } from './vehicle';
-import type { GarageEntry } from './garage';
+import { RACING_CAR, type GarageEntry } from './garage';
 import { isSxsKind } from './ride-kinds';
 import {HorseRampHint} from './horse-ramp-hint';
 import type {Yard} from './yard';
@@ -17,9 +17,10 @@ import type { Ride } from './ride';
 import type { Terrain } from './terrain';
 
 /** UI, input and camera hooks for the solver selected by the garage. No second vehicle registry. */
-export function rideFeatures(vehicle: Ride, entry: GarageEntry, terrain: Terrain, explore: boolean, radio = true, just = false, drone = false) {
+export function rideFeatures(vehicle: Ride, entry: GarageEntry, terrain: Terrain, explore: boolean, radio = true, just = false, drone = false, racing = false) {
   let bike = !drone && vehicle instanceof BikeRide ? vehicle : null;
   let kind: string = drone ? 'drone' : entry.id;
+  let picked = racing ? RACING_CAR : kind;   // the picker's button: the racing car drives as the car
   const horse = kind === 'horse';
   const sound = horse ? new HorseSound() : null;
   let playing = false;
@@ -33,14 +34,14 @@ export function rideFeatures(vehicle: Ride, entry: GarageEntry, terrain: Terrain
     }
     return '';
   };
-  const choice = { get kind() { return kind; }, choose(next: string) { vehicleChoice(kind, vehicle).choose(next); } };
+  const choice = { get kind() { return picked; }, choose(next: string) { vehicleChoice(picked, vehicle).choose(next); } };
   let bikeInput: BikeControls | null = null;
   let controls: (input: Input) => Input = input => input;
   const features = {
     get kind() { return kind; }, choice,
     select(next: Ride, selected: GarageEntry): void {
       bikeInput?.reset();
-      vehicle = next; kind = selected.id; bike = next instanceof BikeRide ? next : null;
+      vehicle = next; kind = picked = selected.id; bike = next instanceof BikeRide ? next : null;
       camera = bike ? new BikeCamera(bike, terrain) : null;
       if (bike) bikeInput ??= bikeControls();
       controls = bike ? bikeInput! : input => input;
