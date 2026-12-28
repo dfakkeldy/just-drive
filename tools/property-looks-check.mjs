@@ -2036,7 +2036,8 @@ if (fs.existsSync(`${judiqueTerrain}/manifest.json`) && fs.existsSync(`${judique
   const beforeStyles = { ...judiqueBaked, ...coveArt.styles };
   const afterStyles = { ...judiqueBaked, ...judiqueApplied.styles, ...coveArt.styles };
   const jStruct = structuralBaseline(coveArt.buildings, beforeStyles, judiquePack);
-  const countJ = (list, styles) => new Buildings(list, judiqueManifest.village, 1.5, -0.2, styles);
+  // Resolve the full property list above for mail. The generic facade batches omit hand-built fronts.
+  const countJ = (list, styles) => new Buildings(villageSite.buildings(list, true), judiqueManifest.village, 1.5, -0.2, styles);
   const beforeNormal = countJ(jStruct.buildings, jStruct.styles);
   const afterNormal = countJ(judiqueApplied.buildings, afterStyles);
   assert.ok(afterNormal.triangles <= beforeNormal.triangles,

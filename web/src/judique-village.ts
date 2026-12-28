@@ -12,7 +12,7 @@ import { addFlag, type Flag } from './flags';
 import type { Terrain } from './terrain';
 import { pushOut, type Pushable } from './parked';
 import type { HandBuiltPlace } from './place';
-import { CHURCH_WALL, MAILBOX_CABINETS, VILLAGE_ITEMS, VILLAGE_PLACES, placePoints, type JudiqueVillageSite, type PlaceName, type VillagePlace } from './judique-village-site';
+import { APRONS, CHURCH_WALL, DRAW_ONLY, LODGE_POSTS, MAILBOX_CABINETS, VILLAGE_ITEMS, VILLAGE_PLACES, northApproach, placePoints, type JudiqueVillageSite, type PlaceName, type VillagePlace } from './judique-village-site';
 import { Kit as SiteKit, Face, canvas, grey, mergeKit, seeded, v } from './site-kit';
 import { winterMaterials } from './weather-surfaces';
 
@@ -314,7 +314,42 @@ function church(k: Kit): void {
 }
 
 /** Retaining wall, stair, handrails, ramp, planters, monument and lawn sign in front of the church. */
-function churchGrounds(k: Kit, site: JudiqueVillageSite): void {
+function churchGrounds(k: Kit, site: JudiqueVillageSite, bare: boolean): void {
+  // Arched timber walk entrance across the highway. Leave the passage open.
+  k.point(...VILLAGE_ITEMS.arch, 0);
+  for (const sign of [-1, 1]) {
+    const x = sign * 1.15;
+    for (const z of [-0.87, 0.87]) k.grounded(x - 0.09, x + 0.09, z - 0.09, z + 0.09, 2.06, C.wood);
+    k.box(0.16, 0.16, 2.16, x, 2.02, 0, C.timber);
+    const ground = k.ground(sign * 3.35, 0);
+    k.box(Math.hypot(2.2, 1.85 - ground), 0.13, 0.12, sign * 2.25, (ground + 1.85) / 2, 0, C.wood,
+      { rz: -sign * Math.atan2(1.85 - ground, 2.2) });
+  }
+  const slats = k.low ? 8 : 14;
+  for (let i = 0; i < slats; i++) {
+    const a = Math.PI * (i + 0.5) / slats;
+    k.box(3.52 / slats, 0.14, 2.32, 1.15 * Math.cos(a), 2.07 + 1.15 * Math.sin(a), 0, C.wood, { rz: a - Math.PI / 2 });
+  }
+  // The four broad crowns frame the steps, with daylight under the branches.
+  k.withSnow('none', () => {
+    for (const [i, [e, n]] of VILLAGE_ITEMS.churchTrees.entries()) {
+      k.point(e, n, 0);
+      k.cylinder(0.45, 0.26, 5.8, 0, -0.2, 0, 0x66584b, 7);
+      const h = 7.3 + (i % 3) * 0.55;
+      if (bare) {
+        for (const side of [-1, 1]) {
+          k.box(0.24, 5.6, 0.24, side * 1.1, h - 1.4, 0, 0x66584b, { rz: -side * 0.45 });
+          if (!k.low) k.box(0.15, 4.4, 0.15, side * 0.2, h, side, 0x66584b, { rx: side * 0.45 });
+        }
+        continue;
+      }
+      for (const dx of (k.low ? [0] : [-1.35, 1.35, 0])) {
+        const crown = new THREE.IcosahedronGeometry(dx ? 3.2 : 3.85, 0);
+        crown.scale(1.12, 1, 1.16);
+        k.add(crown, dx ? 0x536224 : 0x829038, null, k.matrix(dx, h + (dx ? 0 : 1), dx * 0.48, { ry: i + dx }));
+      }
+    }
+  });
   // The red sandstone wall: two runs either side of the stair, each piece level-topped and set into the bank.
   for (const run of CHURCH_WALL) {
     const pts = run.map(([e, n]) => site.world(e, n));
@@ -712,20 +747,53 @@ function store(k: Kit): void {
 // ---- the service garage -------------------------------------------------------------------------------------------
 function garage(k: Kit): void {
   k.at(VILLAGE_PLACES.garage, 0.15);
-  const H = 4.6;
-  k.grounded(-9.65, 9.65, -6.7, 6.7, 0, C.plinth);
-  k.span(-9.65, 9.65, 0, H, -6.7, 6.7, C.navy);
-  k.span(-9.75, 9.75, H - 0.75, H - 0.25, -6.8, 6.8, C.white);
-  k.span(-9.75, 9.75, H, H + 0.14, -6.8, 6.8, C.roofGrey);
   const front = new Face('x+', 9.65);
-  for (const u of [-3.6, 0.6]) {
-    k.onWall(front, u, 1.75, 3.6, 3.5, 0, 0.06, C.garageDoor);
-    if (!k.low) for (let y = 0.6; y < 3.5; y += 0.58) k.onWall(front, u, y, 3.5, 0.03, 0.06, 0.02, 0xb8b8b2);
-    k.onWall(front, u, 2.65, 3.2, 0.42, 0.065, 0.02, C.glass);
+  k.grounded(-9.65, 9.65, -6.7, 6.7, 0, C.plinth);
+  k.span(-9.65, 9.65, 0, 4.25, -6.7, 6.7, 0xd8d9d4);
+  k.span(-9.7, 9.7, 4.25, 4.38, -6.75, 6.75, C.slate);
+  k.onWall(front, 0, 1.61, 13.4, 3.22, 0, 0.06, C.navy);
+  k.span(-9.66, 9.66, 0, 4.25, -6.78, -6.7, 0xe3d184);
+  // Dark sloping fascia over the two glass bays. The white grids sit above the red kick panels.
+  k.box(0.14, 1.12, 14.2, 9.97, 4.54, 0, 0x302f35, { rz: 0.48 });
+  k.span(9.48, 9.78, 4.31, 5.04, -6.7, 6.7, C.slate);
+  for (const z of [-6.7, 6.7]) k.facet([v(9.72, 5.04, z), v(10.22, 4.04, z), v(9.64, 4.04, z)], C.slate);
+  for (const u of [-4.35, -0.32]) {
+    panel(k, front, u, 1.91, 3.56, 3.82, C.garageDoor, 0.08);
+    panel(k, front, u, 0.34, 3.32, 0.5, C.signRed, 0.1);
+    panel(k, front, u, 2.17, 3.32, 2.99, 0x2f3943, 0.1);
+    for (const du of [-0.56, 0.56]) panel(k, front, u + du, 1.89, 0.055, 3.65, C.white, 0.12);
+    for (let j = 1; j < 5; j++) panel(k, front, u, 0.67 + j * 0.6, 3.34, 0.055, C.white, 0.12);
   }
-  k.onWall(front, 4.4, 1.05, 0.95, 2.1, 0.0, 0.05, C.glass);
-  k.onWall(front, 5.8, 1.6, 1.3, 1.1, 0.0, 0.05, C.glass);
-  sashWindow(k, new Face('z+', 6.7), 5.5, 1.2, 1.2, 1.0, 2, 1);
+  panel(k, front, 2.72, 1.3, 1.28, 2.58, C.white, 0.08);
+  panel(k, front, 2.72, 1.27, 1.05, 2.42, 0xa4513d, 0.1);
+  panel(k, front, 2.72, 1.77, 0.77, 1.04, C.glass, 0.12);
+  for (const u of [4.48, 5.86]) {
+    panel(k, front, u, 1.99, 1.37, 1.91, C.white, 0.08);
+    panel(k, front, u, 1.99, 1.22, 1.76, 0x445565, 0.1);
+  }
+  if (!k.low) {
+    for (const z of [7.2, 8.1, 9]) {
+      const y = k.ground(9.1, z);
+      const count = z === 8.1 ? 4 : 2;
+      for (let i = 0; i < count; i++) {
+        k.add(new THREE.CylinderGeometry(0.42, 0.42, 0.24, 7, 1, true), C.iron, null, k.matrix(9.1, y + 0.12 + i * 0.26, z));
+      }
+      k.add(new THREE.RingGeometry(0.2, 0.42, 7, 1, Math.PI / 2).rotateX(-Math.PI / 2), C.iron, null, k.matrix(9.1, y + count * 0.26 - 0.02, z));
+    }
+  }
+  // The paired forecourt lights support a separate striped header, south of the bay doors.
+  k.withSnow('none', () => {
+    const [a, b] = VILLAGE_ITEMS.garageLamps;
+    k.point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0);
+    const y = 3.55;
+    for (const x of [(a[1] - b[1]) / 2, (b[1] - a[1]) / 2]) {
+      k.grounded(x - 0.065, x + 0.065, -0.065, 0.065, y + 1.65, C.slate);
+      for (const z of [-0.37, 0.37]) k.box(0.4, 0.19, 0.68, x, y + 1.65, z, C.lamp);
+    }
+    k.box(5.7, 0.88, 0.28, 0, y, 0, C.white);
+    k.box(3.08, 0.61, 0.3, 0, y, 0, C.signBlue);
+    for (const x of [-2.22, 2.22]) for (const dy of [-0.13, 0.13]) k.box(0.92, 0.17, 0.31, x, y + dy, 0, dy < 0 ? C.signRed : C.signBlue);
+  });
   // The tall pole sign in red, white and blue bands (blank), two lamp posts, white propane tanks.
   k.withSnow('none', () => {
     const [se, sn] = VILLAGE_ITEMS.garageSign;
@@ -736,7 +804,7 @@ function garage(k: Kit): void {
     k.box(2.5, 1.7, 0.3, 0, g + 5.95, 0, C.white);
     k.box(2.5, 0.42, 0.32, 0, g + 6.55, 0, C.signRed);
     k.box(2.5, 0.16, 0.32, 0, g + 5.3, 0, C.signBlue);
-    for (const [e, n] of VILLAGE_ITEMS.garageLamps) lamp(k, e, n, 86, 8.0);
+
     const [te, tn] = VILLAGE_ITEMS.propaneTanks;
     k.point(te, tn, 0);
     for (const x of [-1.4, 1.4]) {
@@ -748,7 +816,16 @@ function garage(k: Kit): void {
 }
 
 // ---- small items --------------------------------------------------------------------------------------------------
-function smallItems(k: Kit): void {
+function smallItems(k: Kit, bare: boolean): void {
+  // Low planting beds leave the view across the garden open.
+  k.point(617142, 5081540, 82);
+  if (!bare) for (const z of [-10, -7, 8, 11]) {
+    const corner = (x: number, dz: number) => v(x, k.ground(x, z + dz) + 0.12, z + dz);
+    for (let x = -6; x < 10; x++) {
+      k.facet([corner(x, -0.85), corner(x, 0.85), corner(x + 1, 0.85), corner(x + 1, -0.85)], C.soil);
+      if (x % 4 === 0) shrub(k, x, z, 1, x % 8 === 0 ? 0x52692e : 0x768342);
+    }
+  }
   // The open octagonal gazebo on the east lawn: natural wood posts, a red-brown roof, a flagpole beside it.
   const [ge, gn] = VILLAGE_ITEMS.gazebo;
   k.point(ge, gn, 0);
@@ -778,14 +855,120 @@ function smallItems(k: Kit): void {
   });
 }
 
+// Most trim on the four small buildings is flush. Keep each in a single painted mesh.
+function panel(k: Kit, face: Face, u: number, y: number, w: number, h: number, color: number, depth = 0.025): void {
+  k.add(new THREE.PlaneGeometry(w, h), color, null, face.at(u, y, depth));
+}
+
+// A drive follows the ground, widening from the building towards the shoulder.
+function apron(k: Kit, name: keyof typeof APRONS, color: number): void {
+  const [x0, x1, w0, w1, centre] = APRONS[name];
+  const step = k.low ? 3 : 1.5;
+  const nx = Math.ceil((x1 - x0) / step), nz = Math.ceil(2 * Math.max(w0, w1) / step);
+  const point = (i: number, j: number) => {
+    const x = x0 + (x1 - x0) * i / nx, z = centre + (2 * j / nz - 1) * (w0 + (w1 - w0) * i / nx);
+    return v(x, k.ground(x, z) + 0.055, z);
+  };
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    k.facet([point(i, j), point(i, j + 1), point(i + 1, j + 1), point(i + 1, j)], color);
+  }
+}
+
+function gableBuilding(k: Kit, p: VillagePlace, eave: number, rise: number, wall: number, roof: number): Face {
+  const [back, front, , w] = p.rects[0];
+  k.at(p, 0.16);
+  k.grounded(back, front, -w, w, 0, C.plinth);
+  k.span(back, front, 0, eave, -w, w, wall);
+  k.roof({ a0: back, a1: front, w, eave, rise, over: 0.28, alongX: true, color: roof, tex: null, fascia: C.white, rake: true });
+  const face = new Face('x+', front);
+  for (const end of [face, new Face('x-', back)]) k.gable(end, 0, w, eave, rise, wall);
+  return face;
+}
+
+function cottage(k: Kit): void {
+  const front = gableBuilding(k, VILLAGE_PLACES.cottage, 2.7, 1.08, 0x38435a, C.slate);
+  // Two banks of tall white-framed lights, each with a shallow transom.
+  panel(k, front, 0, 2.58, 9.76, 0.22, C.white);
+  for (const u of [-0.38, 2.95]) {
+    panel(k, front, u, 1.24, 3.15, 2.46, C.white);
+    panel(k, front, u, 2.1, 2.84, 0.47, 0x8194a2, 0.05);
+    for (const du of [-0.97, 0, 0.97]) panel(k, front, u + du, 0.99, 0.82, 1.5, 0x506171, 0.05);
+  }
+  for (const z of [-4.8, 4.8]) k.box(0.16, 2.7, 0.16, 6.5, 1.35, z, C.white);
+  const south = new Face('z+', 4.88);
+  for (const u of [3.6, 4.9]) sashWindow(k, south, u, 0.26, 1, 1.95, 1, 2);
+  k.onWall(south, 1.6, 1.1, 1.05, 2.2, 0, 0.05, C.wood);
+  if (!k.low) heatPump(k, south, -2.2);
+  apron(k, 'cottage', 0x777573);
+}
+
+function lodge(k: Kit): void {
+  const front = gableBuilding(k, VILLAGE_PLACES.lodge, 2.53, 1, 0xe6e7e2, 0x787c82);
+  k.grounded(7.38, 8.8, -1.55, 1.55, 2.42, C.white);
+  k.roof({ a0: 7.38, a1: 8.8, w: 1.55, eave: 2.42, rise: 0.36, over: 0.16, alongX: true,
+    color: C.roofGrey, tex: null, fascia: C.white, rake: true });
+  const entry = new Face('x+', 8.8);
+  k.gable(entry, 0, 1.55, 2.42, 0.36, C.white);
+  panel(k, entry, 0, 1.18, 3.05, 2.36, C.iron);
+  for (let i = -3; i <= 3; i++) panel(k, entry, i * 0.42, 1.12, 0.18, 2.17, 0x735958, 0.06);
+  panel(k, front, -3.1, 1.49, 1.15, 1.32, C.slate);
+  sashWindow(k, front, 3, 0.92, 0.85, 1.05, 1, 2);
+  for (const u of [2.36, 3.64]) panel(k, front, u, 1.45, 0.26, 1.16, C.slate);
+  for (const u of [-4.3, 0.3, 4.9]) sashWindow(k, new Face('z-', -4.87), u, 1.05, 0.86, 0.92);
+  k.withSnow('none', () => {
+    k.cylinder(0.035, 0.035, 1.7, 8.6, 2.75, 0, C.white, 6);
+    addFlag(k, 'canada', 8.6, 3.7, 0, 0.64);
+  });
+  apron(k, 'lodge', 0xafa595);
+  for (const x of LODGE_POSTS) {
+    k.box(0.18, 0.86, 0.18, x, k.ground(x, 7.4) + 0.35, 7.4, C.slate);
+  }
+}
+
+function shop(k: Kit): void {
+  const front = gableBuilding(k, VILLAGE_PLACES.shop, 4.65, 3.6, 0x9d3933, C.slate);
+  for (const u of [-3.9, 3.9]) panel(k, front, u, 2.32, 0.19, 4.64, C.white);
+  panel(k, front, 0, 3.27, 8, 0.21, C.white);
+  for (const side of [-1, 1]) {
+    sashWindow(k, front, side * 2.37, 1, 1.43, 1.64, 3, 3);
+    sashWindow(k, front, side * 1.74, 4.05, 0.91, 1.61, 2, 3);
+    sashWindow(k, new Face(side > 0 ? 'z+' : 'z-', side * 4), 0, 1, 1.35, 1.65, 3, 3);
+  }
+  panel(k, front, 0, 6.6, 0.83, 0.74, C.white);
+  panel(k, front, 0, 1.51, 2.12, 3, C.white);
+  panel(k, front, 0, 1.46, 1.3, 2.64, 0xc4a25e, 0.05);
+  panel(k, front, 0, 1.88, 0.82, 0.76, C.glass, 0.08);
+  apron(k, 'shop', 0xb1aaa0);
+}
+
+function workshop(k: Kit): void {
+  k.at(VILLAGE_PLACES.workshop, 0.1);
+  const metal = 0xb8bdc2, w = 3.9, end = 9.6;
+  k.grounded(-end, end, -w, w, 1.1, metal);
+  // A continuous barrel vault, with end caps that follow the same arc.
+  const count = k.low ? 8 : 16;
+  const arc = (x: number, i: number) => v(x, 1.1 + 3.45 * Math.sin(Math.PI * i / count), w * Math.cos(Math.PI * i / count));
+  for (let i = 0; i < count; i++) {
+    k.facet([arc(-end, i), arc(end, i), arc(end, i + 1), arc(-end, i + 1)], metal);
+    for (const x of [-end, end]) k.facet([v(x, 1.1, 0), arc(x, i), arc(x, i + 1)], metal);
+  }
+  const front = new Face('x+', end);
+  panel(k, front, 0, 1.59, 3.35, 3.18, C.slate);
+  panel(k, front, 0, 1.52, 3.18, 3.04, C.white, 0.05);
+  for (const u of [-0.96, 0, 0.96]) for (const y of [1.5, 2]) panel(k, front, u, y, 0.6, 0.23, C.glass, 0.08);
+  panel(k, front, -2.7, 1, 0.72, 2, C.slate);
+  if (!k.low) heatPump(k, front, 2.85);
+  apron(k, 'workshop', 0x888582);
+}
+
 // ---- merge and run ------------------------------------------------------------------------------------------------
-const BUILDERS: Record<PlaceName, (k: Kit, site: JudiqueVillageSite) => void> = {
-  church: (k, site) => { church(k); churchGrounds(k, site); },
+const BUILDERS: Record<PlaceName, (k: Kit, site: JudiqueVillageSite, bare: boolean) => void> = {
+  church: (k, site, bare) => { church(k); churchGrounds(k, site, bare); },
   music: k => musicCentre(k),
   hall: k => communityCentre(k),
-  mansard: k => { mansardHouse(k); smallItems(k); },
+  mansard: (k, _site, bare) => { mansardHouse(k); smallItems(k, bare); },
   store: k => store(k),
-  garage: k => garage(k),
+  garage, cottage, lodge, shop, workshop,
 };
 
 let shared: { tex: Record<Exclude<Tex, null>, THREE.Texture>; mats: Map<Tex, THREE.MeshLambertMaterial> } | null = null;
@@ -806,10 +989,10 @@ function materials() {
 /** Build one place into a group: one mesh per surface pattern. */
 export function buildPlace(
   name: PlaceName, site: JudiqueVillageSite, groundAt: (x: number, z: number) => number, low: boolean,
-  winter = false, mats: Map<Tex, THREE.MeshLambertMaterial> = materials().mats,
+  winter = false, mats: Map<Tex, THREE.MeshLambertMaterial> = materials().mats, bare = winter,
 ): THREE.Group {
-  const kit: Kit = new SiteKit(low, site.village, groundAt, winter);
-  BUILDERS[name](kit, site);
+  const kit: Kit = new SiteKit(low, site.village, groundAt, winter, DRAW_ONLY.has(name));
+  BUILDERS[name](kit, site, bare);
   return mergeKit(kit, `judique-${name}`, tex => mats.get(tex)!);
 }
 
@@ -821,7 +1004,7 @@ export class JudiqueVillage implements HandBuiltPlace {
   private nextProbe = 0;
   private readonly mats: Map<Tex, THREE.MeshLambertMaterial>;
   private readonly winter: boolean;
-  constructor(readonly site: JudiqueVillageSite, private terrain: Terrain, private low: boolean) {
+  constructor(readonly site: JudiqueVillageSite, private terrain: Terrain, private low: boolean, private readonly bare: boolean) {
     this.group.name = 'judique-village';
     const cover = terrain.uniforms?.winterCover;
     this.winter = !!cover;
@@ -835,7 +1018,7 @@ export class JudiqueVillage implements HandBuiltPlace {
     });
     // The materials and their patterns exist from the start, and one empty mesh each is in every picture, so three.js
     // builds their shaders (and uploads the patterns) with the scene, not mid-drive at the first place (as cemeteries.ts).
-    // An empty mesh still makes an empty draw call, so the keepers go once every place is built.
+    // Retire the empty draws when either group finishes. The other group can be a kilometre away.
     for (const [tex, material] of this.mats) {
       const g = new THREE.BufferGeometry();
       for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ...(tex ? [['uv', 2]] : [])] as [string, number][]) g.setAttribute(name, new THREE.Float32BufferAttribute([], size));
@@ -846,7 +1029,9 @@ export class JudiqueVillage implements HandBuiltPlace {
     }
   }
   private keepers: THREE.Mesh[] = [];
-  get done(): boolean { return this.pending.length === 0; }
+  // The two groups are over a kilometre apart. Neither has to visit the other to finish loading.
+  get done(): boolean { return !this.pending.some(item => !northApproach(item.name)); }
+  get northDone(): boolean { return !this.pending.some(item => northApproach(item.name)); }
   update(view: { x: number; z: number }, now: number): void {
     if (!this.pending.length || now < this.nextProbe) return;
     const reach = this.low ? 320 : 450;
@@ -855,17 +1040,18 @@ export class JudiqueVillage implements HandBuiltPlace {
       if (item.probes.some(p => (this.terrain.surfaceAt(p.x, p.z)?.level ?? 0) < 8)) continue;
       const fallback = this.terrain.constructionHeightAt(item.x, item.z);
       if (fallback === null) continue;
-      const group = buildPlace(item.name, this.site, (x, z) => this.terrain.constructionHeightAt(x, z) ?? fallback, this.low, this.winter, this.mats);
+      const group = buildPlace(item.name, this.site, (x, z) => this.terrain.constructionHeightAt(x, z) ?? fallback, this.low, this.winter, this.mats, this.bare);
       group.traverse(o => { if (o instanceof THREE.Mesh) this.triangles += o.geometry.attributes.position.count / 3; });
       this.group.add(group);
       this.pending.splice(this.pending.indexOf(item), 1);
-      if (!this.pending.length) for (const keeper of this.keepers.splice(0)) { this.group.remove(keeper); keeper.geometry.dispose(); }
+      if (this.done || this.northDone) for (const keeper of this.keepers.splice(0)) { this.group.remove(keeper); keeper.geometry.dispose(); }
       this.nextProbe = 0;
       return;   // one place per update, so no frame builds two
     }
     this.nextProbe = now + 400;
   }
   resolveSolids(car: Pushable): void {
-    if (Math.hypot(car.x - this.site.centre.x, car.z - this.site.centre.z) < this.site.reach) pushOut(car, this.site.solids);
+    if (Math.hypot(car.x - this.site.centre.x, car.z - this.site.centre.z) < this.site.reach ||
+        Math.hypot(car.x - this.site.north.x, car.z - this.site.north.z) < 140) pushOut(car, this.site.solids);
   }
 }

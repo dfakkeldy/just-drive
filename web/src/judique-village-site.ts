@@ -12,7 +12,7 @@ import type { Solid } from './parked';
 export interface VillagePlace {
   e: number; n: number; az: number;
   /** The baked box that this model replaces: its stored site (the largest wing of a split building). */
-  replaces: [number, number] | null;
+  replaces: [number, number];
   /** Local footprint rectangles [x0, x1, z0, z1]: collision, and the tree layer is cleared under them. */
   rects: [number, number, number, number][];
 }
@@ -37,11 +37,37 @@ export const VILLAGE_PLACES = {
   // Baked outline 42: bay doors face the highway (west).
   garage: { e: 617181.4, n: 5081286.0, az: 266, replaces: [617181.4, 5081286.0],
     rects: [[-9.65, 9.65, -6.7, 6.7]] },
+  // The low gables face one another at the River Denys Road end of the village.
+  cottage: { e: 617110.49, n: 5081441.06, az: 82, replaces: [617110.49, 5081441.06],
+    rects: [[-6.5, 6.5, -4.88, 4.88]] },
+  lodge: { e: 617170.27, n: 5081449.02, az: 262, replaces: [617170.27, 5081449.02],
+    rects: [[-7.38, 7.38, -4.87, 4.87], [7.38, 8.8, -1.55, 1.55]] },
+  // The north shop presents its narrow gable to the road. Keep the surveyed centre.
+  shop: { e: 617148.34, n: 5082552.54, az: 104.9, replaces: [617148.34, 5082552.54],
+    rects: [[-5.5, 5.5, -4, 4]] },
+  workshop: { e: 617196.8, n: 5082736.18, az: 104, replaces: [617196.8, 5082736.18],
+    rects: [[-9.6, 9.6, -3.9, 3.9]] },
 } satisfies Record<string, VillagePlace>;
 export type PlaceName = keyof typeof VILLAGE_PLACES;
 
+export const northApproach = (name: PlaceName) => name === 'shop' || name === 'workshop';
+
+// These four already have property looks. Replace only the drawing, after mail and property styles resolve.
+export const DRAW_ONLY = new Set<PlaceName>(['cottage', 'lodge', 'shop', 'workshop']);
+
+// Local distances from each centre, half-widths at the building and shoulder, offset to the side.
+export const APRONS = {
+  cottage: [-2, 17, 1.45, 1.85, 7],
+  lodge: [7.4, 34.4, 6, 8.6, 0],
+  shop: [5.5, 27.3, 7, 11, 0],
+  workshop: [9.6, 27, 10, 14, 0],
+} as const;
+export const LODGE_POSTS = [11, 13.5, 16, 18.5, 21] as const;
+
 /** Small things on their own map points (their own frames are set in the model). */
 export const VILLAGE_ITEMS = {
+  arch: [617078, 5081691],
+  churchTrees: [[617099, 5081675], [617099, 5081683], [617098, 5081693], [617099, 5081698]],
   monument: [617108.0, 5081645.0],
   churchSign: [617099.5, 5081703.5],
   gazebo: [617167.0, 5081554.0],
@@ -56,7 +82,7 @@ export const VILLAGE_ITEMS = {
   lotFence: [[617042.5, 5081629.5], [617064.0, 5081628.8], [617086.5, 5081627.8]],
   propaneTanks: [617166.0, 5081272.5],
   garageSign: [617158.5, 5081299.5],
-  garageLamps: [[617163.5, 5081276.5], [617164.5, 5081296.0]],
+  garageLamps: [[617164, 5081276.5], [617164, 5081282.0]],
   evPosts: [[617082.0, 5081512.4], [617086.5, 5081512.0]],
 } as const;
 /** The store's community mailbox bank: cabinets in one row, 0.88 m apart (the owner counted ten, 17 Nov). */
@@ -77,10 +103,12 @@ export function toMap(p: VillagePlace, x: number, z: number): [number, number] {
 
 /** Which small things are built with which place (their land must be fine before the place builds). */
 const ITEMS_OF: Record<string, (readonly number[])[]> = {
-  church: [...[[617095.2, 5081687.3]], VILLAGE_ITEMS.monument, VILLAGE_ITEMS.churchSign],
+  church: [VILLAGE_ITEMS.arch, ...VILLAGE_ITEMS.churchTrees, [617095.2, 5081687.3], VILLAGE_ITEMS.monument, VILLAGE_ITEMS.churchSign],
   music: [VILLAGE_ITEMS.musicSign, ...VILLAGE_ITEMS.evPosts],
   hall: [...VILLAGE_ITEMS.lotFence, ...VILLAGE_ITEMS.shelters, VILLAGE_ITEMS.noticeBoard, VILLAGE_ITEMS.lotLamp, VILLAGE_ITEMS.hydrant],
-  mansard: [VILLAGE_ITEMS.gazebo, VILLAGE_ITEMS.welcomeSign],
+  mansard: [VILLAGE_ITEMS.gazebo, VILLAGE_ITEMS.welcomeSign, [617134, 5081526]],
+  cottage: [[617125, 5081433]], lodge: [[617135, 5081436], [617135, 5081455]],
+  shop: [[617173, 5082535], [617178, 5082557]], workshop: [[617220, 5082716], [617226, 5082744]],
   store: [VILLAGE_ITEMS.mailboxes],
   garage: [VILLAGE_ITEMS.garageSign, VILLAGE_ITEMS.propaneTanks, ...VILLAGE_ITEMS.garageLamps],
 };
@@ -100,7 +128,9 @@ export class JudiqueVillageSite {
   /** World centre and reach of everything here, for the build trigger and contact tests. */
   readonly centre: { x: number; z: number };
   readonly reach = 380;
+  readonly north: { x: number; z: number };
   constructor(readonly village: readonly [number, number]) {
+    this.north = this.world(617172, 5082644);
     this.centre = { x: 617110 - village[0], z: village[1] - 5081560 };
     for (const p of Object.values(VILLAGE_PLACES) as VillagePlace[]) for (const r of p.rects) {
       this.solids.push(this.rect(p, ...r));
@@ -113,6 +143,19 @@ export class JudiqueVillageSite {
     for (let i = 1; i < fence.length; i++) this.solids.push(this.segment(fence[i - 1], fence[i], 0.1));
     const at = (e: number, n: number, half: number, halfWidth = half, heading = 0): Solid => ({ ...this.world(e, n), half, halfWidth, heading });
     const items = VILLAGE_ITEMS;
+    for (const [e, n] of items.churchTrees) this.solids.push(at(e, n, 0.36));
+    for (const x of LODGE_POSTS) this.solids.push(at(...toMap(VILLAGE_PLACES.lodge, x, 7.4), 0.09));
+    for (const sign of [-1, 1]) {
+      this.solids.push(at(items.arch[0], items.arch[1] + sign * 1.15, 0.95, 0.12, Math.PI / 2));
+      this.solids.push(at(items.arch[0], items.arch[1] + sign * 2.25, 1.1, 0.06));
+    }
+    // Mown ground, parking and the path through the timber arch. Leave the highway verge outside the gardens.
+    for (const [west, south, east, north] of [
+      [617074, 5081687, 617082, 5081695], [617095, 5081670, 617104, 5081700], [617133, 5081433, 617167, 5081461],
+      [617101, 5081431, 617127, 5081450], [617118, 5081514, 617169, 5081564],
+      [617106, 5081597, 617137, 5081647], [617149, 5082534, 617180, 5082563],
+      [617194, 5082711, 617227, 5082749],
+    ]) this.clear.push([west - village[0], village[1] - north, east - village[0], village[1] - south]);
     this.solids.push(at(items.monument[0], items.monument[1], 0.7), at(items.gazebo[0], items.gazebo[1], 2.4),
       at(items.mailboxes[0], items.mailboxes[1], MAILBOX_CABINETS * 0.44 + 0.21, 0.6, 350 * Math.PI / 180), at(items.musicSign[0], items.musicSign[1], 1.9, 0.75, 345 * Math.PI / 180),
       at(items.propaneTanks[0], items.propaneTanks[1], 2.2, 2.8), at(items.noticeBoard[0], items.noticeBoard[1], 0.9, 0.3, Math.PI / 2),
@@ -140,8 +183,9 @@ export class JudiqueVillageSite {
    * Leave out the baked boxes that the models replace, by position (bake IDs can change). A split building is a
    * group: only its largest wing carries the original site, so one wing on the spot takes the whole group with it.
    */
-  buildings(list: Building[]): Building[] {
-    const spots = (Object.values(VILLAGE_PLACES) as VillagePlace[]).flatMap(p => p.replaces ? [p.replaces] : []);
+  buildings(list: Building[], drawOnly = false): Building[] {
+    const spots = (Object.keys(VILLAGE_PLACES) as PlaceName[])
+      .filter(name => DRAW_ONLY.has(name) === drawOnly).map(name => VILLAGE_PLACES[name].replaces);
     const onSpot = (b: Building) => { const c = b.site ?? b; return spots.some(([e, n]) => (c.x - e) ** 2 + (c.y - n) ** 2 <= 6 ** 2); };
     const groups = new Set(list.filter(onSpot).map(b => b.buildingId ?? b.id));
     return list.filter(b => !onSpot(b) && !groups.has(b.buildingId ?? b.id));
