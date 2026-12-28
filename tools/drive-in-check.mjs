@@ -309,6 +309,11 @@ if (existsSync(driveInScenePath)) {
   assert.ok(sceneSrc.includes("preload = 'none'"), 'drive-in.ts keeps preload=none until a film is chosen');
 }
 
+// 7c. main.ts hands the room to driveInOpen() as `room`, never as a reason to close the drive-in
+const openCall = /driveInOpen\(\{([\s\S]*?)\}\)/.exec(readFileSync(`${root}/web/src/main.ts`, 'utf8'))?.[1] ?? '';
+assert.match(openCall, /\broom: !!multiplayer\?\.choice\.on,/, 'main.ts passes the room to driveInOpen()');
+assert.equal(openCall.match(/multiplayer/g)?.length, 1, 'main.ts does not close the drive-in for a room');
+
 console.log('PASS drive-in rules, catalogue, site grading/solids, camera framing and offline isolation');
 
 // 8. Negative-control mutations: every mutant runs through the real verifyAll() / validate_catalogue() oracle and MUST throw!

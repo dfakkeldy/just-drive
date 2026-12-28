@@ -65,6 +65,8 @@ body.tcOn:not(.driveInView) .driveInPanel{
   padding:8px 10px;
 }
 body.tcOn:not(.driveInView) .driveInPanel .diFilms{display:none}
+/* A phone's film controls sit where a room shows its countdown and final scores: those come first. */
+body.tcOn:not(.driveInView):has(:is(.roomCountdown,#gameResults):not([hidden])) .driveInPanel{display:none!important}
 body.tcOn.driveInView .driveInPanel{
   bottom:max(10px,env(safe-area-inset-bottom,0px));top:auto;padding:8px 10px;
 }

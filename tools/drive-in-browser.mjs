@@ -452,6 +452,20 @@ async function openTracked(url, { settle = true } = {}) {
       assert.equal(state.snap.panelHidden, false, `${label}: film controls show in a room`);
       assert.ok(state.dial.includes('99.5'), `${label}: radio auto-tunes in a room (got ${state.dial})`);
       await sleep(700);
+      if (touch) {
+        // The countdown and the final scores of a room game show where the film controls are.
+        for (const mark of ['class="roomCountdown"', 'id="gameResults"']) {
+          const shown = await p.read(`(() => {
+            const panel = document.getElementById('driveInPanel'), count = () => panel.getClientRects().length;
+            const probe = document.createRange().createContextualFragment('<div ${mark}>5</div>').firstElementChild;
+            document.body.append(probe); const during = count(); probe.remove(); return { during, after: count() };
+          })()`);
+          assert.deepEqual(shown, { during: 0, after: 1 }, `phone: film controls give way to ${mark} and come back`);
+        }
+      } else {
+        const cards = await p.read(`document.getElementById('mpCards')?.getBoundingClientRect().height ?? 0`);
+        assert.ok(cards >= 44, `desktop: room cards are on the page (height ${cards})`);
+      }
       assert.equal(await p.read(overlap), 0, `${label}: film controls and room cards do not cover each other`);
       await p.shot(join(out, `judique-room-${label}.png`));
       await p.read(`document.querySelector('#driveInPanel .diView').click()`);
