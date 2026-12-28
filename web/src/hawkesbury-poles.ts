@@ -1,0 +1,166 @@
+import type { Point, Street } from './hawkesbury-survey';
+
+type MappedPole = { x: number; y: number; heading: number; road: number; n: number; light: boolean; transformer: boolean };
+type Post = [station: number, right: number, light?: boolean, transformer?: boolean];
+type Support = Omit<MappedPole, 'road' | 'n'>;
+type Anchor = { source: Point; position: Point };
+export type Span = { from: Anchor; to: Anchor; supports: Support[] };
+
+// The first two distances identify observed poles already in the map.
+// Between them are the additional supports visible along the street.
+// Keep the posts on Bernard and Prince outside the cemetery boundaries.
+const measured: Record<string, [start: number, end: number, ...posts: Post[]][]> = {
+  'Bernard Street': [
+    [307.83, 398.8, [344.1, 6.36]],
+    [503.26, 603.12, [569.3, 7.3, true, true]],
+  ],
+  'Church Street': [
+    [316, 422, [364.5, 6.1]],
+    [710, 791.1, [752.8, 6.2]],
+  ],
+  'Granville Street': [
+    [444, 528, [489.7, 6.97]],
+    [575, 743, [616, 6.32], [646.6, 6.9], [707.9, 6.48]],
+    [1015, 1108, [1061.39, -6.65]],
+    [1821.4, 1929, [1859.4, 6.88], [1897.7, 5.61]],
+  ],
+  'MacQuarrie Drive Extension': [
+    [243.31, 351, [292.8, -11.5, true]],
+  ],
+  'MacSween Street': [
+    [236, 339, [274.59, 5.36, true]],
+    [609, 750, [678.65, -11.46]],
+    [780, 862, [821.8, -8.6]],
+  ],
+  'Napean Street': [
+    [587.85, 675, [629.6, 6.64]],
+    [706.35, 809, [750.6, 6.4, true]],
+  ],
+  'Prince Street': [
+    [486, 610, [552.69, 7.12]],
+    [642, 750.5, [674.7, 6.54]],
+    [946, 1030, [980.8, 6.78]],
+    [1099, 1205, [1168.12, 7.9]],
+  ],
+  'Queen Street': [
+    [260, 355, [300, -10.7]],
+    [809.64, 924.3, [883.4, -13.1, false, true]],
+  ],
+};
+
+export function collectSpans(spans: Span[], street: Street, point: (station: number, right: number) => Point) {
+  const anchor = (station: number): Anchor | undefined => {
+    const matches = street.poles?.filter(p => p[2] === station);
+    if (matches?.length !== 1) return;
+    const [e, n, m, right] = matches[0];
+    return { source: [e, n], position: point(m, right) };
+  };
+  for (const [a, b, ...posts] of measured[street.name] ?? []) {
+    const from = anchor(a), to = anchor(b);
+    if (!from || !to) continue;
+    const supports = posts.map(([station, right, light = false, transformer = false]) => {
+      const [x, y] = point(station, right), [e, n] = point(station, 0);
+      const heading = Math.atan2(e - x, n - y) * 180 / Math.PI;
+      return { x, y, heading, light, transformer };
+    });
+    spans.push({ from, to, supports });
+  }
+}
+
+/** Keep every original pole index and service key. Props sorts the run by n
+ * before building the wires, so only new supports need intermediate numbers. */
+export function addSupports(spans: Span[], poles: readonly MappedPole[],
+  moves: readonly { index: number; to: readonly number[] }[],
+  skip: (e: number, n: number, road: number) => boolean) {
+  const moved = new Map(moves.map(m => [m.index, m.to]));
+  function anchor({ source, position }: Anchor) {
+    let found: MappedPole | undefined;
+    for (let i = 0; i < poles.length; i++) {
+      const p = poles[i];
+      if (Math.abs(p.x - source[0]) > .01 || Math.abs(p.y - source[1]) > .01) continue;
+      const q = moved.get(i);
+      if (found || !q || Math.hypot(q[0] - position[0], q[1] - position[1]) > .01) return;
+      if (skip(p.x, p.y, p.road) || skip(q[0], q[1], p.road)) return;
+      found = p;
+    }
+    return found;
+  }
+  const result = [...poles];
+  for (const { from, to, supports } of spans) {
+    const a = anchor(from), b = anchor(to);
+    if (!a || !b || a.road !== b.road || Math.abs(a.n - b.n) !== 1) continue;
+    const road = a.road;
+    const low = Math.min(a.n, b.n), high = Math.max(a.n, b.n);
+    if (result.some(p => p !== a && p !== b && p.road === road && p.n >= low && p.n <= high)) continue;
+    const chain = [from.position, ...supports.map(p => [p.x, p.y]), to.position];
+    if (chain.some(([x,y], i) => i > 0 && Math.hypot(x - chain[i-1][0], y - chain[i-1][1]) > 80)) continue;
+    if (supports.some(p => skip(p.x, p.y, road) || result.some((q, i) => {
+      const at = moved.get(i);
+      return Math.hypot(p.x - (at?.[0] ?? q.x), p.y - (at?.[1] ?? q.y)) < 2;
+    }))) continue;
+    for (const [i, p] of supports.entries()) {
+      result.push({ ...p, road, n: a.n + (b.n - a.n) * (i + 1) / (supports.length + 1) });
+    }
+  }
+  return result;
+}
+
+interface Connection {
+  building: number; road: number; n: number; x: number; y: number; height: number;
+  ground: number | null; groundX: number; groundY: number;
+}
+type House = Pick<import('./buildings').Building, 'id'|'x'|'y'|'length'|'width'|'axisDeg'|'floorGround'|'ground'|'eave'>;
+
+// The old leads ran through the next building after a roof or a pole moved.
+// Match the house terminal and both pole positions before using the clear path.
+// A sign pair selects a different corner in the drawn building's local frame.
+const routes: [id: number, terminal: Point, from: Point, to: Point, corner?: Point][] = [
+  [391, [628698.70, 5052183.39], [628668.22, 5052242.28], [628733.55, 5052173.63]],
+  [651, [628824.54, 5052732.94], [628805.38, 5052788.74], [628833.86, 5052695.87]],
+  [652, [628857.34, 5052731.52], [628874.68, 5052768.52], [628888.20, 5052716.90]],
+  [736, [627836.11, 5052721.62], [627808.85, 5052771.87], [627858.34, 5052703.80]],
+  [1057, [628712.77, 5052260.90], [628668.22, 5052242.28], [628708.65, 5052223.35]],
+  [1117, [628385.34, 5052480.19], [628340.82, 5052510.84], [628384.73, 5052489.84]],
+  [1118, [628418.17, 5052453.31], [628439.61, 5052456.53], [628384.73, 5052489.84], [-1, -1]],
+  [1124, [628372.59, 5052250.38], [628324.10, 5052219.35], [628348.26, 5052257.08]],
+  [1203, [628067.93, 5052329.44], [628010.92, 5052367.76], [628076.43, 5052334.11]],
+  [1216, [627914.14, 5052708.12], [627858.34, 5052703.80], [627858.34, 5052703.80], [1, 1]],
+  [1264, [627387.53, 5053142.60], [627382.70, 5053161.87], [627413.02, 5053113.61], [1, -1]],
+  [1293, [627714.12, 5052898.03], [627736.42, 5052879.02], [627697.14, 5052932.08]],
+  [1400, [628079.47, 5053153.51], [628127.33, 5053178.81], [628038.21, 5053173.11], [-1, 1]],
+  [1408, [628119.80, 5053203.50], [628092.26, 5053212.45], [628127.33, 5053178.81], [1, 1]],
+  [2429, [627861.71, 5052778.69], [627808.85, 5052771.87], [627848.41, 5052808.56], [-1, 1]],
+];
+
+export function serviceLines(drops: readonly Connection[], poles: readonly MappedPole[],
+  moves: readonly { index: number; to: readonly number[] }[], buildings: readonly House[],
+  skip: (e: number, n: number, road: number) => boolean) {
+  if (!drops.length || !buildings.length || !moves.length) return drops;
+  const moved = new Map(moves.map(m => [m.index, m.to]));
+  const near = (x: number, y: number, point: Point) => Math.abs(x-point[0]) < .02 && Math.abs(y-point[1]) < .02;
+  const find = (at: Point) => {
+    const matched = poles.filter((p,i) => {
+      const q = moved.get(i);
+      return q ? near(q[0], q[1], at) : near(p.x, p.y, at);
+    });
+    if (matched.length !== 1) return;
+    const p = matched[0];
+    if (!skip(p.x, p.y, p.road) && !skip(at[0], at[1], p.road)) return p;
+  };
+  return drops.map(d => {
+    if (d.ground === null) return d;
+    const route = routes.find(([id, terminal]) => d.building === id && near(d.x,d.y,terminal));
+    if (!route) return d;
+    const [id,, from, to, corner] = route;
+    const wall = buildings.find(b => b.id === id && Math.hypot(b.x-d.groundX, b.y-d.groundY) < .25);
+    if (!wall) return d;
+    const source = find(from), post = find(to);
+    if (!source || source.road !== d.road || source.n !== d.n || !post) return d;
+    const line = { ...d, road: post.road, n: post.n };
+    if (!corner) return line;
+    const u = corner[0] * wall.length / 2, v = corner[1] * wall.width / 2;
+    const a = wall.axisDeg * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
+    return { ...line, x: wall.x + s*u + c*v, y: wall.y + c*u - s*v,
+      ground: wall.floorGround ?? wall.ground, height: Math.min(wall.eave, d.height) - .12 };
+  });
+}

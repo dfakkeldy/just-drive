@@ -2,7 +2,7 @@ import type { Building } from './buildings';
 import type { Solid } from './parked';
 import { strips } from './site-solids';
 import { seeded } from './site-kit';
-import { waterfrontHouses } from './hawkesbury-waterfront-data';
+import { apartmentCourt, waterfrontHouses } from './hawkesbury-waterfront-data';
 import { plazaAisle } from './hawkesbury-entrances';
 export { townStreets } from './hawkesbury-streets';
 
@@ -474,8 +474,14 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
 // Keep the survey centre for styling and mail. The drawing, solid,
 // service corner and vegetation clearance follow the measured roof.
 const setbacks = [
+  // The long front gable has a recessed garage. The original rectangle
+  // included the lawn and the wires over the driveway.
+  { x:627921.05, y:5052421.83, l:24.04, w:13.39, bearing:33, kind:'large',
+    e:627916.28, n:5052421.08, az:35.78, length:19, width:10.19, corner:0, bottom:24.08 },
+  { x:628252.45, y:5052244.24, l:16.52, w:11.93, bearing:66, kind:'house',
+    e:628253.11, n:5052241.6, az:66, length:14.62, width:8.24, corner:2, bottom:20.83 },
   { x:627727, y:5052887.21, l:16.48, w:11.67, bearing:140, kind:'house',
-    e:627723.55, n:5052884.49, az:52, length:12.12, width:11.75, corner:0, bottom:37.52 },
+    e:627723.28, n:5052884.28, az:52, length:11.43, width:11.75, corner:0, bottom:37.52 },
   { x:627907.79, y:5052843.27, l:23.31, w:10.02, bearing:149, kind:'house',
     e:627909.08, n:5052839.57, az:145, length:10.5, width:7.27, corner:1, bottom:44.6 },
   { x:627647.74, y:5052444.11, l:18.81, w:9.91, bearing:56, kind:'house',
@@ -508,10 +514,23 @@ export class PortHawkesburySite {
   readonly clear: number[][] = [];
   streetWalls: readonly Solid[] = [];
   waterfront: ReturnType<typeof waterfrontHouses> = [];
+  court?: ReturnType<typeof apartmentCourt>;
   private relocated = new Map<number, { building: Building; point: P2 }>();
+  /** The drone uses the same turned footprints and hillside datum as the
+   * infill meshes. A newer surveyed building can replace any one of them. */
+  roofBoxes() {
+    const tops = { bay: 7.21, gable: 8.35, store: 9.39, hill: 8.23, birch: 5.42,
+      tower: 10.06, flats: 12.34, pier: 3.795, utility: 3.66 };
+    return this.waterfront.flatMap(h => h.rects.map(([left,right,back,front]) => {
+      const [x, y] = toMap(h, (left + right) / 2, (back + front) / 2);
+      const ridge = tops[h.style];
+      return { x, y, ground: h.floor, axisDeg: h.az, length: right-left, width: front-back, eave: ridge, ridge };
+    }));
+  }
   fitRoofs(list: Building[]): Building[] {
     if (!this.waterfront.length) {
       this.waterfront = waterfrontHouses(list);
+      this.court = apartmentCourt(this.waterfront, this.village);
       for (const house of this.waterfront) {
         for (const rect of house.rects) {
           this.clear.push(this.box(house, rect, 1.2));

@@ -1,8 +1,9 @@
 import type { Building } from './buildings';
+import type { Site } from './terrain';
 import type { PhPlace } from './port-hawkesbury-site';
 
 interface House extends PhPlace {
-  style: 'bay' | 'gable' | 'store' | 'hill' | 'pier' | 'utility' | 'birch';
+  style: 'bay' | 'gable' | 'store' | 'hill' | 'pier' | 'utility' | 'birch' | 'tower' | 'flats';
   /** The high corner of the site and the lowest point at the back of the foundation. */
   floor: number; bottom: number;
 }
@@ -17,6 +18,10 @@ const infill: House[] = [
     rects: [[-4.12, 4.12, -4.56, 3.11], [-4, 4, 3.11, 4.74]], replaces: [] },
   { style: 'birch', e: 627601.78, n: 5052623.37, az: 235, floor: 18.11, bottom: 17.08,
     rects: [[-3.47,3.47,-2.26,6.1],[-3.47,1.21,-6.1,-2.26]], replaces: [] },
+  { style: 'tower', e: 627907.21, n: 5052465.17, az: 134, floor: 25.92, bottom: 25.17,
+    rects: [[-1.31,-.34,-1.16,1.16],[.34,1.31,-1.16,1.16]], replaces: [] },
+  { style: 'flats', e:628437.18, n:5052939.35, az:290, floor:37.54, bottom:35.85,
+    rects: [[-9.45,9.45,-21.5,0],[-9.45,-6.21,0,1.72],[6.21,9.45,0,1.72]], replaces: [] },
   { style: 'pier', e: 627487.65, n: 5052560.94, az: 323, floor: 2.63, bottom: 2.15,
     rects: [[-2, 2, -1.45, 1.45]], replaces: [] },
   { style: 'utility', e: 627520.3, n: 5052561.57, az: 145, floor: 3.41, bottom: 3.02,
@@ -31,8 +36,10 @@ export function waterfrontHouses(walls: readonly Building[]) {
   const slope = anchor(627830.32, 5052301.33) && anchor(627891.31, 5052266.19);
   const crossing = anchor(627513.81,5052615.76) && anchor(627480.34,5052537.01);
   const corner = anchor(627607.2,5052604.3) && anchor(627513.81,5052615.76);
+  const church = anchor(627937.16,5052470.16) && anchor(627893.92,5052448.25);
+  const flats = anchor(628257.97,5053010.49) && anchor(628497.1,5052893.73);
   return infill.filter(h => {
-    const block = h.style === 'birch' ? corner : h.style === 'pier' || h.style === 'utility' ? crossing
+    const block = h.style === 'flats' ? flats : h.style === 'tower' ? church : h.style === 'birch' ? corner : h.style === 'pier' || h.style === 'utility' ? crossing
       : h.style === 'bay' || h.style === 'gable' ? pier : slope;
     if (!block) return false;
     const a = h.az * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
@@ -46,4 +53,29 @@ export function waterfrontHouses(walls: readonly Building[]) {
       return h.rects.some(([left, right, back, front]) => x + dx > left && x - dx < right && z + dz > back && z - dz < front);
     });
   });
+}
+
+/** The base terrain here predates the parking court. Grade the pad only
+ * if the new building is present. Leave the street and the paths alone. */
+export function apartmentCourt(houses: readonly House[], village: readonly [number,number]): Site | undefined {
+  const h = houses.find(p=>p.style === 'flats');
+  if (!h) return;
+  const a = h.az*Math.PI/180, s = Math.sin(a), c = Math.cos(a);
+  const x0 = h.e-village[0], z0 = village[1]-h.n;
+  function edge(x:number,z:number) {
+    const u = (x-x0)*s-(z-z0)*c;
+    const v = (x-x0)*c+(z-z0)*s;
+    return Math.max(Math.abs(u)-10, v-2.22, -22-v);
+  }
+  function blend(x:number,z:number) {
+    const t = Math.max(0, Math.min(1, edge(x,z)/4.15));
+    return 1 - t*t*(3-2*t);
+  }
+  return {
+    box:[x0-29,z0-29,x0+29,z0+29], preserveRoads:true, roadField:'painted',
+    height:(x,z,y) => y + (h.floor-.053-y)*blend(x,z),
+    surface:(x,z) => edge(x,z)<2.38 ? {kind:8,half:3,dist:0} : null,
+    clearCanopy:(x,z)=>edge(x,z)<2.39,
+    contactMesh:blend,
+  };
 }

@@ -16,7 +16,7 @@ import { granvilleFronts } from './hawkesbury-granville-fronts';
 import { granvilleHouses } from './hawkesbury-waterfront';
 import type { Facing } from './areas/wall-opening';
 import { measureFronts } from './hawkesbury-facings';
-import { reevesFronts } from './hawkesbury-shopfronts';
+import { churchFronts, neighbourhoodFronts, reevesFronts } from './hawkesbury-shopfronts';
 import type { Building } from './buildings';
 import { ParkedVehicles, bakeParked, parkedMatrix, parkedSolid, pushOut, type Parked, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -198,7 +198,7 @@ function shrub(k: Kit, x: number, z: number, r: number): void {
 }
 /** A raised curbed bed: concrete curb, grass on top, level at `top` over the frame's base. */
 function bed(k: Kit, x0: number, x1: number, z0: number, z1: number, top = 0.15): void {
-  k.grounded(x0, x1, z0, z1, top, C.curb, null, k.low);
+  k.grounded(x0, x1, z0, z1, top, C.curb, null, true);
   if (k.low) {
     const turf = new THREE.PlaneGeometry(x1-x0-0.3, z1-z0-0.3);
     k.add(turf, C.grass, null, k.matrix((x0+x1)/2, top+0.02, (z0+z1)/2, { rx: -Math.PI/2 }));
@@ -293,8 +293,10 @@ function pylonBox(k: Kit, sign: Sign): void {
 function lotPole(k: Kit, e: number, n: number, az: number, h: number, heads: number, curved: boolean): void {
   k.point(e, n, az);
   const g = k.ground(0, 0);
-  k.cylinder(0.32, 0.32, 0.9, 0, g - 0.3, 0, C.pier, 8, {}, k.low);
-  k.cylinder(0.13, 0.08, h - 0.6, 0, g + 0.6, 0, C.pole, 8, {}, k.low);
+  // The concrete foot is embedded and the steel post sits on its top.
+  // Neither underside is visible, including at desktop detail.
+  k.cylinder(0.32, 0.32, 0.9, 0, g - 0.3, 0, C.pier, 8, {}, true);
+  k.cylinder(0.13, 0.08, h - 0.6, 0, g + 0.6, 0, C.pole, 8, {}, true);
   for (let i = 0; i < heads; i++) {
     const a = heads === 1 ? 0 : (i / heads) * Math.PI * 2, y = g + h - 0.35;
     if (curved) {
@@ -384,7 +386,7 @@ function lot(k: Kit, d: Decals, spec: LotSpec, layout: LotLayout, site: PortHawk
   for (const [a, b] of layout.curbs) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), az = Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI;
     k.point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, az);
-    k.grounded(-len / 2, len / 2, -0.08, 0.08, 0.15, C.curb, null, k.low);
+    k.grounded(-len / 2, len / 2, -0.08, 0.08, 0.15, C.curb, null, true);
   }
 }
 
@@ -705,6 +707,8 @@ export class PortHawkesbury implements HandBuiltPlace {
     const east: Kit = new SiteKit(low, site.village, () => 0, this.winter, low);
     const westFaces = measureFronts(west, mark => {
       reevesFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
+      neighbourhoodFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
+      churchFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
       granvilleFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
     });
     const eastFaces = measureFronts(east, mark => paintFronts(east, walls, terrain.exag, terrain.seaLevel, mark));
