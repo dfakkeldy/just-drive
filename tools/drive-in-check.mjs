@@ -309,10 +309,14 @@ if (existsSync(driveInScenePath)) {
   assert.ok(sceneSrc.includes("preload = 'none'"), 'drive-in.ts keeps preload=none until a film is chosen');
 }
 
-// 7c. main.ts hands the room to driveInOpen() as `room`, never as a reason to close the drive-in
-const openCall = /driveInOpen\(\{([\s\S]*?)\}\)/.exec(readFileSync(`${root}/web/src/main.ts`, 'utf8'))?.[1] ?? '';
-assert.match(openCall, /\broom: !!multiplayer\?\.choice\.on,/, 'main.ts passes the room to driveInOpen()');
-assert.equal(openCall.match(/multiplayer/g)?.length, 1, 'main.ts does not close the drive-in for a room');
+// 7c. main.ts names the room once, as `room` for driveInOpen(). A second mention would close the drive-in again.
+function checkRoomCall(mainSource) {
+  const block = /const allowDriveInUi =[\s\S]*?if \(active !== driveIn\)/.exec(mainSource)?.[0] ?? '';
+  assert.match(block, /driveInOpen\(\{[^}]*\broom: !!multiplayer\?\.choice\.on,/, 'main.ts passes the room to driveInOpen()');
+  assert.equal(block.match(/multiplayer/g)?.length, 1, 'main.ts does not close the drive-in for a room');
+}
+const mainSource = readFileSync(`${root}/web/src/main.ts`, 'utf8');
+checkRoomCall(mainSource);
 
 console.log('PASS drive-in rules, catalogue, site grading/solids, camera framing and offline isolation');
 
@@ -406,6 +410,15 @@ if (process.argv.includes('--mutations')) {
     const m = await loadMutated(rulesPath, [['drive-in-rules.ts', 'return now.driving && !now.flipped && !now.screenTaken;', 'return now.driving && !now.flipped && !now.screenTaken && !now.room;']]);
     assert.throws(() => verifyAll(m, siteProd, catalogue), /open with Drive with others on/, 'mutant 10 (room closes the drive-in) must be killed by verifyAll');
   }
+  // Mutant 11: main.ts closes the drive-in for a room, in any of three places -> checkRoomCall must reject
+  for (const [from, to] of [
+    ['replay.active || noHud,\n    });', 'replay.active || noHud,\n    }) && !multiplayer?.choice.on;'],
+    ['vehicle, allowDriveInUi,', 'vehicle, allowDriveInUi && !multiplayer?.choice.on,'],
+    ['screenTaken: scenePaused()', 'screenTaken: !!multiplayer?.choice.on || scenePaused()'],
+  ]) {
+    assert.ok(mainSource.includes(from), `mutation anchor missing in main.ts: ${from}`);
+    assert.throws(() => checkRoomCall(mainSource.replace(from, to)), /does not close the drive-in for a room/, 'mutant 11 (room term back in main.ts) must be killed');
+  }
   // Privacy guard: add_drive_in.py must refuse civic street addresses in public metadata
   assert.throws(() => {
     execFileSync('python3', ['-c', `import sys; sys.path.insert(0, '${root}/tools'); import add_drive_in as a; a.check_privacy('note', 'At 999 Sample Road')`], { stdio: 'pipe' });
@@ -413,5 +426,5 @@ if (process.argv.includes('--mutations')) {
   // Verify sources were never mutated on disk
   assert.equal(readFileSync(rulesPath, 'utf8'), rulesSource);
   assert.equal(readFileSync(sitePath, 'utf8'), siteSource);
-  console.log('PASS 10 drive-in mutations + privacy guard rejected by production verifyAll() and Python validators');
+  console.log('PASS 11 drive-in mutations + privacy guard rejected by production verifyAll() and Python validators');
 }
