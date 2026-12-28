@@ -96,6 +96,7 @@ export const VILLAGE_ITEMS = {
   garageLamps: [[617164, 5081276.5], [617164, 5081282.0]],
   // The spruce clump behind the brush on the north corner of Keltic Drive.
   spruces: [[617109, 5081294], [617115, 5081306], [617105, 5081304], [617126, 5081301], [617133, 5081308], [617119, 5081282]],
+  hedge: [[617138, 5081275], [617135, 5081309]],
   evPosts: [[617082.0, 5081512.4], [617086.5, 5081512.0]],
 } as const;
 /** The store's community mailbox bank: cabinets in one row, 0.88 m apart (the owner counted ten, 17 Nov). */
@@ -127,7 +128,7 @@ const ITEMS_OF: Record<string, (readonly number[])[]> = {
   shop: [[617173, 5082535], [617178, 5082557]], workshop: [[617220, 5082716], [617226, 5082744]],
   store: [VILLAGE_ITEMS.mailboxes],
   garage: [VILLAGE_ITEMS.garageSign, VILLAGE_ITEMS.propaneTanks, ...VILLAGE_ITEMS.garageLamps,
-    ...VILLAGE_ITEMS.spruces, [617136, 5081276], [617135, 5081310]],
+    ...VILLAGE_ITEMS.spruces, ...VILLAGE_ITEMS.hedge],
 };
 /** Map points under each place and its small things, for the build gate. */
 export function placePoints(name: PlaceName): (readonly number[])[] {
@@ -184,6 +185,7 @@ export class JudiqueVillageSite {
       this.segment(...items.hallBarrier, 0.14));
     for (const [e, n] of items.churchTrees) this.solids.push(at(e, n, 0.36));
     for (const [e, n] of items.spruces) this.solids.push(at(e, n, 0.2));
+    this.solids.push(this.segment(...items.hedge, 0.78));
     for (const [e, n] of items.goals) for (const sign of [-1, 1]) {
       const az = 82 * Math.PI / 180;
       this.solids.push(at(e + sign * 3.66 * Math.sin(az), n + sign * 3.66 * Math.cos(az), 0.08));

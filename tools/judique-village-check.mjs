@@ -137,6 +137,11 @@ for(const s of site.solids){
  const d=s.halfWidth+3,far={x:s.x+vx*d,z:s.z+vz*d,vx:0,vz:0,speed:0,heading:0};
  pushOut(far,[s]);assert.ok(Math.hypot(far.x-s.x-vx*d,far.z-s.z-vz*d)<1e-9,'a car beside the solid is left alone');
 }
+for(const [e,n,blocked] of [[617136.5,5081292,true],[617138,5081269,false],[617135,5081315,false]]){
+ const {x,z}=site.world(e,n),car={x,z,vx:0,vz:0,speed:0,heading:0};
+ pushOut(car,site.solids);
+ assert.equal(Math.hypot(car.x-x,car.z-z)>0.1,blocked,'hedge and open drives at '+[e,n]);
+}
 
 // 4. Cemetery road edges: the church cemetery is open to the road, the one opposite has a hedge; nothing else changes.
 const cem=read('data/baked/areas/judique/cemeteries.json').cemeteries;
@@ -303,18 +308,18 @@ try {
     if(place==='shop')assert.ok(tops.some(t=>t.u>5.5&&Math.abs(t.across)<0.1&&t.y>8),'shop ridge projects over road-facing gable');
     else assert.ok(tops.some(t=>Math.abs(t.across)>1&&t.y>4)&&tops.some(t=>Math.abs(t.across)<0.1&&t.y>4.5),'workshop has curved shoulders and a central crown');
    }
-   if(place==='church'||place==='mansard'||place==='fieldHouse'||place==='metalHall'||place==='fireHall'){
+   if(['church','mansard','garage','fieldHouse','metalHall','fireHall'].includes(place)){
     const snowy=buildPlace(place,site,()=>0,low,true);
     const liveSummer=buildPlace(place,site,()=>0,low,true,undefined,false);
     const vertices=g=>g.children.reduce((sum,m)=>sum+m.geometry.attributes.position.count,0);
-    const foliage=new THREE.Color(place==='church'?0x829038:0x52692e);
+    const foliage=new THREE.Color(place==='church'?0x829038:place==='garage'?0x52633c:0x52692e);
     const hasLeaves=g=>g.children.some(m=>{
      const c=m.geometry.attributes.color;
      for(let j=0;j<c.count;j++)if(Math.abs(c.getX(j)-foliage.r)+Math.abs(c.getY(j)-foliage.g)+Math.abs(c.getZ(j)-foliage.b)<1e-5)return true;
      return false;
     });
     assert.equal(hasLeaves(snowy),false,place+' omits summer foliage in winter');
-    assert.equal(hasLeaves(liveSummer),place==='church'||(place==='mansard'&&!low),place+' shows the expected leaves in summer');
+    assert.equal(hasLeaves(liveSummer),place==='church'||place==='garage'||(place==='mansard'&&!low),place+' shows the expected leaves in summer');
     assert.equal(vertices(liveSummer),vertices(group),place+' live weather can still have summer foliage');
     for(const g of [snowy,liveSummer])for(const m of g.children){
      const a=m.geometry.attributes;

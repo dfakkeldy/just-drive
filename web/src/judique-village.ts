@@ -847,7 +847,10 @@ function garage(k: Kit): void {
       for (const z of [-0.9, 0.9]) k.box(0.9, 0.5, 0.2, x, tg + 0.25, z, 0x8b8f92);
     }
   });
-  // Across the highway a low hedge ends at a taller clump of spruce. Leave both driveways open.
+}
+
+// Across the highway a low hedge ends at a taller clump of spruce. Leave both driveways open.
+function kelticCorner(k: Kit, bare: boolean): void {
   k.withSnow('none', () => {
     for (const [i, [e, n]] of VILLAGE_ITEMS.spruces.entries()) {
       k.point(e, n, 0);
@@ -859,13 +862,16 @@ function garage(k: Kit): void {
         k.add(crown, f ? 0x315441 : C.evergreen, null, k.matrix(0, h * (0.13 + f) + height / 2, 0, { ry: i + f }));
       }
     }
-    k.point(617138, 5081275, 355);
+    const [a, b] = VILLAGE_ITEMS.hedge;
+    const step = Math.hypot(b[0] - a[0], b[1] - a[1]) / 10;
+    k.point(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI);
     for (let i = 0; i < 11; i++) {
-      const x = i * 3.4, z = Math.sin(2 * i) * 0.65, r = 1.95 + 0.34 * Math.cos(i * 3);
+      const x = i * step, z = Math.sin(2 * i) * 0.65, r = 1.95 + 0.34 * Math.cos(i * 3);
       const bush = new THREE.IcosahedronGeometry(r, 0);
-      bush.scale(1.37, 0.82, 1);
-      k.add(bush, i % 3 ? 0x52633c : 0x405939, null, k.matrix(x, k.ground(x, z) + r * 0.52, z));
-      shrub(k, x - 0.8, z + 1.2, r * 0.82, i % 2 ? 0x64783e : 0x596b3d);
+      bush.scale(1.37, bare ? 0.64 : 0.82, 1);
+      const color = bare ? (i % 3 ? 0x795643 : 0x64433b) : (i % 3 ? 0x52633c : 0x405939);
+      k.add(bush, color, null, k.matrix(x, k.ground(x, z) + r * (bare ? 0.38 : 0.52), z));
+      shrub(k, x - 0.8, z + 1.2, r * 0.82, bare ? 0x8e6a55 : (i % 2 ? 0x64783e : 0x596b3d));
     }
   });
 }
@@ -1023,7 +1029,8 @@ const BUILDERS: Record<PlaceName, (k: Kit, site: JudiqueVillageSite, bare: boole
   hall: k => communityCentre(k),
   mansard: (k, _site, bare) => { mansardHouse(k); smallItems(k, bare); },
   store: k => store(k),
-  garage, cottage, lodge, shop, workshop, fireHall, metalHall, fieldHouse,
+  garage: (k, _site, bare) => { garage(k); kelticCorner(k, bare); },
+  cottage, lodge, shop, workshop, fireHall, metalHall, fieldHouse,
 };
 
 let shared: { tex: Record<Exclude<Tex, null>, THREE.Texture>; mats: Map<Tex, THREE.MeshLambertMaterial> } | null = null;
