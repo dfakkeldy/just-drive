@@ -50,7 +50,7 @@ async function waitForPage(p, predicateExpr, label, timeoutSteps = 200) {
   throw Error(`Timed out waiting for page: ${label}`);
 }
 
-async function openTracked(url) {
+async function openTracked(url, { settle = true } = {}) {
   const port = process.env.CDP_PORT ?? '9471';
   const tab = await (await cdpFetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
   const requests = [];
@@ -89,7 +89,7 @@ async function openTracked(url) {
       const m = await send('Page.captureScreenshot', { format: 'png' });
       writeFileSync(file, Buffer.from(m.result.data, 'base64'));
     };
-    await load(url);
+    if (settle) await load(url);
     return { send, read, navigate: load, close, shot, errors, requests };
   } catch (error) { await close().catch(() => {}); throw error; }
 }
@@ -417,6 +417,64 @@ async function openTracked(url) {
     assert.ok(cmState.radioDial.includes('99.5'), `Chisholm radio chip shows 99.5 (got ${cmState.radioDial})`);
     await p.shot(join(out, 'judique-chisholm-loop.png'));
     console.log('PASS Judique Chisholm-MacLean Drive-In: 24/7 auto-loop, media playback, and auto-tuned radio (99.5)');
+  } finally {
+    await p.close();
+  }
+}
+
+// 5. Drive with others: a saved "On" from an earlier visit must not switch the drive-in off (each driver watches their
+// own film). The phone shows nothing about an empty room, so the player cannot tell why a film does not start.
+{
+  const spec = DRIVE_IN_SITES.find(s => s.id === 'judique-chisholm-drive-in');
+  const at = bayAt(spec);
+  const url = `${justOrigin}/judique?site=just&at=${at}&weather=clear&date=2026-10-12&hour=14&exag=1.5&hud=1&demo=1`;
+  const p = await openTracked('about:blank', { settle: false });
+  try {
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('mmm.mp', '1'); localStorage.setItem('mmm.mp.room', 'test'); } catch {}` });
+    const inLot = `document.documentElement.dataset.mmmReady === 'true' && !!mmm.driveIn && mmm.driveIn.snapshot().siteId === 'judique-chisholm-drive-in' && mmm.driveIn.snapshot().visible && mmm.driveIn.inLot(mmm.vehicle)`;
+    const looping = `mmm.driveIn.snapshot().playing && mmm.driveIn.snapshot().radioTuned && mmm.driveIn.snapshot().readyState >= 2`;
+    const overlap = `(() => {
+      const box = id => { const e = document.getElementById(id); return e && e.offsetParent !== null || e && getComputedStyle(e).position === 'fixed' && getComputedStyle(e).display !== 'none' ? e.getBoundingClientRect() : null; };
+      const a = box('driveInPanel'), b = box('mpCards');
+      if (!a || !b || !b.width || !b.height) return 0;
+      return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    })()`;
+    for (const [label, width, height, touch] of [['phone', 390, 844, true], ['desktop', 1280, 720, false]]) {
+      await p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: touch ? 2 : 1, mobile: touch });
+      await p.send('Emulation.setTouchEmulationEnabled', { enabled: touch });
+      await p.send('Page.navigate', { url: `${url}&case=${label}` });
+      await waitForPage(p, inLot, `Judique room ${label}: car in the lot`);
+      // Positive control: without this the case would pass on a page that has no room at all.
+      const room = await p.read(`({ mp: !!mmm.mp, on: mmm.mp?.choice.on, room: mmm.mp?.choice.room })`);
+      assert.deepEqual(room, { mp: true, on: true, room: 'test' }, `${label}: Drive with others is on from the saved choice`);
+      await waitForPage(p, looping, `Judique room ${label}: the loop starts with Drive with others on`, 60);
+      const state = await p.read(`({ snap: mmm.driveIn.snapshot(), dial: document.querySelector('#radio b')?.textContent ?? '' })`);
+      assert.equal(state.snap.panelHidden, false, `${label}: film controls show in a room`);
+      assert.ok(state.dial.includes('99.5'), `${label}: radio auto-tunes in a room (got ${state.dial})`);
+      await sleep(700);
+      if (touch) {
+        // The countdown and the final scores of a room game show where the film controls are.
+        for (const mark of ['class="roomCountdown"', 'id="gameResults"']) {
+          const shown = await p.read(`(() => {
+            const panel = document.getElementById('driveInPanel'), count = () => panel.getClientRects().length;
+            const probe = document.createRange().createContextualFragment('<div ${mark}>5</div>').firstElementChild;
+            document.body.append(probe); const during = count(); probe.remove(); return { during, after: count() };
+          })()`);
+          assert.deepEqual(shown, { during: 0, after: 1 }, `phone: film controls give way to ${mark} and come back`);
+        }
+      } else {
+        const cards = await p.read(`document.getElementById('mpCards')?.getBoundingClientRect().height ?? 0`);
+        assert.ok(cards >= 44, `desktop: room cards are on the page (height ${cards})`);
+      }
+      assert.equal(await p.read(overlap), 0, `${label}: film controls and room cards do not cover each other`);
+      await p.shot(join(out, `judique-room-${label}.png`));
+      await p.read(`document.querySelector('#driveInPanel .diView').click()`);
+      await sleep(700);
+      assert.equal(await p.read(`mmm.driveIn.snapshot().screenView && mmm.driveIn.snapshot().playing`), true, `${label}: Screen View works in a room`);
+      assert.equal(await p.read(`(document.getElementById('mpCards')?.getClientRects().length ?? 0)`), 0, `${label}: Screen View hides the room cards`);
+      await p.shot(join(out, `judique-room-${label}-screen.png`));
+    }
+    console.log('PASS Judique with Drive with others on: loop, controls, radio and Screen View on phone and desktop');
   } finally {
     await p.close();
   }

@@ -59,12 +59,14 @@ body:has(#settings.open) .driveInPanel,body:has(#pauseScreen:not([hidden])) .dri
 body:has(#bigMap:not([hidden])) .driveInPanel,body:has(#placesPanel:not([hidden])) .driveInPanel,
 body.indoorOn .driveInPanel,body.replaying .driveInPanel,body.bullPaintOn .driveInPanel{display:none!important}
 /* Screen View hides driving clutter so the big screen fills desktop and phone cleanly without leaving the world. */
-body.driveInView :is(#hud,#shiftHud,#stopHint,#mailScore,#mailButton,#cameraButton,#endShift,#photoTag,#gear,#placesButton,#bigMapButton,#placeArrival,#droneButton,#phoneHud,#pauseButton,#savePictureButton,#savePictureStatus,#miniMap,#relief,#roadConditionHud,#radio,#credit){display:none!important}
+body.driveInView :is(#hud,#shiftHud,#stopHint,#mailScore,#mailButton,#cameraButton,#endShift,#photoTag,#gear,#placesButton,#bigMapButton,#placeArrival,#droneButton,#phoneHud,#pauseButton,#savePictureButton,#savePictureStatus,#miniMap,#relief,#roadConditionHud,#radio,#credit,#mpCards){display:none!important}
 body.tcOn:not(.driveInView) .driveInPanel{
   bottom:auto;top:calc(62px + var(--phone-top-gap,6px) + var(--safe-top,env(safe-area-inset-top,0px)));
   padding:8px 10px;
 }
 body.tcOn:not(.driveInView) .driveInPanel .diFilms{display:none}
+/* A phone's film controls sit where a room shows its countdown and final scores: those come first. */
+body.tcOn:not(.driveInView):has(:is(.roomCountdown,#gameResults):not([hidden])) .driveInPanel{display:none!important}
 body.tcOn.driveInView .driveInPanel{
   bottom:max(10px,env(safe-area-inset-bottom,0px));top:auto;padding:8px 10px;
 }

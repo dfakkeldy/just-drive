@@ -135,6 +135,25 @@ export function driveInEnabled(
   return offered;
 }
 
+/** What the game is doing now, for driveInOpen(). */
+export interface DriveInMoment {
+  /** The player drives (not the drone, not the free camera). */
+  readonly driving: boolean;
+  readonly flipped: boolean;
+  /** Stopped, in a menu, indoors, at an ending or in the replay: something else has the screen. */
+  readonly screenTaken: boolean;
+  /** "Drive with others" is on. It stays on from an earlier visit, and a phone shows nothing while the room is empty. */
+  readonly room: boolean;
+}
+
+/**
+ * True when a drive-in may start its loop and show its film controls. A room does not close it:
+ * each driver watches their own film.
+ */
+export function driveInOpen(now: DriveInMoment): boolean {
+  return now.driving && !now.flipped && !now.screenTaken;
+}
+
 /** Convert site-local (u right, v into lot) to EPSG:2961 (east, north). */
 export function driveInLocalToEpsg(site: DriveInSiteSpec, u: number, v: number): { e: number; n: number } {
   // Right-handed basis: in = (inE, inN), right (+u) = (inN, -inE).

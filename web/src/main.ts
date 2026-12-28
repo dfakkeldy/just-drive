@@ -96,7 +96,7 @@ import { readMode } from './mode';
 import { readEra, areaInEra } from './era';
 import { FreeDrive, SceneryContact, quietInteriors, quietRelief, quietEndings, prepareExplore, exploreKey, watchPictureStatus } from './explore';
 import { placesFor, homePlaces, churchPlaces, westBayPlaces, areaPlaces } from './places';
-import { DRIVE_IN_BUILD_RANGE, driveInDistance, driveInEnabled, driveInPlaces, driveInSitesForArea } from './drive-in-rules';
+import { DRIVE_IN_BUILD_RANGE, driveInDistance, driveInEnabled, driveInOpen, driveInPlaces, driveInSitesForArea } from './drive-in-rules';
 import { DriveInSite } from './drive-in-site';
 import type { DriveIn } from './drive-in';
 import { PlacesUI } from './places-ui';
@@ -4669,7 +4669,10 @@ function frame(now: number) {
   airportDrag?.draw(vehicle, gamepad.device);
   if (driveInSite) {
     maybeLoadDriveIn();
-    const allowDriveInUi = driving && !vehicle.flipped && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !bullPaint?.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active && !noHud;
+    const allowDriveInUi = driveInOpen({
+      driving, flipped: vehicle.flipped, room: !!multiplayer?.choice.on,
+      screenTaken: scenePaused() || !!placesUI?.busy || !!bigMap?.busy || !!fleet?.busy || interiors.busy || !!bullPaint?.busy || endings.busy || !!sunSeeker || replay.active || noHud,
+    });
     let active: DriveIn | null = null;
     let bestDist = Infinity;
     for (const cinema of driveIns.values()) {

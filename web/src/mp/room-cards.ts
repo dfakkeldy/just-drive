@@ -87,7 +87,7 @@ export function fitRoomCards(): void {
   const box = home.getBoundingClientRect();
   const credit = document.getElementById('credit')?.getBoundingClientRect();
   const topBlocks = ['hud','shiftHud','miniMap','radio','pauseButton','placesButton','bigMapButton','gear','endShift','mpChip','gameResults','droneHints','photoTag'];
-  const bottomBlocks = ['mailButton','cameraButton','placeArrival','firedHud','mailCard','tripHud'];
+  const bottomBlocks = ['mailButton','cameraButton','placeArrival','firedHud','mailCard','tripHud','driveInPanel'];
   const visible = (id: string) => {
     const e = document.getElementById(id), b = e && !e.hidden && !e.classList.contains('inPanel') ? e.getBoundingClientRect() : null;
     return b?.width && b.height ? b : null;

@@ -42,6 +42,7 @@ function verifyAll(rules, siteMod, catalogue) {
     driveInEnabled,
     driveInLocalToWorld,
     driveInLoopPlaylist,
+    driveInOpen,
     driveInPlaces,
     driveInRadioLabel,
     driveInScreenHeading,
@@ -205,6 +206,14 @@ function verifyAll(rules, siteMod, catalogue) {
   assert.deepEqual(driveInRadioLabel(DRIVE_IN_SITES[0]), { dial: 'DRIVE-IN', name: DRIVE_IN_SITES[0].name });
   assert.deepEqual(driveInRadioLabel({ ...DRIVE_IN_SITES[0], radioDial: '99.1', radioName: 'Shore Rd FM' }), { dial: '99.1', name: 'Shore Rd FM' });
 
+  // 4c. When a drive-in is open: "Drive with others" never closes it (each driver watches their own film)
+  const free = { driving: true, flipped: false, screenTaken: false, room: false };
+  assert.equal(driveInOpen(free), true, 'open while driving alone');
+  assert.equal(driveInOpen({ ...free, room: true }), true, 'open with Drive with others on');
+  for (const shut of [{ driving: false }, { flipped: true }, { screenTaken: true }]) {
+    for (const room of [false, true]) assert.equal(driveInOpen({ ...free, room, ...shut }), false, `closed when ${JSON.stringify(shut)}`);
+  }
+
   // 5. Screen View camera framing across desktop, phone landscape, portrait phone, and ultra-narrow phone
   const concessionFront = DRIVE_IN_LOT.concession.v + DRIVE_IN_LOT.concession.d / 2 + 0.3;
   for (const [label, aspect] of [['desktop 16:9', 16 / 9], ['phone landscape', 844 / 390], ['phone portrait', 390 / 844], ['narrow phone', 0.28]]) {
@@ -300,6 +309,15 @@ if (existsSync(driveInScenePath)) {
   assert.ok(sceneSrc.includes("preload = 'none'"), 'drive-in.ts keeps preload=none until a film is chosen');
 }
 
+// 7c. main.ts names the room once, as `room` for driveInOpen(). A second mention would close the drive-in again.
+function checkRoomCall(mainSource) {
+  const block = /const allowDriveInUi =[\s\S]*?if \(active !== driveIn\)/.exec(mainSource)?.[0] ?? '';
+  assert.match(block, /driveInOpen\(\{[^}]*\broom: !!multiplayer\?\.choice\.on,/, 'main.ts passes the room to driveInOpen()');
+  assert.equal(block.match(/multiplayer/g)?.length, 1, 'main.ts does not close the drive-in for a room');
+}
+const mainSource = readFileSync(`${root}/web/src/main.ts`, 'utf8');
+checkRoomCall(mainSource);
+
 console.log('PASS drive-in rules, catalogue, site grading/solids, camera framing and offline isolation');
 
 // 8. Negative-control mutations: every mutant runs through the real verifyAll() / validate_catalogue() oracle and MUST throw!
@@ -387,6 +405,20 @@ if (process.argv.includes('--mutations')) {
     const m = await loadMutated(rulesPath, [['drive-in-rules.ts', 'const raw = (nowMs / 1000) + (Number.isFinite(offsetSec) ? offsetSec : 0);', 'const raw = nowMs / 1000;']]);
     assert.throws(() => verifyAll(m, siteProd, catalogue), /phase offset/, 'mutant 9 (clock offset ignored) must be killed by verifyAll');
   }
+  // Mutant 10: a room closes the drive-in again -> verifyAll must reject
+  {
+    const m = await loadMutated(rulesPath, [['drive-in-rules.ts', 'return now.driving && !now.flipped && !now.screenTaken;', 'return now.driving && !now.flipped && !now.screenTaken && !now.room;']]);
+    assert.throws(() => verifyAll(m, siteProd, catalogue), /open with Drive with others on/, 'mutant 10 (room closes the drive-in) must be killed by verifyAll');
+  }
+  // Mutant 11: main.ts closes the drive-in for a room, in any of three places -> checkRoomCall must reject
+  for (const [from, to] of [
+    ['replay.active || noHud,\n    });', 'replay.active || noHud,\n    }) && !multiplayer?.choice.on;'],
+    ['vehicle, allowDriveInUi,', 'vehicle, allowDriveInUi && !multiplayer?.choice.on,'],
+    ['screenTaken: scenePaused()', 'screenTaken: !!multiplayer?.choice.on || scenePaused()'],
+  ]) {
+    assert.ok(mainSource.includes(from), `mutation anchor missing in main.ts: ${from}`);
+    assert.throws(() => checkRoomCall(mainSource.replace(from, to)), /does not close the drive-in for a room/, 'mutant 11 (room term back in main.ts) must be killed');
+  }
   // Privacy guard: add_drive_in.py must refuse civic street addresses in public metadata
   assert.throws(() => {
     execFileSync('python3', ['-c', `import sys; sys.path.insert(0, '${root}/tools'); import add_drive_in as a; a.check_privacy('note', 'At 999 Sample Road')`], { stdio: 'pipe' });
@@ -394,5 +426,5 @@ if (process.argv.includes('--mutations')) {
   // Verify sources were never mutated on disk
   assert.equal(readFileSync(rulesPath, 'utf8'), rulesSource);
   assert.equal(readFileSync(sitePath, 'utf8'), siteSource);
-  console.log('PASS 9 drive-in mutations + privacy guard rejected by production verifyAll() and Python validators');
+  console.log('PASS 11 drive-in mutations + privacy guard rejected by production verifyAll() and Python validators');
 }
