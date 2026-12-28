@@ -257,6 +257,18 @@ if (existsSync(land + '/roads.json')) {
     assert.deepEqual(kit.withRoadSigns([prior])[0].at,[628161.38,5052128]);
     const revised = townStreets(roadLines,village,low,origin);
     assert.deepEqual(revised.withRoadSigns([prior])[0].at,[628161.38,5052128]);
+    const noSydney = townStreets(roadLines.filter(r=>r.name!=='Sydney Road'),village,low,origin);
+    const reversed = townStreets(data.roads.map(r=>r.name==='Sydney Road'?{...r,pts:[...r.pts].reverse()}:r),village,low,origin);
+    function junctionStops(plan) {
+      return plan.surfaces.filter(p=>p.street==='Granville Street' &&
+        [1684.6,1709].some(m=>Math.abs(p.station-m)<.01)).length;
+    }
+    for (const plan of [kit,revised]) assert.equal(junctionStops(plan),2);
+    for (const plan of [noSydney,reversed]) {
+      assert.equal(junctionStops(plan),0,'no paint for an unmatched approach');
+      assert.equal(plan.signs.filter(s=>s.road==='Granville Street'&&s.kind==='stop').length,signs.length-1);
+      assert.deepEqual(plan.withRoadSigns([prior])[0].at,[628118.92,5052133.44]);
+    }
     const absent = townStreets(roadLines.filter(r=>r.name!=='Granville Street'),village,low,origin);
     assert.equal(absent.withRoadSigns([prior])[0],prior);
     assert.equal(kit.signs.filter(q=>q.road==='Sydney Road' && q.kind==='stop').length,1);
@@ -358,7 +370,7 @@ if (existsSync(land + '/roads.json')) {
       c.dispose();
     }
     const roads = new Roads({ ...data, roads: roadLines }, village, terrain);
-    for (const plan of [kit,revised]) {
+    for (const plan of [kit,revised,noSydney,reversed]) {
       const signsInTown = resolveObservedSigns(roads.roads,village,true,plan.withRoadSigns(OBSERVED_ROAD_SIGNS));
       for (const q of signsInTown.filter(q=>q.entry.road==='Granville Street' || q.entry.road==='Sydney Road')) {
         const edge=plan.streetFinish.surface(q.x,q.z);

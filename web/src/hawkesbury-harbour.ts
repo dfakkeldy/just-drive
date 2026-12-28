@@ -1,5 +1,12 @@
 import type { Street } from './hawkesbury-survey';
 
+// Both hold lines and the westbound stop belong to the corrected Sydney
+// entrance. The eastbound stop is already in the road sign survey.
+export const sydneyStops: Required<Pick<Street, 'bars' | 'signs'>> = {
+  bars: [[1684.6,1],[1709,-1]],
+  signs: [[1710,-1,'stop',3.45]],
+};
+
 // The first Granville stretch starts at the causeway beside the rail span.
 // Positive offsets face the Strait. The old panoramas predate the white fence.
 export const harbour: Street[] = [{
@@ -70,10 +77,9 @@ export const harbour: Street[] = [{
     [2012,-1,8.1,31,-2],[2013,1,3.8,31,-3,true],[2031,1,4,32,-4,true],
     [2051,-1,8.1,30,0],[2118,-1,4.6,32,6],[2135,1,12.7,22,-1,true],
     [2361,-1,6.5,23,-2,true]],
-  crossings: [], zebras: [674.5,885], bars: [[868,1],[888,-1],[1218,1],[1235,-1],[1684.6,1],[1709,-1],[2227.7,1]],
+  crossings: [], zebras: [674.5,885], bars: [[868,1],[888,-1],[1218,1],[1235,-1],[2227.7,1]],
   signs: [[871,1,'stop',3.8],[886,-1,'stop',4.04],[962,-1,'warning',4.35,undefined,'stop-ahead'],
-    [1235,-1,'stop',3.65],[1294,-1,'warning',5.1,undefined,'stop-ahead'],
-    [1710,-1,'stop',3.45]],
+    [1235,-1,'stop',3.65],[1294,-1,'warning',5.1,undefined,'stop-ahead']],
   grates: [[238,-1],[252,-1],[283,-1],[318,-1],[405,-1],[472,-1],[552,-1],[588,-1],[607,-1],[625,-1],[662,-1],[736,-1],[787,-1],[836,-1],[866,-1],[899,-1],[936,-1],[969,-1],[1023,-1],[1086,-1],[1120,-1],[1161,-1],[1183,-1],[1214,-1],[1237,-1],[1285,-1],[1305,-1],[1331,-1],[1348,-1],[1369,-1],[1409,-1],[1443,-1],[1476,-1],[1535,-1],[1558,-1],[1572,-1],[1604,-1],[1631,-1],[1652,-1],
     [1685,-1],[1739,-1],[1774,-1],[1800,-1],[1839,-1],[1876,-1],[1912,-1],[1932,-1],[1957,-1],[1982,-1],[2019,-1],[2052,-1],[2093,-1],[2116,-1],[2154,-1]],
   lanterns: [[223,-5.6],[239,-5.56],[269,-5.46],[308.5,-5.53],[340,-5.48],[368,-5.6],

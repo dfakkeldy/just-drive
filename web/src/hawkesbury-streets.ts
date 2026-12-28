@@ -10,6 +10,7 @@ import { StreetField, edgesAt } from './hawkesbury-road-field';
 import { pineRidgeField } from './hawkesbury-ball-field';
 import { roadsideWalls } from './hawkesbury-verges';
 import { supplyCourt } from './hawkesbury-court';
+import { sydneyStops } from './hawkesbury-harbour';
 import { sydneyCorner, sydney } from './hawkesbury-sydney';
 import { eastEntrance } from './hawkesbury-entrances';
 
@@ -310,7 +311,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         }
       }
     }
-    for (const [m, travel, kind, offset, text, symbol] of street.signs ?? []) {
+    const approach = hasSydney && street.name === 'Granville Street' ? sydneyStops : undefined;
+    const posts = street.signs ?? [];
+    for (const [m, travel, kind, offset, text, symbol] of approach ? posts.concat(approach.signs) : posts) {
       const a = onLine(m - travel), b = onLine(m + travel);
       const bearing = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360;
       signs.push({ road: street.name, at: at(m, travel * offset), bearing, side: 1, kind, exact: true, text, symbol });
@@ -361,7 +364,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       for (let i = 0; i < 7; i++) band(m - 1.45, m + 1.45, i * 0.84 - 2.74, i * 0.84 - 2.3, 'white');
       band(m - 0.88, m + 0.88, 3.38, 4.02, 'tactile', 0.07);
     }
-    for (const [m, side] of street.bars ?? []) band(m - .24, m + .24, 0, 2.94 * side, 'white');
+    const bars = street.bars ?? [];
+    for (const [m, side] of approach ? bars.concat(approach.bars) : bars) band(m - .24, m + .24, 0, 2.94 * side, 'white');
     if (street === sydney) {
       for (const m of [7.1, 9.8]) band(m - .105, m + .105, -3, 3, 'white');
     }
