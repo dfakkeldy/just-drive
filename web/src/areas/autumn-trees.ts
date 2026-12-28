@@ -65,7 +65,7 @@ function foliage(c: CanvasRenderingContext2D, conifer: boolean) {
 
 // Use one sheet for both species. A phone keeps two branch layers from
 // the start. A third layer fades in close to the camera on full detail.
-function layers(conifer: boolean, count: number) {
+function layers(conifer: boolean, count: number, shrub = false) {
   const geometry = new THREE.BufferGeometry(), pos: number[] = [], uv: number[] = [];
   for (let i = 0; i < count; i++) {
     // The two main silhouettes keep their angle through a detail change.
@@ -73,7 +73,9 @@ function layers(conifer: boolean, count: number) {
     for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]]) {
       const r = (u * 2 - 1) * 1.12;
       pos.push(Math.cos(a) * r, v, Math.sin(a) * r);
-      uv.push((u + i % 2) * .5, (v + (conifer ? 0 : 1)) * .5);
+      // Start shrubs at the crown. Their instance height and pivot are also used by vehicle contact.
+      const t = shrub ? .31 + .69 * v : v;
+      uv.push((u + i % 2) * .5, (t + (conifer ? 0 : 1)) * .5);
     }
   }
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -85,7 +87,7 @@ function layers(conifer: boolean, count: number) {
   return geometry;
 }
 
-export function autumnTrees(low: boolean, sun: THREE.Color, sky: THREE.Color) {
+export function autumnTrees(low: boolean, sun: THREE.Color, sky: THREE.Color, shrubs = false) {
   const canvas = document.createElement('canvas');
   const size = low ? 256 : 512;
   canvas.width = canvas.height = size * 2;
@@ -97,6 +99,11 @@ export function autumnTrees(low: boolean, sun: THREE.Color, sky: THREE.Color) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.MeshBasicMaterial({ map, alphaTest: .39, side: THREE.DoubleSide });
+  const shapes = (count: number) => {
+    const list = [layers(false, count), layers(true, count)];
+    if (shrubs) list.push(layers(false, count, true));
+    return list;
+  };
   const colours = [0xc55024, 0xdb8631, 0xac7e38, 0xbe4224, 0x98382b, 0xcd8e3a, 0x8f8731, 0x788949];
   return {
     material,
@@ -111,9 +118,9 @@ export function autumnTrees(low: boolean, sun: THREE.Color, sky: THREE.Color) {
         Math.min(1.1, (sky.b + .2 * sun.b) / .914) * fill,
       );
     },
-    shapes: [layers(false, 2), layers(true, 2)],
-    near: low ? [] : [layers(false, 3), layers(true, 3)],
-    species: (kind: number) => Number(kind === 0 || kind === 3),
+    shapes: shapes(2),
+    near: low ? [] : shapes(3),
+    species: (kind: number, planted = false) => shrubs && planted && kind === 4 ? 2 : Number(kind === 0 || kind === 3),
     paint(colour: THREE.Color, kind: number, seed: number, cone: boolean) {
       colour.setHex(kind === 0 ? 0x648564 : kind === 2 ? colours[(seed * 3 + 1) % 8] :
         kind === 3 ? 0xb99a33 : kind === 4 ? 0x8c9041 : colours[seed % colours.length]);

@@ -32,7 +32,7 @@ assert.ok(sites.every((b) => b.buildingId === undefined || b.buildingId === b.id
 // The porch house and the house on D.R.'s Lane find their surveyed boxes in the full list and take them out of the drawing.
 {
   const main = fs.readFileSync(`${process.env.MMM_ROOT}/web/src/main.ts`, 'utf8');
-  const uses = main.split('\n').filter((line) => /\bbuildingList\b/.test(line));
+  const uses = main.split('\n').filter((line) => /\b(?:buildingList|roofList)\b/.test(line));
   const allowed = [/^const buildingList\b/, /new Buildings\(buildingList,/, /buildingSites\(buildingList \?\? \[\]\)/, /new Animals\(roads, terrain, buildingList,/, /createTestPark\(terrain, yardSite, LOW, buildingList \?\? \[\]\)/,
     // The 1884 scene clears trees under every roof: one record per building and the further blocks of a large one, never a wing.
     /new HistoryScene\(terrain, roads, streams, roofSites\(buildingList \?\? \[\]\), ground\)/,
@@ -44,7 +44,9 @@ assert.ok(sites.every((b) => b.buildingId === undefined || b.buildingId === b.id
     /^const portHoodGasBox = .*\? PortHoodGasSite\.find\(buildingList\) : null;$/,
     // The camera drone keeps over every drawn roof: each wing and block has its own height, and none of them is counted.
     // The boxes Mabou's main street, Prince Street, Blackstone Road, Brook Village and Port Hood gas station replace are left out; their own roofs come from mabouMain.roofAt, princeSite.roofBoxes, blackstoneSite.roofBoxes, brookVillageSite.roofBoxes and portHoodGasSite.roofBoxes.
-    /^const boxRoofAt = roofHeights\(ERA\.modern && buildingList \? drawnWithout\(mabouSite \? mabouSite\.drawn\(buildingList\) : buildingList, princeBox, blackstoneBox, brookVillageBoxes\?\.store \?\? null, brookVillageBoxes\?\.church \?\? null, portHoodGasBox\) : \[\], manifest\.village, EXAG, SEA_LEVEL\);/,
+    // The Judique yard groups and the relocated workshop supply measured roofs. Keep both uses of the full list explicit.
+    /^const roofList = villageSite && buildingList \? buildingList\.filter\(villageSite\.keepRoof\) : buildingList;$/,
+    /^const boxRoofAt = roofHeights\(ERA\.modern && roofList \? drawnWithout\(mabouSite \? mabouSite\.drawn\(roofList\) : roofList, princeBox, blackstoneBox, brookVillageBoxes\?\.store \?\? null, brookVillageBoxes\?\.church \?\? null, portHoodGasBox\) : \[\], manifest\.village, EXAG, SEA_LEVEL\);$/,
     // The drawing: less the porch house, the house on D.R.'s Lane, the Prince Street house, the Blackstone Road house, Brook Village, the Port Hood gas station and the places Mabou's main street models (all stay properties).
     /^const drawnBuildings = buildingList \? drawnWithout\(buildingList, porchBox, drLaneBox, princeBox, blackstoneBox, brookVillageBoxes\?\.store \?\? null, brookVillageBoxes\?\.church \?\? null, portHoodGasBox\) : buildingList;$/,
     // The public wharves keep clear of every surveyed footprint, wings included (footprints only, nothing is counted).

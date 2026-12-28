@@ -7,6 +7,14 @@ import {open,sleep} from './cdp.mjs';
 // Keep the original 19 meshes, plus one painted batch per new building.
 const CEILING={desktop:{triangles:19500,meshes:19},low:{triangles:10600,meshes:19}};
 const PLACES=['church','music','hall','mansard','store','garage','cottage','lodge','fireHall','metalHall'];
+const CENTRAL=['kelticBend','kelticSouthLawns','gardenLawns','highwayLawns','lauchlinLawns','hallLawns','orchard'];
+const EAST=['hallLawns','orchard','poplars','birches','eastLawns'];
+const YARDS=new Set([...CENTRAL,...EAST].map(name=>'judique-'+name));
+const OUTER={
+ riverBend:{at:[1126.7,1517.6,320],roofs:[[1067.3,1598.8],[1162.2,1571.8]]},
+ hillClearing:{at:[1154,3390,304],roofs:[[1138.6,3403.3],[1129.9,3382.6]]},
+ cedarLane:{at:[1819,3635,11],roofs:[[1830.6,3675.4],[1812.3,3659.2]]},
+};
 const [out,...urls]=process.argv.slice(2);
 // Load the northern pair and the playing field independently of the starting village.
 for(const source of urls.filter(url=>new URL(url).searchParams.get('area')==='judique')){
@@ -18,6 +26,16 @@ for(const source of urls.filter(url=>new URL(url).searchParams.get('area')==='ju
  field.searchParams.set('at','617495,5081472,165');
  field.searchParams.set('name','field-'+field.searchParams.get('name'));
  urls.push(field.href);
+ const hill=new URL(source);
+ hill.searchParams.set('at','617397,5083246,111');
+ hill.searchParams.set('name','hill-'+hill.searchParams.get('name'));
+ urls.push(hill.href);
+ for(const [yard,{at:[e,n,h]}] of Object.entries(OUTER)){
+  const lane=new URL(source);
+  lane.searchParams.set('at',[617000+e,5080000+n,h].join(','));
+  lane.searchParams.set('name',yard+'-'+lane.searchParams.get('name'));
+  urls.push(lane.href);
+ }
 }
 for(const url of urls){
  const page=await open(url);
@@ -27,8 +45,11 @@ for(const url of urls){
   await page.navigate(url);
   const params=new URL(url).searchParams,name=params.get('name');
   if(params.get('area')==='judique'){
-   const north=name.startsWith('north-'),field=name.startsWith('field-');
-   const ready=north?'mmm.village?.northDone':field?'mmm.village?.fieldDone':'mmm.village?.done';
+   const north=name.startsWith('north-'),field=name.startsWith('field-'),hill=name.startsWith('hill-');
+   const yard=Object.keys(OUTER).find(k=>name.startsWith(k+'-'));
+   const required=yard?[yard]:hill?['hillsdaleJunction']:north?[]:field?EAST:CENTRAL;
+   const gate=yard||hill?'!!mmm.village':north?'mmm.village?.northDone':field?'mmm.village?.fieldDone':'mmm.village?.done';
+   const ready=gate+' && document.documentElement.dataset.mmmReady==="true" && '+JSON.stringify(required)+'.every(k=>mmm.village.group.getObjectByName("judique-"+k))';
    for(let i=0;i<180&&!await page.read(ready);i++)await sleep(500);
    assert.ok(await page.read(ready),name+' nearby places built');
    const state=await page.read(`(()=>{const v=mmm.village,places={};let meshes=0,triangles=0;const maps=new Set();
@@ -36,6 +57,50 @@ for(const url of urls){
     return {places,meshes,triangles,maps:maps.size,solids:v.site.solids.length,counted:v.triangles};})()`);
    console.log(name,'measured',JSON.stringify(state));
    const level=params.get('q')==='low'?'low':'desktop',c=CEILING[level];
+   const roofCheck=async points=>page.read(`(()=>{
+    const v=mmm.village;
+    return ${JSON.stringify(points)}.map(([e,n])=>{
+     const {x,z}=v.site.world(e,n),h=v.roofAt(x,z),ground=mmm.terrain.constructionHeightAt(x,z);
+     return h===-Infinity?null:h-ground;
+    });
+   })()`);
+   if(yard){
+    const {roofs,at}=OUTER[yard];
+    assert.deepEqual(Object.keys(state.places),['judique-'+yard]);
+    assert.equal(state.meshes,1);
+    assert.equal(state.counted,state.triangles);
+    assert.ok(state.triangles<=(level==='low'?440:800));
+    const surveyed=[...roofs,at].map(([e,n])=>[617000+e,5080000+n]);
+    const heights=await roofCheck(surveyed);
+    assert.ok(heights[0]>3.3&&heights[1]>4.5&&heights[2]===null, 'roofs and clear road at '+yard);
+    const contacts=await page.read(`(()=>{
+     const v=mmm.village;
+     return ${JSON.stringify(surveyed)}.map(([e,n])=>{
+      const {x,z}=v.site.world(e,n),car={x,z,vx:0,vz:0,speed:0,heading:0};
+      v.resolveSolids(car);
+      return Math.hypot(car.x-x,car.z-z)>0.1;
+     });
+    })()`);
+    assert.deepEqual(contacts,[true,true,false],'contact limited to buildings at '+yard);
+    assert.deepEqual(page.errors,[]);
+    await page.shot(out+'/'+name+'.png');
+    continue;
+   }
+   if(hill){
+    assert.deepEqual(Object.keys(state.places),['judique-hillsdaleJunction']);
+    assert.equal(state.meshes,1);
+    assert.ok(state.triangles<=(level==='low'?340:750));
+    const h=await roofCheck([[617430.3,5083267.5],[617478.3,5083230.6],[617398,5083245]]);
+    assert.ok(h[0]>=5.5&&h[1]>7&&!h[2],'Hillsdale roof heights and open side road');
+    const hit=await page.read(`(()=>{
+     const v=mmm.village,{x,z}=v.site.hillsdale,car={x,z,vx:0,vz:0,speed:0,heading:0};
+     v.resolveSolids(car);return Math.hypot(car.x-x,car.z-z);
+    })()`);
+    assert.ok(hit>0.1,'the corner house blocks the vehicle even beyond village reach');
+    assert.deepEqual(page.errors,[]);
+    await page.shot(out+'/'+name+'.png');
+    continue;
+   }
    if(north){
     assert.deepEqual(Object.keys(state.places).sort(),['judique-shop','judique-workshop']);
     assert.equal(state.meshes,2);
@@ -44,17 +109,43 @@ for(const url of urls){
     assert.equal(await page.read('mmm.village.group.children.filter(o=>o.isMesh).length'),0);
     const hits=await page.read(`(()=>{
      const site=mmm.village.site;
-     return [[617148.34,5082552.54],[617196.8,5082736.18]].map(([e,n])=>{
+     return [[617148.34,5082552.54],[617170.85,5082729.26],[617196.8,5082736.18]].map(([e,n])=>{
       const {x,z}=site.world(e,n),car={x,z,heading:0,vx:0,vz:0,speed:0};
       mmm.village.resolveSolids(car);
       return Math.hypot(x-car.x,z-car.z)>0.1;
      });
     })()`);
-    assert.deepEqual(hits,[true,true]);
+    assert.deepEqual(hits,[true,true,false]);
+    const roofs=await roofCheck([[617170.85,5082729.26],[617196.8,5082736.18]]);
+    assert.ok(roofs[0]>5.6&&roofs[1]===null,'measured barrel roof and open lot');
     assert.deepEqual(page.errors,[]);
     await page.shot(out+'/'+name+'.png');
     continue;
    }
+   const yards=Object.entries(state.places).filter(([name])=>YARDS.has(name));
+   for(const [name,g] of yards)assert.equal(g.meshes,1,name+' one paint batch');
+   const yardTriangles=yards.reduce((n,[,g])=>n+g.triangles,0);
+   assert.ok(yardTriangles<=(level==='low'?4650:9200),'landscaped yard budget');
+   assert.equal(state.counted,state.triangles);
+   // The surveyed poplars and birches are native trees. Check their actual world transforms.
+   const planted=await page.read(`(()=>{
+    const s=mmm.village.site,trees=mmm.trees;
+    const wanted=${JSON.stringify(field?[[506,1486],[631,1511],[703,1520],[502,1501]]:[[194,1342],[254,1462.6],[16.7,1492.3],[210,1569]])};
+    const nearby=[];
+    for(const t of trees.contactTiles.values())if(t!=='loading')for(const b of t.batches){
+     for(let i=0;i<b.matrices.length;i+=16)nearby.push([b.matrices[i+12],b.matrices[i+14],b.matrices[i+13],b.matrices[i+5]]);
+    }
+    return wanted.map(([e,n])=>{
+     const {x,z}=s.world(617000+e,5080000+n);
+     const found=nearby.filter(([u,v])=>Math.hypot(u-x,v-z)<0.03);
+     const tree=s.planting.find(p=>Math.hypot(p.x-x,p.z-z)<.03);
+     const ground=mmm.terrain.heightAt(x,z);
+     return found.length===1&&tree&&ground!==null&&Math.abs(found[0][2]-ground+.25)<.05&&Math.abs(found[0][3]-tree.height)<.01;
+    });
+   })()`);
+   assert.deepEqual(planted,[true,true,true,true],'one tree or shrub with its ground pivot and visible height');
+   const tops=await roofCheck(field?[[617593.5,5081520],[617694.66,5081544]]:[[617195.6,5081351.8],[617326.96,5081488.85]]);
+   assert.ok(tops.every(h=>h>3.5),'the drone sees the roofs that are drawn');
    const fieldHouse=state.places['judique-fieldHouse'];
    if(fieldHouse){
     assert.equal(fieldHouse.meshes,1);
@@ -75,26 +166,26 @@ for(const url of urls){
     await page.shot(out+'/'+name+'.png');
     continue;
    }
-   assert.deepEqual(Object.keys(state.places).filter(p=>p!=='judique-fieldHouse').sort(),PLACES.map(p=>`judique-${p}`).sort());
+   assert.deepEqual(Object.keys(state.places).filter(p=>p!=='judique-fieldHouse'&&!YARDS.has(p)).sort(),PLACES.map(p=>`judique-${p}`).sort());
    for(const [place,s] of Object.entries(state.places))assert.ok(s.meshes>=1&&s.meshes<=5,`${place}: one mesh per pattern`);
-   assert.ok(state.triangles<=c.triangles,`${level} triangles ${state.triangles} > ${c.triangles}`);
+   assert.ok(state.triangles-yardTriangles<=c.triangles,`${level} triangles ${state.triangles} > ${c.triangles}`);
    // Each new frontage gets a single batch. The original six keep their own draw limit.
    for(const key of ['judique-cottage','judique-lodge','judique-fireHall','judique-metalHall'])assert.equal(state.places[key].meshes,1);
-   const original=state.meshes-4-(fieldHouse?.meshes??0);
+   const original=state.meshes-yards.length-4-(fieldHouse?.meshes??0);
    assert.ok(original<=c.meshes,`${level} original meshes ${original}`);
    for(let i=0;i<100&&await page.read('mmm.terrain.paved?.pending');i++)await sleep(100);
-   const lots=await page.read(`[[617335,5081425],[617291,5081411],[617283,5081429],[617405,5081491],[617117,5081639]].map(([e,n])=>{
+   const lots=await page.read(`[[617335,5081425],[617291,5081411],[617283,5081429],[617405,5081491],[617117,5081639],[617307,5081449],[617327,5081453],[617249,5081453]].map(([e,n])=>{
     const {x,z}=mmm.village.site.world(e,n);return mmm.terrain.paved.lotClassAt(x,z);
    })`);
-   assert.deepEqual(lots,[1,2,0,2,0],'hall, gravel drive, ditch, north drive and fork on the live terrain');
+   assert.deepEqual(lots,[1,2,0,2,0,0,2,1],'hall, ditch, drives, mansard fork, orchard, corrected entrance and loop');
    const wiring=await page.read(`(()=>{
     const p=mmm.props,site=mmm.village.site,data=p.data;
     const span=[...p.cells.values()].flatMap(c=>c.wires).some(w=>w.b!==undefined&&
       data.poles[w.a].road===39&&data.poles[w.a].n===6&&data.poles[w.b].road===39&&data.poles[w.b].n===8);
-    const ends=data.serviceDrops.filter(d=>[1,2,8,10,65,958,982,988].includes(d.building));
+    const ends=data.serviceDrops.filter(d=>[1,2,8,10,65,236,249,251,267,277,283,291,294,299,303,306,318,327,328,925,934,941,943,945,947,948,951,952,958,982,988].includes(d.building));
     return [data.poles.some(t=>site.excludesPole(t.x,t.y)),span,ends.filter(d=>d.ground===null).length];
    })()`);
-   assert.deepEqual(wiring,[false,true,8],'the forecourt stays open, the line spans it and all eight wires end on the models');
+   assert.deepEqual(wiring,[false,true,31],'the forecourt stays open, the line spans it and all 31 wires end on the models');
    assert.equal(state.counted,state.triangles);assert.equal(await page.read(`mmm.village.group.children.filter(c=>c.isMesh).length`),0,'the shader keepers go once every place is built');assert.ok(state.maps<=6,'paint, four patterns and store sign');
    const signCheck=await page.read(`(()=>{
     const v=mmm.village,signMeshes=[];
@@ -108,7 +199,7 @@ for(const url of urls){
    assert.ok(signCheck.texts.includes('WAYNE’S'),'WAYNE’S drawn onto store sign canvas');
    assert.ok(!signCheck.texts.some(t=>/\bICE\b/i.test(t)||/Judique General Store/i.test(t)),'no ICE or old store name drawn');
    if(level==='low'){const desktop=JSON.parse(readFileSync(`${out}/desktop.json`,'utf8'));
-    for(const p of PLACES.map(p=>'judique-'+p))assert.ok(state.places[p].triangles<desktop.places[p].triangles,`${p}: LOW is simpler`);}
+    for(const p of [...PLACES,...CENTRAL].map(p=>'judique-'+p))assert.ok(state.places[p].triangles<desktop.places[p].triangles,`${p}: LOW is simpler`);}
    // The car is set just inside the end of every fifth solid (strips of one building share their ends), as a car arrives.
    // The replaced baked boxes are not drawn: a fake list with one box on each spot and one 7 m away keeps only the far ones.
    const kept=await page.read(`(()=>{const spots=[[617126.6,5081683.9],[617075,5081537],[617029.3,5081588.6],[617145.3,5081641.7],[617107.2,5081472.6],[617181.4,5081286]];

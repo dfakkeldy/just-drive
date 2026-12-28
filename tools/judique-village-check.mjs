@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
-import {APRONS,JudiqueVillageSite, CORNER_SLACK, VILLAGE_PLACES, VILLAGE_ITEMS, CHURCH_WALL, toMap} from '../web/src/judique-village-site.ts';
+import {APRONS,JudiqueVillageSite, CORNER_SLACK, VILLAGE_PLACES, VILLAGE_ITEMS, CHURCH_WALL, toMap, yardPoints} from '../web/src/judique-village-site.ts';
+import {HOUSES, YARDS, approachTrees, mapPoint, outerYards, yardNames, yardDrives} from '../web/src/judique-village-yards.ts';
 import {JUDIQUE_STORE_NAME} from '../web/src/judique-counter-rules.ts';
 import {JUDIQUE_STORE_SIGN_TEXT, buildPlace, drawStoreSign} from '../web/src/judique-village.ts';
 import {ROAD_EDGES, HEDGE_THICK, drawnSolids, edgeKind, fenceSegments, fenceSolids, nearestPoint, distance} from '../web/src/cemetery-rules.ts';
@@ -11,13 +12,19 @@ import {pushOut} from '../web/src/parked.ts';
 import {Paved} from '../web/src/paved.ts';
 import {paintShapes} from '../web/src/road-paint-rules.ts';
 import {RoadPaint} from '../web/src/road-paint.ts';
+import {resolveObservedSigns} from '../web/src/road-signs.ts';
 const read=file=>JSON.parse(readFileSync(file));
 const manifest=read('data/baked/areas/judique/manifest.json'),site=new JudiqueVillageSite(manifest.village);
 const baked=read('data/baked/areas/judique/buildings.json').buildings,roads=read('data/baked/areas/judique/roads.json').roads;
 const rawProps=read('data/baked/areas/judique/props.json'),adjusted=site.adjustProps(rawProps);
 assert.equal(adjusted.mailboxes,rawProps.mailboxes);
 assert.equal(adjusted.communityBoxes,rawProps.communityBoxes);
-assert.deepEqual(adjusted.poles.map(p=>[p.road,p.n,p.x,p.y]),rawProps.poles.map(p=>[p.road,p.n,p.x,p.y]));
+assert.deepEqual(adjusted.poles.map(p=>[p.road,p.n,p.x,p.y]),rawProps.poles.map(p=>
+ p.road===97&&p.n===2?[97,2,617306.32,5081433.13]:[p.road,p.n,p.x,p.y]),'only the guardrail pole moves');
+const span=adjusted.poles.filter(p=>p.road===97&&[1,2,3].includes(p.n)).sort((a,b)=>a.n-b.n);
+assert.equal(span.length,3);
+for(const q of [span[0],span[2]])assert.ok(Math.hypot(q.x-span[1].x,q.y-span[1].y)<80,'both power spans still join');
+assert.ok(distance([span[1].x,span[1].y],nearestPoint([span[1].x,span[1].y],...VILLAGE_ITEMS.hallBarrier))<0.5);
 const excluded=adjusted.poles.filter(p=>site.excludesPole(p.x,p.y));
 assert.equal(excluded.length,1);
 const [pole]=excluded,hasPole=(p,d)=>p.road===d.road&&p.n===d.n;
@@ -27,7 +34,7 @@ assert.equal(neighbours.length,2);
 assert.ok(Math.hypot(neighbours[0].x-neighbours[1].x,neighbours[0].y-neighbours[1].y)<80,'Props can join the span over the garage');
 assert.deepEqual(adjusted.poles.filter((p,i)=>p!==rawProps.poles[i]).map(p=>[p.light,p.transformer]),[[true,true],[true,false]]);
 const aimed=adjusted.serviceDrops.filter((d,i)=>d!==rawProps.serviceDrops[i]);
-assert.deepEqual(aimed.map(d=>d.building).sort((a,b)=>a-b),[1,2,8,10,65,958,982,988]);
+assert.deepEqual(aimed.map(d=>d.building).sort((a,b)=>a-b),[1,2,8,10,65,236,249,251,267,277,283,291,294,299,303,306,318,327,328,925,934,941,943,945,947,948,951,952,958,982,988]);
 assert.deepEqual(adjusted.serviceDrops.map(d=>[d.building,d.road,d.n]),rawProps.serviceDrops.map(d=>[d.building,d.road,d.n]));
 
 // 1. Exactly the six surveyed boxes (ten records with their wings) are replaced, by position, whatever their IDs.
@@ -35,21 +42,107 @@ const gone=baked.filter(b=>!site.buildings(baked).includes(b)).map(b=>b.id).sort
 assert.deepEqual(gone,[4,8,10,42,65,958,1115,1116,1118,1119]);
 const renumbered=baked.map(b=>({...b,id:b.id+5000,...(b.buildingId===undefined?{}:{buildingId:b.buildingId+5000})}));
 assert.deepEqual(site.buildings(renumbered).map(b=>[b.x,b.y]),site.buildings(baked).map(b=>[b.x,b.y]));
-// The seven newer sites remain properties. Only their generic drawing leaves the scene.
+// The additional sites remain properties. Only their generic drawing leaves the scene.
 const display=site.buildings(baked,true);
-assert.deepEqual(baked.filter(b=>!display.includes(b)).map(b=>b.id).sort((a,b)=>a-b),[1,2,11,268,289,982,988]);
+assert.deepEqual(baked.filter(b=>!display.includes(b)).map(b=>b.id).sort((a,b)=>a-b),[1,2,11,236,249,251,252,267,268,272,277,283,289,291,294,299,303,306,318,327,328,338,925,934,935,938,941,943,945,947,948,951,952,982,988,996,1001]);
 assert.deepEqual(site.buildings(renumbered,true).map(b=>[b.x,b.y]),display.map(b=>[b.x,b.y]));
 for(const [name,p] of Object.entries(VILLAGE_PLACES)){
  const near=baked.filter(b=>Math.hypot(b.x-p.replaces[0],b.y-p.replaces[1])<=6);
  assert.ok(near.length>=1,`${name}: a baked box still stands on its spot`);
- // The model's own footprint covers the baked box's centre.
+ if(name==='workshop'){
+  const front=toMap(p,p.rects[0][1],0);
+  assert.ok(distance(front,[617182.8,5082726.4])<0.1,'the vault now faces the lot from its far edge');
+  for(const [e,n,blocked] of [[p.e,p.n,true],[...p.replaces,false],[617220,5082720,false]]){
+   const {x,z}=site.world(e,n),car={x,z,vx:0,vz:0,speed:0,heading:0};
+   pushOut(car,site.solids);
+   assert.equal(Math.hypot(car.x-x,car.z-z)>0.01,blocked,'contact at the new vault and the old yard');
+  }
+  continue;
+ }
+ // The other models cover the baked centre.
  const local=[(near[0].x-p.e),(near[0].y-p.n)],a=p.az*Math.PI/180,x=local[0]*Math.sin(a)+local[1]*Math.cos(a),z=local[0]*Math.cos(a)-local[1]*Math.sin(a);
  assert.ok(p.rects.some(r=>x>=r[0]-1&&x<=r[1]+1&&z>=r[2]-1&&z<=r[3]+1),`${name}: model covers the baked box`);
 }
 
 // 2. Nothing solid stands on a road: every solid's corners keep clear of every mapped carriageway near the village.
-const near=roads.filter(r=>r.pts.some(([e,n])=>Math.abs(e-617150)<500&&Math.abs(n-5082000)<1000));
+const near=roads.filter(r=>r.pts.some(([e,n])=>Math.abs(e-617960)<1260&&Math.abs(n-5082400)<1640));
 const roadGap=(e,n)=>Math.min(...near.flatMap(r=>r.pts.slice(1).map((q,i)=>distance([e,n],nearestPoint([e,n],r.pts[i],q))-r.halfWidth)));
+// One breakaway stop sign per approach. The road-sign renderer owns the post and face.
+const signRoads=near.map(r=>({...r,pts:r.pts.map(q=>{const {x,z}=site.world(...q);return [x,z];})}));
+const stops=resolveObservedSigns(signRoads,manifest.village,true).filter(s=>s.entry.kind==='stop');
+assert.ok(!Object.values(YARDS).some(y=>y.items.some(p=>p.kind==='stop')),'no fixed duplicate of a breakaway sign');
+for(const [road,e,n,bearing] of [[61,113.6,1504.4,79],[61,141.3,1259.4,79],[62,113.6,1587.7,255],
+ [62,227,1437,175],[49,406.4,3248.5,291],[97,143,1419,260]]){
+ const at=site.world(...mapPoint(e,n));
+ const matches=stops.filter(s=>Math.hypot(s.x-at.x,s.z-at.z)<15);
+ assert.equal(matches.length,1,'one stop on the approach at '+[e,n]);
+ const [s]=matches;
+ assert.equal(s.roadId,road);
+ assert.ok(Math.cos(s.yaw+bearing*Math.PI/180)>0.99,'sign faces incoming traffic');
+ assert.ok((s.x-s.cx)*Math.cos(s.yaw)-(s.z-s.cz)*Math.sin(s.yaw)>0,'sign is on the right');
+ assert.ok(roadGap(s.x+manifest.village[0],manifest.village[1]-s.z)>=0.5,'sign clears the road');
+}
+assert.equal(site.keepRoof({x:617196.8,y:5082736.18}),false,'no drone obstacle over the former workshop');
+assert.equal(site.keepRoof({x:617207.8,y:5082736.18}),true,'unrelated roof untouched');
+for(const name of outerYards){
+ for(const key of YARDS[name].buildings){
+  const p=HOUSES[key];
+  assert.equal(p.replaces,undefined,key+' is scenery only');
+  assert.ok(!display.some(b=>Math.hypot(b.x-p.e,b.y-p.n)<12),key+' has no existing building');
+ }
+ for(const [e,n] of yardPoints(name)){
+  const {x,z}=site.world(e,n);
+  assert.ok(site.outerBounds.some(([x0,z0,x1,z1])=>x>=x0&&x<=x1&&z>=z0&&z<=z1),name+' can block vehicles');
+ }
+}
+assert.equal(site.planting.length,approachTrees.length+yardNames.reduce((n,id)=>n+YARDS[id].planting.length,0));
+// Check tree trunks against the same custom footprints and surviving properties the driver sees.
+const looks=read('web/src/property-looks/judique.json').overrides;
+const footprints=[...Object.values(VILLAGE_PLACES),...Object.values(HOUSES),
+ ...display.filter(b=>!looks[b.id]?.gone).map(b=>({e:b.x,n:b.y,az:b.axisDeg,
+  rects:[[-b.length/2,b.length/2,-b.width/2,b.width/2]]}))];
+for(const tree of site.planting){
+ const e=tree.x+manifest.village[0],n=manifest.village[1]-tree.z;
+ const key=[Math.floor((e-manifest.origin[0])/256),Math.floor((manifest.origin[1]-n)/256)].join('_');
+ assert.ok(manifest.trees.tiles.includes(key),'native planted tree has a source tile at '+[e,n]);
+ assert.ok(roadGap(e,n)>=0.8,'tree on a carriageway at '+[e,n]);
+ assert.ok(tree.radius>0&&tree.height>0&&Number.isFinite(tree.colour));
+ for(const p of footprints){
+  const angle=p.az*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+  const x=(e-p.e)*s+(n-p.n)*c,z=(e-p.e)*c-(n-p.n)*s;
+  assert.ok(!p.rects.some(([a,b,u,v])=>x>=a&&x<=b&&z>=u&&z<=v),'tree inside building at '+[e,n]);
+ }
+}
+assert.deepEqual(yardNames.flatMap(n=>YARDS[n].buildings).sort(),Object.keys(HOUSES).sort(),'every yard building drawn exactly once');
+for(const name of yardNames){
+ const probes=yardPoints(name);
+ for(const key of YARDS[name].buildings){
+  const p=HOUSES[key];
+  assert.ok(probes.some(([e,n])=>e===p.e&&n===p.n));
+  if(p.replaces){
+   const matches=baked.filter(b=>distance([b.x,b.y],p.replaces)<6);
+   assert.equal(matches.length,1,key+' has a unique baked site');
+   assert.ok(!display.includes(matches[0])&&site.buildings(baked).includes(matches[0]),key+' retains the property');
+  }
+  const {x,z}=site.world(p.e,p.n),car={x,z,heading:0,vx:0,vz:0,speed:0};
+  pushOut(car,site.solids);
+  assert.ok(Math.hypot(x-car.x,z-car.z)>0.1,key+' blocks the car');
+ }
+}
+// No painted entrance cuts across a public lane. Include the wide corners where a drive flares out.
+for(const {ring} of yardDrives){
+ const streets=near.filter(r=>r.name);
+ for(const [j,p] of ring.entries()){
+  const q=ring[(j+1)%ring.length],steps=Math.ceil(distance(p,q));
+  for(let i=0;i<steps;i++){
+   const a=p.map((x,k)=>x+(q[k]-x)*i/steps);
+   for(const r of streets)for(let k=1;k<r.pts.length;k++){
+    if(Math.abs(r.pts[k][0]-a[0])>25||Math.abs(r.pts[k][1]-a[1])>25)continue;
+    assert.ok(distance(a,nearestPoint(a,r.pts[k-1],r.pts[k]))>=r.halfWidth,'drive crosses '+r.name+' at '+a);
+   }
+  }
+ }
+}
 // The road paint follows the paved sections only. One centre stripe on Keltic, two elsewhere.
 const paint=read('web/src/observed-road-paint.json').streets;
 for(const low of [false,true]){
@@ -86,21 +179,55 @@ try{
   reads.push(name);
   return new Response(readFileSync(folder+name));
  };
- const samples=[[617171,5081287,1],[617333,5081425,1],[617291,5081411,2],[617283,5081429,0],
-   [617117,5081639,0],[617125,5081647,1],[617125,5081635,1],[617307,5081449,2],[617405,5081491,2]];
+ const samples=[[617171,5081287,1],[617333,5081425,1],[617291,5081411,2],[617283,5081429,0],[617307,5081433,0],
+   [617117,5081639,0],[617125,5081647,1],[617125,5081635,1],[617307,5081449,0],[617327,5081453,2],[617405,5081491,2],
+   [617249,5081453,1],[617277,5081449,1],[617493,5081481,1],[617583,5081527,2],[617687,5081527,2],
+   [617125,5081319,1],[617125,5081379,1],[617125,5081355,0],
+   [618067,5081551,2],[618111,5081541,2],[618151,5083405,2],[618819,5083657,2],[618851,5083645,2]];
  for(const [e,n,value] of samples){
   const x=(e-index.origin[0]-1)/2,y=(index.origin[1]-n-1)/2;
   const data=await paved.treeMask(Math.floor(x/128)+'_'+Math.floor(y/128));
   assert.equal(data[(y%128)*128+x%128],value,'tree mask at '+[e,n]);
  }
- paved.update(0,0);
- for(let i=0;i<100&&paved.pending;i++)await new Promise(resolve=>setTimeout(resolve,10));
- assert.equal(paved.pending,0);
- assert.ok(reads.length>0&&reads.every(name=>index.tiles.includes(name)),'a local drive never requests a missing tile');
+ const masks=new Map();
+ const classAt=async (e,n)=>{
+  const x=Math.floor((e-index.origin[0])/2),y=Math.floor((index.origin[1]-n)/2),key=Math.floor(x/128)+'_'+Math.floor(y/128);
+  if(!masks.has(key))masks.set(key,await paved.treeMask(key));
+  return masks.get(key)?.[(y%128)*128+x%128]??0;
+ };
+ for(const p of site.planting){
+  const e=p.x+manifest.village[0],n=manifest.village[1]-p.z;
+  assert.equal(await classAt(e,n),0,'no planted tree in the drive at '+[e,n]);
+ }
+ for(const p of Object.values(YARDS).flatMap(y=>y.items)){
+  const [e,n]=mapPoint(p.e,p.n);
+  if(p.kind==='skip')continue; // The skip stands on a hard parking pad.
+  if(p.kind==='culvert'){
+   const t=p.az*Math.PI/180;
+   for(const s of [-1,1])assert.equal(await classAt(e+s*p.half*Math.sin(t),n+s*p.half*Math.cos(t)),0,'culvert mouth is outside the drive at '+[e,n]);
+  }else if(p.kind==='hedge'||p.kind==='fence'){
+   const t=p.az*Math.PI/180,c=Math.cos(t),s=Math.sin(t),steps=Math.ceil(p.half*8);
+   for(let i=0;i<=steps;i++)for(const z of [-p.width,0,p.width]){
+    const x=(2*i/steps-1)*p.half;
+    assert.equal(await classAt(e+x*s+z*c,n+x*c-z*s),0,p.kind+' crosses driveway at '+[e,n]);
+   }
+  }else assert.equal(await classAt(e,n),0,p.kind+' stays off the drive at '+[e,n]);
+ }
+ for(const [e,n] of [[330,1451],[329,1456],[325,1465],[319,1481]]){
+  assert.equal(await classAt(617000+e,5080000+n),2,'a continuous gravel entrance opposite the hall');
+  const {x,z}=site.world(...mapPoint(e,n)),car={x,z,heading:Math.PI*1.9,vx:0,vz:0,speed:0};
+  pushOut(car,site.solids);
+  assert.equal(Math.hypot(car.x-x,car.z-z),0,'the car can drive between the pole and the verge');
+ }
+ // The atlas follows the car. Centre it on each approach before reading the actual uploaded mask.
  for(const [e,n,value] of samples){
   const {x,z}=site.world(e,n);
+  paved.update(x,z);
+  for(let i=0;i<100&&paved.pending;i++)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(paved.pending,0);
   assert.equal(paved.lotClassAt(x,z),value,'atlas at '+[e,n]);
  }
+ assert.ok(reads.length>0&&reads.every(name=>index.tiles.includes(name)),'a local drive never requests a missing tile');
 }finally{globalThis.fetch=originalFetch;paved.texture.dispose();}
 // Check the actual trapezoids, including the two flared corners at the shoulder.
 for(const [name,[x0,x1,w0,w1,offset]] of Object.entries(APRONS)){
@@ -147,7 +274,7 @@ for(const s of site.solids){
  const ux=Math.sin(s.heading),uz=-Math.cos(s.heading),vx=Math.cos(s.heading),vz=Math.sin(s.heading);
  for(const i of [-0.9,-0.45,0,0.45,0.9])for(const j of [-0.9,0,0.9]){
   const x=s.x+ux*s.half*i+vx*s.halfWidth*j,z=s.z+uz*s.half*i+vz*s.halfWidth*j,car={x,z,vx:0,vz:0,speed:0,heading:0};
-  pushOut(car,[s]);assert.ok(Math.hypot(car.x-x,car.z-z)>0.01,`a car inside a solid at (${i},${j}) is pushed out`);
+  pushOut(car,[s]);assert.ok(Math.hypot(car.x-x,car.z-z)>0.01,`a car inside ${JSON.stringify(s)} at (${i},${j}) is pushed out`);
  }
  const d=s.halfWidth+3,far={x:s.x+vx*d,z:s.z+vz*d,vx:0,vz:0,speed:0,heading:0};
  pushOut(far,[s]);assert.ok(Math.hypot(far.x-s.x-vx*d,far.z-s.z-vz*d)<1e-9,'a car beside the solid is left alone');
@@ -331,6 +458,9 @@ try {
      const u=dx*Math.sin(a)+dn*Math.cos(a), across=dx*Math.cos(a)-dn*Math.sin(a);
      if(pos.getY(i)>3.5)tops.push({u,across,y:pos.getY(i)});
     }
+    if(place==='workshop')for(const z of [-1.55,-0.52,0.52,1.55])for(const y of [1.75,2.43]){
+     assert.equal(seen(16,z,-1,0,y),0x1d2427,'eight clear lights in the vault door');
+    }
     if(place==='shop')assert.ok(tops.some(t=>t.u>5.5&&Math.abs(t.across)<0.1&&t.y>8),'shop ridge projects over road-facing gable');
     else assert.ok(tops.some(t=>Math.abs(t.across)>1&&t.y>4)&&tops.some(t=>Math.abs(t.across)<0.1&&t.y>4.5),'workshop has curved shoulders and a central crown');
    }
@@ -363,6 +493,38 @@ try {
    if(place==='store'){orientation=measureSignOrientation(signs[0]);if(!low)desktopOrientation=orientation;}
    group.traverse(o=>{if(o.isMesh)o.geometry.dispose();});
   }
+  let yardTriangles=0,outerTriangles=0;
+  for(const name of yardNames){
+   const summer=buildPlace(name,site,()=>0,low),winter=buildPlace(name,site,()=>0,low,true);
+   const mesh=summer.children[0],snow=winter.children[0].geometry.attributes;
+   assert.equal(summer.children.length,1,name+' one merged mesh');
+   assert.equal(winter.children.length,1);
+   const count=mesh.geometry.attributes.position.count;
+   if(outerYards.includes(name))outerTriangles+=count/3;
+   else yardTriangles+=count/3;
+   const birch=YARDS[name].items.some(p=>p.kind==='paperBirch');
+   if(birch)assert.ok(count>snow.position.count,name+' loses its birch leaves in winter');
+   else assert.equal(count,snow.position.count,name+' keeps yard structures in winter');
+   assert.equal(snow.snowHeight.count,snow.position.count);
+   assert.ok(snow.snowHeight.array.some(h=>h>2)&&snow.snowHeight.array.some(h=>h===0));
+   for(const attributes of [mesh.geometry.attributes,snow])for(const a of Object.values(attributes))assert.ok(a.array.every(Number.isFinite));
+   for(const key of YARDS[name].buildings){
+    const model=HOUSES[key];
+    if(!model.wire)continue;
+    const drop=aimed.find(d=>d.groundX===model.e&&d.groundY===model.n);
+    assert.ok(drop&&drop.ground===null,key+' local ground anchor');
+    const pole=adjusted.poles.find(p=>hasPole(p,drop));
+    const pt=(e,n,h)=>{const p=site.world(e,n);return new THREE.Vector3(p.x,h,p.z);};
+    const end=pt(drop.x,drop.y,drop.height),origin=pt(pole.x,pole.y,6.71);
+    const ray=new THREE.Raycaster(origin,end.clone().sub(origin).normalize(),end.distanceTo(origin)-1);
+    const hit=ray.intersectObject(summer,true)[0];
+    assert.ok(hit&&hit.point.distanceTo(end)<0.22,key+' drop reaches the wall, gap '+hit?.point.distanceTo(end));
+   }
+   mesh.geometry.dispose();winter.children[0].geometry.dispose();
+  }
+  console.log(low?'LOW':'desktop','yard triangles',yardTriangles,'outer roads',outerTriangles);
+  assert.ok(outerTriangles<=(low?750:1300),'outer road budget');
+  assert.ok(yardTriangles<=(low?4650:9200),'yard budget');
   verifyStoreSign({textCalls:rec.textCalls,rectCalls:rec.rectCalls,signMeshesByPlace,orientation});
  }
  // Direct drawStoreSign check with a fresh canvas context.

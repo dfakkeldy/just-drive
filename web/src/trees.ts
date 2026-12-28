@@ -355,10 +355,17 @@ if (winterCover > 0.0) {
   vColor.xyz = mix(vColor.xyz, vec3(0.68, 0.75, 0.82), max(needleSnow, branchSnow) * winterCover);
 }`;
 
+/** Individually positioned trees on landscaped ground. Use the same tile, seasons and contact as the survey. */
+export interface PlantedTree {
+  x: number; z: number; height: number; radius: number;
+  kind: number; seed: number; colour: number;
+}
+
 /** Single trees, placed where the LiDAR found tree tops. They are drawn on the fine terrain tiles near the camera. */
 export class Trees {
   readonly group = new THREE.Group();
   private have = new Set<string>();
+  private planting = new Map<string, PlantedTree[]>();
   private tiles = new Map<string, TreeTile | 'loading'>();
   private decoded = new Map<string, DataView>();   // Keep late files until their fine ground is ready; never fetch twice.
   private retry = new Map<string, { at: number; tries: number }>();   // failed tiles and when to ask again
@@ -386,6 +393,7 @@ export class Trees {
     tiles: string[], private base: string, private terrain: Terrain, private detail = true,
     private excludes?: (east: number, north: number) => boolean, bareHardwoods?: boolean,
     private readonly autumn?: ReturnType<typeof autumnTrees>,
+    planting: readonly PlantedTree[] = [],
   ) {
     freezeLocalTransform(this.group);
     const cover = terrain.uniforms?.winterCover;
@@ -395,6 +403,14 @@ export class Trees {
     this.shapes = autumn?.shapes ?? Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, false));
     this.nearShapes = autumn?.near ?? (terrain.low || !detail ? [] : Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, true)));
     for (const t of tiles) this.have.add(t);
+    for (const tree of planting) {
+      const { origin, village } = terrain.manifest;
+      const i = Math.floor((village[0] + tree.x - origin[0]) / TILE);
+      const j = Math.floor((origin[1] - village[1] + tree.z) / TILE);
+      const key = `${i}_${j}`, row = this.planting.get(key) ?? [];
+      row.push(tree);
+      this.planting.set(key, row);
+    }
     this.material = autumn?.material ?? new THREE.MeshLambertMaterial({ vertexColors: true });
     this.material.onBeforeCompile = (shader) => {
       if (cover) shader.uniforms.winterCover = cover;
@@ -701,34 +717,38 @@ export class Trees {
       const kind=data.getUint8(o + 6);
       counts[this.autumn?.species(kind) ?? variantFor(kind, data.getUint8(o + 7), data.getUint8(o + 4) * 0.2)]++;
     }
+    // The authored trees belong inside the same clearings that suppress stray roof and lawn returns.
+    const plants = this.planting.get(key);
+    if (plants) for (const {kind, seed, height} of plants) {
+      counts[this.autumn?.species(kind, true) ?? variantFor(kind, seed, height)]++;
+    }
     if(audit.checked)this.coastAudit.set(key,audit);
     const meshes = this.shapes.map((g, v) => counts[v] ? new THREE.InstancedMesh(g, this.material, counts[v]) : null);
     const at = new Array<number>(this.shapes.length).fill(0);
     const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
     const scale = new THREE.Vector3();
-    for (const k of records) {
-      const o = k * RECORD;
-      const x = x0 + (data.getUint16(o, true) / 65536) * TILE, z = z0 + (data.getUint16(o + 2, true) / 65536) * TILE;
-      const h = data.getUint8(o + 4) * 0.2, r = Math.max(data.getUint8(o + 5) * 0.1, 0.6), kind = data.getUint8(o + 6), seed = data.getUint8(o + 7);
+    const place = (x: number, y: number, z: number, h: number, r: number, kind: number, seed: number, colour?: number) => {
       const v = seed / 255, v2 = ((seed * 73) & 255) / 255;
-      const y = grounded.get(k) ?? this.terrain.heightAt(x, z) ?? 0;
       const cone = kind === 0 || kind === 3;
       if (this.autumn) {
-        const width = Math.min(r, cone ? h * .19 + .42 : h * .36 + .6);
+        const shrub = colour !== undefined && kind === 4;
+        const width = shrub ? r : Math.min(r, cone ? h * .19 + .42 : h * .36 + .6);
         q.setFromAxisAngle(up, seed * 2.4);
         mat.makeRotationFromQuaternion(q).scale(scale.set(width, h, width)).setPosition(x, y - .25, z);
-        this.autumn.paint(col, kind, seed, cone);
-        const species = this.autumn.species(kind), mesh = meshes[species]!;
+        if (colour === undefined) this.autumn.paint(col, kind, seed, cone);
+        else col.setHex(colour);
+        const species = this.autumn.species(kind, colour !== undefined), mesh = meshes[species]!;
         mesh.setMatrixAt(at[species], mat);
         mesh.setColorAt(at[species]++, col);
-        continue;
+        return;
       }
       // Species proportions cap over-wide detections but still follow the measured radius.
       const rr = cone ? Math.min(r, 0.14 * h + 0.5) : kind === 2 ? Math.min(r, 0.16 * h + 0.6) : kind === 4 ? r : Math.min(r, 0.29 * h + 0.6);
       q.setFromAxisAngle(up, v * 6.283);
       mat.compose(new THREE.Vector3(x, y - 0.25, z), q, new THREE.Vector3(rr * (0.9 + 0.2 * v2), h, rr * (0.9 + 0.2 * v)));
       // Mid-October: most hardwoods have turned, some are still green, a few are already brown.
-      if (kind === 0) col.setRGB(0.045 + 0.03 * v, 0.11 + 0.045 * v, 0.065 + 0.018 * v);
+      if (colour !== undefined) col.setHex(colour);
+      else if (kind === 0) col.setRGB(0.045 + 0.03 * v, 0.11 + 0.045 * v, 0.065 + 0.018 * v);
       else if (kind === 3) col.setRGB(0.40 + 0.10 * v, 0.31 + 0.09 * v, 0.075 + 0.025 * v);
       else if (v2 > 0.85) col.setRGB(0.16 + 0.05 * v, 0.20 + 0.045 * v, 0.065);
       else if (v2 < 0.12) col.setRGB(0.25, 0.17, 0.09);
@@ -740,11 +760,20 @@ export class Trees {
         mesh.setMatrixAt(at[variant], mat);
         mesh.setColorAt(at[variant]++, col);
       }
+    };
+    for (const k of records) {
+      const o = k * RECORD;
+      const x = x0 + (data.getUint16(o, true) / 65536) * TILE, z = z0 + (data.getUint16(o + 2, true) / 65536) * TILE;
+      const h = data.getUint8(o + 4) * 0.2, r = Math.max(data.getUint8(o + 5) * 0.1, 0.6), kind = data.getUint8(o + 6), seed = data.getUint8(o + 7);
+      place(x, grounded.get(k) ?? this.terrain.heightAt(x, z) ?? 0, z, h, r, kind, seed);
+    }
+    if (plants) for (const p of plants) {
+      place(p.x, this.terrain.heightAt(p.x, p.z) ?? 0, p.z, p.height, p.radius, p.kind, p.seed, p.colour);
     }
     const populated: THREE.InstancedMesh[] = meshes.filter((mesh): mesh is NonNullable<typeof mesh> => mesh !== null);
     for (const mesh of populated) {
       if (this.autumn) {
-        mesh.name = mesh.geometry === this.shapes[0] ? 'Autumn hardwoods' : 'Autumn spruce';
+        mesh.name = mesh.geometry === this.shapes[0] ? 'Autumn hardwoods' : mesh.geometry === this.shapes[1] ? 'Autumn spruce' : 'Autumn shrubs';
         mesh.userData.shadowSet = true;
         mesh.castShadow = !this.terrain.low;
       }

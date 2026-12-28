@@ -1,0 +1,441 @@
+import type { LotPaint } from './paved';
+
+// Coordinates in metres east and north of a local grid point in Judique.
+export const mapPoint = (e: number, n: number): [number, number] => [617000 + e, 5080000 + n];
+type Rect = [number, number, number, number];
+type Point = [number, number];
+type Tree = 'maple' | 'red' | 'birch' | 'spruce' | 'pine' | 'poplar' | 'bush';
+// Native tree type, crown radius as a fraction of height, and foliage colour.
+export const treeForm: Record<Tree, [number, number, number]> = {
+  maple: [1, 0.37, 0x88a353], birch: [2, 0.29, 0x9eb459], red: [1, 0.35, 0xa24d40],
+  spruce: [0, 0.21, 0x5c7957], pine: [0, 0.31, 0x729253], poplar: [1, 0.104, 0x839c54], bush: [4, 0.83, 0x738342],
+};
+type Fixture = 'panels' | 'recycling' | 'fence' | 'paperBirch' | 'box' | 'cabinet' | 'hydrant' | 'skip' | 'hedge' | 'post' | 'culvert';
+export interface Plant { kind: Tree; e: number; n: number; size: number }
+export interface Item { kind: Fixture; e: number; n: number; az: number; half: number; width: number }
+const plant = (kind: Tree, e: number, n: number, size: number): Plant => ({ kind, e, n, size });
+function item(kind: Fixture, e: number, n: number, az = 80, half = 0.65, width = 0.4): Item {
+  return { kind, e, n, az, half, width };
+}
+
+// Place both pipe mouths in the ditch, outside the flared drive surface.
+const pipe = (e: number, n: number, half: number, az = 80) => item('culvert', e, n, az, half, 0.26);
+
+export interface YardBuilding {
+  e: number; n: number; az: number;
+  rects: Rect[];
+  replaces?: Point;
+  wire?: [number, number, number];
+}
+
+// The first rectangle is the main block. Additional ones are wings, porches or steps.
+// Keep the surveyed property for mail. Only its ordinary drawing and solid are replaced.
+function house(x: number, y: number, az: number, length: number, depth: number,
+  extensions: Rect[] = [], wire?: [number, number, number], replaces: Point | null = [x, y]): YardBuilding {
+  const [e, n] = mapPoint(x, y);
+  return { e, n, az, rects: [[-length / 2, length / 2, -depth / 2, depth / 2], ...extensions],
+    ...(replaces && { replaces: mapPoint(...replaces) }), wire };
+}
+
+export const HOUSES = {
+  redPorch: house(1067.3, 1598.8, 159, 14.8, 9.5, [[-7.4, 7.4, 4.75, 6.87], [7.4, 15.65, -4.75, 4.75]], undefined, null),
+  secondLane: house(1162.2, 1571.8, 123, 18, 11.5, [[-3.6, 2.64, 5.75, 7.8]], undefined, null),
+  cedarHome: house(1830.6, 3675.4, 16, 22.5, 11.4, [[-11.25, 0, -8.3, -5.7]], undefined, null),
+  cedarGarage: house(1812.3, 3659.2, 105, 9.3, 7.6, [], undefined, null),
+  oldGable: house(1129.9, 3382.6, 125, 8.7, 5.24, [], undefined, null),
+  whiteSteps: house(1138.6, 3403.3, 34, 15.4, 5.1, [[0.23, 4.75, 2.55, 4.27], [3.04, 4.69, 4.27, 6.34]], undefined, null),
+  hillShed: house(439, 3293.5, 111, 9.2, 6.6, [], undefined, null),
+  hillsdale: house(430.3, 3267.5, 200, 21, 9.9, [[-10.5, -3, 4.95, 6.9], [-6.6, -4.2, 6.9, 8.6], [6, 8, 4.95, 6.3]], undefined, [431.48, 3268.28]),
+  hillGable: house(478.3, 3230.6, 114, 15.8, 10, [[-7.9, -0.5, 5, 7.6]], undefined, [479.09, 3229.18]),
+  kelticGarage: house(47, 1473.7, 178, 16.5, 10.1, [[-8.25, -1.5, 5.05, 8.4]], undefined, null),
+  kelticPorch: house(49.8, 1452.1, 178, 15, 10.4, [[-7.5, -1, 5.2, 7.6], [-0.9, 7.5, 5.2, 7.3]], undefined, null),
+  northMobile: house(1.05, 1445.94, 96, 21.4, 4.95, [[-8, -2.4, 2.475, 4.4]], undefined, null),
+  southMobile: house(-1.76, 1423.3, 96, 21.6, 5.15, [[-8.6, -2, -4.42, -2.575]], undefined, null),
+  fenced: house(49.5, 1411.5, 173, 14, 10, [[-7, -0.25, 5, 7.25], [-0.25, 6.7, 5, 6.7]], undefined, null),
+  shortDeck: house(50.26, 1430.75, 174, 13, 10.2, [[-6.2, 0.55, 5.1, 7.6]], [-5.73, 5.1, 2.8]),
+  highEntry: house(52.09, 1394.51, 172, 10.1, 10.3, [[-1.8, -0.23, 5.15, 6.55]], [4.25, 5.15, 3.46]),
+  shrubLawn: house(12.04, 1394.31, 356, 11.1, 9.6, [[-1.67, -0.18, 4.8, 5.99]], [-5.55, 4.16, 2.73]),
+  raisedPorch: house(53.65, 1372, 177, 10.7, 10.4, [[-4.57, 0.3, 5.2, 7.6]], [-4.68, 5.2, 2.69]),
+  narrowPorch: house(56, 1352.5, 177, 11.4, 10, [[-4.2, 0.07, 5, 7.6]], [-4.83, 5, 2.69]),
+  stairEntry: house(14, 1348.26, 354, 12.3, 9.9, [[-0.35, 1.11, 4.95, 6.41]], [6.15, 4.14, 3.51]),
+  southCorner: house(62.55, 1275, 174, 14.7, 10.5, [[-7.35, -0.62, 5.25, 7.35], [-0.54, 1.15, 5.25, 6.7]], [-7.35, 4.19, 3.1]),
+  bend: house(4.09, 1491.25, 352, 17.2, 10.3, [[-3.6, 0, 5.15, 6.3]], [-8.6, 3.86, 2.66]),
+  charcoal: house(6.18, 1467.45, 352, 13.3, 9.7, [[-1.91, 1, 4.85, 6.7]], [-6.65, 3.53, 2.64]),
+  gableEnd: house(45.93, 1491.28, 176, 13.5, 10.25, [[-1.85, 1.45, 5.125, 6.9]], [6.75, 3.97, 2.63]),
+  slateWing: house(26.6, 1531.7, 87, 24, 11.1, [[-12, -2.2, -18, -5.55], [-5.6, -1, 5.55, 7.3]], [8.4, 5.55, 4.54], [26.6, 1536.82]),
+  musicAnnex: house(68.6, 1519.8, 90, 7.3, 6.5, [], undefined, null),
+  kelticSouth: house(65.2, 1306.7, 180, 19, 10.4, [[3.6, 9.5, 5.2, 7.9], [-4.6, 2.8, 5.2, 7]], undefined, null),
+  gardenHouse: house(207.9, 1595.2, 154, 12.1, 10.7, [[-2.2, 5.5, 5.35, 7.8]], [4.8, 5.35, 4.4]),
+  gardenPorch: house(219.83, 1568.12, 156, 19.8, 9.4, [[-9.9, -2.7, -8.4, -4.7], [-9.9, -2.7, 4.7, 5.9], [-2.7, 6, 4.7, 6.8]], [9.9, 3.95, 2.93]),
+  gardenCottage: house(246.74, 1513, 168, 9.7, 14.3, [[-4.85, 4.85, 7.15, 9]], [-3.68, 7.15, 2.66]),
+  gardenGable: house(233.1, 1536.3, 154, 10.5, 12, [[-5.1, 5.1, 6, 8]], [4.5, 6, 2.48]),
+  // The steep roof by the tall maples and the little red garage behind it are two different buildings.
+  serviceShop: house(201.3, 1295.1, 266, 12.4, 10.1, [], undefined, null),
+  dormer: house(195.6, 1351.8, 180, 8, 9.3, [[-3.7, 3.7, 4.65, 6.1]], undefined, null),
+  redGarage: house(232, 1359.5, 180, 8.7, 7.9),
+  trailer: house(177.32, 1386.98, 184, 21.7, 6.3, [[0, 6.2, 3.15, 5.45]]),
+  corner: house(252.22, 1473.3, 78, 13.3, 8.8, [[-6.2, 2, 4.4, 5.7], [-4.9, 5.6, -10.8, -4.4]], [-5.6, 5.7, 2.39]),
+  split: house(326.96, 1488.85, 81, 14.9, 10.8, [[-1.7, 0.6, 5.4, 6.7]], [6.6, 5.4, 3.48]),
+  doubleGarage: house(311.95, 1504.12, 80, 10.1, 12.6),
+  sage: house(349.5, 1491, 82, 13.5, 12.2, [[-1.8, 6.1, 6.1, 8]], [-5.9, 6.1, 2.82]),
+  greenRoof: house(392.6, 1496.62, 79, 16.2, 10.7, [[-2.6, 0, 5.35, 6.65]], [7.4, 5.35, 3.48]),
+  longHouse: house(431.71, 1492.49, 82, 21, 7.4, [[3.5, 8, 3.7, 5.6]]),
+  porch: house(542.5, 1511.5, 85, 13.2, 9.4, [[-2.1, 3.6, 4.7, 6.9], [-2.1, -0.8, 6.9, 8.4]], [-4.45, 4.7, 3.4]),
+  bungalow: house(593.5, 1520, 81, 14, 10, [[0.7, 7, 5, 6.2]], [6.3, 6.2, 3.4]),
+  brick: house(611.96, 1521.79, 81, 15.5, 10.5, [[4, 6.4, 5.25, 7]], [-6.9, 5.25, 2.78]),
+  band: house(659.24, 1528.59, 81, 14.2, 10, [[4.1, 6.4, 5, 7]], [6.8, 5, 2.79]),
+  blueDoor: house(694.66, 1544, 81, 17, 7, [[-8.5, -4.4, 3.5, 6.1], [-4.4, -1.1, 3.5, 5.7]]),
+} satisfies Record<string, YardBuilding>;
+export type House = keyof typeof HOUSES;
+
+// Follow the observed edge of the undergrowth. Leave breaks at the lanes and the open fields.
+function brush(...edge: Point[]): Plant[] {
+  const row: Plant[] = [];
+  for (let i = 1; i < edge.length; i++) {
+    const [x, y] = edge[i - 1], dx = edge[i][0] - x, dy = edge[i][1] - y;
+    const count = Math.ceil(Math.hypot(dx, dy) / 3.5);
+    for (let j = 0; j < count; j++) {
+      const t = (j + 0.5) / count, k = x + y + j * 3.71;
+      row.push(plant('bush', x + dx * t + 0.61 * Math.cos(k), y + dy * t + 0.53 * Math.sin(k), 3.05 + Math.cos(k * 1.36)));
+    }
+  }
+  return row;
+}
+
+export const approachTrees = [
+  // The east end of River Denys Road. There is a track in the break on the north side.
+  ...brush([819, 1538], [857, 1545], [902, 1552], [951, 1557], [988, 1561]),
+  ...brush([810, 1519], [856, 1526], [918, 1536], [969, 1543], [1018, 1542], [1053, 1532], [1107, 1513]),
+  // Hillsdale, opposite the white steps, past the cedar garage and around both rails.
+  ...brush([1120, 3334], [1137, 3350], [1161, 3385], [1190, 3433], [1228, 3495]),
+  ...brush([1167, 3428], [1199, 3480], [1227, 3528]),
+  ...brush([1797, 3630], [1845, 3622], [1869, 3618]),
+  ...brush([1909, 3626], [1938, 3623], [1958, 3629], [1976, 3642], [1990, 3658], [2003, 3676]),
+  ...brush([1908, 3609], [1940, 3605], [1965, 3612], [1988, 3629], [2005, 3648], [2019, 3669]),
+  // The trees above the two forecourts end before the long grass strip.
+  plant('maple', 145, 2538, 12), plant('birch', 151, 2542, 8.3), plant('bush', 153, 2536, 5),
+  plant('maple', 149, 2563, 8.8), plant('spruce', 139, 2559, 10.7), plant('spruce', 151, 2568, 11),
+  plant('bush', 157, 2565, 4.2), plant('maple', 161.5, 2568, 7), plant('bush', 165, 2534, 1.5),
+  plant('maple', 137, 2532, 13.7), plant('maple', 158, 2529, 10), plant('maple', 162, 2519, 10.4),
+  plant('pine', 211, 2686, 11.5), plant('maple', 205, 2687, 9.2), plant('spruce', 198, 2682, 11.3),
+  plant('maple', 198, 2691, 11.7), plant('birch', 188, 2696, 11.2), plant('pine', 180, 2699, 12.5),
+  plant('bush', 223, 2754, 3.7), plant('pine', 219, 2761, 7.5), plant('maple', 222, 2760, 9.7),
+  plant('spruce', 209, 2764, 12.4), plant('pine', 201, 2769, 12.5), plant('maple', 196, 2761, 9.2),
+];
+export const HALL_POLE = mapPoint(306.32, 1433.13);
+
+interface Yard {
+  buildings: House[];
+  planting: Plant[];
+  items: Item[];
+  // Mown areas and beds where the generated fences and tall grass would block the real view.
+  clear: Rect[];
+}
+
+// Each group shares a single paint mesh. The ground for the whole group must be ready before it is drawn.
+export const YARDS = {
+  riverBend: {
+    buildings: ['redPorch', 'secondLane'],
+    planting: [
+      plant('birch', 1029, 1558, 9.6), plant('birch', 1031.1, 1558.4, 10.6), plant('birch', 1032.6, 1558, 11.2),
+      plant('birch', 1043.1, 1554.8, 11.1), plant('birch', 1044.4, 1555.1, 12.3), plant('birch', 1046.4, 1555.3, 10.5),
+      plant('spruce', 1083, 1575, 14.96), plant('spruce', 1085, 1581, 13.85), plant('spruce', 1087, 1589, 15.3),
+      plant('maple', 1081, 1595, 16.3), plant('spruce', 1082, 1602, 14.5), plant('spruce', 1076, 1611, 17.5),
+      plant('maple', 1066, 1617, 13.6), plant('spruce', 1059, 1614, 13.9), plant('pine', 1056, 1618, 15.3),
+      plant('maple', 1123, 1546, 10.8), plant('spruce', 1129, 1551, 14.1), plant('pine', 1132, 1548, 9.6),
+      plant('bush', 1025, 1557, 2.9), plant('bush', 1029, 1555, 1.9), plant('bush', 1045, 1555, 1.7),
+      plant('bush', 1049, 1552, 1.32), plant('bush', 1052, 1553, 0.91), plant('birch', 1078, 1554, 11.4),
+      plant('maple', 1082, 1556, 14), plant('spruce', 1084, 1552, 13.5), plant('spruce', 1089, 1563, 12.6),
+      plant('spruce', 1079, 1548, 8.7), plant('bush', 1074, 1545, 3.7), plant('bush', 1077, 1544, 4.5),
+      plant('bush', 1081, 1544, 4.8), plant('bush', 1085, 1542, 3.6), plant('birch', 1086, 1543, 10.3),
+      plant('bush', 1091, 1538, 3.84), plant('bush', 1094, 1537, 2.4), plant('spruce', 1119, 1535, 8.9),
+      plant('spruce', 1124, 1533, 10.5), plant('maple', 1115, 1531, 10.7), plant('spruce', 1126, 1541, 12.7),
+    ],
+    items: [item('panels', 1044, 1629, 89, 7.4, 1.19), item('recycling', 1067.2, 1545.6, 111, 0.32, 0.31),
+      pipe(1063.55, 1545.5, 4.4, 110), item('box', 1098, 1531.8, 110)],
+    clear: [[1018, 1553, 1057, 1616], [1046, 1548, 1074, 1588], [1033, 1617, 1057, 1636],
+      [1099, 1530, 1111, 1553], [1106, 1546, 1128, 1567], [1120, 1556, 1154, 1592], [1138, 1546, 1180, 1593]],
+  },
+  cedarLane: {
+    buildings: ['cedarHome', 'cedarGarage'],
+    planting: [
+      plant('spruce', 1803, 3648.5, 12.8), plant('spruce', 1807, 3649, 10.4), plant('birch', 1810, 3651, 10.1),
+      plant('bush', 1808, 3645, 3.1), plant('bush', 1811, 3645, 2.8), plant('bush', 1804, 3646, 3.6),
+      plant('maple', 1825, 3648, 12), plant('maple', 1830, 3644.8, 9.7), plant('spruce', 1835, 3652, 13.1),
+      plant('birch', 1837, 3643, 8.3), plant('maple', 1841, 3646, 12.8), plant('spruce', 1838, 3639, 11.6),
+      plant('bush', 1858, 3638, 3.2), plant('bush', 1862, 3637, 3.78), plant('spruce', 1861, 3642, 12.5),
+    ],
+    items: [],
+    clear: [[1814, 3639, 1823, 3662], [1820, 3650, 1852, 3674], [1841, 3635, 1856, 3654]],
+  },
+  hillClearing: {
+    buildings: ['whiteSteps', 'oldGable'],
+    planting: [
+      plant('maple', 1134.5, 3394.5, 8.9), plant('birch', 1136.6, 3394.2, 7.6), plant('maple', 1126, 3408, 10.7),
+      plant('spruce', 1129, 3377, 13.6), plant('spruce', 1131, 3375, 11.7), plant('maple', 1132.8, 3389.3, 10.5),
+      plant('birch', 1136.8, 3388.25, 10.87), plant('bush', 1136, 3387, 2.11), plant('bush', 1133, 3375, 2.85), plant('bush', 1134, 3373, 2.5),
+      plant('bush', 1132, 3393, 3.5), plant('bush', 1137, 3392, 2.7), plant('bush', 1129, 3394, 3.1),
+      plant('birch', 1149, 3418, 10.4), plant('maple', 1158, 3416, 11.8), plant('spruce', 1154, 3413, 9.9),
+      plant('bush', 1158, 3411, 3.46), plant('bush', 1161, 3413, 3.2), plant('bush', 1155, 3414, 2.7),
+    ],
+    items: [],
+    clear: [[1132, 3395, 1156, 3411]],
+  },
+  hillsdaleJunction: {
+    buildings: ['hillsdale', 'hillGable', 'hillShed'],
+    planting: [
+      plant('birch', 439, 3250, 11.2), plant('maple', 444.2, 3243, 11.9), plant('spruce', 449.5, 3242.4, 13.5),
+      plant('birch', 450, 3237, 10.7), plant('maple', 456, 3234, 10.6), plant('spruce', 453, 3250, 13),
+      plant('maple', 449, 3262, 12), plant('bush', 423, 3254.1, 1.7), plant('bush', 421, 3263, 1.2),
+      plant('bush', 410, 3233.8, 3.3), plant('bush', 414, 3232, 3.8), plant('maple', 419, 3228.7, 7.7),
+      plant('bush', 423, 3226, 4.3), plant('maple', 428, 3225, 7.4), plant('bush', 432, 3224.4, 4),
+      plant('birch', 436, 3222, 8.8), plant('bush', 442, 3220.6, 3.6), plant('bush', 405, 3235.4, 2.3),
+      plant('spruce', 432.7, 3301, 9.3), plant('spruce', 436.1, 3306.3, 12.7), plant('spruce', 429.4, 3305, 10.4),
+      plant('maple', 448, 3257, 9.2), plant('maple', 480, 3219, 5.2), plant('maple', 493, 3215, 7.6),
+    ],
+    items: [],
+    clear: [[404, 3247, 435, 3283], [415, 3237, 438, 3253], [418, 3271, 446, 3292], [463, 3221, 498, 3241]],
+  },
+  kelticBend: {
+    buildings: ['bend', 'charcoal', 'gableEnd', 'slateWing', 'musicAnnex', 'kelticGarage', 'kelticPorch'],
+    planting: [
+      plant('maple', 16.7, 1492.3, 8.4), plant('maple', 13.3, 1499.6, 8.3), plant('maple', 8, 1502, 7.1),
+      plant('red', 14.1, 1476, 6.4), plant('spruce', 10, 1478, 6.1), plant('spruce', 14.4, 1473, 5.7),
+      plant('maple', 44, 1517, 6.2), plant('bush', 34, 1496, 1.21), plant('bush', 59.7, 1493, 2.8),
+      plant('bush', 60, 1498, 3.41), plant('bush', 68, 1489, 3.2), plant('spruce', 74, 1486, 6.8),
+    ],
+    items: [item('hedge', 17.8, 1485.6, 354, 7.8, 0.75), item('skip', 72.6, 1512.3, 89, 1.22, 0.74),
+      item('hydrant', 44.8, 1500, 0, 0.2, 0.2), item('box', 11.2, 1499.4, 0)],
+    clear: [[-6, 1463, 21, 1502], [28, 1465, 56, 1502], [12, 1510, 55, 1543], [50, 1509, 91, 1527]],
+  },
+  kelticSouthLawns: {
+    buildings: ['kelticSouth', 'northMobile', 'southMobile', 'fenced', 'southCorner',
+      'shortDeck', 'highEntry', 'shrubLawn', 'raisedPorch', 'narrowPorch', 'stairEntry'],
+    planting: [
+      plant('spruce', -15, 1456, 11.9), plant('maple', -11, 1453, 8.4), plant('birch', -16, 1447, 11.2),
+      plant('spruce', -16, 1439, 9.6), plant('maple', -21, 1434, 10.5), plant('spruce', -15, 1429, 12.6),
+      plant('pine', -18.5, 1422, 8.8), plant('spruce', -16.5, 1419, 7.3), plant('maple', 8.7, 1452, 6.3),
+      plant('spruce', 41, 1446, 6.4), plant('bush', 39, 1450, 1.65), plant('bush', 36, 1424, 1.95),
+      plant('bush', 21.4, 1391.2, 1.29), plant('bush', 20.3, 1394.5, 1.53), plant('bush', 22.4, 1396.7, 1.37),
+      plant('bush', 22, 1361, 3.2), plant('bush', 23, 1365, 3.1), plant('bush', 17.6, 1366, 3.5),
+      plant('spruce', 17.3, 1373, 8.6), plant('bush', 21.7, 1370, 3.91), plant('maple', 11.6, 1378.5, 8.3),
+      plant('bush', 20.8, 1337, 2.8), plant('bush', 16, 1339, 2.8), plant('bush', 12.5, 1338, 2.4),
+      plant('bush', 9.6, 1338, 2.2), plant('bush', 7, 1338, 2.1),
+      plant('bush', 42, 1303, 2), plant('maple', 47, 1310, 3.6), plant('bush', 48, 1314, 1.6),
+      plant('bush', 38.7, 1347, 1.6), plant('bush', 43.4, 1347, 1.4), plant('bush', 48.3, 1347, 1.8),
+      plant('bush', 35.6, 1367, 1.8), plant('bush', 43.1, 1375, 1.9), plant('red', 23.5, 1343, 5.1),
+      plant('spruce', 16, 1364, 9.2), plant('spruce', 21, 1372, 7.4), plant('maple', 15, 1380, 7.6),
+      plant('bush', 19, 1393, 2.1), plant('spruce', 22, 1399, 4.5),
+      // The south bend has low wet ground with a dense line of spruce behind it.
+      plant('spruce', 30, 1269, 9.61), plant('maple', 26, 1279.5, 9), plant('birch', 27.4, 1266.5, 8.2),
+      plant('bush', 33, 1267, 3.7), plant('bush', 38, 1260, 2.9), plant('bush', 42, 1253, 2.15),
+      plant('bush', 53, 1246, 3.3), plant('birch', 50, 1242, 6.2), plant('bush', 56.8, 1245, 2.55),
+      plant('bush', 66, 1245, 2.42), plant('bush', 76, 1244, 2.7), plant('bush', 89, 1245, 3.2),
+      plant('bush', 94, 1249, 2.9), plant('bush', 100, 1248, 2.76), plant('bush', 112, 1250, 2.2),
+      plant('spruce', 82, 1273, 12.7), plant('spruce', 87, 1276, 10.6), plant('spruce', 91, 1272, 13.3),
+      plant('spruce', 96, 1269, 8.8), plant('maple', 101, 1278, 9.6), plant('spruce', 105, 1272, 12.7),
+      plant('spruce', 115, 1277, 11.3), plant('spruce', 120, 1275, 10.2), plant('birch', 129, 1270, 8.9),
+      plant('bush', 83, 1264, 3.8), plant('bush', 87, 1262, 2.5), plant('bush', 91, 1264, 3.63),
+      plant('bush', 94.5, 1265, 3.8), plant('bush', 98, 1263, 3.2), plant('bush', 101, 1266, 4.3),
+      plant('bush', 104, 1264, 3.02), plant('bush', 109, 1267, 2.7), plant('bush', 123, 1270, 3.74),
+      plant('bush', 128, 1271, 4.2), plant('bush', 134, 1270, 3.83),
+    ],
+    items: [item('fence', 36.6, 1404.7, 173, 4.4, 0.09), item('box', 20, 1420.5, 2), item('box', 42, 1339, 0), item('box', 70, 1261, 91), pipe(35, 1391, 3.5, 176)],
+    clear: [[-13, 1414, 24, 1457], [32, 1375, 59, 1442], [8, 1388, 25, 1459], [35, 1320, 57, 1373], [41, 1267, 73, 1317], [5, 1307, 30, 1358]],
+  },
+  gardenLawns: {
+    buildings: ['gardenHouse', 'gardenPorch', 'gardenGable', 'gardenCottage'],
+    planting: [
+      plant('bush', 128, 1575, 2.2), plant('bush', 124, 1574, 2.4), plant('bush', 147, 1569, 1.86),
+      plant('maple', 170, 1585, 5.9), plant('red', 157, 1576, 3.7), plant('spruce', 152, 1570, 3.2),
+      plant('red', 185, 1552, 3.2), plant('maple', 192, 1596, 8.5), plant('maple', 204, 1603, 7.6),
+      plant('bush', 142, 1604, 2.6), plant('bush', 147, 1604, 3.5), plant('bush', 152, 1605, 2.7),
+      plant('bush', 157, 1605, 2.45), plant('maple', 166, 1604, 6.52), plant('maple', 219, 1550, 8.6),
+      plant('spruce', 230, 1526, 12), plant('spruce', 235, 1525, 11.7), plant('birch', 233, 1522, 7),
+      plant('bush', 206.4, 1574.5, 1.21), plant('bush', 211, 1577, 1.5), plant('bush', 210, 1569, 1.42),
+      plant('bush', 214.9, 1559.1, 1.3), plant('maple', 219, 1555, 7.4), plant('spruce', 225, 1552, 6.1),
+      plant('birch', 231.5, 1521.4, 8.9), plant('spruce', 244, 1525.5, 12.9), plant('spruce', 251, 1527, 13.8),
+      plant('bush', 234, 1496, 1.99), plant('bush', 236, 1496, 2.4), plant('spruce', 244, 1499, 12.8),
+      plant('maple', 252, 1497, 8.7), plant('spruce', 257, 1493, 9.9), plant('spruce', 266, 1500, 11.1),
+      plant('spruce', 258, 1525, 12.2), plant('spruce', 259, 1521, 13.4), plant('maple', 263, 1518, 10.6),
+      plant('maple', 266, 1507, 9.5), plant('birch', 273, 1513, 8.8), plant('bush', 257, 1500, 3.4),
+      plant('bush', 248, 1499, 2.6), plant('spruce', 252, 1500.5, 10.2), plant('spruce', 238, 1497, 9.9),
+      plant('bush', 211, 1564, 1.46), plant('bush', 211, 1566, 1.32), plant('bush', 209, 1573, 1.63),
+      plant('spruce', 235, 1491.4, 10.7), plant('maple', 239, 1463, 8.3), plant('maple', 239, 1454, 6.2),
+    ],
+    items: [item('hedge', 198.15, 1587, 154, 6.1, 0.79), item('hydrant', 177, 1585, 0, 0.2, 0.2)],
+    clear: [[181, 1587, 216, 1602], [206, 1551, 224, 1580], [217, 1524, 238, 1547], [224, 1498, 253, 1524]],
+  },
+  highwayLawns: {
+    buildings: ['dormer', 'redGarage', 'serviceShop', 'trailer'],
+    planting: [
+      plant('spruce', 104, 1398, 12.8), plant('spruce', 108, 1394, 11.7), plant('spruce', 114, 1395, 7.8),
+      plant('maple', 126, 1413, 8), plant('pine', 121, 1408, 8.6), plant('maple', 118, 1328, 8.7),
+      plant('bush', 128, 1375, 1.8), plant('bush', 122, 1375, 1.51), plant('bush', 116, 1375, 1.47),
+      plant('bush', 109, 1375, 1.3), plant('bush', 106, 1376, 1.2), plant('bush', 131, 1325, 1.5),
+      plant('maple', 194, 1342, 17), plant('maple', 199, 1339, 18), plant('maple', 194, 1336, 14),
+      plant('maple', 158, 1379, 4.6), plant('bush', 176, 1373, 2.8), plant('spruce', 183, 1371, 6.2),
+      plant('spruce', 169, 1401, 8.3), plant('pine', 194.5, 1387, 8.5), plant('red', 217.5, 1399, 10),
+      plant('bush', 187, 1372, 3.1), plant('bush', 192, 1372, 2.5), plant('bush', 198, 1372, 3.1),
+    ],
+    items: [item('hedge', 116.9, 1360.4, 88, 14.8, 0.68), item('hydrant', 162, 1406, 0, 0.2, 0.2), item('box', 179, 1407), pipe(150, 1366, 3.5, 176)],
+    clear: [[93, 1317, 138, 1406], [151, 1297, 192, 1321], [148, 1337, 202, 1376], [144, 1372, 193, 1408], [168, 1398, 184, 1411]],
+  },
+  lauchlinLawns: {
+    buildings: ['corner'],
+    planting: [
+      plant('red', 253.8, 1443.1, 5.8), plant('maple', 263.2, 1445.5, 5.2),
+      plant('birch', 254, 1462.6, 10), plant('bush', 260, 1451, 1.6), plant('red', 270.4, 1453.6, 7),
+      plant('maple', 278, 1454, 9), plant('spruce', 280, 1474, 12), plant('spruce', 275, 1476, 9.8),
+      plant('maple', 214, 1408, 9.5), plant('birch', 231, 1414, 7.8), plant('bush', 217, 1417, 2.1),
+    ],
+    items: [item('paperBirch', 244, 1441.5, 81, 0.3, 0.3), item('box', 248, 1421), pipe(279, 1443, 4.15), item('hydrant', 264, 1426, 0, 0.2, 0.2)],
+    clear: [[235, 1434, 285, 1478], [198, 1399, 265, 1426], [181, 1425, 226, 1476]],
+  },
+  hallLawns: {
+    buildings: ['split', 'doubleGarage', 'sage'],
+    planting: [
+      plant('pine', 288, 1453, 9), plant('birch', 294, 1468, 10), plant('maple', 284, 1472, 12),
+      plant('spruce', 304, 1474, 10.6), plant('spruce', 307, 1465, 9), plant('birch', 297, 1464, 8.5),
+      plant('maple', 294, 1451, 4.4), plant('maple', 301, 1454, 4.1), plant('maple', 307, 1455, 3.8),
+      plant('pine', 316, 1458, 10), plant('spruce', 312, 1462, 8.4), plant('spruce', 315, 1466, 9.5),
+      plant('bush', 313, 1457, 2.6), plant('bush', 310, 1461, 2), plant('bush', 319, 1459, 2),
+      plant('pine', 311, 1459, 7.4), plant('bush', 314, 1455, 3.1), plant('bush', 317, 1457, 3.4),
+      plant('maple', 299, 1471, 9), plant('birch', 280, 1467, 8.1),
+      plant('bush', 334, 1480, 1.55), plant('bush', 345, 1480, 1.4), plant('red', 352, 1479, 3.8),
+    ],
+    items: [item('post', 324.3, 1454.4, 0, 0.18, 0.18), item('box', 370.5, 1460), pipe(330, 1452, 4.65)],
+    clear: [[283, 1447, 321, 1485], [317, 1451, 375, 1489], [318, 1469, 326, 1493]],
+  },
+  orchard: {
+    buildings: ['greenRoof', 'longHouse'],
+    planting: [
+      plant('pine', 380, 1478, 7.2), plant('pine', 383, 1486, 7.6), plant('maple', 388, 1467.6, 6.8),
+      plant('maple', 396, 1470.5, 5.8), plant('maple', 389, 1479, 4.2), plant('maple', 430, 1474, 9.4),
+      plant('bush', 445, 1478, 3), plant('bush', 447, 1482, 3.6), plant('bush', 449, 1489, 3.2),
+      plant('bush', 401, 1470, 1.4),
+    ],
+    items: [pipe(405, 1465, 4.1), item('box', 424, 1470), item('hydrant', 428, 1456, 0, 0.2, 0.2)],
+    clear: [[373, 1462, 404, 1497], [400, 1466, 445, 1492], [445, 1471, 469, 1493], [377, 1429, 444, 1458]],
+  },
+  poplars: {
+    buildings: ['porch'],
+    planting: [
+      plant('spruce', 537, 1466, 12.4), plant('spruce', 541, 1463, 11.5),
+      plant('red', 479, 1496, 10.2), plant('red', 487, 1482, 3.9), plant('bush', 486, 1492, 3.7),
+      plant('bush', 502, 1501, 4.3), plant('bush', 508, 1500, 4.9), plant('bush', 514, 1500, 4.6),
+      plant('spruce', 504, 1500, 5), plant('spruce', 507, 1498, 5.9), plant('spruce', 511, 1499, 6.1),
+      plant('spruce', 514, 1497, 4.4), plant('birch', 494, 1507, 12.1), plant('maple', 494, 1516, 9.5),
+      plant('poplar', 506, 1486, 13.4), plant('poplar', 511, 1485, 14.1), plant('poplar', 514, 1488, 12.3),
+      plant('poplar', 515, 1493, 10.9), plant('poplar', 516, 1498, 12), plant('birch', 502, 1499, 11),
+      plant('bush', 534, 1490, 1.65), plant('birch', 553, 1496, 8), plant('maple', 556, 1506, 10.9),
+      plant('birch', 570, 1502, 10.4), plant('maple', 574, 1506, 12), plant('pine', 559, 1509, 9),
+    ],
+    items: [item('cabinet', 503.2, 1482.6, 81, 0.74, 0.51), pipe(522, 1484, 4.4)],
+    clear: [[468, 1474, 501, 1502], [496, 1480, 531, 1506], [526, 1484, 578, 1515], [513, 1441, 540, 1471]],
+  },
+  birches: {
+    buildings: ['bungalow', 'brick'],
+    planting: [
+      plant('bush', 605, 1511, 2.2), plant('bush', 612, 1511, 2.3),
+      plant('bush', 588, 1551, 3.4), plant('spruce', 576, 1527, 10.1), plant('birch', 578, 1517, 10.4),
+      plant('maple', 614, 1504.5, 8), plant('maple', 619.7, 1506, 9.4), plant('birch', 631, 1511, 8.8),
+      plant('maple', 637.6, 1510, 11), plant('birch', 644.6, 1512.2, 7.8), plant('bush', 630, 1507, 1.4),
+    ],
+    items: [item('paperBirch', 596.7, 1501.5, 79, 0.3, 0.3), item('box', 584, 1500), item('box', 629.6, 1506), pipe(626, 1503, 4.8)],
+    clear: [[578, 1495, 614, 1525], [610, 1501, 646, 1526], [579, 1519, 587, 1542]],
+  },
+  eastLawns: {
+    buildings: ['band', 'blueDoor'],
+    planting: [
+      plant('maple', 653, 1521, 8.3), plant('maple', 643, 1516, 9.4), plant('birch', 645, 1518, 10.1),
+      plant('pine', 678, 1521, 8.5), plant('spruce', 680, 1536, 10.2), plant('spruce', 673, 1537, 12),
+      plant('bush', 677, 1517, 3.9), plant('maple', 714, 1518, 7.5),
+      plant('birch', 649, 1518, 8.3), plant('red', 664, 1516.5, 7.4), plant('bush', 660, 1515, 2.2),
+      plant('bush', 665, 1514, 2.7), plant('maple', 676.5, 1515, 9.5), plant('birch', 681, 1525, 11),
+      plant('spruce', 680, 1532, 9.6), plant('maple', 703, 1520, 10), plant('birch', 710, 1524, 11.1),
+      plant('spruce', 713, 1531, 12), plant('maple', 717, 1527, 11.7), plant('bush', 708, 1516, 1.79),
+    ],
+    items: [item('box', 692, 1516), pipe(689, 1514, 4.65), pipe(670, 1511, 4.65)],
+    clear: [[647, 1506, 679, 1532], [678, 1512, 710, 1544]],
+  },
+} satisfies Record<string, Yard>;
+export type YardName = keyof typeof YARDS;
+export const outerYards = ['riverBend', 'hillClearing', 'cedarLane'] as const satisfies readonly YardName[];
+export const yardNames = Object.keys(YARDS) as YardName[];
+export const yardBuildings = Object.values(HOUSES) as YardBuilding[];
+
+// A sequence of cross-sections, with the half-width at each bend. The first section meets the shoulder.
+function drive(surface: 1 | 2, ...path: [number, number, number][]): LotPaint {
+  const left: Point[] = [], right: Point[] = [];
+  path.forEach(([e, n, half], i) => {
+    const [x0, y0] = path[Math.max(0, i - 1)], [x1, y1] = path[Math.min(path.length - 1, i + 1)];
+    const scale = half / Math.hypot(x1 - x0, y1 - y0);
+    const de = (y1 - y0) * scale, dn = (x0 - x1) * scale;
+    left.push(mapPoint(e - de, n - dn));
+    right.push(mapPoint(e + de, n + dn));
+  });
+  return { surface, ring: [...left, ...right.reverse()] };
+}
+
+export const yardDrives = [
+  // Entrances beyond the houses in the village. The climbing lane passes the garage and ends in a wider yard.
+  drive(2, [1062.75, 1544, 2.9], [1066.3, 1551.4, 1.93], [1073, 1566, 2.17], [1074.7, 1576, 3.54], [1073.1, 1584.2, 4.49]),
+  drive(2, [1103, 1529.5, 3.2], [1111, 1541, 2.04], [1122, 1553, 2.15], [1143, 1574, 2.27], [1159, 1591, 5.2]),
+  drive(2, [1155.3, 3401, 2.8], [1151, 3403.8, 2], [1146, 3407, 2.27]),
+  drive(2, [1816, 3641.5, 2.82], [1817.6, 3650, 1.8], [1820, 3659, 2.53], [1823, 3663, 2.4]),
+  drive(2, [1852.4, 3635.6, 2.93], [1851.2, 3644, 1.94], [1846, 3654, 2.34], [1837, 3663, 3.7]),
+  // The Hillsdale corner opens on both roads.
+  drive(2, [388, 3258.5, 3.3], [381, 3261.5, 2.2], [363, 3268, 2.2], [350, 3274, 3.1]),
+  drive(2, [432, 3236.8, 3.3], [433, 3244, 2.2], [439, 3267, 2.4], [445, 3276, 2.8]),
+  drive(2, [417, 3291, 3.4], [428, 3288, 2.4], [443, 3281, 2.4], [446, 3276, 2.8]),
+  drive(1, [463, 3221.4, 3.7], [466, 3227, 2.4], [472, 3233, 2.9]),
+  // Keltic and Lauchlin Drives.
+  drive(1, [20, 1496, 2.9], [13, 1495, 2.1], [8, 1496, 2.19]),
+  drive(2, [20, 1460, 2.65], [13, 1460, 1.8], [2, 1459, 2.1]),
+  drive(2, [55, 1500, 2.78], [55, 1490, 2.1], [56, 1480, 1.9]),
+  drive(1, [52, 1510, 3.3], [51, 1523, 2.45], [49, 1530, 5.5], [47, 1547, 6.5]),
+  drive(1, [41.4, 1297, 3.3], [45, 1297, 2.8], [59, 1300, 3.6]),
+  drive(2, [76, 1259, 3.1], [75, 1267, 2.2], [74, 1284, 2.15]),
+  drive(1, [30, 1320, 2.9], [22, 1320, 1.8], [8, 1319, 2.2]),
+  drive(2, [38, 1331, 2.65], [49, 1331, 1.8], [69, 1330, 2.4]),
+  drive(2, [37, 1344, 3], [44, 1344, 2.1], [63, 1343, 2.2]),
+  drive(2, [34, 1379, 2.8], [45, 1379, 2], [65, 1378, 1.85]),
+  drive(1, [33, 1414, 3.6], [44, 1415, 2.55]),
+  drive(2, [24, 1417, 2.4], [13, 1417, 2], [-10, 1418, 1.93]),
+  drive(2, [32, 1439, 2.84], [39, 1439, 2.1], [51, 1438, 1.85]),
+  drive(2, [23, 1442, 2.5], [15, 1442, 2.1], [11, 1442, 2]),
+  drive(2, [31, 1456, 2.7], [44, 1456, 2.1]),
+  drive(1, [30, 1478, 3.45], [44, 1478, 2.8]),
+  drive(2, [184, 1597, 2.8], [198, 1606, 2.4], [215, 1611, 3.8]),
+  drive(2, [197, 1576, 2.75], [209, 1580, 2], [228, 1586, 2.4], [234, 1573, 3.5]),
+  drive(2, [214, 1540, 2.77], [228, 1546, 2.2], [237, 1550, 2.3]),
+  drive(2, [224, 1514, 2.77], [232, 1517, 2], [248, 1520.8, 1.9]),
+  // Two asphalt lanes west of Highway 19. The southern one turns north behind the house.
+  drive(1, [139.5, 1321, 3.36], [132, 1319, 2.1], [88, 1319, 2.46], [86, 1324, 3.1], [86, 1346, 3.35]),
+  drive(1, [134.5, 1379.4, 3.53], [128, 1379.5, 1.93], [104, 1379, 1.93], [85, 1379, 2.45]),
+  drive(2, [175, 1413, 3.6], [174, 1405, 2.2], [173, 1396, 2.3]),
+  drive(1, [205, 1419, 3.1], [206, 1411, 2.1], [207, 1395, 2.4]),
+  drive(2, [253, 1426, 3.6], [254, 1414, 2.2], [256, 1388, 3]),
+  // Paved loop around the corner lawn. A spur continues past the east side of the house.
+  drive(1, [238, 1438, 2.65], [239, 1442, 2], [245, 1450, 2], [253, 1455, 2], [263, 1458, 2],
+    [270, 1457, 2.2], [276, 1452, 2.2], [280, 1440.4, 3]),
+  drive(1, [271, 1455, 3.6], [267, 1464, 2.5], [264, 1474, 2.2]),
+  drive(2, [230, 1485, 2.8], [236, 1486, 2], [253, 1485, 2.2]),
+  drive(2, [330.3, 1449.5, 3.85], [329, 1456, 2.38], [323.2, 1470, 2.5], [317, 1486, 3.2], [312, 1499, 5.2]),
+  drive(2, [368, 1456, 3.9], [364, 1463, 2.3], [361, 1487, 2.4], [359, 1498, 4]),
+  drive(2, [380, 1457, 3.5], [378, 1464, 2], [375, 1493, 2.5]),
+  drive(2, [405, 1461.8, 3.7], [405, 1470, 2.2], [403, 1492, 2.7], [403, 1507, 3.2]),
+  drive(2, [414, 1463.6, 3.1], [413, 1470, 1.8], [413, 1492, 2.7]),
+  drive(2, [460, 1471.6, 2.8], [460, 1478, 1.8], [458, 1495, 2.1]),
+  drive(1, [493, 1477.7, 3.2], [492, 1485, 2.1], [488, 1518, 2.5]),
+  drive(2, [501, 1479, 2.7], [500, 1488, 1.7], [498, 1518, 1.8]),
+  drive(2, [521, 1483, 3.5], [523, 1488, 1.9], [529, 1526, 2.1]),
+  drive(2, [531, 1474.7, 3.7], [531, 1466, 2.5], [535, 1438, 2.7], [543, 1420, 3.4], [556, 1404, 4]),
+  drive(2, [589, 1494.3, 3.3], [587, 1501, 2], [582, 1530, 2.1], [581, 1544, 4.6]),
+  drive(2, [626, 1500.6, 3.5], [626, 1508, 2.3], [623, 1521, 2.5], [634, 1526, 4.5]),
+  drive(2, [670, 1508.3, 3.3], [669, 1516, 2], [667, 1532, 2.6]),
+  drive(2, [689, 1511.9, 3.3], [688, 1519, 2.1], [684, 1545, 2.6]),
+  drive(2, [594, 1485, 3.4], [592, 1479, 2], [587, 1465, 2.6]),
+  drive(2, [572, 1483, 3.2], [573, 1476, 2], [576, 1452, 2.5]),
+];
