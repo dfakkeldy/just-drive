@@ -1,14 +1,20 @@
 // RUN=judique-village-browser.mjs VIEWS="mabou|x=1 desktop|area=judique&at=617128,5081470,350 low|area=judique&q=low&at=617128,5081470,350" tools/yard-shots.sh 1600 900
-// The heart of Judique (judique-village.ts): every place builds near the start on Highway 19, within its triangle and
+// The centre and north approach build separately on Highway 19, within their triangle and
 // draw ceilings for desktop and LOW, the replaced baked boxes are gone, and the solids block the real vehicle.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {open,sleep} from './cdp.mjs';
-// Measured on apple-check-host (17 Nov 2026): desktop 16,230 triangles in 18 meshes, LOW 8,794 in 18.
-// Raised mesh ceiling 18 -> 19 (+1 mesh, +2 triangles) for the WAYNE’S front gable sign on judique-store.
+// Keep the original 19 meshes, plus one painted batch per new building.
 const CEILING={desktop:{triangles:19500,meshes:19},low:{triangles:10600,meshes:19}};
-const PLACES=['church','music','hall','mansard','store','garage'];
+const PLACES=['church','music','hall','mansard','store','garage','cottage','lodge'];
 const [out,...urls]=process.argv.slice(2);
+// Load the northern pair independently so the test does not inherit central buildings.
+for(const source of urls.filter(url=>new URL(url).searchParams.get('area')==='judique')){
+ const north=new URL(source);
+ north.searchParams.set('at','617206,5082644,15');
+ north.searchParams.set('name','north-'+north.searchParams.get('name'));
+ urls.push(north.href);
+}
 for(const url of urls){
  const page=await open(url);
  try {
@@ -17,17 +23,40 @@ for(const url of urls){
   await page.navigate(url);
   const params=new URL(url).searchParams,name=params.get('name');
   if(params.get('area')==='judique'){
-   for(let i=0;i<180&&!await page.read('mmm.village?.done');i++)await sleep(500);
-   assert.ok(await page.read('mmm.village?.done'),'every Judique place built');
+   const north=name.startsWith('north-');
+   const ready=north?'mmm.village?.northDone':'mmm.village?.done';
+   for(let i=0;i<180&&!await page.read(ready);i++)await sleep(500);
+   assert.ok(await page.read(ready),name+' nearby places built');
    const state=await page.read(`(()=>{const v=mmm.village,places={};let meshes=0,triangles=0;const maps=new Set();
     for(const g of v.group.children.filter(c=>!c.isMesh)){let m=0,t=0;g.traverse(o=>{if(o.isMesh){m++;t+=o.geometry.attributes.position.count/3;maps.add(o.material.map?.uuid??'paint');}});places[g.name]={meshes:m,triangles:t};meshes+=m;triangles+=t;}
     return {places,meshes,triangles,maps:maps.size,solids:v.site.solids.length,counted:v.triangles};})()`);
    console.log(name,'measured',JSON.stringify(state));
    const level=params.get('q')==='low'?'low':'desktop',c=CEILING[level];
+   if(north){
+    assert.deepEqual(Object.keys(state.places).sort(),['judique-shop','judique-workshop']);
+    assert.equal(state.meshes,2);
+    assert.equal(state.triangles,state.counted);
+    assert.ok(state.triangles<=(level==='low'?700:1400));
+    assert.equal(await page.read('mmm.village.group.children.filter(o=>o.isMesh).length'),0);
+    const hits=await page.read(`(()=>{
+     const site=mmm.village.site;
+     return [[617148.34,5082552.54],[617196.8,5082736.18]].map(([e,n])=>{
+      const {x,z}=site.world(e,n),car={x,z,heading:0,vx:0,vz:0,speed:0};
+      mmm.village.resolveSolids(car);
+      return Math.hypot(x-car.x,z-car.z)>0.1;
+     });
+    })()`);
+    assert.deepEqual(hits,[true,true]);
+    assert.deepEqual(page.errors,[]);
+    await page.shot(out+'/'+name+'.png');
+    continue;
+   }
    assert.deepEqual(Object.keys(state.places).sort(),PLACES.map(p=>`judique-${p}`).sort());
    for(const [place,s] of Object.entries(state.places))assert.ok(s.meshes>=1&&s.meshes<=5,`${place}: one mesh per pattern`);
    assert.ok(state.triangles<=c.triangles,`${level} triangles ${state.triangles} > ${c.triangles}`);
-   assert.ok(state.meshes<=c.meshes,`${level} meshes ${state.meshes}`);
+   // Each new frontage gets a single batch. The original six keep their own draw limit.
+   for(const key of ['judique-cottage','judique-lodge'])assert.equal(state.places[key].meshes,1);
+   assert.ok(state.meshes-2<=c.meshes,`${level} original meshes ${state.meshes-2}`);
    assert.equal(state.counted,state.triangles);assert.equal(await page.read(`mmm.village.group.children.filter(c=>c.isMesh).length`),0,'the shader keepers go once every place is built');assert.ok(state.maps<=6,'paint, four patterns and store sign');
    const signCheck=await page.read(`(()=>{
     const v=mmm.village,signMeshes=[];

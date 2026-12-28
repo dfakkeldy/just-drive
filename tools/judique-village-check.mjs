@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
-import {JudiqueVillageSite, CORNER_SLACK, VILLAGE_PLACES, VILLAGE_ITEMS, CHURCH_WALL, toMap} from '../web/src/judique-village-site.ts';
+import {APRONS,JudiqueVillageSite, CORNER_SLACK, VILLAGE_PLACES, VILLAGE_ITEMS, CHURCH_WALL, toMap} from '../web/src/judique-village-site.ts';
 import {JUDIQUE_STORE_NAME} from '../web/src/judique-counter-rules.ts';
 import {JUDIQUE_STORE_SIGN_TEXT, buildPlace, drawStoreSign} from '../web/src/judique-village.ts';
 import {ROAD_EDGES, HEDGE_THICK, drawnSolids, edgeKind, fenceSegments, fenceSolids, nearestPoint, distance} from '../web/src/cemetery-rules.ts';
@@ -17,6 +17,10 @@ const gone=baked.filter(b=>!site.buildings(baked).includes(b)).map(b=>b.id).sort
 assert.deepEqual(gone,[4,8,10,42,65,958,1115,1116,1118,1119]);
 const renumbered=baked.map(b=>({...b,id:b.id+5000,...(b.buildingId===undefined?{}:{buildingId:b.buildingId+5000})}));
 assert.deepEqual(site.buildings(renumbered).map(b=>[b.x,b.y]),site.buildings(baked).map(b=>[b.x,b.y]));
+// The other four remain properties. Only their generic drawing leaves the scene.
+const display=site.buildings(baked,true);
+assert.deepEqual(baked.filter(b=>!display.includes(b)).map(b=>b.id).sort((a,b)=>a-b),[11,289,982,988]);
+assert.deepEqual(site.buildings(renumbered,true).map(b=>[b.x,b.y]),display.map(b=>[b.x,b.y]));
 for(const [name,p] of Object.entries(VILLAGE_PLACES)){
  const near=baked.filter(b=>Math.hypot(b.x-p.replaces[0],b.y-p.replaces[1])<=6);
  assert.ok(near.length>=1,`${name}: a baked box still stands on its spot`);
@@ -26,8 +30,28 @@ for(const [name,p] of Object.entries(VILLAGE_PLACES)){
 }
 
 // 2. Nothing solid stands on a road: every solid's corners keep clear of every mapped carriageway near the village.
-const near=roads.filter(r=>r.pts.some(([e,n])=>Math.abs(e-617110)<500&&Math.abs(n-5081560)<500));
+const near=roads.filter(r=>r.pts.some(([e,n])=>Math.abs(e-617150)<500&&Math.abs(n-5082000)<1000));
 const roadGap=(e,n)=>Math.min(...near.flatMap(r=>r.pts.slice(1).map((q,i)=>distance([e,n],nearestPoint([e,n],r.pts[i],q))-r.halfWidth)));
+// Check the actual trapezoids, including the two flared corners at the shoulder.
+for(const [name,[x0,x1,w0,w1,offset]] of Object.entries(APRONS)){
+ const p=VILLAGE_PLACES[name];
+ const corners=[[x0,offset-w0],[x0,offset+w0],[x1,offset+w1],[x1,offset-w1]];
+ for(const [i,[x,z]] of corners.entries()){
+  const [u,v]=corners[(i+1)%4];
+  const steps=Math.ceil(Math.hypot(x-u,z-v));
+  for(let j=0;j<=steps;j++){
+   const point=toMap(p,x+(u-x)*j/steps,z+(v-z)*j/steps);
+   assert.ok(roadGap(...point)>=0.5,`${name} apron encroaches on road at ${point}`);
+  }
+ }
+}
+for(const [e,n] of VILLAGE_ITEMS.churchTrees){
+ for(const [name,p] of Object.entries(VILLAGE_PLACES)){
+  const a=p.az*Math.PI/180;
+  const x=(e-p.e)*Math.sin(a)+(n-p.n)*Math.cos(a),z=(e-p.e)*Math.cos(a)-(n-p.n)*Math.sin(a);
+  for(const [x0,x1,z0,z1] of p.rects)assert.ok(x<x0-0.5||x>x1+0.5||z<z0-0.5||z>z1+0.5,`tree obstructs ${name}`);
+ }
+}
 let worst=Infinity;
 for(const s of site.solids){
  const ux=Math.sin(s.heading),uz=-Math.cos(s.heading),vx=Math.cos(s.heading),vz=Math.sin(s.heading);
@@ -187,6 +211,39 @@ try {
   let orientation;
   for(const place of Object.keys(VILLAGE_PLACES)){
    const group=buildPlace(place,site,()=>0,low);
+   if(place==='shop'||place==='workshop'){
+    assert.equal(group.children.length,1,place+' shares one painted mesh');
+    const mesh=group.children[0], pos=mesh.geometry.attributes.position;
+    assert.ok(pos.count/3<800,place+' stays below 800 triangles');
+    const p=VILLAGE_PLACES[place], a=p.az*Math.PI/180;
+    const tops=[];
+    for(let i=0;i<pos.count;i++){
+     const dx=pos.getX(i)+manifest.village[0]-p.e, dn=manifest.village[1]-pos.getZ(i)-p.n;
+     const u=dx*Math.sin(a)+dn*Math.cos(a), across=dx*Math.cos(a)-dn*Math.sin(a);
+     if(pos.getY(i)>3.5)tops.push({u,across,y:pos.getY(i)});
+    }
+    if(place==='shop')assert.ok(tops.some(t=>t.u>5.5&&Math.abs(t.across)<0.1&&t.y>8),'shop ridge projects over road-facing gable');
+    else assert.ok(tops.some(t=>Math.abs(t.across)>1&&t.y>4)&&tops.some(t=>Math.abs(t.across)<0.1&&t.y>4.5),'workshop has curved shoulders and a central crown');
+   }
+   if(place==='church'||place==='mansard'){
+    const snowy=buildPlace(place,site,()=>0,low,true);
+    const liveSummer=buildPlace(place,site,()=>0,low,true,undefined,false);
+    const vertices=g=>g.children.reduce((sum,m)=>sum+m.geometry.attributes.position.count,0);
+    const foliage=new THREE.Color(place==='church'?0x829038:0x52692e);
+    const hasLeaves=g=>g.children.some(m=>{
+     const c=m.geometry.attributes.color;
+     for(let j=0;j<c.count;j++)if(Math.abs(c.getX(j)-foliage.r)+Math.abs(c.getY(j)-foliage.g)+Math.abs(c.getZ(j)-foliage.b)<1e-5)return true;
+     return false;
+    });
+    assert.equal(hasLeaves(snowy),false,place+' omits summer foliage in winter');
+    assert.equal(hasLeaves(liveSummer),place==='church'||!low,place+' shows the expected leaves in summer');
+    assert.equal(vertices(liveSummer),vertices(group),place+' live weather can still have summer foliage');
+    for(const g of [snowy,liveSummer])for(const m of g.children){
+     const a=m.geometry.attributes;
+     assert.equal(a.snowHeight.count,a.position.count);
+     m.geometry.dispose();
+    }
+   }
    const signs=[];
    group.traverse(o=>{if(o.isMesh&&o.name.endsWith('-storeSign'))signs.push(o);});
    signMeshesByPlace[place]=signs;

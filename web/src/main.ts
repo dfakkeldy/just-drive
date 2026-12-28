@@ -785,7 +785,7 @@ const portHoodGasBox = ERA.modern && AREA.portHoodGas && params.get('porthoodgas
 const portHoodGasSite = portHoodGasBox ? new PortHoodGasSite(portHoodGasBox, manifest.village) : null;
 const portHoodGasChunk = portHoodGasBox ? early(import('./porthood-gas')) : null;
 const drawnBuildings = buildingList ? drawnWithout(buildingList, porchBox, drLaneBox, princeBox, blackstoneBox, brookVillageBoxes?.store ?? null, brookVillageBoxes?.church ?? null, portHoodGasBox) : buildingList;
-const looksDrawn = drawnBuildings;
+const looksDrawn = villageSite && drawnBuildings ? villageSite.buildings(drawnBuildings, true) : drawnBuildings;
 const wharfArt = ERA.modern && AREA.fishing && looksDrawn ? wharfBuildingArt(looksDrawn) : null;
 // Baxters Cove harbour and the Highway 19 end of its road (Judique, 21 Nov dash cam): the drawing only.
 const coveArt = ERA.modern && AREA.id === 'judique' && looksDrawn ? baxtersCoveBuildingArt(looksDrawn) : null;
@@ -846,7 +846,7 @@ const placeRows = {
       update: (view, now, car, dt) => { porch.update(view, car); porchDog?.update(dt, car, now / 1000); },
       get waiting() { return porch.waiting || porchDog?.state === 'loading'; } })),
   church: lazyPlaceRow(churchSite, () => churchChunk!.take().catch(partFailed), (site, part) => new part.Church(site, terrain)),
-  village: lazyPlaceRow(villageSite, () => villageChunk!.take().catch(partFailed), (site, part) => new part.JudiqueVillage(site, terrain, LOW)),
+  village: lazyPlaceRow(villageSite, () => villageChunk!.take().catch(partFailed), (site, part) => new part.JudiqueVillage(site, terrain, LOW, calendarWinter)),
   hawkesbury: lazyPlaceRow(hawkesburySite, () => hawkesburyChunk!.take().catch(partFailed), (site, part) => new part.PortHawkesbury(site, terrain, LOW,
     roads.roads.map(r => ({ halfWidth: r.halfWidth, pts: r.pts.map(([x, z]): [number, number] => [x + manifest.village[0], manifest.village[1] - z]) })), mappedBuildings, drawnBuildings ?? [])),
   mabouMain: lazyPlaceRow(mabouSite, () => mabouMainChunk!.take().catch(partFailed), (site, part) => new part.MabouMain(site, terrain, LOW, roads.roads)),
