@@ -1,6 +1,7 @@
 import { readHandle } from '../../web/src/mp/social';
 import { Race } from './race';
 import { RoomGame } from './game';
+import { serveAsset } from './files-only';
 import { CONTROL_MAX } from '../../web/src/mp/game-wire';
 import { RACE_LIMIT } from '../../web/src/mp/race-wire';
 import { readSite } from '../../web/src/site';
@@ -94,7 +95,7 @@ export default {
     }
     // Today's board (server/src/board.ts): post a Today's run result, read a board.
     if (url.pathname.startsWith('/board/')) return boardDoor(request, env, (origin) => originAllowed(origin, env.ORIGINS));
-    if (!url.pathname.startsWith('/mp/')) return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
+    if (!url.pathname.startsWith('/mp/')) return env.ASSETS ? serveAsset(request, env.ASSETS) : new Response('Not found', { status: 404 });
     const m = PATH.exec(url.pathname);
     if (!m) return new Response('Not found', { status: 404 });
     if (env.MP === 'off') return new Response('Driving with others is closed.', { status: 503 });

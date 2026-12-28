@@ -113,6 +113,8 @@ for (const variant of ['fixed', 'no-reload-guard']) {
 
 const nextVersions = Object.fromEntries(['mail', 'just'].map(brand => [brand, publishers.fixed[brand].B.version]));
 let published = 'A', fault = false, mutant = null, requests = [], navigations = 0, appFaults = [];
+let holdVillage = false;
+const villageRequests = [];
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://' + req.headers.host), path = url.pathname;
   const version = path === '/version.json' || path === '/version-just.json';
@@ -147,6 +149,10 @@ const server = createServer(async (req, res) => {
       if (req.headers['if-none-match'] === etag) { res.writeHead(304); res.end(); return; }
     } else {
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      if (url.hostname === '127.0.0.1' && key.startsWith('chunks/judique-village-')) {
+        villageRequests.push(navigations);
+        if (holdVillage) { res.writeHead(404); res.end(); return; }
+      }
     }
     res.setHeader('Content-Type', 'text/javascript');
     res.end(body);
@@ -213,6 +219,31 @@ async function tab() {
 
 const path = '/?title=1&touch=1&radio=0&area=mabou&era=1884&at=home&unknown=keep%20me&dup=a&dup=b#same';
 try {
+  // Use an isolated origin. Model a browser that received an immutable 404
+  // from an older deployment, then make the exact same module available.
+  {
+    const url = origin.replace('localhost', '127.0.0.1') + '/?area=judique&mode=explore&at=617154,5081414,80&radio=0#same';
+    const first = await tab();
+    holdVillage = true;
+    await first.send('Page.navigate', { url });
+    await first.until("!!document.querySelector('#areaMessage button')", 'missing village offers Retry');
+    const initial = navigations;
+    assert.deepEqual(villageRequests, [initial]);
+    await first.close();
+    holdVillage = false;
+    const t = await tab();
+    await t.send('Page.navigate', { url });
+    await t.until("!!document.querySelector('#areaMessage button')", 'returning visitor sees cached 404');
+    assert.deepEqual(villageRequests, [initial], 'the browser reused the cached failure');
+    const before = navigations;
+    await t.read("document.querySelector('#areaMessage button').click();true");
+    await t.until("document.documentElement.dataset.mmmReady==='true'", 'Retry opens Judique');
+    assert.deepEqual(villageRequests, [initial, before], 'refresh only the missing module before reloading');
+    assert.equal(navigations, before + 1, 'Retry reloads once');
+    assert.equal(await t.read('location.href'), url);
+    table.push({ case: 'Retry replaces an immutable village 404', brand: 'mail', result: 'PASS' });
+    await t.close();
+  }
   // Both brands (including an online-only Just Drive area with area chunks), full query + fragment preservation, initial title automatic reload.
   for (const [label, just, address] of [
     ['mail', false, path],
