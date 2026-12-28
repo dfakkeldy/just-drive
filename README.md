@@ -61,6 +61,15 @@ together briefly as you steer, then release BRAKE. You can also lift off the thr
 the way into a bend and accelerate hard as the car turns. Use power to hold the slide.
 Steer against it and ease off the throttle to straighten up.
 
+## The racing car
+
+Choose **Racing car** in the ride picker, on the title card or in Settings. It is the Mabou GT, on
+every modern map of Just Drive. The browser remembers it, and it stays with you over a map border.
+Use `?mode=explore&vehicle=gt` for a link. It has the GT's power, grip, slides and cockpit, with the
+usual traffic, places and start. The ordinary car handles as before and is still the default.
+In a shared room, other players see it as the ordinary car. Mail shifts keep the mail car, and 1884
+keeps its own rides.
+
 ## Crash Drive
 
 **Smash scenery** starts on in modern solo driving, including mail shifts and
@@ -70,7 +79,7 @@ The browser remembers your choice across maps. Use `?smash=0` or
 `?smash=1` for a particular visit. A shared room pauses smashing. Tours,
 ranked daily runs, drones and coupled trailer runs keep their own rules.
 
-For the GT with traffic and a chase camera, choose **Crash Drive** in the
+For the GT with a fixed start, traffic and a chase camera, choose **Crash Drive** in the
 Just Drive settings or open `?mode=explore&crash=1`. The GT uses the same
 smashing switch as the other cars. Press **V** or tap **View** for the GT's
 left-hand cockpit on any map. In Mabou, a fresh drive starts on Highway 19.
@@ -110,7 +119,7 @@ penalties out of the driving model. The LS5 simulator has its own build and cont
 
 In Point Tupper, open **Places** (L on a keyboard) and choose **Port Hawkesbury Airport**.
 Select **Stage** in the left lane and wait for green. Enter or Y / Triangle also stages the car.
-Race the pace car over 402 m in the car, pickup, side by side or dirt bike. The result shows reaction time,
+Race the pace car over 402 m in the car, racing car, pickup, side by side or dirt bike. The result shows reaction time,
 elapsed time and trap speed. The game saves the best elapsed time for each vehicle on this device.
 
 To start there from a link, use `?area=pointtupper&start=airport-drag`.

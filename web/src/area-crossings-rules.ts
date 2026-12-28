@@ -393,7 +393,7 @@ export function buildCrossingUrl(
     }
   }
 
-  // Always serialize the live vehicle ID (including 'car') so saved Explore storage ('sxs'/'drone') cannot override it.
+  // Always serialize the live vehicle ID (including 'car') so saved Explore storage ('sxs'/'gt'/'drone') cannot override it.
   if (runtime.vehicleId && runtime.vehicleId !== 'drone') {
     query.delete('car');
     query.set('vehicle', runtime.vehicleId);

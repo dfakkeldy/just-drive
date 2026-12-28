@@ -1,6 +1,6 @@
 import { insidePlayable } from './playable-bounds';
 import { readSite } from './site';
-import { GARAGE, VEHICLE_KEY, periodRides } from './garage';
+import { GARAGE, RACING_CAR, VEHICLE_KEY, periodRides } from './garage';
 import { isSxsKind } from './ride-kinds';
 import type { Ride } from './ride';
 const POSE = 'mmm.vehicle.pose';
@@ -8,7 +8,7 @@ const area = () => { const q = new URLSearchParams(location.search); const site 
 export interface VehicleChoice { kind: string; choose(kind: string): void }
 export function vehicleChoice(kind: string, vehicle: Ride): VehicleChoice {
   return { kind, choose(next) {
-    if (next === kind || next !== 'drone' && !GARAGE.some(entry => entry.id === next)) return;
+    if (next === kind || next !== 'drone' && next !== RACING_CAR && !GARAGE.some(entry => entry.id === next)) return;
     let saved = false;
     try { localStorage.setItem(VEHICLE_KEY, next); saved = localStorage.getItem(VEHICLE_KEY) === next; } catch { /* query fallback */ }
     try { sessionStorage.setItem(POSE, JSON.stringify({ x: vehicle.x, z: vehicle.z, heading: vehicle.heading, y:vehicle.y, when: Date.now(), area: area() })); } catch { /* no session storage */ }
@@ -16,8 +16,11 @@ export function vehicleChoice(kind: string, vehicle: Ride): VehicleChoice {
     const keepBullTrip = q.get('trip')?.trim().toLowerCase() === 'paint-bull' && next !== 'drone' && next !== 'horse';
     const hadTrip = !keepBullTrip && q.has('trip');
     const carParam = q.get('car'), hadCarVehicle = carParam === 'drone' || GARAGE.some(entry => entry.id === carParam);
+    // Crash Drive and the Highway 19 race put the player in the racing car. Choosing a ride leaves them.
+    const hadRace = q.has('crash') || q.has('race');
     if (hadTrip) q.delete('trip'); if (hadCarVehicle) q.delete('car');
-    if (q.has('vehicle') || !saved || hadTrip || hadCarVehicle) { q.set('vehicle', next); location.search = q.toString(); } else location.reload();
+    q.delete('crash'); q.delete('race');
+    if (q.has('vehicle') || !saved || hadTrip || hadCarVehicle || hadRace) { q.set('vehicle', next); location.search = q.toString(); } else location.reload();
   } };
 }
 export function restoreVehiclePose(vehicle: Ride): boolean {
@@ -39,7 +42,8 @@ const SXS_CHOICES = [
 ] as const;
 export function vehicleButtons(choice: VehicleChoice, id = 'vehicleChoice'): HTMLElement {
   const group = document.createElement('div'); group.id = id; group.setAttribute('role', 'group'); group.setAttribute('aria-label', 'Ride');
-  // Today's picker offers car, side by side, dirt bike and drone; the 1884 era puts the horse in front.
+  // Today's picker offers car, racing car, side by side, dirt bike and drone; the 1884 era puts the horse in front and
+  // has no racing car.
   // Selecting Side by side reveals the four generic side-by-side models directly beneath.
   const period = periodRides(new URLSearchParams(location.search));
   const sxsActive = isSxsKind(choice.kind);
@@ -52,7 +56,7 @@ export function vehicleButtons(choice: VehicleChoice, id = 'vehicleChoice'): HTM
     b.addEventListener('click', onClick);
     return b;
   };
-  for (const [kind, name] of [...(period ? [['horse', 'Horse']] as const : []), ['car', 'Car'], ['sxs', 'Side by side'], ['bike', 'Dirt bike'], ['drone', 'Drone']] as const) {
+  for (const [kind, name] of [...(period ? [['horse', 'Horse']] as const : []), ['car', 'Car'], ...(period ? [] : [[RACING_CAR, 'Racing car']] as const), ['sxs', 'Side by side'], ['bike', 'Dirt bike'], ['drone', 'Drone']] as const) {
     const isSxsBtn = kind === 'sxs';
     const pressed = isSxsBtn ? sxsActive : kind === choice.kind;
     const b = makeBtn(name, pressed, () => { if (!isSxsBtn || !sxsActive) choice.choose(kind); });
