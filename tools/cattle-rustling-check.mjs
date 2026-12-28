@@ -383,6 +383,7 @@ function runBase() {
     assert.equal(canCarryBullOnRoof('sxs'), false);
     assert.equal(canCarryBullOnRoof('horse'), false);
     assert.equal(canCarryBullOnRoof('car'), true);
+    assert.equal(canCarryBullOnRoof('gt'), true);
     assert.equal(canCarryBullOnRoof('truck'), true);
     const blocked = evaluateOffer([bull], bike, false);
     assert.equal(blocked?.kind, 'blocked');
@@ -770,7 +771,7 @@ const MUTANTS = [
     'boardDuration: 7.2,',
     'boardDuration: 3.0,'],
   ['bull rides on bike', 'web/src/cattle-rules.ts',
-    "return rideKind === 'car' || rideKind === 'truck';",
+    "return rideKind === 'car' || rideKind === 'gt' || rideKind === 'truck';",
     'return true;'],
   ['short hop scores', 'web/src/cattle-rules.ts',
     'if (dist < CATTLE_MIN_DISTANCE) {',
