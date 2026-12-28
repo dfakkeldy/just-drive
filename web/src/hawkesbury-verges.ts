@@ -56,3 +56,21 @@ export function roadsideWalls(street: Street, length: number, point: Projection,
     }
   }
 }
+
+// Short, red board fence above the corner at Sydney. The bottom follows
+// the bank. One continuous solid keeps cars out of the spaces between boards.
+export function cornerBoards(village: readonly [number,number], paint: PaintShape[], solids: Solid[], low: boolean) {
+  const a: Point = [628239.9,5052242.43], b: Point = [628248.24,5052251.91];
+  const dx=b[0]-a[0], dy=b[1]-a[1], length=Math.hypot(dx,dy);
+  const at = (m: number):Point=>[a[0]+m*dx/length,a[1]+m*dy/length];
+  const count = low ? 11 : 84;
+  const middle=at(length/2);
+  solids.push({x:middle[0]-village[0],z:village[1]-middle[1],half:length/2,halfWidth:.072,heading:Math.atan2(dx,dy)});
+  for(let i=0;i<count;i++){
+    const p=at(i*length/count), q=at((i+1)*length/count-(low?0:.019));
+    const tint = i%3===0 ? [.214,.069,.048] as const : [.241,.079,.061] as const;
+    const height = !low && i%12===0 ? 1.54 : 1.44;
+    for(const [x,y] of [[p,q],[q,p]]) paint.push({street:'Sydney corner',station:i,baseEnd:count,
+      points:[x,y,y,x],heights:[-.15,-.15,height,height],tint,colour:'white'});
+  }
+}

@@ -7,8 +7,9 @@ import type { Lamp } from './street-lanterns';
 import type { SignalLayout, StopBar } from './traffic-signal-rules';
 import type { Solid } from './parked';
 import { StreetField, edgesAt } from './hawkesbury-road-field';
+import { addSupports, collectSpans, serviceLines, type Span } from './hawkesbury-poles';
 import { pineRidgeField } from './hawkesbury-ball-field';
-import { roadsideWalls } from './hawkesbury-verges';
+import { cornerBoards, roadsideWalls } from './hawkesbury-verges';
 import { pierCrossing } from './hawkesbury-pier';
 import { supplyCourt } from './hawkesbury-court';
 import { sydneyStops } from './hawkesbury-harbour';
@@ -151,6 +152,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const widths = new Map<number, number>();
   const signals = new Map<string, SignalLayout>();
   const paintJunction: StopBar[] = [];
+  const spans: Span[] = [];
   const sidePoles: [Point, Point][] = [];
   const polePlacement = new Map<number, (e: number, n: number) => Point | undefined>();
   // Two-metre cells on mown verges and front lawns, looked up for each grass root.
@@ -164,10 +166,18 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (add) cell[k] = 1;
     return cell[k] === 1;
   }
-  const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
+  function clearTree(e: number, n: number) {
+    clearRoots.add(Math.floor(e / 2) * 4194304 + Math.floor(n / 2));
+    const i = Math.floor((e - origin[0]) / 256), j = Math.floor((origin[1] - n) / 256);
+    clearRoots.add(-1 - (i * 1024 + j));
+  }
+  const active: { street: Street; pieces: Road[] }[] = [];
   for (const street of hasSydney ? [...streets, sydney] : streets) {
     const pieces = matchPieces(street, roads);
-    if (!pieces) continue;
+    if (pieces) active.push({ street, pieces });
+  }
+  const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
+  for (const {street, pieces} of active) {
     const pts = pieces.flatMap((p, i) => i ? p.pts.slice(1) : p.pts);
     const along = [0];
     for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + dist(pts[i - 1], pts[i]));
@@ -198,6 +208,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         from = to;
       }
     }
+    if (street.name === 'MacQuarrie Drive Extension' && pieces[1].kind === 3)
+      sites.push(pavedSection(pieces[1],village));
     if (street.name === 'Pine Ridge Drive') {
       if (pieces[1].kind === 3) sites.push(pavedSection(pieces[1], village));
       // The overhead line ends at the upper subdivision. On the last
@@ -275,16 +287,48 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
           points: [project(from, right), project(to, right), project(to, left), project(from, left)] });
       }
     }
+    for (const [station, right, radius, ...entrances] of street.circles ?? []) {
+      // Pave the part beyond the last point without adding a loop to the route.
+      if (Math.abs(end - station) > radius) continue;
+      const [e, n] = point(station, right);
+      const x = e - village[0], z = village[1] - n, extent = radius + 1.5;
+      // Ground stops drawing road samples at 11.5 m from the centre.
+      // Encode the distance from the rim so it stays in range on wide pads.
+      const half = Math.min(9, radius);
+      sites.push({
+        box: [x - extent, z - extent, x + extent, z + extent], roadField: 'painted', roadPaint: true, maxTexel: 2,
+        height: (_x, _z, y) => y,
+        surface(u, v) {
+          const d = Math.hypot(u - x, v - z);
+          if (d > extent) return null;
+          return { kind: 2, replaceRoad: true, dist: Math.max(0, d - radius + half), half, curb: field.drawCurbs };
+        },
+      });
+      for (let i = -radius; i <= radius; i++) for (let j = -radius; j <= radius; j++) {
+        if (i * i + j * j <= radius * radius) {
+          lawnAt(e + i, n + j, true);
+          clearTree(e + i, n + j);
+        }
+      }
+      for (const [bearing, width, reach] of entrances) {
+        const a = bearing * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
+        const corner = (u: number, v: number): Point => [e + u*s + v*c, n + u*c - v*s];
+        const start = radius - 2, w = width / 2;
+        lots.push({ surface: 1, ring: [corner(start, w), corner(reach, w), corner(reach, -w), corner(start, -w)] });
+      }
+    }
     for (const [a, b, left, right] of street.openings ?? []) {
       for (let m = a; m <= b; m++) for (let x = left; x <= right; x++) {
         const [e,n] = point(m,x);
-        clearRoots.add(Math.floor(e / 2) * 4194304 + Math.floor(n / 2));
-        const i = Math.floor((e - origin[0]) / 256), j = Math.floor((origin[1] - n) / 256);
-        clearRoots.add(-1 - (i * 1024 + j));
+        clearTree(e,n);
       }
     }
+    collectSpans(spans, street, point);
     for (const [e, n, m, x] of street.poles ?? []) sidePoles.push([[e, n], point(m, x)]);
     roadsideWalls(street, end, point, village, surfaces, walls, low);
+    if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
+      cornerBoards(village, surfaces, walls, low);
+    }
     for (const [m, offset] of street.lanterns ?? []) {
       const [east, north] = at(m, offset);
       lamps.push({ east, north, kind: 'plain-lantern', height: 5.7, road: 0 });
@@ -408,9 +452,20 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const across = (s: number, v: number) => at(s + skew * v / 6, v);
       for (const s of [m - gap / 2, m + gap / 2]) band(s - .105, s + .105, -3, 3, 'white', 0, across);
     }
-    for (const m of street.ladders ?? []) {
+    for (const m of [...street.ladders ?? [], ...street.hatched ?? []]) {
       for (const s of [m - 1.25, m + 1.25]) band(s - .09, s + .09, -3, 3, 'white');
       const [l, r] = profile ? edgesAt(profile, m) : [-3, 3];
+      if (street.hatched?.includes(m)) {
+        // Diagonal hatching between the two white lines. Keep the first
+        // and last strokes within the actual edges of the crossing.
+        const runs = Math.max(1, Math.round((r - l) / 2.15));
+        const skew = (s: number, v: number) => at(s, v + .64 * (s-m));
+        for (let i = 0; i < runs; i++) {
+          const x = runs === 1 ? 0 : -2.1 + 4.2 * i / (runs - 1);
+          band(m - 1.25, m + 1.25, x - .067, x + .067, 'white', 0, skew);
+        }
+        continue;
+      }
       const count = Math.round((r - l) / .9);
       for (let i = 0; i < count; i++) {
         const x = (i + .5) * 6 / count - 3, w = .67 / count;
@@ -657,7 +712,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       lines[i] = { ...road, railOffset, guardrailRuns };
     }
   }
-  return { lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  return { serviceLines, addSupports: addSupports.bind(null, spans), lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     replacedWalks, replacedApproaches, lawnAt, walls };
 }

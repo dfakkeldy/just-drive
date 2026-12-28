@@ -391,6 +391,24 @@
       "roads": [
         "Nova Crt"
       ]
+    },
+    "macquarrie-drive-extension": {
+      "label": "MacQuarrie Drive Extension",
+      "roads": [
+        "MacQuarrie Drive Extension"
+      ]
+    },
+    "langley-crt": {
+      "label": "Langley Crt",
+      "roads": [
+        "Langley Crt"
+      ]
+    },
+    "summit-drive": {
+      "label": "Summit Drive",
+      "roads": [
+        "Summit Drive"
+      ]
     }
   },
   "overrides": {
@@ -15206,6 +15224,2797 @@
       "shutters": true,
       "chimney": true,
       "windowColumns": 3
+    },
+    "792": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628070.46,
+        5052625.27
+      ],
+      "kind": "house",
+      "wall": "#ece9df",
+      "roof": "#857868",
+      "trim": "#f7f6ef",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "chimney": true,
+      "windowColumns": 5
+    },
+    "1212": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628111.29,
+        5052657.66
+      ],
+      "kind": "house",
+      "wall": "#9ea6bd",
+      "roof": "#82888c",
+      "trim": "#f6f5eb",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "802": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628101.6,
+        5052611.92
+      ],
+      "kind": "house",
+      "wall": "#e3e5e6",
+      "roof": "#53595c",
+      "door": "#6e3434",
+      "trim": "#efede7",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "803": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628112.87,
+        5052604.34
+      ],
+      "kind": "house",
+      "wall": "#55584e",
+      "roof": "#827e73",
+      "door": "#514234",
+      "trim": "#f3f2ec",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "deck",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "806": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628153.86,
+        5052578.14
+      ],
+      "kind": "house",
+      "wall": "#746f61",
+      "roof": "#76736d",
+      "trim": "#edede6",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "storeys": 1,
+      "windowColumns": 5
+    },
+    "324": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628190.52,
+        5052561.17
+      ],
+      "kind": "large",
+      "wall": "#b09b7b",
+      "roof": "#3a5257",
+      "trim": "#f0efea",
+      "roofShape": "flat",
+      "storeys": 2,
+      "windowColumns": 6
+    },
+    "1207": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628343.82,
+        5052550.25
+      ],
+      "kind": "large",
+      "wall": "#e6e5d8",
+      "roof": "#a49c8a",
+      "trim": "#f3f3ef",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4,
+      "doorWindows": true
+    },
+    "405": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628323.56,
+        5052501.23
+      ],
+      "kind": "large",
+      "wall": "#7d574f",
+      "roof": "#717374",
+      "trim": "#e4e0d5",
+      "eave": 10.44,
+      "ridge": 10.58,
+      "roofShape": "flat",
+      "storeys": 3,
+      "windowColumns": 4
+    },
+    "1208": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628372.5,
+        5052531.0
+      ],
+      "kind": "house",
+      "wall": "#e4e6e4",
+      "roof": "#595d5f",
+      "trim": "#efefe9",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "eave": 5.24,
+      "ridge": 7.11,
+      "storeys": 2,
+      "windowColumns": 3
+    },
+    "1116": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628370.81,
+        5052482.46
+      ],
+      "kind": "house",
+      "wall": "#907561",
+      "roof": "#67696b",
+      "trim": "#f4f4f2",
+      "door": "#684a3a",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 4
+    },
+    "1117": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628389.73,
+        5052472.12
+      ],
+      "kind": "house",
+      "wall": "#9fa69b",
+      "roof": "#606361",
+      "trim": "#ebeae5",
+      "door": "#61573e",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1118": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628409.76,
+        5052462.71
+      ],
+      "kind": "house",
+      "wall": "#545e79",
+      "roof": "#656668",
+      "trim": "#f3f2ef",
+      "door": "#dcdedb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 5.08,
+        "width": 3.46
+      },
+      "windowColumns": 4
+    },
+    "1119": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628425.51,
+        5052456.15
+      ],
+      "kind": "house",
+      "wall": "#d8e1df",
+      "roof": "#777876",
+      "trim": "#fcfaf1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1115": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628464.13,
+        5052431.17
+      ],
+      "kind": "house",
+      "wall": "#dcded6",
+      "trim": "#eff0e9",
+      "roof": "#545963",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 6.12,
+      "ridge": 7.39,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 5,
+      "door": "#5d534a"
+    },
+    "1109": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628489.11,
+        5052415.35
+      ],
+      "kind": "house",
+      "wall": "#e5e5df",
+      "trim": "#f0f0eb",
+      "roof": "#64625e",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "windowColumns": 2
+    },
+    "1108": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628513.05,
+        5052414.49
+      ],
+      "kind": "house",
+      "wall": "#cdb998",
+      "trim": "#f7f3e9",
+      "roof": "#747576",
+      "door": "#913d2f",
+      "roofShape": "hip",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "doorWindows": true,
+      "windowColumns": 4
+    },
+    "138": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628549.26,
+        5052471.87
+      ],
+      "kind": "large",
+      "wall": "#dacbb8",
+      "trim": "#f1f3ed",
+      "roof": "#555965",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4
+    },
+    "1106": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628534.72,
+        5052409.52
+      ],
+      "kind": "house",
+      "wall": "#8c939b",
+      "trim": "#efefe9",
+      "roof": "#8c9698",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "eave": 5.39,
+      "ridge": 6.62,
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "1105": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628550.17,
+        5052401.59
+      ],
+      "kind": "house",
+      "wall": "#765247",
+      "trim": "#ecebe5",
+      "roof": "#575753",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.84,
+      "ridge": 5.61,
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1104": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628625.33,
+        5052415.1
+      ],
+      "kind": "house",
+      "wall": "#eaeae6",
+      "roof": "#4e545a",
+      "trim": "#efefe8",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.42,
+      "ridge": 5.61,
+      "windowColumns": 2
+    },
+    "1101": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628610.53,
+        5052364.61
+      ],
+      "kind": "house",
+      "wall": "#edece9",
+      "roof": "#545759",
+      "trim": "#f7f8f4",
+      "door": "#6f5147",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "1100": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628625.6,
+        5052359.95
+      ],
+      "kind": "house",
+      "wall": "#8b94a0",
+      "roof": "#696b69",
+      "trim": "#f6f7ef",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1099": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628646.49,
+        5052352.0
+      ],
+      "kind": "house",
+      "wall": "#e7e8e8",
+      "roof": "#515257",
+      "trim": "#efefeb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1103": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628665.48,
+        5052393.04
+      ],
+      "kind": "house",
+      "wall": "#aba8a5",
+      "roof": "#747674",
+      "trim": "#f7f6ee",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.58,
+      "ridge": 5.97,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "windowColumns": 4
+    },
+    "1102": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628683.39,
+        5052382.57
+      ],
+      "kind": "house",
+      "wall": "#a6a49c",
+      "roof": "#525657",
+      "trim": "#efede9",
+      "door": "#e3ddd6",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "chimney": true,
+      "windowColumns": 2
+    },
+    "1098": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628694.3,
+        5052343.28
+      ],
+      "gone": true
+    },
+    "2869": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628718.54,
+        5052330.82
+      ],
+      "gone": true
+    },
+    "311": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628750.0,
+        5052367.26
+      ],
+      "kind": "house",
+      "wall": "#485f86",
+      "roof": "#8f8274",
+      "trim": "#f7f7f6",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "1065": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628744.43,
+        5052309.85
+      ],
+      "kind": "house",
+      "wall": "#eee8d6",
+      "roof": "#7a7371",
+      "trim": "#f5f7f4",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "213": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628778.4,
+        5052342.3
+      ],
+      "kind": "large",
+      "wall": "#f1f1ed",
+      "roof": "#646564",
+      "trim": "#fffefa",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "bareEnd": {
+        "side": -1,
+        "wall": "#f1f1ed"
+      },
+      "storeys": 2,
+      "windowColumns": 6
+    },
+    "1055": {
+      "group": "church-street",
+      "road": "Church Street",
+      "at": [
+        628760.16,
+        5052299.33
+      ],
+      "kind": "house",
+      "wall": "#d4cdb3",
+      "roof": "#746c62",
+      "trim": "#f2eee4",
+      "door": "#e5e5de",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "682": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        627893.92,
+        5052448.25
+      ],
+      "kind": "house",
+      "wall": "#eeefef",
+      "roof": "#505766",
+      "trim": "#f9f8f2",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "chimney": true,
+      "windowColumns": 2
+    },
+    "141": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        627937.16,
+        5052470.16
+      ],
+      "kind": "large",
+      "wall": "#b79f7e",
+      "roof": "#787877",
+      "trim": "#d8dbdb",
+      "roofShape": "flat",
+      "storeys": 2,
+      "windowColumns": 6
+    },
+    "1177": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        627909.5,
+        5052432.5
+      ],
+      "kind": "house",
+      "wall": "#bdc0bc",
+      "roof": "#505253",
+      "trim": "#f5f6f0",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 2
+    },
+    "1176": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        627921.05,
+        5052421.83
+      ],
+      "kind": "house",
+      "wall": "#bebfbb",
+      "roof": "#545559",
+      "trim": "#f6f6f3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "eave": 5.36,
+      "ridge": 7.47,
+      "attachedGarage": {
+        "end": true,
+        "side": 1,
+        "doors": 1,
+        "offset": 2.67,
+        "width": 3.09
+      },
+      "windowColumns": 3
+    },
+    "1178": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        627943.97,
+        5052403.12
+      ],
+      "kind": "house",
+      "wall": "#dadcd9",
+      "trim": "#ebeded",
+      "roof": "#4d5457",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.52,
+      "ridge": 7.86,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 3.3,
+        "width": 3.61
+      },
+      "windowColumns": 3
+    },
+    "782": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        627986.87,
+        5052425.8
+      ],
+      "kind": "house",
+      "wall": "#edf0eb",
+      "roof": "#5a5d5e",
+      "trim": "#f5f6f4",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 5
+    },
+    "2970": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        627960.35,
+        5052382.93
+      ],
+      "kind": "shed",
+      "wall": "#53563d",
+      "roof": "#4c4b48",
+      "trim": "#ecebe0",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "1179": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        627969.75,
+        5052387.08
+      ],
+      "kind": "house",
+      "wall": "#4f553d",
+      "roof": "#4c4c4d",
+      "trim": "#efece1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "storeys": 2,
+      "eave": 4.21,
+      "ridge": 6.83,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3
+    },
+    "1180": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        627961.55,
+        5052367.58
+      ],
+      "kind": "shed",
+      "wall": "#50563e",
+      "roof": "#5a574f",
+      "trim": "#e7e7d9",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.37,
+      "ridge": 5.51,
+      "rollUpDoor": true,
+      "rollUpDoors": 2
+    },
+    "1181": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628057.14,
+        5052382.09
+      ],
+      "kind": "house",
+      "wall": "#b2a28c",
+      "roof": "#454548",
+      "trim": "#eeeae2",
+      "door": "#82433e",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1202": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628050.68,
+        5052333.14
+      ],
+      "kind": "house",
+      "wall": "#c4b9ae",
+      "roof": "#676966",
+      "trim": "#efede7",
+      "roofShape": "hip",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 4
+    },
+    "1203": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628072.39,
+        5052322.33
+      ],
+      "kind": "house",
+      "wall": "#455773",
+      "roof": "#4c5255",
+      "trim": "#f1eee8",
+      "door": "#5a4b42",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1188": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628097.73,
+        5052372.83
+      ],
+      "kind": "house",
+      "wall": "#b6b7b1",
+      "roof": "#555b5e",
+      "trim": "#f5f2ed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.98,
+      "ridge": 7.84,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 2
+    },
+    "1189": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628114.19,
+        5052357.55
+      ],
+      "kind": "house",
+      "wall": "#b9c1b5",
+      "roof": "#616463",
+      "trim": "#e8e7dd",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1204": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628100.66,
+        5052311.28
+      ],
+      "kind": "house",
+      "wall": "#95a58b",
+      "roof": "#636967",
+      "trim": "#f9f9f3",
+      "door": "#edf0eb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1190": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628134.71,
+        5052343.93
+      ],
+      "kind": "house",
+      "wall": "#e3e4dd",
+      "roof": "#919896",
+      "trim": "#f5f3ed",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 2
+    },
+    "1205": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628118.6,
+        5052298.94
+      ],
+      "kind": "house",
+      "wall": "#ebeeec",
+      "roof": "#969ca0",
+      "trim": "#f2f2ed",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "1191": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628173.17,
+        5052344.81
+      ],
+      "kind": "large",
+      "wall": "#f1f1ef",
+      "roof": "#51535a",
+      "trim": "#eaebe7",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 3,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "eave": 7.38,
+      "ridge": 8.68,
+      "windowColumns": 4
+    },
+    "1206": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628146.5,
+        5052287.63
+      ],
+      "kind": "house",
+      "wall": "#bbb6ac",
+      "roof": "#726458",
+      "trim": "#f1eae1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1192": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628185.09,
+        5052321.47
+      ],
+      "kind": "large",
+      "wall": "#eef0ee",
+      "roof": "#52565d",
+      "trim": "#f0f2ef",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 3,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "eave": 7.38,
+      "ridge": 8.71,
+      "windowColumns": 4
+    },
+    "1052": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628223.61,
+        5052300.19
+      ],
+      "kind": "house",
+      "wall": "#bfb7aa",
+      "roof": "#77716a",
+      "trim": "#f5f4ee",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "storeys": 1,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1088": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628358.43,
+        5052175.89
+      ],
+      "kind": "house",
+      "wall": "#873e34",
+      "roof": "#5c5851",
+      "trim": "#f5eee4",
+      "door": "#eee8dc",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1087": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628390.1,
+        5052224.69
+      ],
+      "kind": "house",
+      "wall": "#b5ac97",
+      "roof": "#8b7966",
+      "trim": "#eeeae1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1089": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628381.51,
+        5052171.97
+      ],
+      "kind": "house",
+      "wall": "#9c9791",
+      "roof": "#70695e",
+      "trim": "#f6f3ec",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 5.22,
+      "ridge": 6.97,
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 4
+    },
+    "1086": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628409.1,
+        5052214.17
+      ],
+      "kind": "house",
+      "wall": "#898a72",
+      "roof": "#6a6d6c",
+      "trim": "#f4f2eb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1090": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628399.08,
+        5052163.95
+      ],
+      "kind": "house",
+      "wall": "#eae9d9",
+      "roof": "#797b78",
+      "trim": "#f8f8f4",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.81,
+      "ridge": 5.77,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "1091": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628415.23,
+        5052153.88
+      ],
+      "kind": "house",
+      "wall": "#2f4469",
+      "roof": "#504c4f",
+      "trim": "#edf0e9",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "dormer": true,
+      "dormers": 3,
+      "eave": 5.3,
+      "ridge": 7.4,
+      "storeys": 2,
+      "attachedGarage": {
+        "end": true,
+        "side": 1,
+        "doors": 1,
+        "offset": 2.92,
+        "width": 3.44
+      },
+      "windowColumns": 3
+    },
+    "1085": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628448.74,
+        5052194.59
+      ],
+      "kind": "house",
+      "wall": "#a89479",
+      "roof": "#8a7f70",
+      "trim": "#f2efe7",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 2,
+        "offset": 6.62,
+        "width": 2.87
+      },
+      "windowColumns": 4
+    },
+    "1092": {
+      "group": "bernard-street",
+      "road": "Bernard Street",
+      "at": [
+        628445.39,
+        5052145.88
+      ],
+      "kind": "house",
+      "wall": "#6a6c63",
+      "trim": "#f0efed",
+      "roof": "#544e46",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 2
+    },
+    "1093": {
+      "group": "rose-street",
+      "road": "Rose Street",
+      "at": [
+        628466.94,
+        5052130.35
+      ],
+      "kind": "house",
+      "wall": "#d2cebf",
+      "roof": "#615951",
+      "trim": "#f0eddf",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 2,
+      "windowColumns": 2
+    },
+    "1084": {
+      "group": "rose-street",
+      "road": "Rose Street",
+      "at": [
+        628492.98,
+        5052172.48
+      ],
+      "kind": "house",
+      "wall": "#f0eee4",
+      "roof": "#8e8c7a",
+      "trim": "#ecebe5",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "84": {
+      "group": "macquarrie-drive-extension",
+      "road": "MacQuarrie Drive Extension",
+      "at": [
+        628257.97,
+        5053010.49
+      ],
+      "kind": "large",
+      "wall": "#39434f",
+      "roof": "#303844",
+      "trim": "#dddddd",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 3,
+      "windowColumns": 6,
+      "dormer": true,
+      "dormers": 3
+    },
+    "2491": {
+      "group": "macquarrie-drive-extension",
+      "road": "MacQuarrie Drive Extension",
+      "at": [
+        628326.78,
+        5052988.63
+      ],
+      "kind": "large",
+      "wall": "#52627f",
+      "roof": "#876f56",
+      "trim": "#ebebdf",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.37,
+      "ridge": 7.31,
+      "windowColumns": 5,
+      "doorWindows": true
+    },
+    "2515": {
+      "group": "macquarrie-drive-extension",
+      "road": "MacQuarrie Drive Extension",
+      "at": [
+        628367.87,
+        5053014.9
+      ],
+      "kind": "house",
+      "wall": "#c2c5c3",
+      "trim": "#f8f7f3",
+      "roof": "#8d8e89",
+      "roofShape": "hip",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "102": {
+      "group": "macquarrie-drive-extension",
+      "road": "MacQuarrie Drive Extension",
+      "at": [
+        628493.47,
+        5052895.51
+      ],
+      "kind": "large",
+      "wall": "#c4b394",
+      "roof": "#704e3e",
+      "trim": "#6b564c",
+      "roofShape": "gable",
+      "metalCladding": true,
+      "eave": 7.21,
+      "ridge": 9.08,
+      "bareEnd": {
+        "side": 1,
+        "wall": "#c4b394"
+      },
+      "windowColumns": 2
+    },
+    "1970": {
+      "group": "macquarrie-drive-extension",
+      "road": "MacQuarrie Drive Extension",
+      "at": [
+        628518.93,
+        5052955.94
+      ],
+      "kind": "shed",
+      "wall": "#a2adbd",
+      "roof": "#525759",
+      "trim": "#6a7984",
+      "door": "#263955",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "1969": {
+      "group": "macquarrie-drive-extension",
+      "road": "MacQuarrie Drive Extension",
+      "at": [
+        628571.94,
+        5052932.0
+      ],
+      "kind": "shed",
+      "wall": "#454447",
+      "roof": "#4e535b",
+      "trim": "#f2f1ed",
+      "door": "#e5e5e6",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.34,
+      "ridge": 5.32,
+      "rollUpDoor": true,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "20": {
+      "group": "macquarrie-drive-extension",
+      "road": "MacQuarrie Drive Extension",
+      "at": [
+        628540.3,
+        5052856.02
+      ],
+      "kind": "large",
+      "wall": "#ced3d6",
+      "roof": "#6a453c",
+      "trim": "#eae7df",
+      "roofShape": "gable",
+      "metalCladding": true,
+      "eave": 5.19,
+      "ridge": 9.04,
+      "windowColumns": 2
+    },
+    "633": {
+      "group": "macquarrie-drive-extension",
+      "road": "MacQuarrie Drive Extension",
+      "at": [
+        628638.95,
+        5052807.05
+      ],
+      "kind": "house",
+      "wall": "#e6e5d9",
+      "roof": "#73483b",
+      "trim": "#e9e7e0",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3
+    },
+    "1120": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628404.02,
+        5052415.21
+      ],
+      "kind": "house",
+      "wall": "#eaeae5",
+      "roof": "#47705a",
+      "trim": "#f3f6eb",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "eave": 4.6,
+      "ridge": 7.68,
+      "windowColumns": 2
+    },
+    "1113": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628449.98,
+        5052395.46
+      ],
+      "kind": "house",
+      "wall": "#eeeae4",
+      "roof": "#585654",
+      "trim": "#fcfbf6",
+      "door": "#242d44",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1114": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628456.72,
+        5052411.7
+      ],
+      "kind": "house",
+      "wall": "#ddd6c6",
+      "roof": "#727880",
+      "trim": "#edece6",
+      "door": "#874d39",
+      "roofShape": "hip",
+      "roofMaterial": "metal",
+      "eave": 5.37,
+      "ridge": 6.76,
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 4
+    },
+    "1210": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628490.4,
+        5052487.25
+      ],
+      "kind": "house",
+      "wall": "#454d44",
+      "roof": "#504744",
+      "trim": "#eeeae1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 4
+    },
+    "599": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628579.37,
+        5052690.87
+      ],
+      "kind": "house",
+      "wall": "#616b41",
+      "trim": "#e8ece7",
+      "roof": "#665e51",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 4
+    },
+    "636": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628597.98,
+        5052733.0
+      ],
+      "kind": "house",
+      "wall": "#dce1de",
+      "roof": "#997b5e",
+      "trim": "#efefe7",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "634": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628613.69,
+        5052765.89
+      ],
+      "kind": "house",
+      "wall": "#929480",
+      "trim": "#eeeee7",
+      "roof": "#8d7a61",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "1388": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628210.39,
+        5053131.89
+      ],
+      "kind": "house",
+      "wall": "#746d67",
+      "roof": "#594e46",
+      "trim": "#e9e8e3",
+      "door": "#384141",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.78,
+      "ridge": 6.59,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1393": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628172.15,
+        5053110.36
+      ],
+      "kind": "house",
+      "wall": "#b5bdbc",
+      "roof": "#7e8991",
+      "trim": "#f2f4f3",
+      "roofShape": "hip",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "eave": 5.0,
+      "ridge": 6.24,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 4.48,
+        "width": 2.78
+      },
+      "windowColumns": 3
+    },
+    "1394": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628194.43,
+        5053147.19
+      ],
+      "kind": "house",
+      "wall": "#d6d3c4",
+      "roof": "#6e6c64",
+      "trim": "#eeece2",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.39,
+      "ridge": 5.55,
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": -6.58,
+        "width": 3.02
+      },
+      "windowColumns": 4
+    },
+    "1395": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628158.71,
+        5053122.05
+      ],
+      "kind": "house",
+      "wall": "#e3ded4",
+      "roof": "#535657",
+      "trim": "#f7f6f4",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 5.23,
+      "ridge": 6.68,
+      "storeys": 2,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1398": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628180.59,
+        5053163.35
+      ],
+      "kind": "house",
+      "wall": "#e3ddd4",
+      "roof": "#585759",
+      "trim": "#f7f7f1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.26,
+      "ridge": 7.34,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 2,
+        "offset": -4.51,
+        "width": 2.64
+      },
+      "windowColumns": 4
+    },
+    "1401": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628161.46,
+        5053174.07
+      ],
+      "kind": "house",
+      "wall": "#725147",
+      "roof": "#505250",
+      "trim": "#f5f2e9",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "1396": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628125.66,
+        5053145.32
+      ],
+      "kind": "house",
+      "wall": "#78604a",
+      "roof": "#927452",
+      "trim": "#f6f1e5",
+      "roofShape": "gambrel",
+      "roofMaterial": "shingle",
+      "eave": 3.45,
+      "ridge": 6.74,
+      "storeys": 2,
+      "dormer": true,
+      "dormers": 3,
+      "windowColumns": 3
+    },
+    "1407": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628148.91,
+        5053187.99
+      ],
+      "kind": "house",
+      "wall": "#a18e6e",
+      "roof": "#545554",
+      "trim": "#edece3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.43,
+      "ridge": 4.95,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1397": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628110.54,
+        5053161.44
+      ],
+      "kind": "house",
+      "wall": "#566a84",
+      "roof": "#8c9091",
+      "trim": "#f0f2ed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.39,
+      "ridge": 4.93,
+      "windowColumns": 3
+    },
+    "1408": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628131.25,
+        5053201.25
+      ],
+      "kind": "house",
+      "wall": "#584b47",
+      "roof": "#abafb0",
+      "trim": "#f1f0ea",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1402": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628089.07,
+        5053175.5
+      ],
+      "kind": "house",
+      "wall": "#a4a9a5",
+      "roof": "#5c5e59",
+      "trim": "#ebece3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3
+    },
+    "1405": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628078.68,
+        5053185.39
+      ],
+      "kind": "house",
+      "wall": "#ded5bd",
+      "roof": "#827d75",
+      "trim": "#f6f7ed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.16,
+      "ridge": 7.33,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1384": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628044.07,
+        5053213.25
+      ],
+      "kind": "house",
+      "wall": "#b49f77",
+      "roof": "#45474c",
+      "trim": "#f6f6e9",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1381": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628067.24,
+        5053255.49
+      ],
+      "kind": "house",
+      "wall": "#e5e1d9",
+      "roof": "#695f57",
+      "trim": "#edeeeb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 2.91,
+      "ridge": 4.68,
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "1380": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628051.96,
+        5053267.96
+      ],
+      "kind": "house",
+      "wall": "#e2e0d6",
+      "roof": "#8c8277",
+      "trim": "#efeeeb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1383": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628014.74,
+        5053234.02
+      ],
+      "kind": "house",
+      "wall": "#e7e8eb",
+      "roof": "#898f8f",
+      "trim": "#f0f1ed",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "eave": 5.17,
+      "ridge": 7.01,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 7.17,
+        "width": 3.86
+      },
+      "windowColumns": 4
+    },
+    "1379": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628038.0,
+        5053279.0
+      ],
+      "kind": "house",
+      "wall": "#eee8dc",
+      "roof": "#605c56",
+      "trim": "#efefe6",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.11,
+      "ridge": 7.35,
+      "windowColumns": 4
+    },
+    "1378": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        627997.09,
+        5053253.85
+      ],
+      "kind": "house",
+      "wall": "#666d72",
+      "roof": "#ece5d9",
+      "trim": "#f0f0eb",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "eave": 5.39,
+      "ridge": 6.89,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 6.11,
+        "width": 3.54
+      },
+      "windowColumns": 4
+    },
+    "1377": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628025.22,
+        5053293.29
+      ],
+      "kind": "house",
+      "wall": "#c1baaa",
+      "roof": "#918a79",
+      "trim": "#f4f0e7",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3
+    },
+    "1370": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        627981.99,
+        5053281.1
+      ],
+      "kind": "house",
+      "wall": "#8d7767",
+      "roof": "#696560",
+      "trim": "#eceee8",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.68,
+      "ridge": 7.71,
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "1376": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628012.57,
+        5053310.98
+      ],
+      "kind": "house",
+      "wall": "#d2d2c5",
+      "roof": "#92999b",
+      "trim": "#efefe8",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": -6.45,
+        "width": 3.32
+      },
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1375": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628003.98,
+        5053329.08
+      ],
+      "kind": "house",
+      "wall": "#ac9b7c",
+      "roof": "#7f6e5a",
+      "trim": "#f5f3ea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.27,
+      "ridge": 6.92,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": -5.16,
+        "width": 4.76
+      },
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1369": {
+      "group": "langley-crt",
+      "road": "Langley Crt",
+      "at": [
+        627951.94,
+        5053314.95
+      ],
+      "kind": "house",
+      "wall": "#e3dfd6",
+      "roof": "#73675d",
+      "trim": "#f0efea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.22,
+      "ridge": 6.63,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1374": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        627993.92,
+        5053345.9
+      ],
+      "kind": "house",
+      "wall": "#e4dfca",
+      "roof": "#8c7b60",
+      "trim": "#f4f2e5",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.78,
+      "ridge": 5.52,
+      "windowColumns": 4
+    },
+    "1371": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        627937.81,
+        5053337.06
+      ],
+      "kind": "house",
+      "wall": "#beb4a8",
+      "roof": "#685c53",
+      "trim": "#f0f0ee",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "dormers": 2,
+      "storeys": 2,
+      "windowColumns": 4
+    },
+    "1372": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        627951.94,
+        5053365.21
+      ],
+      "kind": "house",
+      "roof": "#a64035",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "windowColumns": 4
+    },
+    "1373": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        627975.82,
+        5053363.55
+      ],
+      "kind": "house",
+      "wall": "#d4bd8f",
+      "roof": "#7a705c",
+      "trim": "#f1efe6",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.4,
+      "ridge": 6.95,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "635": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628630.81,
+        5052758.6
+      ],
+      "kind": "house",
+      "wall": "#dbdfd5",
+      "roof": "#787462",
+      "trim": "#f2f2ed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "632": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628655.18,
+        5052798.38
+      ],
+      "kind": "house",
+      "wall": "#e8e7e1",
+      "roof": "#aea899",
+      "trim": "#f5f6f1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "639": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628648.79,
+        5052750.43
+      ],
+      "kind": "house",
+      "wall": "#d8dcd6",
+      "roof": "#79796f",
+      "trim": "#eeede5",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "631": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628673.4,
+        5052790.79
+      ],
+      "kind": "house",
+      "wall": "#e3e4d9",
+      "roof": "#a09f8a",
+      "trim": "#efefe6",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "640": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628669.5,
+        5052741.0
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1
+    },
+    "630": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628690.81,
+        5052782.22
+      ],
+      "kind": "house",
+      "wall": "#e1e1d7",
+      "roof": "#898a82",
+      "trim": "#f1f2eb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "641": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628683.52,
+        5052734.0
+      ],
+      "kind": "house",
+      "wall": "#ab9f70",
+      "roof": "#655d50",
+      "trim": "#573c32",
+      "door": "#564035",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "629": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628708.95,
+        5052773.86
+      ],
+      "kind": "house",
+      "wall": "#e2ded0",
+      "roof": "#876749",
+      "trim": "#f4f1e6",
+      "door": "#72554d",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "662": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628707.5,
+        5052725.5
+      ],
+      "kind": "house",
+      "wall": "#a5a296",
+      "roof": "#7b776b",
+      "trim": "#edece3",
+      "door": "#e9e4d3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "2372": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628716.27,
+        5052710.5
+      ],
+      "kind": "shed",
+      "wall": "#e5e7e2",
+      "roof": "#827f75",
+      "trim": "#f0ede8",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "661": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628731.5,
+        5052725.98
+      ],
+      "kind": "house",
+      "wall": "#e3e4dc",
+      "roof": "#726b61",
+      "trim": "#f4f4f1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "628": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628727.17,
+        5052773.63
+      ],
+      "kind": "house",
+      "wall": "#d4cfbd",
+      "roof": "#886b50",
+      "trim": "#f2f1e8",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "660": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628746.54,
+        5052730.59
+      ],
+      "kind": "house",
+      "wall": "#e3e3de",
+      "roof": "#7b7c70",
+      "trim": "#f0f0eb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 4
+    },
+    "659": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628766.89,
+        5052737.0
+      ],
+      "kind": "house",
+      "wall": "#c4c6a3",
+      "roof": "#7b7769",
+      "trim": "#f4f1ed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3
+    },
+    "627": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628748.11,
+        5052780.1
+      ],
+      "kind": "house",
+      "wall": "#e2ded5",
+      "roof": "#60666c",
+      "trim": "#f5f4f2",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "626": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628762.46,
+        5052786.01
+      ],
+      "kind": "house",
+      "wall": "#dce2e1",
+      "roof": "#3062a0",
+      "trim": "#f0f1f2",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "deck",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "658": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628782.34,
+        5052744.84
+      ],
+      "kind": "house",
+      "wall": "#b1b09f",
+      "roof": "#79776f",
+      "trim": "#f3f3ed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "657": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628803.85,
+        5052751.67
+      ],
+      "kind": "house",
+      "wall": "#ac9e8d",
+      "roof": "#4f5050",
+      "trim": "#f4f5f4",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "625": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628796.78,
+        5052798.94
+      ],
+      "kind": "house",
+      "wall": "#e2dfbb",
+      "roof": "#b6babc",
+      "trim": "#f4f4f2",
+      "door": "#678475",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "656": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628820.87,
+        5052757.47
+      ],
+      "kind": "house",
+      "wall": "#e1dfc9",
+      "roof": "#706e68",
+      "trim": "#f1f2ea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "624": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628813.68,
+        5052806.58
+      ],
+      "kind": "house",
+      "wall": "#65453e",
+      "roof": "#656a73",
+      "trim": "#ecefeb",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 4
+    },
+    "655": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628838.59,
+        5052764.8
+      ],
+      "kind": "house",
+      "wall": "#b8bdc0",
+      "roof": "#656565",
+      "trim": "#f5f5f1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "623": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628835.83,
+        5052813.8
+      ],
+      "kind": "house",
+      "wall": "#737971",
+      "roof": "#5e5852",
+      "trim": "#efeee7",
+      "door": "#8a4334",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "622": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628857.43,
+        5052815.52
+      ],
+      "kind": "house",
+      "wall": "#e7e6e0",
+      "roof": "#696c70",
+      "trim": "#f5f5f1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "2489": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628871.19,
+        5052831.75
+      ],
+      "kind": "shed",
+      "wall": "#e8e8e2",
+      "roof": "#726f6b",
+      "trim": "#e7e8e2",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "621": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628878.71,
+        5052809.01
+      ],
+      "kind": "house",
+      "wall": "#e0e3df",
+      "roof": "#726c66",
+      "trim": "#f3f3ee",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "654": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628860.8,
+        5052771.55
+      ],
+      "kind": "house",
+      "wall": "#a3998c",
+      "roof": "#454849",
+      "trim": "#f0f2ec",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3
+    },
+    "620": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628900.72,
+        5052797.36
+      ],
+      "kind": "house",
+      "wall": "#acb2a1",
+      "roof": "#878781",
+      "trim": "#ecf0e8",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "619": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628908.49,
+        5052772.5
+      ],
+      "kind": "house",
+      "wall": "#e5e4de",
+      "roof": "#5e6063",
+      "trim": "#f3f4ef",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.94,
+      "ridge": 6.63,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "653": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628871.54,
+        5052742.02
+      ],
+      "kind": "house",
+      "wall": "#e8e7e1",
+      "roof": "#5d7b99",
+      "trim": "#f6f6f3",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true
+    },
+    "618": {
+      "group": "summit-drive",
+      "road": "Summit Drive",
+      "at": [
+        628913.01,
+        5052749.1
+      ],
+      "kind": "house",
+      "wall": "#e7e4df",
+      "roof": "#98a3af",
+      "trim": "#f1f3ec",
+      "door": "#7b3b33",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
     }
   }
 }

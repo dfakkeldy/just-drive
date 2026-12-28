@@ -1,3 +1,4 @@
+import { parkApartments } from './hawkesbury-apartments';
 import type { Kit } from './port-hawkesbury';
 import type { waterfrontHouses } from './hawkesbury-waterfront-data';
 import { v } from './site-kit';
@@ -48,6 +49,22 @@ export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHous
       k.box(b-a, .12-base,d-c,(a+b)/2,(base+.12)/2,(c+d)/2,0x817e76);
       k.box(b-a,h-.12,d-c,(a+b)/2,(h+.12)/2,(c+d)/2,colour);
     };
+    if (house.style === 'flats') {
+      parkApartments(k, base);
+      continue;
+    }
+    if (house.style === 'tower') {
+      // The brick fins at Pitt and Bernard are separate from the church.
+      for (const side of [-1, 1]) {
+        const x = side * .825;
+        k.box(.97, 9.77 - base, 2.32, x, (9.77 + base) / 2, 0, 0xc1a17c);
+        k.box(1.04, .12, 2.38, x, 9.83, 0, 0x5b5347);
+        if (!k.low) for (const y of [1.41, 3.86, 6.31, 8.76]) k.box(.98, .048, 2.34, x, y, 0, 0xa0886a);
+      }
+      k.box(3.07, .4, .48, 0, 7.67, 1.2, 0x302f36);
+      k.box(.29, 5.42, .36, 0, 7.35, 1.22, 0x302f36);
+      continue;
+    }
     if (house.style === 'birch') {
       const red = 0x87352a, rust = 0x9c4639, ink = 0x302c2a, wood = 0xad9784;
       // A narrow two-storey structure with an open corner on the upper deck.

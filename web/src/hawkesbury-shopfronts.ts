@@ -5,7 +5,7 @@ import { frameToMap, v } from './site-kit';
 // Fit each front to the same walls that the player sees. The centres, sizes
 // and bearings distinguish nearby shops, even if a later bake changes IDs.
 // Turn the long axis to put the street on the positive z side of the frame.
-type Front = [east: number, north: number, length: number, width: number, bearing: number, turn: number];
+type Front = [east: number, north: number, length: number, width: number, bearing: number, turn: number, eave?: number];
 const fronts = {
   clinic: [627881.39, 5053037.93, 20.18, 16.83, 146, 180],
   sandwich: [627937.77, 5052965.64, 16.4, 11.28, 53, -90],
@@ -17,8 +17,33 @@ const fronts = {
   chapel: [628092.17, 5052765.58, 21.12, 10.49, 50, -90],
   lowOffice: [628378.94, 5052611.46, 23.82, 20.71, 26, -90],
 } satisfies Record<string, Front>;
+const church = {
+  centre: [628190.52, 5052561.17, 29.54, 21.5, 114, 180],
+  brick: [628323.56, 5052501.23, 25.34, 13.95, 115, 180],
+  portico: [628343.82, 5052550.25, 22.27, 16.6, 115, 0],
+  greenCross: [628778.4, 5052342.3, 22.03, 11.77, 26, 90],
+} satisfies Record<string, Front>;
+const neighbourhood = {
+  meetingHall: [627937.16, 5052470.16, 30.24, 29.28, 45, 90, 6.15],
+  blueHouse: [628241, 5052285, 10, 8, 90, 0, 2.86],
+  pairedOne: [628292.68, 5052266.66, 13.39, 11.85, 114, 0, 4.8],
+  pairedTwo: [628305.27, 5052257.3, 13.92, 12.76, 119, 0, 4.8],
+  pairedThree: [628327.88, 5052247.74, 18.62, 8.22, 116, 0, 5],
+  balconies: [628301.35, 5052211.31, 26.22, 15.77, 117, 180, 8.3],
+  blueOffice: [628326.78, 5052988.63, 19.91, 15.97, 121, 180, 5.37],
+} satisfies Record<string, Front>;
 const pale = 0xebece5, ink = 0x33383a, grey = 0x747b80, red = 0x9b4037, glass = 0x476170;
 export function reevesFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
+  return drawFronts(fronts, k, walls, exag, sea, observe);
+}
+export function churchFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
+  return drawFronts(church, k, walls, exag, sea, observe);
+}
+export function neighbourhoodFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
+  return drawFronts(neighbourhood, k, walls, exag, sea, observe);
+}
+function drawFronts(spec: Record<string, Front>, k: Kit, walls: readonly Building[], exag: number,
+  sea: number, observe?: (building: Building) => void) {
   // Floor heights come from the same companion file as the building mesh.
   // All trim stays close to the existing wall and within the roof overhang.
   const panel = (x: number, y: number, w: number, h: number, d: number, colour: number) => {
@@ -45,19 +70,137 @@ export function reevesFronts(k: Kit, walls: readonly Building[], exag: number, s
     if (!k.low) panel(x + w * .27, .94, .07, .38, .245, pale);
   };
   const drawn: string[] = [];
-  for (const [name, [x, y, length, width, bearing, turn]] of Object.entries(fronts)) {
+  for (const [name, [x, y, length, width, bearing, turn, eave]] of Object.entries(spec)) {
     const matches = walls.filter(b => !b.shape && b.buildingId === undefined && Math.hypot(b.x - x, b.y - y) < .2
       && Math.abs(length - b.length) < .08 && Math.abs(width - b.width) < .08 && Math.abs(b.axisDeg - bearing) < .1);
     if (matches.length !== 1) continue;
-    const b = matches[0], end = turn === -90, w = end ? b.width : b.length;
+    const b = matches[0], end = Math.abs(turn) === 90, w = end ? b.width : b.length;
     const az = b.axisDeg + turn;
     const [e, n] = frameToMap({ e: b.x, n: b.y, az }, 0, (end ? b.length : b.width) / 2);
     const h = b.eave - .05, floor = b.floorGround ?? b.ground;
     if (!Number.isFinite(h + floor + sea + exag) || h < 2.5) continue;
+    if (eave!==undefined && Math.abs(b.eave-eave)>.08) continue;
+    if ((name === 'centre' && Math.abs(h - 7.27) > .12) ||
+        (name === 'brick' && Math.abs(h - 10.39) > .12) ||
+        (name === 'portico' && Math.abs(h - 3.18) > .12) ||
+        (name === 'greenCross' && Math.abs(h - 5.3) > .12)) continue;
     observe?.(b);
     k.atFloor({ e, n, az }, sea + (floor - sea) * exag);
     drawn.push(name);
-    if (name === 'office') {
+    if (name === 'meetingHall') {
+      skin(w,h,0xaa906e);
+      panel(0,.12,w*.56,h-.25,.14,ink);
+      for (let i=-5;i<=5;i++) {
+        panel(i*1.39,3.23,1.28,2.59,.18,pale);
+        panel(i*1.39,3.32,1.1,2.4,.2,glass);
+      }
+      entrance(-3.16,1.92);
+      panel(.52,2.63,w*.51,.27,.25,ink);
+    } else if (name === 'blueHouse') {
+      skin(w,h,0x6585a0);
+      panel(2.41,.01,3.31,h-.12,.139,0xe4e7db);
+      entrance(2.28);
+      light(-1.46,1.08,1.38,2.07);
+      panel(2.4,h-.19,3.48,.19,.26,pale);
+    } else if (name.startsWith('paired')) {
+      // Keep the timber decks on the rear. The two street doors sit
+      // beneath a common roof between matching window bays.
+      skin(w,h,name==='pairedThree'?0x9a9ea1:0x89898d);
+      panel(0,.05,w,1.35,.128,0x716a63);
+      panel(0,.06,4.45,h-.08,.136,0x63676b);
+      for (const s of [-1,1]) {
+        const u = s*w*.31;
+        panel(u,.3,1.74,.81,.152,pale);
+        panel(u,.4,1.54,.61,.178,glass);
+        panel(u,1.91,2.46,1.91,.154,pale);
+        panel(u,2.03,2.16,1.66,.175,glass);
+        if (!k.low) panel(u,2.03,.055,1.65,.205,pale);
+        panel(s*.96,.12,1.37,2.17,.177,0xf0eee7);
+        panel(s*1.32,.33,.24,1.72,.19,ink);
+      }
+      panel(0,2.29,4.5,.16,.232,pale);
+      k.facet([v(-2.42,h-.09,.14),v(2.42,h-.09,.14),v(0,h+1.06,.14)],0x89898c);
+    } else if (name==='balconies') {
+      skin(w,h,0xb09c78);
+      entrance(0,1.45);
+      for (const side of [-1,1]) {
+        const u = side*4.56;
+        panel(u-2,.04,.12,h-.18,.25,ink);
+        panel(u+2,.04,.12,h-.18,.25,ink);
+        for (let j=0;j<3;j++) {
+          const level=.08+j*2.68;
+          panel(side*10.02,level+.84,1.18,1.36,.15,glass);
+          panel(u,level+.23,3.27,2.06,.143,glass);
+          panel(u,level,4.14,.16,.28,0x615a51);
+          panel(u,level+.96,4.1,.088,.282,ink);
+          if (!k.low) for(const i of [-1,0,1])panel(u+i,level+.13,.073,.86,.283,ink);
+        }
+      }
+    } else if (name==='blueOffice') {
+      skin(w,h,0x53678b);
+      panel(-4.72,.08,9.41,2.55,.134,glass);
+      for (const x of [-9,-6.19,-3.38,-.56]) panel(x,.06,.17,2.7,.243,pale);
+      panel(-4.72,2.64,10.11,.37,.253,pale);
+      for (const x of [-7.1,-4.6,-2.1]) panel(x,3.43,1.32,1.34,.156,glass);
+      for (const x of [1.68,4.67,7.65]) {
+        panel(x,1.12,1.89,1.5,.157,pale);
+        panel(x,1.21,1.71,1.32,.188,glass);
+      }
+      k.facet([v(-7.35,2.99,.251),v(-2.11,2.99,.251),v(-4.72,4.03,.251)],pale);
+    } else if (name === 'greenCross') {
+      // The long side faces the side road. The cross is on the end wall.
+      skin(w, h, 0xf1f1ed);
+      panel(-.46, 1.43, .29, 3.86, .198, 0x466847);
+      panel(-.46, 3.83, 2.48, .31, .198, 0x466847);
+      panel(-1.86, .23, 1.1, .86, .195, 0xb8b7b1);
+      if (!k.low) {
+        panel(-1.86, .34, .68, .59, .215, 0x767c79);
+        panel(-.86, .42, .056, 1.73, .151, 0x888c8a);
+        panel(.23, .93, 1.17, .38, .165, pale);
+      }
+    } else if (name === 'centre') {
+      skin(w, h, 0xae9571);
+      panel(0, h - .23, w, .23, .147, 0x406b66);
+      for (const side of [-1, 1]) for (const u of [4.59, 8.18, 11.76]) {
+        panel(side * u, .04, 1.17, h - .28, .132, 0x574d46);
+        for (const y of [.99, 4.19]) light(side * u, y, .92, y + 1.79, grey);
+      }
+      entrance(0, 2.72);
+      for (const u of [-1.85, 1.85]) light(u, .14, .71, 2.2);
+      panel(0, 2.27, 6.24, .53, .28, 0x414450);
+      panel(0, 3.18, 4.23, 3.94, .16, 0x414450);
+      panel(0, 3.77, 2.39, .105, .198, pale);
+      panel(0, 4.05, 3.07, .132, .198, pale);
+    } else if (name === 'brick') {
+      // Basement lights sit just above the lawn. The narrow glazed stair
+      // and the two white uprights run all the way up to the flat roof.
+      skin(w, h, 0x795348);
+      panel(0, h - .18, w + .23, .18, .132, pale);
+      panel(0, 0, 2.28, h - .18, .136, 0x252632);
+      for (const side of [-1, 1]) {
+        for (const [u, span] of [[2.03, .88], [5.54, 2.36]]) {
+          panel(side * u, 0, span, h - .18, .132, 0xd9d7d2);
+          for (const y of [.34, 2.74, 5.58, 8.39]) {
+            const height = y < 1 ? .69 : 1.22;
+            panel(side * u, y, span - .18, height, .168, glass);
+            if (!k.low && span > 1) panel(side * u, y, .066, height, .203, pale);
+          }
+        }
+        light(side * 11.27, .28, .86, 1.02);
+      }
+      for (let j = 0; j < 6; j++) panel(-.925 + .37 * j, 2.56, .21, h - 3.2, .162, glass);
+      entrance(0, 1.74);
+      panel(0, 2.23, 2.78, .23, .268, grey);
+    } else if (name === 'portico') {
+      skin(w, h, 0xe3decd);
+      for (const u of [-9.45, -4.5, 3.94, 5.62, 7.3]) light(u, .9, 1.45, 2.14);
+      entrance(-1.08, 1.28);
+      light(.67, .83, 1.15, 2.12);
+      for (const u of [-2.44, 1.87]) panel(u, .01, .2, 2.6, .26, pale);
+      const apex = v(-.29, h + .62, .27);
+      k.facet([v(-2.86, 2.58, .27), v(2.28, 2.58, .27), apex], pale);
+      panel(-.29, 2.82, .5, .44, .289, 0x517486);
+    } else if (name === 'office') {
       // Two rows of windows in tall dark bays. The recessed entry occupies the third bay.
       skin(w, h, 0xc7ab80);
       for (let i = 0; i < 9; i++) {

@@ -917,6 +917,7 @@ if (airport) {
 }
 const townStreets = hawkesburySite ? hawkesburyPart!.townStreets(roadData.roads, manifest.village, LOW, manifest.origin) : null;
 if (townStreets && hawkesburySite) {
+  if (hawkesburySite.court) terrain.sites.push(hawkesburySite.court);
   terrain.sites.push(...townStreets.sites);
   hawkesburySite.streetWalls = townStreets.walls;
 }
@@ -1233,7 +1234,12 @@ const props = await (async () => {
       const moves = townStreets.movePoles(futurePropsData.poles, planned);
       const skipPole = (e: number, n: number, road: number) => townStreets.buriedServices.has(road)
         || !!causewaySite?.excludesPole(e, n) || !!villageSite?.excludesPole(e, n);
-      return new Props(futurePropsData, manifest.village, terrain, cemeteries?.excludes, moves, splitRoadLines(roadData), skipPole, retiredMail);
+      const excluded = (e: number, n: number, road: number) => !!cemeteries?.excludes(e, n) || skipPole(e, n, road);
+      const poles = townStreets.addSupports(futurePropsData.poles, moves, excluded);
+      const serviceDrops = Array.isArray(futurePropsData.serviceDrops)
+        ? townStreets.serviceLines(futurePropsData.serviceDrops, poles, moves, drawnOrdinaryBuildings ?? [], excluded)
+        : futurePropsData.serviceDrops;
+      return new Props({ ...futurePropsData, poles, serviceDrops }, manifest.village, terrain, cemeteries?.excludes, moves, splitRoadLines(roadData), skipPole, retiredMail);
     }
     return new Props(futurePropsData, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole ?? villageSite?.excludesPole, retiredMail); }
   catch (e) { console.warn('props', e); return null; }
@@ -1739,6 +1745,7 @@ const extraRoofAt = ERA.modern ? (() => {
   const extra: Pick<Building, 'x' | 'y' | 'ground' | 'axisDeg' | 'length' | 'width' | 'eave' | 'ridge' | 'shape'>[] =
     (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !keptIds.has(b.id) && b.id !== princeBox?.id && b.id !== blackstoneBox?.id && b.id !== brookVillageBoxes?.store.id && b.id !== brookVillageBoxes?.church.id && b.id !== portHoodGasBox?.id && !postOfficeReplaced.has(b.id) && !creignishHallReplaced.has(b.id) && !granvilleGreenReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id) && !goneIds.has(b.buildingId ?? b.id))
       .map(b => ({ ...b, floorGround: undefined }));
+  if (hawkesburySite) extra.push(...hawkesburySite.roofBoxes());
   if (princeSite) extra.push(...princeSite.roofBoxes());
   if (blackstoneSite) extra.push(...blackstoneSite.roofBoxes());
   if (brookVillageSite) extra.push(...brookVillageSite.roofBoxes());
