@@ -42,6 +42,7 @@ function verifyAll(rules, siteMod, catalogue) {
     driveInEnabled,
     driveInLocalToWorld,
     driveInLoopPlaylist,
+    driveInOpen,
     driveInPlaces,
     driveInRadioLabel,
     driveInScreenHeading,
@@ -204,6 +205,14 @@ function verifyAll(rules, siteMod, catalogue) {
   assert.deepEqual(driveInClockAt(loopFilms, 0, 310), { index: 2, at: 10 }, 'clock applies phase offset');
   assert.deepEqual(driveInRadioLabel(DRIVE_IN_SITES[0]), { dial: 'DRIVE-IN', name: DRIVE_IN_SITES[0].name });
   assert.deepEqual(driveInRadioLabel({ ...DRIVE_IN_SITES[0], radioDial: '99.1', radioName: 'Shore Rd FM' }), { dial: '99.1', name: 'Shore Rd FM' });
+
+  // 4c. When a drive-in is open: "Drive with others" never closes it (each driver watches their own film)
+  const free = { driving: true, flipped: false, screenTaken: false, room: false };
+  assert.equal(driveInOpen(free), true, 'open while driving alone');
+  assert.equal(driveInOpen({ ...free, room: true }), true, 'open with Drive with others on');
+  for (const shut of [{ driving: false }, { flipped: true }, { screenTaken: true }]) {
+    for (const room of [false, true]) assert.equal(driveInOpen({ ...free, room, ...shut }), false, `closed when ${JSON.stringify(shut)}`);
+  }
 
   // 5. Screen View camera framing across desktop, phone landscape, portrait phone, and ultra-narrow phone
   const concessionFront = DRIVE_IN_LOT.concession.v + DRIVE_IN_LOT.concession.d / 2 + 0.3;
@@ -387,6 +396,11 @@ if (process.argv.includes('--mutations')) {
     const m = await loadMutated(rulesPath, [['drive-in-rules.ts', 'const raw = (nowMs / 1000) + (Number.isFinite(offsetSec) ? offsetSec : 0);', 'const raw = nowMs / 1000;']]);
     assert.throws(() => verifyAll(m, siteProd, catalogue), /phase offset/, 'mutant 9 (clock offset ignored) must be killed by verifyAll');
   }
+  // Mutant 10: a room closes the drive-in again -> verifyAll must reject
+  {
+    const m = await loadMutated(rulesPath, [['drive-in-rules.ts', 'return now.driving && !now.flipped && !now.screenTaken;', 'return now.driving && !now.flipped && !now.screenTaken && !now.room;']]);
+    assert.throws(() => verifyAll(m, siteProd, catalogue), /open with Drive with others on/, 'mutant 10 (room closes the drive-in) must be killed by verifyAll');
+  }
   // Privacy guard: add_drive_in.py must refuse civic street addresses in public metadata
   assert.throws(() => {
     execFileSync('python3', ['-c', `import sys; sys.path.insert(0, '${root}/tools'); import add_drive_in as a; a.check_privacy('note', 'At 999 Sample Road')`], { stdio: 'pipe' });
@@ -394,5 +408,5 @@ if (process.argv.includes('--mutations')) {
   // Verify sources were never mutated on disk
   assert.equal(readFileSync(rulesPath, 'utf8'), rulesSource);
   assert.equal(readFileSync(sitePath, 'utf8'), siteSource);
-  console.log('PASS 9 drive-in mutations + privacy guard rejected by production verifyAll() and Python validators');
+  console.log('PASS 10 drive-in mutations + privacy guard rejected by production verifyAll() and Python validators');
 }
