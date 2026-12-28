@@ -12,9 +12,11 @@ import { addFlag, type Flag } from './flags';
 import type { Terrain } from './terrain';
 import { pushOut, type Pushable } from './parked';
 import type { HandBuiltPlace } from './place';
-import { APRONS, CHURCH_WALL, DRAW_ONLY, LODGE_POSTS, MAILBOX_CABINETS, VILLAGE_ITEMS, VILLAGE_PLACES, northApproach, placePoints, type JudiqueVillageSite, type PlaceName, type VillagePlace } from './judique-village-site';
+import { APRONS, CHURCH_WALL, DRAW_ONLY, LODGE_POSTS, MAILBOX_CABINETS, VILLAGE_ITEMS, VILLAGE_PLACES, northApproach, placePoints, yardPoints, type JudiqueVillageSite, type PlaceName, type VillagePlace } from './judique-village-site';
 import { Kit as SiteKit, Face, canvas, grey, mergeKit, seeded, v } from './site-kit';
 import { fieldHouse, fireHall, metalHall } from './judique-village-river';
+import { buildYards } from './judique-village-houses';
+import { HOUSES, YARDS, yardNames, type YardName } from './judique-village-yards';
 import { winterMaterials } from './weather-surfaces';
 
 type Tex = 'stone' | 'siding' | 'shingle' | 'seam' | 'storeSign' | null;
@@ -1004,22 +1006,31 @@ function shop(k: Kit): void {
 
 function workshop(k: Kit): void {
   k.at(VILLAGE_PLACES.workshop, 0.1);
-  const metal = 0xb8bdc2, w = 3.9, end = 9.6;
+  const metal = 0xb8bdc2, [, end, , w] = VILLAGE_PLACES.workshop.rects[0];
   k.grounded(-end, end, -w, w, 1.1, metal);
   // A continuous barrel vault, with end caps that follow the same arc.
   const count = k.low ? 8 : 16;
-  const arc = (x: number, i: number) => v(x, 1.1 + 3.45 * Math.sin(Math.PI * i / count), w * Math.cos(Math.PI * i / count));
+  const arc = (x: number, i: number) => v(x, 1.1 + 4.63 * Math.sin(Math.PI * i / count), w * Math.cos(Math.PI * i / count));
   for (let i = 0; i < count; i++) {
     k.facet([arc(-end, i), arc(end, i), arc(end, i + 1), arc(-end, i + 1)], metal);
     for (const x of [-end, end]) k.facet([v(x, 1.1, 0), arc(x, i), arc(x, i + 1)], metal);
   }
   const front = new Face('x+', end);
-  panel(k, front, 0, 1.59, 3.35, 3.18, C.slate);
-  panel(k, front, 0, 1.52, 3.18, 3.04, C.white, 0.05);
-  for (const u of [-0.96, 0, 0.96]) for (const y of [1.5, 2]) panel(k, front, u, y, 0.6, 0.23, C.glass, 0.08);
-  panel(k, front, -2.7, 1, 0.72, 2, C.slate);
-  if (!k.low) heatPump(k, front, 2.85);
-  apron(k, 'workshop', 0x888582);
+  panel(k, front, 0, 2.19, 4.89, 4.38, C.slate);
+  panel(k, front, 0, 2.09, 4.54, 4.18, C.white, 0.05);
+  for (const u of [-1.55, -0.52, 0.52, 1.55]) for (const y of [1.65, 2.33]) panel(k, front, u, y, 0.72, 0.31, C.glass, 0.08);
+  panel(k, front, -4.66, 1.1, 1.14, 2.2, C.slate);
+  if (!k.low) {
+    heatPump(k, front, 5.1);
+    for (let u = -6; u <= 6; u += 0.34) {
+      const top = 1.1 + 4.52 * Math.sqrt(1 - (u / w) ** 2);
+      panel(k, front, u, top / 2, 0.045, top, 0x92989d, 0.012);
+    }
+  }
+  apron(k, 'workshop', 0xb6b2a9);
+  k.point(...VILLAGE_ITEMS.workshopSign, 14);
+  k.grounded(-0.08, 0.08, -0.08, 0.08, 3.2, C.iron);
+  k.box(1.25, 1.61, 0.09, 0, 2.56, 0, 0x733e35);
 }
 
 // ---- merge and run ------------------------------------------------------------------------------------------------
@@ -1048,11 +1059,19 @@ function materials() {
   return shared = { tex, mats };
 }
 
+type Part = PlaceName | YardName;
+const isYard = (name: Part): name is YardName => name in YARDS;
+
 /** Build one place into a group: one mesh per surface pattern. */
 export function buildPlace(
-  name: PlaceName, site: JudiqueVillageSite, groundAt: (x: number, z: number) => number, low: boolean,
+  name: Part, site: JudiqueVillageSite, groundAt: (x: number, z: number) => number, low: boolean,
   winter = false, mats: Map<Tex, THREE.MeshLambertMaterial> = materials().mats, bare = winter,
 ): THREE.Group {
+  if (isYard(name)) {
+    const kit = new SiteKit<never>(low, site.village, groundAt, winter, true);
+    buildYards(kit, name, bare);
+    return mergeKit(kit, `judique-${name}`, () => mats.get(null)!);
+  }
   const kit: Kit = new SiteKit(low, site.village, groundAt, winter, DRAW_ONLY.has(name));
   BUILDERS[name](kit, site, bare);
   return mergeKit(kit, `judique-${name}`, tex => mats.get(tex)!);
@@ -1062,7 +1081,7 @@ export function buildPlace(
 export class JudiqueVillage implements HandBuiltPlace {
   readonly group = new THREE.Group();
   triangles = 0;
-  private pending: { name: PlaceName; x: number; z: number; probes: { x: number; z: number }[] }[];
+  private pending: { name: Part; x: number; z: number; probes: { x: number; z: number }[] }[];
   private nextProbe = 0;
   private readonly mats: Map<Tex, THREE.MeshLambertMaterial>;
   private readonly winter: boolean;
@@ -1078,6 +1097,10 @@ export class JudiqueVillage implements HandBuiltPlace {
       const p = VILLAGE_PLACES[name] as VillagePlace, c = site.world(p.e, p.n);
       return { name, x: c.x, z: c.z, probes: placePoints(name).map(([e, n]) => site.world(e, n)) };
     });
+    for (const name of yardNames) {
+      const p = HOUSES[YARDS[name].buildings[0]], c = site.world(p.e, p.n);
+      this.pending.push({ name, ...c, probes: yardPoints(name).map(([e, n]) => site.world(e, n)) });
+    }
     // The materials and their patterns exist from the start, and one empty mesh each is in every picture, so three.js
     // builds their shaders (and uploads the patterns) with the scene, not mid-drive at the first place (as cemeteries.ts).
     // Retire the empty draws when a group finishes. The other groups can be a kilometre away.
@@ -1090,12 +1113,47 @@ export class JudiqueVillage implements HandBuiltPlace {
       this.group.add(keeper); this.keepers.push(keeper);
     }
   }
+  // Use each wing's actual world height once it is visible. Keep the same metre of room as drone.ts.
+  private roofs: { x: number; z: number; sin: number; cos: number; rect: number[]; top: number }[] = [];
+  private measureRoofs(name: Part, group: THREE.Group): void {
+    const buildings = isYard(name) ? YARDS[name].buildings.map(id => HOUSES[id]) :
+      name === 'workshop' ? [VILLAGE_PLACES.workshop] : [];
+    for (const p of buildings) {
+      const {x, z} = this.site.world(p.e, p.n);
+      const sin = Math.sin(p.az * Math.PI / 180), cos = Math.cos(p.az * Math.PI / 180);
+      for (const rect of p.rects) {
+        let top = -Infinity;
+        for (const mesh of group.children) {
+          if (!(mesh instanceof THREE.Mesh)) continue;
+          const pos = mesh.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            if (pos.getY(i) <= top) continue;
+            const dx = pos.getX(i) - x, dn = z - pos.getZ(i), u = dx * sin + dn * cos, w = dx * cos - dn * sin;
+            if (u >= rect[0] - 0.55 && u <= rect[1] + 0.55 && w >= rect[2] - 0.55 && w <= rect[3] + 0.55) top = pos.getY(i);
+          }
+        }
+        if (Number.isFinite(top)) this.roofs.push({ x, z, sin, cos, rect, top });
+      }
+    }
+  }
+  roofAt(x: number, z: number): number {
+    let top = -Infinity;
+    for (const r of this.roofs) {
+      if (r.top <= top) continue;
+      const dx = x - r.x, dn = r.z - z, u = dx * r.sin + dn * r.cos, w = dx * r.cos - dn * r.sin;
+      if (u >= r.rect[0] - 1 && u <= r.rect[1] + 1 && w >= r.rect[2] - 1 && w <= r.rect[3] + 1) top = r.top;
+    }
+    return top;
+  }
   private keepers: THREE.Mesh[] = [];
   // The playing field and the north approach can both be out of reach from the village centre.
-  get done(): boolean { return !this.pending.some(item => !northApproach(item.name) && item.name !== 'fieldHouse'); }
+  get done(): boolean { return !this.pending.some(item => !isYard(item.name) && !northApproach(item.name) && item.name !== 'fieldHouse'); }
   get fieldDone(): boolean { return !this.pending.some(item => item.name === 'fieldHouse'); }
-  get northDone(): boolean { return !this.pending.some(item => northApproach(item.name)); }
+  get northDone(): boolean { return !this.pending.some(item => !isYard(item.name) && northApproach(item.name)); }
+  // Give a picture another frame while nearby meshes are going in, without waiting for distant terrain.
+  waiting = false;
   update(view: { x: number; z: number }, now: number): void {
+    this.waiting = false;
     if (!this.pending.length || now < this.nextProbe) return;
     const reach = this.low ? 320 : 450;
     for (const item of [...this.pending]) {
@@ -1105,9 +1163,11 @@ export class JudiqueVillage implements HandBuiltPlace {
       if (fallback === null) continue;
       const group = buildPlace(item.name, this.site, (x, z) => this.terrain.constructionHeightAt(x, z) ?? fallback, this.low, this.winter, this.mats, this.bare);
       group.traverse(o => { if (o instanceof THREE.Mesh) this.triangles += o.geometry.attributes.position.count / 3; });
+      this.measureRoofs(item.name, group);
       this.group.add(group);
       this.pending.splice(this.pending.indexOf(item), 1);
-      if (this.done || this.northDone || this.fieldDone) for (const keeper of this.keepers.splice(0)) { this.group.remove(keeper); keeper.geometry.dispose(); }
+      if (isYard(item.name) || this.done || this.northDone || this.fieldDone) for (const keeper of this.keepers.splice(0)) { this.group.remove(keeper); keeper.geometry.dispose(); }
+      this.waiting = true;
       this.nextProbe = 0;
       return;   // one place per update, so no frame builds two
     }
@@ -1115,6 +1175,10 @@ export class JudiqueVillage implements HandBuiltPlace {
   }
   resolveSolids(car: Pushable): void {
     if (Math.hypot(car.x - this.site.centre.x, car.z - this.site.centre.z) < this.site.reach ||
-        Math.hypot(car.x - this.site.north.x, car.z - this.site.north.z) < 140) pushOut(car, this.site.solids);
+        Math.hypot(car.x - this.site.north.x, car.z - this.site.north.z) < 140 ||
+        Math.hypot(car.x - this.site.hillsdale.x, car.z - this.site.hillsdale.z) < 100 ||
+        this.site.outerBounds.some(([x, z, u, v]) => car.x >= x && car.x <= u && car.z >= z && car.z <= v)) {
+      pushOut(car, this.site.solids);
+    }
   }
 }
