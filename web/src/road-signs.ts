@@ -78,7 +78,15 @@ export interface ObservedRoadSign {
 
 import data from './observed-road-signs.json';
 
-export const OBSERVED_ROAD_SIGNS: readonly ObservedRoadSign[] = data.signs as unknown as readonly ObservedRoadSign[];
+// Keep exact Point Tupper signs in the JSON. Its sidewalk bake reads only
+// that file and pins its digest. Append the separate Judique approaches here.
+export const OBSERVED_ROAD_SIGNS: readonly ObservedRoadSign[] = [
+  ...data.signs as unknown as readonly ObservedRoadSign[],
+  { road: 'Keltic Drive', at: [617113.6, 5081504.4], bearing: 79, side: 1, exact: true, kind: 'stop' },
+  { road: 'Keltic Drive', at: [617141.3, 5081259.4], bearing: 79, side: 1, exact: true, kind: 'stop' },
+  { road: 'Lauchlin Drive', at: [617113.6, 5081587.7], bearing: 255, side: 1, exact: true, kind: 'stop' },
+  { road: 'Hillsdale Road', at: [617406.4, 5083248.5], bearing: 291, side: 1, exact: true, kind: 'stop' },
+];
 
 export interface PlacedRoadSign {
   readonly entry: ObservedRoadSign;

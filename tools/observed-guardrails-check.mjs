@@ -14,14 +14,17 @@ import { railLand } from './guardrail-land.mjs';
 const rawJson = readFileSync('web/src/observed-guardrails.json', 'utf8');
 const parsed = JSON.parse(rawJson);
 
-// 1. Privacy and schema checks on the public data file.
+// 1. Check privacy and schema for the original survey and the full runtime list.
 assert.equal(parsed.provenance, 'from dash-cam footage, approximate position', 'provenance must use approved public wording');
 assert.ok(Array.isArray(parsed.runs) && parsed.runs.length > 0, 'observed guardrail runs must be non-empty');
+assert.deepEqual(OBSERVED_GUARDRAILS.slice(0, parsed.runs.length), parsed.runs, 'the original catalogue stays in order');
+const allRecords = JSON.stringify(OBSERVED_GUARDRAILS);
 for (const banned of [/GRMN/i, /\bNB\d{3}/, /\.(jpg|jpeg|png)\b/i, /\b\d{2}:\d{2}\b/, /202\d-\d{2}-\d{2}/, /\/Users\//, /reference\//, /data\/work\//]) {
   assert.doesNotMatch(rawJson, banned, `public data must not contain private pattern ${banned}`);
+  assert.doesNotMatch(allRecords, banned, `runtime records must not contain private pattern ${banned}`);
 }
-for (let i = 0; i < parsed.runs.length; i++) {
-  const r = parsed.runs[i];
+for (let i = 0; i < OBSERVED_GUARDRAILS.length; i++) {
+  const r = OBSERVED_GUARDRAILS[i];
   assert.deepEqual(Object.keys(r).sort(), ['from', 'posts', 'road', 'side', 'to'], `entry ${i} keys`);
   assert.ok(typeof r.road === 'string' && r.road.length > 0, `entry ${i} road name`);
   assert.ok(Array.isArray(r.from) && r.from.length === 2 && r.from.every(Number.isFinite), `entry ${i} from`);
@@ -30,6 +33,9 @@ for (let i = 0; i < parsed.runs.length; i++) {
   assert.ok(r.side === -1 || r.side === 1, `entry ${i} side`);
   assert.ok(r.posts === 'timber' || r.posts === 'metal', `entry ${i} posts`);
 }
+
+const hillsdale = OBSERVED_GUARDRAILS.filter(r => r.road === 'Hillsdale Road');
+assert.deepEqual(hillsdale.map(r => r.side).sort(), [-1, 1], 'one rail on each side of the Hillsdale bend');
 
 /** Shared validator used by both synthetic/negative tests and real-land checks. */
 function verifyObservedSpans(entry, matched, road, spans, roads, village) {

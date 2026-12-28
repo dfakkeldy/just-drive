@@ -215,12 +215,20 @@ for(const area of AREAS){
   assert.ok(cow.herd.every(g=>((g.home.x-spot.x)*Math.cos(spot.heading)+(g.home.z-spot.z)*Math.sin(spot.heading))*cow.side>0),'resting cow and four grazers share the field side');
   console.log('PASS production pasture outside every real road-to-rail strip',JSON.stringify({area:area.id,home:cow.home,side:cow.side,herd:cow.herd.length,spans:spans.length}));
  }
+ // Both area packs include the same wooded bend. Its 51 new samples
+ // must not mask lost grazing sites on the original rails.
+ const hasBend=area.id==='judique'||area.id==='porthood';
+ const bend=new Set(hasBend?spans.filter(s=>s.road.name==='Hillsdale Road'&&s.a.along>=1791&&s.b.along<=1845):[]);
+ if(hasBend){
+  assert.deepEqual([-1,1].map(side=>[...bend].filter(s=>s.side===side).length),[25,26],area.id+': Hillsdale rail samples by side');
+ }
+ let bendOmitted=0;
  // Every real-plan sample: select its uphill field side; omit land that cannot be grazed.
  for(const s of spans){
   const along=(s.a.along+s.b.along)/2,p=railPoint(s.road,along),l=railPoint(s.road,along,-s.road.halfWidth-8),r=railPoint(s.road,along,s.road.halfWidth+8),lh=land.ground(l.x,l.z),rh=land.ground(r.x,r.z);
-  if(lh===null||rh===null){omitted++;continue;}
+  if(lh===null||rh===null){assert.ok(!bend.has(s),'Hillsdale rail needs both terrain samples');omitted++;continue;}
   const side=lh<rh?1:-1,home=g.cowRest(s.road,along,side,ground);
-  if(!home){omitted++;continue;}
+  if(!home){omitted++;if(bend.has(s))bendOmitted++;continue;}
   assert.ok(((home.x-p.x)*Math.cos(p.heading)+(home.z-p.z)*Math.sin(p.heading))*side>0,`${area.id}: sample home on its herd side`);
   assert.ok(ground(home.x,home.z)>=plainGround(railPoint(s.road,home.along).x,railPoint(s.road,home.along).z),`${area.id}: sample home uphill`);
   const roadGap=bodyRoadGap(home,s.road);assert.ok(roadGap>=.5-1e-6,`${area.id}: whole sample cow body outside halfWidth + 0.5m, gap ${roadGap}`);minimumRoad=Math.min(minimumRoad,roadGap);
@@ -239,11 +247,16 @@ for(const area of AREAS){
  }else{
   assert.ok(placed>0,`${area.id}: non-vacuous grazing homes`);
  }
- const omittedLimit=omissionBaseline[area.id]+5;
+ if(area.id==='judique'||(area.id==='porthood'&&porthoodCorridorAfter)){
+  assert.equal(spans.length-bend.size,area.id==='judique'?1005:1796,area.id+': original rail samples');
+  const priorPlaced=placed-(bend.size-bendOmitted);
+  assert.ok(priorPlaced>=(area.id==='judique'?326:695),area.id+': retain the original grazing sites');
+ }
+ const omittedLimit=omissionBaseline[area.id]+5+bendOmitted;
  assert.ok(Number.isFinite(omittedLimit),`${area.id}: omission baseline defined`);
  assert.ok(omitted<=omittedLimit,`${area.id}: omitted homes ${omitted} exceed frozen baseline + 5 (${omittedLimit})`);
- report.push({area:area.id,sites:placed,omitted,omittedLimit,minimumBodyToRail:minimum,minimumBodyToRoad:minimumRoad});console.log('PASS cow clearance',JSON.stringify(report.at(-1)));
+ report.push({area:area.id,sites:placed,omitted,bendOmitted,omittedLimit,minimumBodyToRail:minimum,minimumBodyToRoad:minimumRoad});console.log('PASS cow clearance',JSON.stringify(report.at(-1)));
 }
-assert.ok(report.reduce((n,r)=>n+r.omitted,0)<=totalOmissionBaseline+15,`total omitted homes exceed frozen baseline + 15 (${totalOmissionBaseline+15})`);
+assert.ok(report.reduce((n,r)=>n+r.omitted-r.bendOmitted,0)<=totalOmissionBaseline+15,`total omitted homes exceed frozen baseline + 15 (${totalOmissionBaseline+15})`);
 const out=process.env.COW_RAIL_REPORT??'data/work/threads/guardrails-r2/cow-clearance.json';mkdirSync(dirname(out),{recursive:true});writeFileSync(out,JSON.stringify(report,null,2));
 if(process.argv.includes('--mutations')){const r=spawnSync(process.execPath,['tools/guardrail-fix-mutations.mjs','--r2'],{stdio:'inherit'});assert.equal(r.status,0);}
