@@ -1,12 +1,14 @@
 type Point = [number, number];
-type RoadPiece = { correction?: string; pavement?: string; taper?: number[]; halfWidth: number; pts: Point[] };
-type Line = { colour: string; form: string; pts: number[][] };
+type RoadPiece = { name?: string | null; kind?: number; bridge?: boolean; correction?: string; pavement?: string; taper?: number[]; halfWidth: number; pts: Point[] };
+type Line = { colour: string; form: string; pts: number[][]; worn?: boolean };
 type Street = {
   area: string; name: string; start: number[];
+  /** Both ends identify a plain paved piece with a painted centre and no width correction. */
+  surveyEnd?: number[];
   lines: Line[]; arrows: (number | string)[][]; bars?: (number | string)[][];
 };
 export type PaintShape = {
-  colour: 'yellow' | 'white'; street: string; baseEnd: number; station: number; points: Point[];
+  colour: 'yellow' | 'white'; street: string; baseEnd: number; station: number; points: Point[]; worn?: boolean;
 };
 
 function distance(a: number[], b: number[]) {
@@ -32,14 +34,16 @@ function move(p: Point, n: Point, d: number): Point {
   return [p[0] + n[0] * d, p[1] + n[1] * d];
 }
 
-/** What is wrong with a street, or ''. Only gentle roads and tidy lists are drawn: the limits hold for any real street
- * measured so far, and the paint's geometry is tested up to them. */
+/** What is wrong with a street, or ''. Check bends and offsets before building the stripe edges. */
 function fault(street: Street, pts: Point[], stations: number[], widths: number[]): string {
+  // A centre stripe follows even the village loops. Offset lanes and arrows still require gentle bends.
+  const centreOnly = !!street.surveyEnd && !street.arrows.length && street.lines.every(l => l.pts.every(p => p[1] === 0));
+  const turnLimit = centreOnly ? 0.30 : 0.105, minRadius = centreOnly ? 12 : 40;
   for (let i = 1; i < pts.length - 1; i++) {
     const a = stations[i] - stations[i - 1], b = stations[i + 1] - stations[i];
     const u = normal(pts[i - 1], pts[i]), v = normal(pts[i], pts[i + 1]);
     const turn = Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]));
-    if (Math.min(a, b) < 0.5 || turn > 0.105 || turn > Math.min(a, b) / 40) return `a bend too sharp at ${stations[i].toFixed(0)} m`;
+    if (Math.min(a, b) < 0.5 || turn > turnLimit || turn > Math.min(a, b) / minRadius) return `a bend too sharp at ${stations[i].toFixed(0)} m`;
   }
   function width(s: number) {
     if (s <= stations[0]) return widths[0];
@@ -71,8 +75,14 @@ function fault(street: Street, pts: Point[], stations: number[], widths: number[
 }
 
 function middleLine(street: Street, roads: readonly RoadPiece[]) {
-  const matches = roads.filter(r => r.correction === 'width:' + street.name)
-    .sort((a, b) => b.halfWidth - a.halfWidth);
+  const endAnchor = street.surveyEnd;
+  const matches = endAnchor ? roads.filter(r => {
+    if (r.name !== street.name || r.kind !== 2 || r.bridge || r.pavement || r.correction || r.pts.length < 2) return false;
+    const a = r.pts[0], b = r.pts.at(-1)!;
+    return (distance(street.start, a) <= 2 && distance(endAnchor, b) <= 2)
+      || (distance(street.start, b) <= 2 && distance(endAnchor, a) <= 2);
+  }) : roads.filter(r => r.correction === 'width:' + street.name).sort((a, b) => b.halfWidth - a.halfWidth);
+  if (endAnchor && matches.length !== 1) return;
   if (!matches.length || matches[0].halfWidth === matches[1]?.halfWidth) return;
   const pts = matches[0].pts.filter((p, i, a) => !i || distance(p, a[i - 1]) > 0);
   if (pts.length < 2) return;
@@ -129,6 +139,7 @@ function middleLine(street: Street, roads: readonly RoadPiece[]) {
     if (!values.every((v): v is number => Number.isFinite(v))) return;
     const [start, u, stop, v, width] = values;
     if (start < 0 || start > end || stop < 0 || stop > end) return;
+    if (endAnchor && (start !== stop || Math.max(Math.abs(u), Math.abs(v)) > matches[0].halfWidth)) return;
     if (Math.abs(u) > 14 || Math.abs(v) > 14 || width < 0.1 || width > 0.7) return;
     const a = centre(start, u), b = centre(stop, v), length = distance(a, b);
     if (length < 0.5 || length > 14) return;
@@ -192,7 +203,7 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
           const r = j === count ? c : mix(a, c, j / count);
           const l = j === count ? d : mix(b, d, j / count);
           const station = cuts[i - 1] + (cuts[i] - cuts[i - 1]) * (j - 0.5) / count;
-          shapes.push({ baseEnd, colour, street, station, points: [right, r, l, left] });
+          shapes.push({ baseEnd, colour, street, station, points: [right, r, l, left], worn: line.worn });
           right = r; left = l;
         }
       }

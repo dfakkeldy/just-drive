@@ -14,6 +14,7 @@ import { pushOut, type Pushable } from './parked';
 import type { HandBuiltPlace } from './place';
 import { APRONS, CHURCH_WALL, DRAW_ONLY, LODGE_POSTS, MAILBOX_CABINETS, VILLAGE_ITEMS, VILLAGE_PLACES, northApproach, placePoints, type JudiqueVillageSite, type PlaceName, type VillagePlace } from './judique-village-site';
 import { Kit as SiteKit, Face, canvas, grey, mergeKit, seeded, v } from './site-kit';
+import { fieldHouse, fireHall, metalHall } from './judique-village-river';
 import { winterMaterials } from './weather-surfaces';
 
 type Tex = 'stone' | 'siding' | 'shingle' | 'seam' | 'storeSign' | null;
@@ -45,7 +46,7 @@ const C = {
   stone: 0xb7a07c, dressed: 0xcbbb9b, plinth: 0x8f8d88, sage: 0x84a79b, sageDark: 0x6f9085, slate: 0x3a4048,
   white: 0xf1f0ea, cream: 0xe9dfc2, glass: 0x1d2427, louvre: 0x7b7f84, brick: 0x8a4b3a, iron: 0x1b1c1d,
   redStone: 0x9a5843, concrete: 0xaaa69d, marble: 0xd8d5cc, flowers: 0x9a2a24, soil: 0x3d3027, evergreen: 0x2f4a32,
-  musicWall: 0x8a9a7c, lightShingle: 0xa9abaa, cone: 0x45494d, maroon: 0x5e1f24, led: 0xd98a2b, timber: 0x7a5a3c,
+  musicWall: 0x8a9a7c, lightShingle: 0xa9abaa, cone: 0x45494d, maroon: 0x694147, led: 0x2b2a28, timber: 0x7a5a3c,
   hallWall: 0xa59e8f, hallRoof: 0x55595c, shelterRoof: 0x3f6b48, rail: 0x8a7a62,
   mansardWall: 0xeceae2, mansardRoof: 0x4b5651, door: 0x4a3a2c,
   storeWall: 0xcbbd98, storeRoof: 0x9b6a52, binRed: 0xa02a24, lime: 0x8cc43a,
@@ -156,11 +157,12 @@ function lancetWindow(k: Kit, f: Face, u: number, w: number, y0: number, spring:
 /** A rectangular sash window with a white frame and glazing bars (cols x rows panes). */
 function sashWindow(k: Kit, f: Face, u: number, y0: number, w: number, h: number, cols = 2, rows = 2, trim = C.white): void {
   k.onWall(f, u, y0 + h / 2, w + 0.2, h + 0.2, 0, 0.05, trim);
-  k.onWall(f, u, y0 + h / 2, w, h, 0.05, 0.02, C.glass);
+  // Only the casing and sill stand proud. One face suffices for glass and each glazing bar.
+  panel(k, f, u, y0 + h / 2, w, h, C.glass, 0.07);
   k.onWall(f, u, y0 - 0.1, w + 0.3, 0.08, 0, 0.12, trim);
-  if (k.low) { k.onWall(f, u, y0 + h / 2, w, 0.06, 0.07, 0.02, trim); return; }
-  for (let i = 1; i < cols; i++) k.onWall(f, u - w / 2 + w * i / cols, y0 + h / 2, 0.045, h, 0.07, 0.02, trim);
-  for (let j = 1; j < rows; j++) k.onWall(f, u, y0 + h * j / rows, w, j === rows / 2 ? 0.07 : 0.045, 0.07, 0.02, trim);
+  if (k.low) { panel(k, f, u, y0 + h / 2, w, 0.06, trim, 0.09); return; }
+  for (let i = 1; i < cols; i++) panel(k, f, u - w / 2 + w * i / cols, y0 + h / 2, 0.045, h, trim, 0.09);
+  for (let j = 1; j < rows; j++) panel(k, f, u, y0 + h * j / rows, w, j === rows / 2 ? 0.07 : 0.045, trim, 0.09);
 }
 function heatPump(k: Kit, f: Face, u: number): void {
   k.onWall(f, u, 0.55, 0.95, 0.7, 0.15, 0.36, 0xd9d9d4);
@@ -502,10 +504,10 @@ function musicCentre(k: Kit): void {
   for (const [x, z] of [[-11, 15.8], [-1.6, 15.8], [6, 12.2], [14, 12.0]]) shrub(k, x, z, 0.55, 0x6e2a26);
   for (const [x, z] of [[-12.4, 12.6], [2.2, 13.0]]) conifer(k, x, z, 2.2);
   if (!k.low) for (const x of [-2, 0.5, 3, 5.5]) k.box(0.18, 0.8, 0.18, x, k.ground(x, 17.5) + 0.4, 17.5, 0x3a3c3e);
-  // The tall freestanding sign near the road: white posts, a scroll-cut maroon top board, a lit panel (blank).
+  // The freestanding sign faces both approaches. The maroon board sits above a dark, blank panel.
   k.withSnow('none', () => {
     const [se, sn] = VILLAGE_ITEMS.musicSign;
-    k.point(se, sn, 345);
+    k.point(se, sn, 78);
     const g = Math.max(k.ground(-1.6, 0), k.ground(1.6, 0), k.ground(0, 0));
     k.grounded(-1.9, 1.9, -0.75, 0.75, g + 0.45, C.timber);
     k.span(-1.75, 1.75, g + 0.45, g + 0.5, -0.6, 0.6, C.soil);
@@ -607,7 +609,7 @@ function communityCentre(k: Kit): void {
 function mansardHouse(k: Kit): void {
   k.at(VILLAGE_PLACES.mansard, 0.45);
   // HX along the front (north-south), HZ deep; the driveway loop runs round the house and its ell.
-  const wall = C.mansardWall, roofC = C.mansardRoof, eave = 5.0, curb = 7.4, inset = 0.85, sid: Tex = 'siding', HX = 5.5, HZ = 4.8;
+  const wall = C.mansardWall, roofC = C.mansardRoof, eave = 4.18, curb = 7.0, inset = 0.95, sid: Tex = 'siding', HX = 5.5, HZ = 4.8;
   k.grounded(-HX, HX, -HZ, HZ, 0, C.plinth);
   k.span(-HX, HX, 0, eave, -HZ, HZ, wall, sid);
   k.span(-HX - 0.2, HX + 0.2, eave - 0.2, eave + 0.15, -HZ - 0.2, HZ + 0.2, C.white);
@@ -630,18 +632,26 @@ function mansardHouse(k: Kit): void {
     k.add(ped, C.white, null, k.matrix(x, eave + 1.75, HZ - 1.2));
     if (!k.low) for (const s of [-1, 1]) k.box(0.92, 0.05, 1.5, x + s * 0.4, eave + 2.07, HZ - 0.47, roofC, { rz: -s * 0.64 });
   }
-  // Windows on two storeys; a centred front door under a small porch.
+  // The road sees three pairs of tall windows below the dormers. The entrance is on the side.
   const front = new Face('z+', HZ), sideN = new Face('x-', -HX), sideS = new Face('x+', HX), rear = new Face('z-', -HZ);
-  for (const u of [-3.4, 3.4]) sashWindow(k, front, u, 0.9, 0.85, 1.7, 2, 2);
-  for (const u of [-3.4, 0, 3.4]) sashWindow(k, front, u, 3.05, 0.85, 1.5, 2, 2);
-  for (const f of [sideN, sideS]) for (const u of [-2.2, 2.2]) { sashWindow(k, f, u, 0.9, 0.85, 1.7, 2, 2); sashWindow(k, f, u, 3.05, 0.85, 1.5, 2, 2); }
-  sashWindow(k, rear, 3.6, 3.05, 0.85, 1.5, 2, 2);
-  k.onWall(front, 0, 1.15, 1.3, 2.5, 0, 0.05, C.white);
-  k.onWall(front, 0, 1.1, 1.0, 2.2, 0.05, 0.03, C.door);
-  k.grounded(-1.4, 1.4, HZ, HZ + 2.2, 0.0, 0xd9d6cc);
-  for (let i = 1; i <= 2; i++) k.grounded(-1.0, 1.0, HZ + 2.2 + (i - 1) * 0.3, HZ + 2.2 + i * 0.3, -0.18 * i, 0xb9b5aa);
-  for (const x of [-1.25, 1.25]) k.box(0.16, 2.75, 0.16, x, 1.37, HZ + 2.0, C.white);
-  k.roof({ a0: -1.45, a1: 1.45, c: HZ + 1.1, w: 1.15, eave: 2.75, rise: 0.45, over: 0.15, hip0: true, hip1: true, alongX: true, color: roofC, tex: 'shingle', fascia: C.white });
+  for (const u of [-3.4, 0, 3.4]) {
+    panel(k, front, u, 2.02, 2.16, 2.74, C.white);
+    for (const offset of [-0.5, 0.5]) {
+      panel(k, front, u + offset, 2.02, 0.87, 2.49, 0xa3aab0, 0.045);
+      panel(k, front, u + offset, 2.02, 0.87, 0.09, C.white, 0.065);
+      if (!k.low) panel(k, front, u + offset, 2.02, 0.056, 2.49, C.white, 0.065);
+    }
+    k.onWall(front, u, 0.63, 2.28, 0.1, 0, 0.16, C.white);
+  }
+  for (const f of [sideN, sideS]) for (const u of [-2.2, 2.2]) sashWindow(k, f, u, 1.1, 0.94, 2.0, 2, 2);
+  sashWindow(k, rear, 3.6, 1.1, 0.94, 2.0, 2, 2);
+  k.onWall(sideN, 0, 1.24, 1.24, 2.48, 0, 0.06, C.white);
+  k.onWall(sideN, 0, 1.18, 1.02, 2.36, 0.06, 0.03, C.door);
+  k.withSnow('none', () => {
+    const tree = new THREE.IcosahedronGeometry(0.88, k.low ? 0 : 1);
+    tree.scale(1, 1.54, 1);
+    k.add(tree, 0x775249, null, k.matrix(0, k.ground(0, HZ + 1.8) + 1.24, HZ + 1.8));
+  });
   // The rear ell, one and a half storeys under a gable, set inside the driveway's east bend.
   const e0 = -HZ - 3.6;
   k.grounded(-3, 3, e0, -HZ, 0, C.plinth);
@@ -740,7 +750,10 @@ function store(k: Kit): void {
     k.box(0.8, 1.7, 0.5, x, g + 0.12 + 0.85, 0, C.cabinet);
     k.box(0.82, 0.28, 0.52, x, g + 0.12 + 1.56, 0, C.cabinetTop);
     k.box(0.84, 0.05, 0.55, x, g + 0.12 + 1.73, 0, 0x5b5b55);
-    if (!k.low) for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) k.box(0.23, 0.2, 0.02, x + (col - 1) * 0.25, g + 0.12 + 0.62 + row * 0.215, 0.26, 0x9e9c94);
+    // The inset door faces need no hidden backs and sides.
+    if (!k.low) for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
+      panel(k, new Face('z+', 0.25), x + (col - 1) * 0.25, g + 0.74 + row * 0.215, 0.23, 0.2, 0x9e9c94, 0.02);
+    }
   }
 }
 
@@ -753,6 +766,21 @@ function garage(k: Kit): void {
   k.span(-9.7, 9.7, 4.25, 4.38, -6.75, 6.75, C.slate);
   k.onWall(front, 0, 1.61, 13.4, 3.22, 0, 0.06, C.navy);
   k.span(-9.66, 9.66, 0, 4.25, -6.78, -6.7, 0xe3d184);
+  // The dark shop front wraps around the south corner under the yellow siding.
+  const south = new Face('z-', -6.78);
+  panel(k, south, -7.16, 1.6, 5, 3.2, C.navy);
+  panel(k, south, -7.16, 1.99, 4.5, 1.91, C.white, 0.05);
+  for (const u of [-8.62, -7.16, -5.7]) panel(k, south, u, 1.99, 1.34, 1.76, 0x475868, 0.08);
+  panel(k, south, 2.5, 0.51, 14.3, 1.02, 0xc1c3be);
+  panel(k, south, -2.56, 1.21, 1.18, 2.42, C.white, 0.05);
+  panel(k, south, -2.56, 1.19, 0.98, 2.32, 0x6a747b, 0.08);
+  panel(k, south, -2.56, 1.74, 0.79, 0.9, C.glass, 0.1);
+  // Metal panels and the side window seen on the southbound approach.
+  const north = new Face('z+', 6.7);
+  panel(k, north, 5.21, 1.65, 8.88, 3.3, 0x939da5);
+  panel(k, north, 6.58, 1.73, 1.9, 1.55, C.white, 0.05);
+  panel(k, north, 6.58, 1.73, 1.72, 1.4, 0x475868, 0.075);
+  if (!k.low) for (const u of [1.05, 3.2, 5.35, 7.81, 9.53]) panel(k, north, u, 1.65, 0.09, 3.3, C.white, 0.05);
   // Dark sloping fascia over the two glass bays. The white grids sit above the red kick panels.
   k.box(0.14, 1.12, 14.2, 9.97, 4.54, 0, 0x302f35, { rz: 0.48 });
   k.span(9.48, 9.78, 4.31, 5.04, -6.7, 6.7, C.slate);
@@ -790,27 +818,54 @@ function garage(k: Kit): void {
       k.grounded(x - 0.065, x + 0.065, -0.065, 0.065, y + 1.65, C.slate);
       for (const z of [-0.37, 0.37]) k.box(0.4, 0.19, 0.68, x, y + 1.65, z, C.lamp);
     }
+    // Two fuel pumps and their raised island between the light standards.
+    k.grounded(-2.95, 2.95, -0.58, 0.58, 0.15, C.concrete);
+    for (const x of [-1.3, 1.3]) {
+      k.box(0.98, 0.86, 0.63, x, 0.58, 0, C.signBlue);
+      k.box(1.06, 1.12, 0.69, x, 1.57, 0, C.white);
+      k.box(0.9, 0.42, 0.72, x, 1.65, 0, C.glass);
+      if (!k.low) for (const side of [-1, 1]) k.box(0.09, 1.34, 0.12, x + side * 0.56, 1.17, 0, C.iron);
+    }
     k.box(5.7, 0.88, 0.28, 0, y, 0, C.white);
     k.box(3.08, 0.61, 0.3, 0, y, 0, C.signBlue);
     for (const x of [-2.22, 2.22]) for (const dy of [-0.13, 0.13]) k.box(0.92, 0.17, 0.31, x, y + dy, 0, dy < 0 ? C.signRed : C.signBlue);
   });
-  // The tall pole sign in red, white and blue bands (blank), two lamp posts, white propane tanks.
+  // The dark freestanding sign north of the lot is separate from the striped pump sign.
   k.withSnow('none', () => {
     const [se, sn] = VILLAGE_ITEMS.garageSign;
-    k.point(se, sn, 356);
+    k.point(se, sn, 64);
     const g = k.ground(0, 0);
-    k.cylinder(0.14, 0.14, 7.0, 0, g, 0, 0x8b8f92, 10);
-    k.box(2.7, 1.9, 0.26, 0, g + 5.95, 0, 0x3a3d40);
-    k.box(2.5, 1.7, 0.3, 0, g + 5.95, 0, C.white);
-    k.box(2.5, 0.42, 0.32, 0, g + 6.55, 0, C.signRed);
-    k.box(2.5, 0.16, 0.32, 0, g + 5.3, 0, C.signBlue);
-
+    k.cylinder(0.13, 0.13, 4.4, 0, g, 0, 0x634338, 8);
+    k.box(2.05, 1.74, 0.19, 0, g + 3.65, 0, C.slate);
+    k.box(1.91, 1.6, 0.21, 0, g + 3.65, 0, C.navy);
+    if (!k.low) k.box(2.35, 0.1, 0.34, 0, g + 2.69, 0, 0x894339);
     const [te, tn] = VILLAGE_ITEMS.propaneTanks;
     k.point(te, tn, 0);
     for (const x of [-1.4, 1.4]) {
       const tg = k.ground(x, 0);
       k.cylinder(0.6, 0.6, 2.8, x, tg + 0.75 - 1.4, 0, C.tank, 14, { rx: Math.PI / 2 });
       for (const z of [-0.9, 0.9]) k.box(0.9, 0.5, 0.2, x, tg + 0.25, z, 0x8b8f92);
+    }
+  });
+  // Across the highway a low hedge ends at a taller clump of spruce. Leave both driveways open.
+  k.withSnow('none', () => {
+    for (const [i, [e, n]] of VILLAGE_ITEMS.spruces.entries()) {
+      k.point(e, n, 0);
+      const h = [11.6, 13.8, 10.4, 9.4, 7.6, 6.8][i];
+      k.cylinder(0.2, 0.11, h * 0.34, 0, -0.18, 0, C.timber, 7, {}, true);
+      for (const f of k.low ? [0] : [0, 0.22, 0.43]) {
+        const height = h * (k.low ? 0.87 : 0.44);
+        const crown = new THREE.ConeGeometry(h * (0.27 - f * 0.28), height, 7);
+        k.add(crown, f ? 0x315441 : C.evergreen, null, k.matrix(0, h * (0.13 + f) + height / 2, 0, { ry: i + f }));
+      }
+    }
+    k.point(617138, 5081275, 355);
+    for (let i = 0; i < 11; i++) {
+      const x = i * 3.4, z = Math.sin(2 * i) * 0.65, r = 1.95 + 0.34 * Math.cos(i * 3);
+      const bush = new THREE.IcosahedronGeometry(r, 0);
+      bush.scale(1.37, 0.82, 1);
+      k.add(bush, i % 3 ? 0x52633c : 0x405939, null, k.matrix(x, k.ground(x, z) + r * 0.52, z));
+      shrub(k, x - 0.8, z + 1.2, r * 0.82, i % 2 ? 0x64783e : 0x596b3d);
     }
   });
 }
@@ -855,7 +910,7 @@ function smallItems(k: Kit, bare: boolean): void {
   });
 }
 
-// Most trim on the four small buildings is flush. Keep each in a single painted mesh.
+// Flush trim needs only a single face.
 function panel(k: Kit, face: Face, u: number, y: number, w: number, h: number, color: number, depth = 0.025): void {
   k.add(new THREE.PlaneGeometry(w, h), color, null, face.at(u, y, depth));
 }
@@ -968,7 +1023,7 @@ const BUILDERS: Record<PlaceName, (k: Kit, site: JudiqueVillageSite, bare: boole
   hall: k => communityCentre(k),
   mansard: (k, _site, bare) => { mansardHouse(k); smallItems(k, bare); },
   store: k => store(k),
-  garage, cottage, lodge, shop, workshop,
+  garage, cottage, lodge, shop, workshop, fireHall, metalHall, fieldHouse,
 };
 
 let shared: { tex: Record<Exclude<Tex, null>, THREE.Texture>; mats: Map<Tex, THREE.MeshLambertMaterial> } | null = null;
@@ -1018,7 +1073,7 @@ export class JudiqueVillage implements HandBuiltPlace {
     });
     // The materials and their patterns exist from the start, and one empty mesh each is in every picture, so three.js
     // builds their shaders (and uploads the patterns) with the scene, not mid-drive at the first place (as cemeteries.ts).
-    // Retire the empty draws when either group finishes. The other group can be a kilometre away.
+    // Retire the empty draws when a group finishes. The other groups can be a kilometre away.
     for (const [tex, material] of this.mats) {
       const g = new THREE.BufferGeometry();
       for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ...(tex ? [['uv', 2]] : [])] as [string, number][]) g.setAttribute(name, new THREE.Float32BufferAttribute([], size));
@@ -1029,8 +1084,9 @@ export class JudiqueVillage implements HandBuiltPlace {
     }
   }
   private keepers: THREE.Mesh[] = [];
-  // The two groups are over a kilometre apart. Neither has to visit the other to finish loading.
-  get done(): boolean { return !this.pending.some(item => !northApproach(item.name)); }
+  // The playing field and the north approach can both be out of reach from the village centre.
+  get done(): boolean { return !this.pending.some(item => !northApproach(item.name) && item.name !== 'fieldHouse'); }
+  get fieldDone(): boolean { return !this.pending.some(item => item.name === 'fieldHouse'); }
   get northDone(): boolean { return !this.pending.some(item => northApproach(item.name)); }
   update(view: { x: number; z: number }, now: number): void {
     if (!this.pending.length || now < this.nextProbe) return;
@@ -1044,7 +1100,7 @@ export class JudiqueVillage implements HandBuiltPlace {
       group.traverse(o => { if (o instanceof THREE.Mesh) this.triangles += o.geometry.attributes.position.count / 3; });
       this.group.add(group);
       this.pending.splice(this.pending.indexOf(item), 1);
-      if (this.done || this.northDone) for (const keeper of this.keepers.splice(0)) { this.group.remove(keeper); keeper.geometry.dispose(); }
+      if (this.done || this.northDone || this.fieldDone) for (const keeper of this.keepers.splice(0)) { this.group.remove(keeper); keeper.geometry.dispose(); }
       this.nextProbe = 0;
       return;   // one place per update, so no frame builds two
     }

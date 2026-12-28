@@ -59,7 +59,8 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
     const span = spans.at(-1)!;
     const base = positions.length / 3;
     // Stronger than the numbers in shaders.ts: the ground is lit differently, and this looks the same beside it.
-    const rgb = shape.colour === 'yellow' ? [1.15, 0.80, 0.12] : [1.0, 0.95, 0.82];
+    const yellow = shape.worn ? [0.68, 0.51, 0.15] : [1.15, 0.80, 0.12];
+    const rgb = shape.colour === 'yellow' ? yellow : [1.0, 0.95, 0.82];
     const piece: Piece = shape.points.map(([e, n]) => [Math.fround(e - origin[0]), Math.fround(origin[1] - n)]);
     span.pieces.push(piece);
     for (const [x, z] of piece) {
@@ -134,9 +135,10 @@ export class RoadPaint {
     if (era === '1884') return;
     const batches = new Map<string, PaintShape[]>();
     for (const shape of paintShapes(data.streets, roads, area, low)) {
-      // A phone draws a street in one call: the whole of it has few triangles there.
-      const last = Math.ceil(shape.baseEnd / 250) - 1;
-      const key = shape.street + ':' + (low ? 0 : Math.max(0, Math.min(Math.floor(shape.station / 250), last)));
+      // A phone draws short streets in one call. Cull the far stretches of longer rural roads.
+      const length = low ? 1000 : 250;
+      const last = Math.ceil(shape.baseEnd / length) - 1;
+      const key = shape.street + ':' + Math.max(0, Math.min(Math.floor(shape.station / length), last));
       if (!batches.has(key)) batches.set(key, []);
       batches.get(key)!.push(shape);
     }
@@ -148,7 +150,7 @@ export class RoadPaint {
     joinSpans(this.chunks.flatMap(chunk => chunk.spans));
   }
 
-  /** The paint of one area and era, or null when the land has no street with a measured width there. */
+  /** The paint of one area and era, or null when the land has no matching street. */
   static forArea(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string): RoadPaint | null {
     const paint = new RoadPaint(roads, area, origin, low, era);
     if (paint.chunks.length) return paint;

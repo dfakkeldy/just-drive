@@ -1769,6 +1769,8 @@
       "storeys": 2,
       "eave": 4.2,
       "ridge": 6,
+      "windowColumns": 3,
+      "door": "#e9e9e3",
       "chimney": true,
       "shutters": false,
       "entrance": "none"
@@ -1780,9 +1782,11 @@
         617349.5,
         5081491
       ],
-      "wall": "#7c8668",
-      "roof": "#726a62",
+      "wall": "#99a183",
+      "roof": "#837c71",
       "trim": "#f0f0ea",
+      "entrance": "front porch",
+      "door": "#edeae1",
       "shutters": false,
       "chimney": false
     },
@@ -1813,6 +1817,8 @@
       "storeys": 2,
       "eave": 4.2,
       "ridge": 6,
+      "windowColumns": 4,
+      "entrance": "front porch",
       "chimney": true,
       "shutters": false,
       "satelliteDish": false
@@ -1827,6 +1833,8 @@
       "wall": "#e4e5e0",
       "roof": "#868b90",
       "trim": "#f0f0ea",
+      "chimney": true,
+      "shutters": false,
       "satelliteDish": false
     },
     "328": {

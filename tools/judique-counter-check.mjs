@@ -358,7 +358,7 @@ const badSignCases = [
   ['mirrored sign orientation', () => verifyStoreSign({ ...goodSignState, orientation: { ...signOrientation, uDir: signOrientation.uDir.clone().negate() } })],
   ['sign mesh on another place', () => verifyStoreSign({ ...goodSignState, signMeshesByPlace: { ...goodSignState.signMeshesByPlace, garage: [{}] } })],
   ['source adds fillText on another board', () => verifyVillageSignSource(villageSource.replace('function garage(k: Kit): void {', 'function garage(k: Kit): void {\n  // mock fillText("ICE")'))],
-  ['source puts storeSign on garage', () => verifyVillageSignSource(villageSource.replace("k.box(2.5, 1.7, 0.3, 0, g + 5.95, 0, C.white);", "k.box(2.5, 1.7, 0.3, 0, g + 5.95, 0, C.white, { tex: 'storeSign' });"))],
+  ['source puts storeSign on garage', () => verifyVillageSignSource(villageSource.replace("k.box(1.91, 1.6, 0.21, 0, g + 3.65, 0, C.navy);", "k.box(1.91, 1.6, 0.21, 0, g + 3.65, 0, C.navy, { tex: 'storeSign' });"))],
   ['source adds ICE literal', () => verifyVillageSignSource(villageSource + "\nconst bad = 'ICE';\n")],
 ];
 for (const [label, fn] of badSignCases) {
