@@ -407,6 +407,28 @@ try{
  assert.equal(moving.pending,0);assert.ok(maxInflight<=4);assert.equal(moving.entries.size,25);assert.ok(moving.texture.image.data.every((v,i)=>v===(i%2?0:255)));
  moving.update(100*256,100*256);assert.equal(moving.entries.size,0);assert.ok(moving.texture.image.data.every(v=>v===0));
 }finally{globalThis.fetch=oldFetch;moving.texture.dispose();}
+// A correction straddles a file-backed tile and a gap in the layer. The later cut reopens one cell.
+{
+ const localIndex={...index,origin:[11,101],tiles:['0_0.r8']},baked=new Uint8Array(16384).fill(1);
+ const painted=new Paved(localIndex,'local',[11,101],undefined,[
+  {surface:2,ring:[[261,101],[271,101],[271,97],[261,97]]},
+  {surface:0,ring:[[263,101],[265,101],[265,99],[263,99]]},
+ ]);
+ const previous=globalThis.fetch,read=[];
+ try{
+  globalThis.fetch=async url=>{read.push(url);return new Response(baked);};
+  assert.deepEqual([...(await painted.treeMask('0_0')).slice(124,128)],[1,2,0,2]);
+  assert.deepEqual([...(await painted.treeMask('1_0')).slice(0,3)],[2,2,0]);
+  assert.equal(await painted.treeMask('1_1'),null);
+  for(const x of [255,2000,255]){
+   painted.update(x,1);await flush();
+   if(x===255)assert.deepEqual([249,251,253,255,257,259,261].map(x=>painted.lotClassAt(x,1)),[1,2,0,2,2,2,0]);
+  }
+  assert.ok(read.length>0&&read.every(url=>url==='local/paved/0_0.r8'));
+  assert.ok(baked.every(v=>v===1));
+  assert.deepEqual(localIndex.tiles,['0_0.r8']);
+ }finally{globalThis.fetch=previous;painted.texture.dispose();}
+}
 console.log('PASS paved web: default-on gate with paved=0 way out, committed shader pin, actual water guard, asymmetric RG atlas/world orientation with a gravel channel, 1 m laid edges, stall rows, mown verge, car fade and retry');
 if(process.argv.includes('--mutations')){
  const results={};for(const [name,[,,,diagnostic]] of Object.entries(changes)){

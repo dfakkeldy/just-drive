@@ -1,5 +1,5 @@
 {
- "note": "Lane paint seen from the road. Stations are metres along the surveyed middle line of the street (pipeline/observed_road_widths.json), west to east. Offsets are metres from that line, north positive. A bar is [colour, station, offset, station, offset, width]: one straight painted bar between two points (median stripes, stop lines, crosswalk lines). The lines on both Reeves Street tapers form a drawn joint and were not measured.",
+ "note": "Lane paint seen from the road. Stations are metres along the surveyed middle line from start. Positive offsets are left looking forward. A surveyEnd anchors the far end of an unmarked baked road. Other streets follow the width survey. A bar is [colour, station, offset, station, offset, width]: one straight painted bar between two points (median stripes, stop lines, crosswalk lines). The lines on both Reeves Street tapers form a drawn joint and were not measured.",
  "streets": [
   {
    "area": "pointtupper",
@@ -715,6 +715,45 @@
     ["white", 599.3, -7.8, 604.7, -7.8, 0.2],
     ["white", 599.3, -10.2, 604.7, -10.2, 0.2]
    ]
+  },
+  {
+   "area": "judique",
+   "name": "River Denys Road",
+   "start": [617136.41, 5081411.14],
+   "surveyEnd": [618703.64, 5081322.48],
+   "lines": [
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[7.6, 0], [95, 0]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[105, 0], [1618, 0]] }
+   ],
+   "arrows": [],
+   "bars": [["white", 7, 0.04, 7, 2.94, 0.54]]
+  },
+  {
+   "area": "judique",
+   "name": "Keltic Drive",
+   "start": [617120.51, 5081509.84],
+   "surveyEnd": [617149.11, 5081267.34],
+   "lines": [{ "colour": "yellow", "form": "solid", "worn": true, "pts": [[7.6, 0], [436.1, 0]] }],
+   "arrows": [],
+   "bars": [["white", 7, 0.04, 7, 2.94, 0.48], ["white", 436.7, -0.04, 436.7, -2.94, 0.48]]
+  },
+  {
+   "area": "judique",
+   "name": "Lauchlin Drive",
+   "start": [617105.21, 5081580.54],
+   "surveyEnd": [617233.11, 5081427.94],
+   "lines": [{ "colour": "yellow", "form": "double", "worn": true, "pts": [[7.6, 0], [246.5, 0]] }],
+   "arrows": [],
+   "bars": [["white", 7, 0.04, 7, 2.94, 0.55], ["white", 247.1, -0.04, 247.1, -2.94, 0.55]]
+  },
+  {
+   "area": "judique",
+   "name": "Hillsdale Road",
+   "start": [617395.91, 5083247.14],
+   "surveyEnd": [619264.71, 5083846.34],
+   "lines": [{ "colour": "yellow", "form": "double", "worn": true, "pts": [[7.6, 0], [2219, 0]] }],
+   "arrows": [],
+   "bars": [["white", 7, 0.04, 7, 2.94, 0.54]]
   }
  ]
 }

@@ -915,7 +915,7 @@ if (airport) {
 // Open designated pavement (NSTDB lots): on by default in an area whose bake lists it.
 // paved=0 turns it off; paved=1 forces a load (work-bake previews). Absent data means no request. A missing chunk shows Retry; a bad index warns.
 if (ERA.modern && params.get('paved') !== '0' && (!!manifest.paved || params.get('paved') === '1')) {
-  terrain.paved = await pavedChunk!.take().catch(partFailed).then(m => m.loadPaved(base, manifest.village, AREA.id, pavedRead?.take())).catch(e => { console.warn('Paved layer unavailable', e); return null; });
+  terrain.paved = await pavedChunk!.take().catch(partFailed).then(m => m.loadPaved(base, manifest.village, AREA.id, pavedRead?.take(), villageSite?.lots)).catch(e => { console.warn('Paved layer unavailable', e); return null; });
 }
 if (yardSite) terrain.sites.push(yardSite);
 if (maryvilleSite) terrain.sites.push(maryvilleSite);
@@ -1162,7 +1162,8 @@ const props = await (async () => {
     const withPrince = princeSite && Array.isArray(placed.serviceDrops) ? { ...placed, serviceDrops: princeSite.aimDrops(placed.serviceDrops) } : placed;
     const withBlackstone = blackstoneSite ? blackstoneSite.adjustProps(withPrince) : withPrince;
     const withBrookVillage = brookVillageSite ? brookVillageSite.adjustProps(withBlackstone) : withBlackstone;
-    const withObservedBoxes = ERA.modern ? mergeObservedCommunityBoxes(withBrookVillage, roadData.roads) : withBrookVillage;
+    const withJudique = villageSite ? villageSite.adjustProps(withBrookVillage) : withBrookVillage;
+    const withObservedBoxes = ERA.modern ? mergeObservedCommunityBoxes(withJudique, roadData.roads) : withJudique;
     const mabouAimed0 = mabouSite && Array.isArray(withObservedBoxes.serviceDrops) ? { ...withObservedBoxes, serviceDrops: aimMabouDrops(withObservedBoxes.serviceDrops) } : withObservedBoxes;
     const mabouAimed = granvilleGreenReplaced.size && Array.isArray(mabouAimed0.serviceDrops) ? { ...mabouAimed0, serviceDrops: granvilleGreenAimDrops(mabouAimed0.serviceDrops, granvilleGreenReplaced) } : mabouAimed0;
     // Inside the Town of Port Hawkesbury's legal limits, roadside mailboxes and posts are removed.
@@ -1206,7 +1207,7 @@ const props = await (async () => {
         serviceDrops: Array.isArray(finalPropsData.serviceDrops) ? finalPropsData.serviceDrops.filter((d: { poleX?: number; poleY?: number; x?: number; y?: number }) => !futureInterchange.excludesProp(d.poleX ?? d.x ?? 0, d.poleY ?? d.y ?? 0)) : finalPropsData.serviceDrops,
       }
       : finalPropsData;
-    return new Props(futurePropsData, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole, retiredMail); }
+    return new Props(futurePropsData, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole ?? villageSite?.excludesPole, retiredMail); }
   catch (e) { console.warn('props', e); return null; }
 })();
 if (props) { scene.add(props.group); roads.guardrails?.setObstacles(props.railObstacles); }

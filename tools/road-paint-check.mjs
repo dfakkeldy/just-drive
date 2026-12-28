@@ -205,6 +205,26 @@ const widest = runOne(mkStreet(straightPts[0], [solidLine]), [mkRoad([[620000, 5
 check(widest.length > 0 && widest.every(s => Math.abs(s.points[0][1] - 5050000) < 1), `[rule-1-widest-wins]: got ${widest.length} shapes`);
 check(runOne(mkStreet(straightPts[0], [solidLine]), [mkRoad(straightPts)], false, 'other').length === 0, '[rule-1-area-filter]: expected 0 shapes for wrong area');
 
+// Two anchors identify one uncorrected paved road. Only a centred stripe may take the tight village bends.
+{
+  const loop = [[0, 0], [4, 0], [8, 1], [12, 2], [16, 3]];
+  const piece = mkRoad(loop, { kind: 2, halfWidth: 3, correction: undefined });
+  const centre = { colour: 'yellow', form: 'double', pts: [[1, 0], [15, 0]], worn: true };
+  const street = { ...mkStreet(loop[0], [centre]), surveyEnd: loop.at(-1), bars: [['white', 0.5, 0, 0.5, 2.9, 0.5]] };
+  for (const low of [false, true]) {
+    const drawn = runOne(street, [piece], low);
+    check(drawn.some(s => s.worn) && drawn.every(s => isConvexCCW(s.points)), '[two anchors]: continuous paint on the bend');
+    check(JSON.stringify(drawn) === JSON.stringify(runOne(street, [{ ...piece, pts: [...loop].reverse() }], low)), '[two anchors]: reversed road');
+  }
+  for (const extra of [{ kind: 1 }, { kind: 3 }, { bridge: true }, { name: 'Other' }, { correction: 'width:Test St' },
+    { pavement: 'lane-paint' }, { pts: loop.slice(1) }, { pts: loop.slice(0, -1) }]) {
+    check(!runOne(street, [{ ...piece, ...extra }]).length, '[two anchors]: ignore ' + JSON.stringify(extra));
+  }
+  check(!runOne(street, [piece, { ...piece, halfWidth: 4 }]).length, '[two anchors]: reject ambiguous pieces');
+  check(!runOne({ ...street, lines: [{ ...centre, pts: [[1, 1], [15, 1]] }] }, [piece]).length, '[two anchors]: keep offset line bend limit');
+  check(!runOne({ ...street, bars: [['white', 1, 0, 1, 3.1, 0.5]] }, [piece]).length, '[two anchors]: keep stop line on pavement');
+}
+
 // Rule 2: reversed piece, start 3 m away, start 1.5 m away
 const rev = runOne(mkStreet(straightPts[0], [{ colour: 'white', form: 'solid', pts: [[10, 2], [20, 2]] }], [[40, 0.15, 'e', 'left']]), [mkRoad([...straightPts].reverse())]);
 const revSpans = checkStripeRun('reversed-road', rev.filter(s => centroid(s.points)[0] < 620030), straightPts, straightCum, [[10, 2], [20, 2]], 2);

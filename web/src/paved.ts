@@ -15,6 +15,32 @@ export function classTile(buffer:ArrayBuffer):Uint8Array {
   if(data.length!==SIDE*SIDE||data.some(v=>v>2))throw Error('Invalid paved class tile');
   return data;
 }
+/** Local lot corrections in map metres, in drawing order. Zero reopens a patch of grass. */
+export type LotPaint = { surface: 0 | 1 | 2; ring: [number, number][] };
+
+/** Sample the same two-metre cell centres as the baked layer. A drive can cross a tile boundary. */
+function lotEdits([west, north]: [number, number], lots: readonly LotPaint[]) {
+  const tiles = new Map<string, Map<number, number>>();
+  for (const { surface, ring } of lots) {
+    const cols = ring.map(([x]) => Math.floor((x - west) / 2));
+    const rows = ring.map(([, y]) => Math.floor((north - y) / 2));
+    const x0 = Math.max(0, Math.min(...cols)), x1 = Math.max(...cols);
+    const y0 = Math.max(0, Math.min(...rows)), y1 = Math.max(...rows);
+    for (let row = y0; row <= y1; row++) for (let col = x0; col <= x1; col++) {
+      const e = west + col * 2 + 1, n = north - row * 2 - 1;
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [ax, ay] = ring[i], [bx, by] = ring[j];
+        if ((ay > n) !== (by > n) && e < ax + (n - ay) * (bx - ax) / (by - ay)) inside = !inside;
+      }
+      if (!inside) continue;
+      const key = `${Math.floor(col / SIDE)}_${Math.floor(row / SIDE)}.r8`;
+      if (!tiles.has(key)) tiles.set(key, new Map());
+      tiles.get(key)!.set((row % SIDE) * SIDE + col % SIDE, surface);
+    }
+  }
+  return tiles;
+}
 export class Paved {
   /** The live car, including while a free camera pauses vehicle physics. */
   car: {x:number;z:number} | null = null;
@@ -37,14 +63,22 @@ export class Paved {
   private readonly carPosition=new THREE.Vector2();
   private nextRetry=Infinity;
   private readonly names:Set<string>;
+  private readonly edits: ReturnType<typeof lotEdits>;
+  private readonly local = new Map<string, Uint8Array>();
   private readonly entries=new Map<string,Entry>();
   private left=NaN;private top=NaN;private active=0;private waiting=0;
   private readonly vx:number;private readonly vy:number;
-  constructor(private readonly index:Index,private readonly base:string,village:readonly [number,number],private readonly now:()=>number=()=>performance.now()) {
+  constructor(private readonly index:Index,private readonly base:string,village:readonly [number,number],private readonly now:()=>number=()=>performance.now(),lots: readonly LotPaint[] = []) {
     if(index.version!==1||!['mabou','judique','porthood','glencoe','westbay','pointtupper','cansocauseway'].includes(index.area)||index.epsg!==2961||index.tileMetres!==SIZE||index.resolution!==2||index.side!==SIDE||
        index.origin.length!==2||!index.origin.every(Number.isFinite)||![...index.tiles,...(index.railTiles??[])].every(n=>/^\d+_\d+\.r8$/.test(n))||
        !(index.stalls??[]).every(r=>r.length===6&&r.every(Number.isFinite)&&r[4]>0&&r[5]>0))throw Error('Invalid paved index');
     this.vx=village[0];this.vy=village[1];this.names=new Set(index.tiles);
+    this.edits = lotEdits(index.origin, lots);
+    // A surveyed drive may be the first feature on this tile. It needs no fetch.
+    for (const name of this.edits.keys()) if (!this.names.has(name)) {
+      this.local.set(name, this.correct(new Uint8Array(SIDE * SIDE), name));
+      this.names.add(name);
+    }
     this.stalls=(index.stalls??[]).map(([e0,n0,e1,n1,depth,spacing])=>{
       const len=Math.hypot(e1-e0,n1-n0);
       return {x:e0-this.vx,z:this.vy-n0,dx:(e1-e0)/len,dz:-(n1-n0)/len,len,depth,spacing};
@@ -55,13 +89,17 @@ export class Paved {
     this.uniforms={tPaved:{value:this.texture},pavedRect:{value:this.rect},pavedCar:{value:this.carPosition},
       pavedStallA:{value:this.stallA},pavedStallB:{value:this.stallB},pavedStallCount:this.stallCount};
   }
+  private correct(data: Uint8Array, name: string): Uint8Array {
+    this.edits.get(name)?.forEach((surface, cell) => { data[cell] = surface; });
+    return data;
+  }
   /** Class bytes are shared with tree planting. No extra draw or GPU texture.
    * A failed class read holds planting in the tree loader's bounded retry path. */
   async treeMask(key:string):Promise<Uint8Array|null> {
     const name=key+'.r8';
     if(!this.names.has(name))return null;
-    const cached=this.entries.get(name)?.data;if(cached)return cached;
-    return classTile(await (await readFile(this.base,`paved/${name}`)).arrayBuffer());
+    const cached=this.entries.get(name)?.data??this.local.get(name);if(cached)return cached;
+    return this.correct(classTile(await (await readFile(this.base,`paved/${name}`)).arrayBuffer()),name);
   }
   /** Mapped lot class at world metres: -1 mapped tile not yet loaded, 0 empty, 1 hard paved (asphalt), 2 gravel lot. */
   lotClassAt(x: number, z: number): number {
@@ -107,7 +145,7 @@ export class Paved {
       const name=`${i}_${j}.r8`;
       if(!this.names.has(name))continue;
       let e=this.entries.get(name);
-      if(!e){e={i,j,name,data:null,loading:false,failed:false,attempts:0,retryAt:0};this.entries.set(name,e);}
+      if(!e){e={i,j,name,data:this.local.get(name)??null,loading:false,failed:false,attempts:0,retryAt:0};this.entries.set(name,e);}
       if(e.data)this.copy(e);
       else this.pendingTiles[(j-top)*ACROSS+(i-left)]=1;
     }
@@ -137,7 +175,7 @@ export class Paved {
       e.loading=true;this.active++;this.countWaiting();
       void readFile(this.base,`paved/${e.name}`).then(blob=>blob.arrayBuffer()).then(buffer=>{
         if(this.entries.get(e.name)!==e)return;
-        e.data=classTile(buffer);this.copy(e);
+        e.data=this.correct(classTile(buffer),e.name);this.copy(e);
         this.pendingTiles[(e.j-this.top)*ACROSS+(e.i-this.left)]=0;
         this.texture.needsUpdate=true;
       }).catch(error=>{if(this.entries.get(e.name)!==e)return;e.failed=true;e.loading=false;e.attempts++;e.retryAt=this.now()+Math.min(30000,1000*2**(e.attempts-1));this.nextRetry=Math.min(this.nextRetry,e.retryAt);console.warn('Paved tile unavailable; will retry',e.name,error);}).finally(()=>{this.active--;this.countWaiting();this.pump();});
@@ -145,8 +183,8 @@ export class Paved {
   }
 }
 /** `indexRead` is the index read main.ts started beside the other boot reads; without it, the index is read here. */
-export async function loadPaved(base:string,village:readonly [number,number],area:string,indexRead?:Promise<Blob>):Promise<Paved> {
+export async function loadPaved(base:string,village:readonly [number,number],area:string,indexRead?:Promise<Blob>,lots?: readonly LotPaint[]):Promise<Paved> {
   const index=JSON.parse(await (await (indexRead??readFile(base,'paved/index.json'))).text()) as Index;
   if(index.area!==area||index.source!=='nstdb-designated-open-v1')throw Error('Paved source/area mismatch');
-  return new Paved(index,base,village);
+  return new Paved(index,base,village,undefined,lots);
 }
