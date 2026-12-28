@@ -31,6 +31,7 @@ const cell = (i: number, j: number) => i * 65536 + j;
  * Keep the original elevations, intersection links and road IDs. */
 export class StreetField implements Site {
   drawCurbs = false;
+  infield?: Point;
   readonly roadField = false;
   readonly roadPaint = true;
   readonly maxTexel = 2;
@@ -93,6 +94,14 @@ export class StreetField implements Site {
       .replace('asphalt * 0.43, crack', 'asphalt * 0.66, crack')
       .replace(kind, kind + '\n  bool curb = rkind == 14.0 || rkind == 15.0;\n  if (curb) rkind = 16.0 - rkind;')
       .replace(shoulder, '    if (curb) shoulder = 0.0;\n' + shoulder);
+    if (this.infield) {
+      // Compact grey-brown fines on the playing surface. Keep the loose
+      // sand in other parts of the map and the underlying tyre contact.
+      const [x,z] = this.infield, slab = 'vec3 slab =';
+      const dirt = 'if (distance(vWorld.xz, vec2(' + x.toFixed(2) + ', ' + z.toFixed(2)
+        + ')) < 33.0) sand *= vec3(0.41, 0.45, 0.51);';
+      material.fragmentShader = material.fragmentShader.replace(slab, dirt + '\n      ' + slab);
+    }
   }
 
   surface(x: number, z: number): SiteSurface | null {
