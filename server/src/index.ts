@@ -94,7 +94,16 @@ export default {
     }
     // Today's board (server/src/board.ts): post a Today's run result, read a board.
     if (url.pathname.startsWith('/board/')) return boardDoor(request, env, (origin) => originAllowed(origin, env.ORIGINS));
-    if (!url.pathname.startsWith('/mp/')) return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
+    if (!url.pathname.startsWith('/mp/')) {
+      if (!env.ASSETS) return new Response('Not found', { status: 404 });
+      const asset = await env.ASSETS.fetch(request);
+      // A new page can reach an older asset deployment during a rollout.
+      // The wildcard cache rule for hashed modules also applies to misses.
+      if (asset.status !== 404 || !(url.pathname.startsWith('/chunks/') || url.pathname.startsWith('/offline/chunks/'))) return asset;
+      const miss = new Response(asset.body, asset);
+      miss.headers.set('Cache-Control', 'no-store');
+      return miss;
+    }
     const m = PATH.exec(url.pathname);
     if (!m) return new Response('Not found', { status: 404 });
     if (env.MP === 'off') return new Response('Driving with others is closed.', { status: 503 });

@@ -1,6 +1,23 @@
 import { tripParams, tripId, tripStorageKey, PARK_NOTICE } from './quarry-trip';
 import { readSite, areaAddress } from './site';
 import { AREAS } from './area';
+
+// Older releases could cache a missing module for a year. A page reload alone
+// reuses that 404. On Retry, replace just those entries before starting over.
+async function refreshMissingChunks(): Promise<void> {
+  const paths = new Set<string>();
+  for (const entry of performance.getEntriesByType('resource')) {
+    if (!('responseStatus' in entry) || entry.responseStatus !== 404) continue;
+    const url = new URL(entry.name);
+    if (url.origin === location.origin && !url.search && /^\/(?:offline\/)?chunks\/[\w-]+\.js$/.test(url.pathname)) paths.add(url.pathname);
+  }
+  await Promise.allSettled([...paths].map(async path => {
+    const response = await fetch(path, { cache: 'reload', mode: 'same-origin', signal: AbortSignal.timeout(5000) });
+    // Finish the download before navigation can cancel it.
+    if (response.ok) await response.arrayBuffer();
+  }));
+}
+
 /** Stop startup before constructing a world when the selected land is unavailable or mismatched. */
 export function areaScreen(message: string, retry = false): Promise<never> {
   if (retry) {
@@ -17,7 +34,11 @@ export function areaScreen(message: string, retry = false): Promise<never> {
   if (retry) {
     const button = Object.assign(document.createElement('button'), {textContent:'Retry'});
     button.style.cssText = 'font:inherit;min-width:44px;min-height:44px;padding:8px 18px';
-    button.onclick = () => location.reload(); root.append(button);
+    button.onclick = async () => {
+      button.disabled = true;
+      try { await refreshMissingChunks(); } finally { location.reload(); }
+    };
+    root.append(button);
   }
   const site = readSite(location.hostname, location.pathname, new URLSearchParams(location.search));
   if (site.brand === 'just' || retry) {

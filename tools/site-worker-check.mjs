@@ -32,6 +32,19 @@ for(const host of ['mmm.fakkeldy.ca','justdrive.fakkeldy.ca'])for(const page of 
 for(const path of ['/helpme','/about/x','/aboutx']){seen.length=0;await after.fetch(new Request('https://mmm.fakkeldy.ca'+path),env);assert.deepEqual(seen,[path],path+' is not a page address');}
 for(const method of ['POST','PUT']){seen.length=0;await after.fetch(new Request('https://mmm.fakkeldy.ca/about',{method}),env);assert.deepEqual(seen,['/about'],method+' is not a page read');}
 console.log('PASS /about and /help serve each brand its own page, trailing slash redirects, only GET and HEAD');
+// During a rollout a new page can ask an older deployment for a chunk.
+// The static wildcard header must never turn that miss into a year-long 404.
+for(const prefix of ['/chunks/','/offline/chunks/'])for(const method of ['GET','HEAD']){
+ const cache='public, max-age=31536000, immutable';
+ for(const status of [200,404]){
+  const asset=new Response(method==='HEAD'?null:'module',{status,headers:{'Cache-Control':cache,'X-Asset':'kept'}});
+  const answer=await after.fetch(new Request('https://justdrive.fakkeldy.ca'+prefix+'page-example.js',{method}),{ASSETS:{fetch:()=>asset}});
+  assert.equal(answer.status,status);
+  assert.equal(answer.headers.get('Cache-Control'),status===404?'no-store':cache,method+' '+prefix+status);
+  assert.equal(answer.headers.get('X-Asset'),'kept');
+  assert.equal(await answer.text(),method==='HEAD'?'':'module');
+ }
+}
 const mp=await after.fetch(new Request('https://justdrive.fakkeldy.ca/mp/v1/mabou/world'),env);assert.equal(mp.status,426);assert.equal(await mp.text(),'Expected a WebSocket');
 if(positional[1])writeFileSync(positional[1],JSON.stringify(hashes,null,2));
 console.log('PASS frozen mail ASSETS byte/header hashes unchanged before/after; localhost query override; path-only root; unknown 404; multiplayer GET 426');

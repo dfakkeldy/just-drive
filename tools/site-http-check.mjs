@@ -46,6 +46,13 @@ for(const host of ['mmm.fakkeldy.ca','justdrive.fakkeldy.ca','localhost']){
  const picture=await request(host,'/listen/icon-512.png');assert.equal(picture.status,200,host+' lock-screen picture');assert.equal(sha(picture.body),sha(readFileSync(site+'/offline/icons/icon-512.png')));
  table.push({host,path:'/listen/',status:page.status,bytes:page.body.length,sha256:sha(page.body),title:page.body.toString().match(/<title>([^<]+)<\/title>/)?.[1]??'',cache:page.headers['cache-control']??'',location:''});
 }
+for(const host of ['justdrive.fakkeldy.ca','mmm.fakkeldy.ca'])for(const method of ['GET','HEAD']){
+ for(const prefix of ['/chunks/','/offline/chunks/']){
+  const absent=await request(host,prefix+'not-in-this-release.js',{},method);
+  assert.equal(absent.status,404,host+' '+method+' missing '+prefix);
+  assert.equal(absent.headers['cache-control'],'no-store',host+' '+method+' must not cache missing '+prefix);
+ }
+}
 // Short link for River Denys Mountain church (deploy/_redirects): served by static assets with no Worker run.
 for(const host of ['justdrive.fakkeldy.ca','mmm.fakkeldy.ca','localhost'])for(const path of ['/rdmc','/rdmc/'])for(const method of ['GET','HEAD']){
  const r=await request(host,path,{},method);assert.equal(r.status,302,`${method} ${host}${path}`);
