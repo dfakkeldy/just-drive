@@ -848,7 +848,7 @@ const placeRows = {
   church: lazyPlaceRow(churchSite, () => churchChunk!.take().catch(partFailed), (site, part) => new part.Church(site, terrain)),
   village: lazyPlaceRow(villageSite, () => villageChunk!.take().catch(partFailed), (site, part) => new part.JudiqueVillage(site, terrain, LOW, calendarWinter)),
   hawkesbury: lazyPlaceRow(hawkesburySite, () => hawkesburyChunk!.take().catch(partFailed), (site, part) => new part.PortHawkesbury(site, terrain, LOW,
-    roads.roads.map(r => ({ halfWidth: r.halfWidth, pts: r.pts.map(([x, z]): [number, number] => [x + manifest.village[0], manifest.village[1] - z]) })), mappedBuildings, drawnBuildings ?? [])),
+    roads.roads.map(r => ({ halfWidth: r.halfWidth, pts: r.pts.map(([x, z]): [number, number] => [x + manifest.village[0], manifest.village[1] - z]) })), mappedBuildings, drawnOrdinaryBuildings ?? [])),
   mabouMain: lazyPlaceRow(mabouSite, () => mabouMainChunk!.take().catch(partFailed), (site, part) => new part.MabouMain(site, terrain, LOW, roads.roads)),
   maryville: placeRow(maryvilleSite, site => new maryvilleFeature!.MaryvilleStore(site, terrain, LOW)),
   drLane: lazyPlaceRow(drLaneSite, () => drLaneChunk!.take().catch(partFailed), (site, part) => new part.DrLaneHouse(site, terrain, lift, LOW)),
@@ -1096,7 +1096,7 @@ const culvertMouths = ERA.modern && terrain.streams
   : null;
 if (culvertMouths) scene.add(culvertMouths.group);
 const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
-  townStreets ? [...OBSERVED_ROAD_SIGNS, ...townStreets.signs] : undefined) : null;
+  townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS)) : null;
 if (import.meta.env.DEV) expose({ roadSigns }, false);
 if (roadSigns) scene.add(roadSigns.group);
 scene.add(roads.group);
@@ -1804,7 +1804,7 @@ if (smashEligible) {
   if (props) props.onPostHit = (x,z,speed) => vehicle.crashDrive?.yardImpact(x,z,speed);
   const sites = buildingSolids && crashSpans && buildings && drawnOrdinaryBuildings
     ? new CrashSites(buildings,filterGoneBuildings(drawnOrdinaryBuildings,solidGoneIds),
-      manifest.village,crashSpans,buildingSolids,()=>vehicle,drive.hit,AREA.buildingSolids)
+      manifest.village,crashSpans,buildingSolids,()=>vehicle,drive.hit,AREA.buildingSolids,hawkesbury?.facings)
     : undefined;
   drive.sites = sites;
   const help = shift instanceof Shift

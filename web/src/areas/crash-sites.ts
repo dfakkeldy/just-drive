@@ -5,9 +5,9 @@ import type { Vehicle } from '../vehicle';
 import { breach } from '../gameplay/impact';
 import { contact, walls, syncSpeed, type Hit } from '../gameplay/contact';
 import { breakWall, type WallCut } from './wall-cuts';
-import { WallOpening } from './wall-opening';
+import { WallOpening, type Facing } from './wall-opening';
 
-type Structure = {range: BuildingRange; owner:number; solid:Solid; roof:number; faces?:Solid[]; sides?:Solid[]; opening?: WallOpening; cuts: WallCut[]};
+type Structure = {range: BuildingRange; owner:number; solid:Solid; roof:number; faces?:Solid[]; sides?:Solid[]; opening?: WallOpening; facing?: Facing; cuts: WallCut[]};
 
 /** The grid, the mesh and the mail shift use one record for the same surveyed property. */
 export class CrashSites {
@@ -20,12 +20,12 @@ export class CrashSites {
   onBreach?: (owner:number,x:number,z:number)=>void;
   constructor(private batch: Buildings, list: Building[], village: [number,number], spans: Map<Building,BuildingRange>,
     readonly grid: BuildingSolids, private player: ()=>Vehicle,
-    private hit: (hit: Hit, closing: number, through: boolean) => void, normalSolids: boolean) {
+    private hit: (hit: Hit, closing: number, through: boolean) => void, normalSolids: boolean, facings?: ReadonlyMap<number, Facing>) {
     let i=0;
     for (const b of list) {
       if (!buildingSolid(b,village)) continue;
       const row=grid.solids[i++], range=spans.get(b);
-      if (range) this.houses.set(row,{range,owner:b.buildingId??b.id,solid:row,roof:b.eave,cuts:[]});
+      if (range) this.houses.set(row,{range,owner:b.buildingId??b.id,solid:row,roof:b.eave,cuts:[],facing:facings?.get(b.id)});
     }
     grid.contact=(body,candidates)=>{
       const v=this.player();
@@ -77,7 +77,7 @@ export class CrashSites {
   }
 
   private show(house: Structure) {
-    const opening=house.opening??=new WallOpening(this.batch.mesh,house.range);
+    const opening=house.opening??=new WallOpening(this.batch.mesh,house.range,house.facing);
     opening.draw(house.cuts,house.range.base+house.roof);
   }
 

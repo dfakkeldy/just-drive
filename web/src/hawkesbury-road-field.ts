@@ -85,7 +85,12 @@ export class StreetField implements Site {
     const shoulder = '    albedo = mix(albedo, gravel, shoulder * 0.85';
     const source = material.fragmentShader;
     if (!source.includes(kind) || !source.includes(shoulder)) return;
+    // Sealed cracks here are thin, broken lines in grey pavement. The
+    // intersection widths and tyre contact still use the unmodified field.
     material.fragmentShader = source
+      .replace('0.008, 0.026, min(edge.x, edge.y)', '0.003, 0.013, min(edge.x, edge.y)')
+      .replace('0.32, 0.62, vnoise(p * 0.25)', '0.38, 0.67, vnoise(p * 0.41)')
+      .replace('asphalt * 0.43, crack', 'asphalt * 0.66, crack')
       .replace(kind, kind + '\n  bool curb = rkind == 14.0 || rkind == 15.0;\n  if (curb) rkind = 16.0 - rkind;')
       .replace(shoulder, '    if (curb) shoulder = 0.0;\n' + shoulder);
   }

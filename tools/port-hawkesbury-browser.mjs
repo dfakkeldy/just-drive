@@ -62,13 +62,20 @@ for(const url of urls){
     for(const [n,b] of h.built){const m=b.meshes,t=b.triangles,c=b.cars.length;groups[n]={meshes:m,triangles:t,cars:c,solids:b.solids.length,lines:Object.values(b.layouts).reduce((s,l)=>s+l.lines.length,0)};meshes+=m;triangles+=t;cars+=c;}
     // What is drawn: the clusters' shared meshes (a pattern, the paint, LOW's baked vehicles; desktop's instanced types).
     const drawn=[];h.group.traverse(o=>{if(o.isMesh&&o.visible&&o.parent.visible)drawn.push({name:o.name,instanced:!!o.isInstancedMesh,count:o.isInstancedMesh?o.count:1,map:!!o.material.map,triangles:o.geometry.attributes.position?.count/3||0});});
-    return {groups,meshes,triangles,cars,counted:h.triangles,keepers:h.group.children.filter(c=>c.isMesh&&c.name.startsWith('ph-keeper')).length,solids:h.site.solids.length,drawn};})()`);
+    const walls=h.wallTriangles;
+    const fixed=[...h.facings.values()];
+    const attached=fixed.filter(({mesh,first,end})=>mesh.visible&&first>=0&&end>first&&end<=mesh.geometry.attributes.position.count).length;
+    const modelTriangles=[...h.clusters.values()].flatMap(c=>[...c.models.values()]).reduce((q,m)=>q+(m.geometry.attributes.position?.count??0)/3,0);
+    const lotDecals=[...h.built.values()].reduce((q,b)=>q+(b.decal?.attributes.position.count??0)/3,0);
+    return {groups,meshes,attached,triangles:triangles+walls,walls,merged:modelTriangles+lotDecals,cars,counted:h.triangles,keepers:h.group.children.filter(c=>c.isMesh&&c.name.startsWith('ph-keeper')).length,solids:h.site.solids.length,drawn};})()`);
    console.log(name,'measured',JSON.stringify(state));
    const c=CEILING[level];
    assert.deepEqual(Object.keys(state.groups).sort(),[...GROUPS].sort());
    for(const [g,s] of Object.entries(state.groups))assert.ok(s.meshes>=1&&s.meshes<=5,`${g}: one mesh per pattern (${s.meshes})`);
    assert.ok(state.triangles<=c.triangles,`${level} triangles ${state.triangles} > ${c.triangles}`);
    assert.ok(state.meshes<=c.meshes,`${level} meshes ${state.meshes}`);
+   assert.equal(state.attached,30,'each street front still belongs to its wall after all lots join');
+   assert.equal(state.counted,state.merged,'the shared meshes and lot decals must include every fixed wall once');
    assert.equal(state.counted,state.triangles);assert.equal(state.keepers,0,'the shader keepers go once their materials are in use');
    // Built groups share their cluster's meshes: two clusters, each at most one mesh per pattern, the paint and the vehicles.
    const plain=state.drawn.filter(d=>!d.instanced);
@@ -79,6 +86,7 @@ for(const url of urls){
    else assert.ok(state.drawn.some(d=>d.instanced&&d.count>0),'desktop draws its instanced vehicles');
    assert.ok(Object.values(state.groups).reduce((n,g)=>n+g.solids,0)>=40,'lot poles and corrals are solid');
    if(level==='low'){const desktop=JSON.parse(readFileSync(`${out}/desktop.json`,'utf8'));
+    assert.ok(state.walls===0?desktop.walls===0:state.walls<desktop.walls,'LOW simplifies the fixed walls');
     for(const g of GROUPS){assert.ok(state.groups[g].triangles<desktop.groups[g].triangles,`${g}: LOW is simpler`);assert.ok(state.groups[g].cars<=desktop.groups[g].cars,`${g}: LOW parks fewer`);}}
    else writeFileSync(`${out}/desktop.json`,JSON.stringify(state));
    for(const g of ['reeves','plaza','eastNorth','eastSouth'])assert.ok(state.groups[g].lines>50,`${g}: its lot is painted`);

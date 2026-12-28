@@ -36,11 +36,21 @@ function subtract(face: Point[], planes: Plane[], keep: Point[][]) {
   }
 }
 
+// A painted front may be batched separately from the ordinary building.
+export type Facing = { mesh: THREE.Mesh; first: number; end: number };
+
 export class WallOpening {
+  private readonly facing?: WallOpening;
+  private readonly originalGeometry: number;
   private faces: Point[][]=[];
   private readonly mesh: THREE.Mesh;
   private readonly original: Float32Array;
-  constructor(private batch: THREE.Mesh, private range: BuildingRange) {
+  constructor(private batch: THREE.Mesh, private range: BuildingRange, facing?: Facing) {
+    this.originalGeometry = batch.geometry.id;
+    if (facing) {
+      const {mesh, first, end} = facing;
+      this.facing = new WallOpening(mesh, {first, end, base:range.base});
+    }
     const pos = batch.geometry.getAttribute('position') as THREE.BufferAttribute;
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), batch.material);
     this.mesh.customDepthMaterial=batch.customDepthMaterial;
@@ -93,7 +103,8 @@ export class WallOpening {
     }
   }
 
-  draw(cuts:readonly WallCut[], eave:number) {
+  draw(cuts:readonly WallCut[], eave:number, trimOpening = true) {
+    this.facing?.draw(cuts, eave, false);
     // Start with the surveyed faces. Trimming a previous decorative frame
     // would strand old boards in a widened opening.
     let next=this.faces;
@@ -111,7 +122,7 @@ export class WallOpening {
       const keep:Point[][]=[];
       for(const face of next) subtract(face,planes,keep);
       next=keep;
-      this.frame(trim,cut,eave);
+      if (trimOpening) this.frame(trim,cut,eave);
     }
     const corner=(i:number)=>({x:trim.pos[i],y:trim.pos[i+1],z:trim.pos[i+2],r:trim.col[i],g:trim.col[i+1],b:trim.col[i+2],part:ART_PART.other,snow:0,wall:0});
     for(let i=0;i<trim.pos.length;i+=9)next.push([corner(i),corner(i+3),corner(i+6)]);
@@ -135,9 +146,16 @@ export class WallOpening {
     this.mesh.geometry=geometry;
   }
   reset() {
+    this.facing?.reset();
     const pos=this.batch.geometry.getAttribute('position') as THREE.BufferAttribute;
     pos.array.set(this.original,this.range.first*3);
     this.changed(pos);
+    // A cluster may have appended another lot while the front was
+    // collapsed. Its replacement bounds need to include the restored wall.
+    if (this.batch.geometry.id !== this.originalGeometry) {
+      this.batch.geometry.computeBoundingBox();
+      this.batch.geometry.computeBoundingSphere();
+    }
     this.batch.remove(this.mesh); this.mesh.geometry.dispose();
   }
 }

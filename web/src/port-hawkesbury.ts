@@ -11,6 +11,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { frontBoxSolids, frontPoints, streetFronts, type FrontLand } from './port-hawkesbury-fronts';
+import { paintFronts } from './hawkesbury-industrial';
+import { granvilleFronts } from './hawkesbury-granville-fronts';
+import { granvilleHouses } from './hawkesbury-waterfront';
+import type { Facing } from './areas/wall-opening';
+import { measureFronts } from './hawkesbury-facings';
+import { reevesFronts } from './hawkesbury-shopfronts';
 import type { Building } from './buildings';
 import { ParkedVehicles, bakeParked, parkedMatrix, parkedSolid, pushOut, type Parked, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -34,7 +40,7 @@ const C = {
   yellow: 0xd8b52a, paintWhite: 0xe6e6e0, blue: 0x2a5db0,
   pole: 0x8c9094, head: 0x3d3f41, pier: 0xa9a69e, rail: 0xa9adb0, shelterRoof: 0x6b7378, banner: 0x4a5056, arch: 0xdfe3e6,
   dealerWall: 0xe9eaea, fascia: 0x33363a, slab: 0x2b2d30, kiosk: 0xe8e4da, pump: 0xdfe1e1, screen: 0x222628, hydrant: 0xb0221c,
-  garageWall: 0x4a4846, garageRoof: 0xc42a2a, cream: 0xe6dcbc, woodPole: 0x6f5a44, lamp: 0x7c807c, trunk: 0x5a4636, leaf: 0x4f6e3a, shrub: 0x3f5f34,
+  garageWall: 0x6a6870, garageRoof: 0xaf403b, cream: 0xe6dcbc, woodPole: 0x6f5a44, lamp: 0x7c807c, trunk: 0x5a4636, leaf: 0x4f6e3a, shrub: 0x3f5f34,
 };
 
 // ---- patterns: grey-scale, so the vertex colour gives the hue. One repeat is one metre unless set. ----------------
@@ -656,6 +662,9 @@ interface Cluster { models: Map<Tex | null, THREE.Mesh>; decal: THREE.Mesh; vehi
 export class PortHawkesbury implements HandBuiltPlace {
   readonly group = new THREE.Group();
   triangles = 0;
+  /** Fixed walls share the cluster meshes but load independently of the five lot groups. */
+  readonly wallTriangles: number;
+  readonly facings = new Map<number, Facing>();
   readonly built = new Map<GroupName, Built>();
   private pending: { name: GroupName; x: number; z: number; probes: { x: number; z: number }[]; box: number[]; laid: Partial<Record<string, LotLayout>> }[];
   private nextProbe = 0;
@@ -690,6 +699,33 @@ export class PortHawkesbury implements HandBuiltPlace {
       keeper.name = `ph-keeper-${tex ?? 'paint'}`; keeper.frustumCulled = false;
       this.group.add(keeper); this.keepers.push(keeper);
     }
+    // Put the fixed fronts straight into the nearest shared pattern.
+    // Lots can join them later without an extra draw call.
+    const west: Kit = new SiteKit(low, site.village, () => 0, this.winter, low);
+    const east: Kit = new SiteKit(low, site.village, () => 0, this.winter, low);
+    const westFaces = measureFronts(west, mark => {
+      reevesFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
+      granvilleFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
+    });
+    const eastFaces = measureFronts(east, mark => paintFronts(east, walls, terrain.exag, terrain.seaLevel, mark));
+    granvilleHouses(west, site.waterfront, terrain.exag, terrain.seaLevel);
+    this.wallTriangles = 0;
+    for (const [name,kit] of [['west',west],['east',east]] as const) {
+      const panels = kit.parts.get(null);
+      if (!panels?.length) continue;
+      const mesh = this.cluster(name).models.get(null)!;
+      mesh.geometry.dispose();
+      mesh.geometry = merged(panels);
+      mesh.visible = true;
+      this.wallTriangles += tris(mesh.geometry);
+      // A later group appends to the same mesh. Keep the ranges relative
+      // to its first vertex even when the geometry object is replaced.
+      for (const {id, first, end} of name === 'west' ? westFaces : eastFaces) {
+        this.facings.set(id, { mesh, first, end });
+      }
+      for (const geometry of panels) geometry.dispose();
+    }
+    this.triangles += this.wallTriangles;
   }
   get done(): boolean { return this.pending.length === 0; }
   /** Groups built so far, by name. */

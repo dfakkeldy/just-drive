@@ -71,7 +71,7 @@ function rod(body: Batch, a: THREE.Vector3, b: THREE.Vector3, sides: number) {
   body.add(tube.translate(mid.x, mid.y, mid.z), BLACK);
 }
 
-function lantern(body: Batch, glass: Batch, height: number, colour: number, sides: number) {
+function lantern(body: Batch, glass: Batch, height: number, colour: number | null, sides: number) {
   const rim = height - 0.16;
   body.add(new THREE.CylinderGeometry(0.05, 0.07, 5.15, sides).translate(0, 2.575, 0), BLACK);
   body.add(new THREE.CylinderGeometry(0.045, 0.25, 0.16, sides).translate(0, rim + 0.08, 0), BLACK);
@@ -81,6 +81,7 @@ function lantern(body: Batch, glass: Batch, height: number, colour: number, side
     const x = Math.cos(i * Math.PI / 2), z = Math.sin(i * Math.PI / 2);
     rod(body, new V(0.04 * x, 5.14, 0.04 * z), new V(0.175 * x, rim - 0.03, 0.175 * z), thin);
   }
+  if (colour === null) return;
   for (const y of [3.3, 4.65]) rod(body, new V(0, y, 0), new V(0.65, y, 0), thin);
   for (const angle of [0, Math.PI]) {
     body.add(new THREE.PlaneGeometry(0.55, 1.35).rotateY(angle).translate(0.355, 3.975, 0), colour);
@@ -216,6 +217,7 @@ export class StreetLanterns {
       const x = lamp.east - village[0], z = village[1] - lamp.north;
       this.lamps.push({ x, z, y: null });
       if (lamp.kind === 'straight' || lamp.kind === 'twin') streetLight(body, glass, lamp.height, lamp.kind === 'twin');
+      else if (lamp.kind === 'plain-lantern') lantern(body, glass, lamp.height, null, sides);
       else if (lamp.kind === 'crossing') pedestrianLights(body, low);
       else if (lamp.kind === 'pennants') pennants(body, lamp.height, low);
       else if (lamp.kind === 'field') floodlight(body, glass, lamp.height, low);

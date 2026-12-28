@@ -1,0 +1,138 @@
+import type { Kit } from './port-hawkesbury';
+import type { waterfrontHouses } from './hawkesbury-waterfront-data';
+import { v } from './site-kit';
+
+const white = 0xe9e7dd, cream = 0xd6d3c7, slate = 0x414549, blue = 0x516a83;
+const sash = 0xf2f1ea, pane = 0x384f59;
+export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHouses>, exag: number, sea: number) {
+  if (!Number.isFinite(exag + sea)) return;
+  const panel = (x: number, bottom: number, z: number, w: number, h: number, colour: number) =>
+    k.facet([v(x-w/2,bottom,z),v(x+w/2,bottom,z),v(x+w/2,bottom+h,z),v(x-w/2,bottom+h,z)],colour);
+  function window(x: number, y: number, z: number, w: number, h: number) {
+    panel(x,y-.075,z+.04,w+.15,h+.15,sash);
+    panel(x,y,z+.075,w,h,pane);
+    panel(x,y+h*.52,z+.105,w,.049,sash);
+    if (k.low) return;
+    panel(x,y+h*.56,z+.105,w,h*.44,0x79929c);
+    panel(x,y+h*.55,z+.132,.043,h*.45,sash);
+    panel(x,y-.12,z+.13,w+.23,.09,white);
+  }
+  function door(x: number, z: number, colour: number) {
+    panel(x,.04,z+.03,1.18,2.25,sash);
+    panel(x,.04,z+.06,1,2.16,colour);
+    panel(x,.89,z+.105,.74,1.05,pane);
+    if (!k.low) panel(x+.37,.72,z+.14,.066,.21,0xd1be8b);
+  }
+  function sideWindows(width: number, positions: number[], ys: number[], hip: boolean) {
+    for (const side of [-1,1]) for (const z of positions) for (const y of ys) {
+      const x = width*side;
+      k.box(.075,1.44,1.08,x+side*.055,y,z,sash);
+      k.box(.055,1.26,.91,x+side*.118,y,z,pane);
+      if (!k.low && !hip) k.box(.55,.07,1.31,x+side*.24,y+.83,z,slate,{rz:-side*.32});
+    }
+  }
+  for (const house of houses) {
+    const hip = house.style === 'bay';
+    const floor = sea + (house.floor - sea) * exag, base = (house.bottom - house.floor) * exag - .2;
+    k.atFloor(house, floor);
+    // The main wall and each lower wing extend to the slope on all four sides.
+    const [body, wing, porch] = house.rects;
+    const wall = (r: number[], h: number, colour: number) => {
+      const [a,b,c,d] = r;
+      k.box(b-a, .12-base,d-c,(a+b)/2,(base+.12)/2,(c+d)/2,0x817e76);
+      k.box(b-a,h-.12,d-c,(a+b)/2,(h+.12)/2,(c+d)/2,colour);
+    };
+    if (house.style === 'store' || house.style === 'hill') {
+      const shop = house.style === 'store', height = shop ? 3.92 : 5.65;
+      const w = body[1], front = body[3], line = wing[3], reach = w+.29;
+      const colour = shop ? 0x46517a : 0xc6c3b6;
+      wall(body,height,colour);
+      const a=v(-reach,height,body[2]-.27), b=v(reach,height,body[2]-.27);
+      const c=v(reach,height,front+.28), d=v(-reach,height,front+.28);
+      if (shop) {
+        const peak = 9.22, e=v(0,peak,body[2]-.27), f=v(0,peak,front+.28);
+        for(const z of [body[2],front]) {
+          k.facet([v(-w,height,z),v(w,height,z),v(0,peak,z)],colour);
+          k.facet([v(-3.57,5.52,z+.04),v(3.57,5.52,z+.04),v(0,peak,z+.04)],0xa2a2a0);
+        }
+        k.facet([a,e,f,d],slate);k.facet([b,c,f,e],slate);
+        for (const sign of [-1,1])
+          k.box(7.86,.22,.16,sign*reach*.5,6.55,front+.31,white,{rz:-sign*.775});
+        for (const x of [-.45,.45])window(x,3.98,front+.044,.73,1.32);
+        panel(0,3.12,front+.17,2.45,.62,0x5e3d32);
+        door(0,front,white);
+        for(const x of [-2.1,2.1])window(x,.89,front,.9,1.19);
+      } else {
+        const tip = v(0,7.73,-.72);
+        k.facet([a,tip,b],slate);k.facet([b,tip,c],slate);
+        k.facet([c,tip,d],slate);k.facet([d,tip,a],slate);
+        k.box(.54,1.46,.51,.19,7.5,-1,0x76514b);
+        for(const sign of [-1,1])window(sign*1.75,3.52,front,.94,1.55);
+        for(const x of [.76,2.12])window(x,.77,front,1.08,1.53);
+        door(-2.05,front,white);
+      }
+      const rail = shop ? 0x9b8063 : 0x56614b;
+      k.box(2*w+.56,.21,2.14,0,2.91,line-.61,slate,{rx:.16});
+      k.box(2*w+.6,.18,.14,0,2.76,line+.46,white);
+      k.box(w*2,.2-base,line-front,0,(.2+base)/2,(line+front)*.5,0x81796e);
+      const posts = shop ? [-4.9,-1.29,1.29,4.9] : [-3.91,-.73,3.91];
+      for(const x of posts)k.box(.126,2.68,.126,x,1.49,line-.08,shop?0xae956b:white);
+      for (const [left,right] of shop ? [[-4.9,-1.29],[1.29,4.9]] : [[-3.91,3.91]]) {
+        panel((left+right)/2,1.12,line+.032,right-left,.102,rail);
+        panel((left+right)/2,.28,line+.032,right-left,.074,rail);
+        const count = Math.max(3,Math.round((right-left)/(k.low ? .47 : .24)));
+        for(let i=1;i<count;i++)panel(left+i*(right-left)/count,.35,line+.04,.068,.77,rail);
+      }
+      for(const sign of [-1,1])for(const z of [-3,.89])for(const y of shop?[1]:[1,3.63]){
+        const p=sign*w;
+        k.facet([v(p+sign*.056,y,z-.49),v(p+sign*.056,y,z+.49),
+          v(p+sign*.056,y+1.18,z+.49),v(p+sign*.056,y+1.18,z-.49)],pane);
+      }
+      continue;
+    }
+    if (hip) {
+      wall(body,5.62,cream); wall(wing,2.47,white);
+      const a=v(-4.55,5.66,-5.1),b=v(4.55,5.66,-5.1),c=v(4.55,5.66,5.1),d=v(-4.55,5.66,5.1);
+      const e=v(0,7.21,-.62),f=v(0,7.21,.62);
+      k.facet([a,e,b],slate);k.facet([b,e,f,c],slate);
+      k.facet([c,f,d],slate);k.facet([d,f,e,a],slate);
+      k.box(9.1,.17,10.2,0,5.58,0,white);
+      k.box(8.6,.14,2.47,0,2.67,5.65,0x656760,{rx:.23});
+      for(const x of [-2.36,2.36])window(x,3.34,4.75,1.06,1.74);
+      for(const x of [-2.97,-1.65,1.65,2.97])window(x,.82,6.55,1.03,1.28);
+      door(.06,6.55,0x736b58);
+      sideWindows(4.2,[-2.22,2.36],[1.58,4.17],true);
+      for(const x of [-4.16,4.16])k.box(.15,5.49,.17,x,2.87,4.76,white);
+    } else {
+      wall(body,4.82,blue);wall(wing,3.38,blue);
+      for(const z of [-5.45,5.45])k.facet([v(-4.5,4.82,z),v(4.5,4.82,z),v(0,8.23,z)],blue);
+      const roof = (x: number, y: number, z: number, half: number, height: number, depth: number) => {
+        const angle = Math.atan2(height, half), length = Math.hypot(half,height)+.38;
+        for (const side of [-1,1]) {
+          const u=x+side*(half/2+.09), rot=-side*angle;
+          k.box(length,.17,depth,u,y+height/2-.09,z,slate,{rz:rot});
+          k.box(length,.2,.14,u,y+height/2-.09,z+depth/2,white,{rz:rot});
+        }
+      };
+      roof(0,4.82,0,4.5,3.41,11.53);
+      for(const z of [-3.15,4.7])k.facet([v(-10.3,3.38,z),v(-4.5,3.38,z),v(-7.4,4.85,z)],blue);
+      roof(-7.4,3.38,.77,2.9,1.47,8.48);
+      for(const x of [-1.12,1.12]){
+        window(x,4.42,5.45,1.16,1.83);
+        k.box(1.62,.1,.63,x,6.57,5.66,slate,{rx:.31});
+      }
+      for(const x of [-8.71,-6.47])window(x,.77,4.7,1.12,1.73);
+      sideWindows(4.5,[-3.72,.69],[1.69],false);
+      // The inset entry is under the porch. The street window is boarded.
+      wall([.1,porch[1],porch[2],porch[3]],2.87,blue);
+      k.box(9.62,.18,2.31,0,3.21,6.36,slate,{rx:.27});
+      k.box(9.62,.23,.15,0,2.88,7.47,white);
+      k.box(4.62,.2-base,1.82,-2.18,(base+.2)/2,6.36,0xaca190);
+      for(const x of [-4.42,-.03])k.box(.16,2.78,.16,x,1.49,7.02,0xbb976e);
+      door(-2.28,5.45,cream);
+      panel(2.22,.78,7.19,3.3,1.77,white);
+      for(let j=0;j<9;j++)panel(2.22,.866+.18*j,7.24,3.13,.174,j%3?0xb99771:0xc2a785);
+      if(!k.low)for(const x of [-4.42,4.42])k.box(.18,4.79,.14,x,2.49,5.47,white);
+    }
+  }
+}

@@ -2,6 +2,7 @@ import type { Building } from './buildings';
 import type { Solid } from './parked';
 import { strips } from './site-solids';
 import { seeded } from './site-kit';
+import { waterfrontHouses } from './hawkesbury-waterfront-data';
 import { plazaAisle } from './hawkesbury-entrances';
 export { townStreets } from './hawkesbury-streets';
 
@@ -74,7 +75,7 @@ export const PH_ITEMS = {
   hardwareHydrant: [628281.144, 5052675.257] as P2,
   /** Wooden utility poles with cobra heads at the garage corner (the lot's south-west corner, and across Sydney Rd), and
    *  the azimuth of each arm (toward Sydney Rd). */
-  garageLamps: [[628186, 5052146], [628196.5, 5052186]] as P2[],
+  garageLamps: [[628189.99, 5052139.63], [628193.56, 5052185.04]] as P2[],
   garageLampArms: [322, 114],
 };
 /** Radius (m) kept free of stall paint round each item. */
@@ -150,10 +151,10 @@ export const PH_PADS: [PlaceName, number, number, number, number, 'asphalt' | 'c
  *  The land builder paves P1; until the paved layer has it, this asphalt is drawn (a quad over paved ground is left out). */
 const G = (x: number, z: number) => toMap(PH_PLACES.garage, x, z);
 export const GARAGE_APRON: P2[][] = [
-  [[628194.5, 5052162.7], [628205.5, 5052181.7], G(9.7, -6.1), G(-9.7, -6.1)],
-  [[628180.5, 5052149.7], [628194.5, 5052162.7], G(-9.7, -6.1), [628208, 5052133]],
+  [[628197.74, 5052161.76], [628206.32, 5052181.42], G(9.7, -6.1), G(-9.7, -6.1)],
+  [[628187.4, 5052141.04], [628197.74, 5052161.76], G(-9.7, -6.1), [628208, 5052133]],
   [[628208, 5052133], G(-9.7, -6.1), G(-9.7, 6.1), G(-9.7, 6.1)],
-  [[628205.5, 5052181.7], [628229, 5052168], G(9.7, 6.1), G(9.7, -6.1)],
+  [[628206.32, 5052181.42], [628229, 5052168], G(9.7, 6.1), G(9.7, -6.1)],
 ];
 /** Vehicles that belong to a place, not a lot: [place, x, z, azimuth offset from the place's, type, colour]. */
 export const PLACE_VEHICLES: [PlaceName, number, number, number, 0 | 1 | 2, number][] = [
@@ -470,41 +471,68 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
 }
 
 // ---- the site ------------------------------------------------------------------------------------------------------
-// The old rectangle on the embankment takes in part of the tree belt. The
-// smaller roof, its collision box and the service drop use the same corners.
-const bendRoof = { e: 627370.8, n: 5053610.35, az: 126 };
-function behindTheBend(b: Building): Building {
-  if (b.site || b.buildingId !== undefined || b.kind !== 'house' ||
-    Math.hypot(b.x - 627375.35, b.y - 5053612.81) > .25 || Math.abs(b.width - 12.33) > .05) return b;
-  const length = 13.8, width = 7.3;
-  const footprint = [[1, -1], [-1, -1], [-1, 1], [1, 1]]
-    .map(([u, v]) => toMap(bendRoof, u * length / 2, v * width / 2));
-  return { ...b, footprint, x: bendRoof.e, y: bendRoof.n, axisDeg: bendRoof.az, length, width,
-    site: { ...b, footprint } };
+// Keep the survey centre for styling and mail. The drawing, solid,
+// service corner and vegetation clearance follow the measured roof.
+const setbacks = [
+  { x:627375.35, y:5053612.81, l:18.49, w:12.33, bearing:117, kind:'house',
+    e:627370.8, n:5053610.35, az:126, length:13.8, width:7.3, corner:1 },
+  { x:627432, y:5052760.25, l:18, w:17.5, bearing:90, kind:'large',
+    e:627429.81, n:5052759.71, az:52.3, length:19.4, width:11.1, corner:3, bottom:6.94 },
+  { x:627633.84, y:5052466, l:23.9, w:17.6, bearing:148, kind:'large',
+    e:627630.34, n:5052463.74, az:148, length:23.2, width:13.98, corner:2, bottom:8.37 },
+  { x:628247.62, y:5052096.19, l:11.49, w:8.69, bearing:26, kind:'house',
+    e:628245.61, n:5052091.96, az:26, length:11.49, width:8.69, corner:2, bottom:13.06 },
+] as const;
+
+function refitRoof(b: Building): Building {
+  if (b.site || b.buildingId !== undefined || b.shape) return b;
+  const roof = setbacks.find(r => b.kind===r.kind && Math.hypot(b.x-r.x,b.y-r.y)<.25 &&
+    Math.abs(b.width-r.w)<.05 && Math.abs(b.length-r.l)<.05 && Math.abs(b.axisDeg-r.bearing)<.1);
+  if (!roof) return b;
+  const {length,width} = roof;
+  const footprint = [[1,-1],[-1,-1],[-1,1],[1,1]].map(([u,v]) => toMap(roof,u*length/2,v*width/2));
+  const base = 'bottom' in roof ? Math.min(b.foundationGround ?? b.ground,roof.bottom) : b.foundationGround;
+  return { ...b, footprint, x:roof.e, y:roof.n, axisDeg:roof.az, length, width,
+    foundationGround:base, site:{ ...b, footprint } };
 }
 
 export class PortHawkesburySite {
   readonly clear: number[][] = [];
   streetWalls: readonly Solid[] = [];
-  /** Survey identity stays on the original site. Use the smaller outline for
-   * the drawn walls, collision and vegetation clearance. */
-  private relocated = new Set<number>();
+  waterfront: ReturnType<typeof waterfrontHouses> = [];
+  private relocated = new Map<number, { building: Building; point: P2 }>();
   fitRoofs(list: Building[]): Building[] {
+    if (!this.waterfront.length) {
+      this.waterfront = waterfrontHouses(list);
+      for (const house of this.waterfront) {
+        for (const rect of house.rects) {
+          this.clear.push(this.box(house, rect, 1.2));
+          this.solids.push(...strips(this.rect(house, ...rect)));
+        }
+        const centre = this.world(house.e, house.n);
+        this.reach = Math.max(this.reach, Math.hypot(centre.x - this.centre.x, centre.z - this.centre.z) + 32);
+      }
+    }
     this.relocated.clear();
     return list.map(b => {
-      const fit = behindTheBend(b);
-      if (fit !== b) this.relocated.add(b.id);
+      const fit = refitRoof(b);
+      if (fit.site) {
+        const roof = setbacks.find(r => r.e===fit.x && r.n===fit.y);
+        if (roof) this.relocated.set(b.id, { building:fit, point:fit.footprint[roof.corner] });
+      }
       return fit;
     });
   }
   fitDrop<T extends { building: number; x: number; y: number; groundX: number; groundY: number }>(d: T): T {
-    if (!this.relocated.has(d.building) || Math.hypot(d.groundX - 627375.35, d.groundY - 5053612.81) > .25) return d;
-    const [x, y] = toMap(bendRoof, -6.9, -3.65);
-    return { ...d, x, y, groundX: bendRoof.e, groundY: bendRoof.n };
+    const found = this.relocated.get(d.building);
+    if (!found) return d;
+    const {building, point:[x,y]} = found;
+    if (!building.site || Math.hypot(d.groundX-building.site.x,d.groundY-building.site.y)>.25) return d;
+    return { ...d, x, y, groundX:building.x, groundY:building.y };
   }
   readonly solids: Solid[] = [];
   readonly centre: { x: number; z: number };
-  readonly reach = 1400;
+  reach = 1400;
   constructor(readonly village: readonly [number, number]) {
     this.centre = this.world(629150, 5052600);
     for (const p of Object.values(PH_PLACES) as PhPlace[]) for (const r of p.rects) {

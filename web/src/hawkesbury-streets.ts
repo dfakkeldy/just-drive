@@ -8,6 +8,10 @@ import type { SignalLayout, StopBar } from './traffic-signal-rules';
 import type { Solid } from './parked';
 import { StreetField, edgesAt } from './hawkesbury-road-field';
 import { pineRidgeField } from './hawkesbury-ball-field';
+import { roadsideWalls } from './hawkesbury-verges';
+import { supplyCourt } from './hawkesbury-court';
+import { sydneyStops } from './hawkesbury-harbour';
+import { sydneyCorner, sydney } from './hawkesbury-sydney';
 import { eastEntrance } from './hawkesbury-entrances';
 
 import { streets, type Point, type Side, type Street } from './hawkesbury-survey';
@@ -76,7 +80,7 @@ function pavedSection(road: Road, village: readonly [number, number]): Site {
 
 /** Add missed front-yard trees to the existing level-8 tile. The normal clearance,
  * season, distance and collision code then sees the same roots. */
-function streetTrees(plants: Planting[], origin: readonly [number, number]) {
+function streetTrees(plants: Planting[], origin: readonly [number, number], clear: ReadonlySet<number>) {
   const byTile = new Map<string, (Planting & { localX: number; localZ: number })[]>();
   for (const tree of plants) {
     const east = tree.east - origin[0], south = origin[1] - tree.north;
@@ -86,6 +90,21 @@ function streetTrees(plants: Planting[], origin: readonly [number, number]) {
   }
   return (key: string, data: DataView) => {
     const list = byTile.get(key);
+    // First remove the old trees on confirmed open ground. Surveyed trees
+    // and mature shore pines can then be planted back at their observed sites.
+    const [i, j] = key.split('_').map(Number);
+    const baseE = origin[0] + i * 256, baseN = origin[1] - j * 256;
+    if (clear.has(-1 - (i * 1024 + j))) {
+      const bytes = new Uint8Array(data.byteLength);
+      const src = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      let used = 0;
+      for (let k = 0; k < data.byteLength; k += 8) {
+        const e = baseE + data.getUint16(k, true) / 256, n = baseN - data.getUint16(k + 2, true) / 256;
+        if (clear.has(Math.floor(e / 2) * 4194304 + Math.floor(n / 2))) continue;
+        bytes.set(src.subarray(k, k + 8), used); used += 8;
+      }
+      data = new DataView(bytes.buffer, 0, used);
+    }
     if (!list) return data;
     const bytes = new Uint8Array(data.byteLength + list.length * 8);
     bytes.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
@@ -110,12 +129,18 @@ function streetTrees(plants: Planting[], origin: readonly [number, number]) {
   };
 }
 
-export function townStreets(roads: readonly Road[], village: readonly [number, number], low: boolean, origin: readonly [number, number]) {
+export function townStreets(source: readonly Road[], village: readonly [number, number], low: boolean, origin: readonly [number, number]) {
   const lots: LotPaint[] = [], sites: Site[] = [], surfaces: PaintShape[] = [], signs: ObservedRoadSign[] = [];
   const lamps: Lamp[] = [], trees: Planting[] = [], buriedServices = new Set<number>();
+  const corner = sydneyCorner(source,village);
+  let granville = false;
+  const hasSydney = !!corner || !!matchPieces(sydney,source);
+  const roads = corner ? source.map(r => r===corner.road ? corner.updated : r) : source;
+  if (corner) sites.push(corner.clearing);
   const replacedWalks = new Set<number>();
   const replacedApproaches = new Set<string>();
   const walls: Solid[] = [];
+  const clearRoots = new Set<number>();
   const field = new StreetField(village);
   if (roads.some(r => r.name === 'Reynolds Street' && r.pts.length > 1 &&
     dist(r.pts[0], [628400.01, 5052358.34]) < 1 && dist(r.pts.at(-1)!, [628604.91, 5052792.14]) < 1)) {
@@ -138,7 +163,7 @@ export function townStreets(roads: readonly Road[], village: readonly [number, n
     return cell[k] === 1;
   }
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
-  for (const street of streets) {
+  for (const street of hasSydney ? [...streets, sydney] : streets) {
     const pieces = matchPieces(street, roads);
     if (!pieces) continue;
     const pts = pieces.flatMap((p, i) => i ? p.pts.slice(1) : p.pts);
@@ -154,6 +179,7 @@ export function townStreets(roads: readonly Road[], village: readonly [number, n
     if (profile) {
       const forward = roads.find(r => r.id === pieces[0].id) === pieces[0];
       field.add(pts, along, profile, forward ? 1 : -1);
+      if (street.name === 'Granville Street') granville = true;
       let from = 0;
       for (const p of pieces) {
         const to = from + p.pts.slice(1).reduce((m, v, i) => m + dist(v, p.pts[i]), 0);
@@ -229,6 +255,24 @@ export function townStreets(roads: readonly Road[], village: readonly [number, n
           points: [project(from, right), project(to, right), project(to, left), project(from, left)] });
       }
     }
+    for (const [a, b, left, right] of street.openings ?? []) {
+      for (let m = a; m <= b; m++) for (let x = left; x <= right; x++) {
+        const [e,n] = point(m,x);
+        clearRoots.add(Math.floor(e / 2) * 4194304 + Math.floor(n / 2));
+        const i = Math.floor((e - origin[0]) / 256), j = Math.floor((origin[1] - n) / 256);
+        clearRoots.add(-1 - (i * 1024 + j));
+      }
+    }
+    for (const [e, n, m, x] of street.poles ?? []) sidePoles.push([[e, n], point(m, x)]);
+    roadsideWalls(street, end, point, village, surfaces, walls, low);
+    for (const [m, offset] of street.lanterns ?? []) {
+      const [east, north] = at(m, offset);
+      lamps.push({ east, north, kind: 'plain-lantern', height: 5.7, road: 0 });
+    }
+    for (const [a, b, l, r] of street.centre ?? []) {
+      const project = (s: number, x: number) => point(s, l + (r - l) * (s - a) / (b - a) + x);
+      for (const c of [-.115, .115]) band(a, b, c - .06, c + .06, 'yellow', 0, project);
+    }
     for (const [a, b] of street.yards ?? []) {
       for (let m = a; m < b; m++) for (let off = -15; off <= 15; off++) {
         const [e, n] = point(m, off);
@@ -267,7 +311,9 @@ export function townStreets(roads: readonly Road[], village: readonly [number, n
         }
       }
     }
-    for (const [m, travel, kind, offset, text, symbol] of street.signs ?? []) {
+    const approach = hasSydney && street.name === 'Granville Street' ? sydneyStops : undefined;
+    const posts = street.signs ?? [];
+    for (const [m, travel, kind, offset, text, symbol] of approach ? posts.concat(approach.signs) : posts) {
       const a = onLine(m - travel), b = onLine(m + travel);
       const bearing = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360;
       signs.push({ road: street.name, at: at(m, travel * offset), bearing, side: 1, kind, exact: true, text, symbol });
@@ -318,7 +364,11 @@ export function townStreets(roads: readonly Road[], village: readonly [number, n
       for (let i = 0; i < 7; i++) band(m - 1.45, m + 1.45, i * 0.84 - 2.74, i * 0.84 - 2.3, 'white');
       band(m - 0.88, m + 0.88, 3.38, 4.02, 'tactile', 0.07);
     }
-    for (const [m, side] of street.bars ?? []) band(m - .24, m + .24, 0, 2.94 * side, 'white');
+    const bars = street.bars ?? [];
+    for (const [m, side] of approach ? bars.concat(approach.bars) : bars) band(m - .24, m + .24, 0, 2.94 * side, 'white');
+    if (street === sydney) {
+      for (const m of [7.1, 9.8]) band(m - .105, m + .105, -3, 3, 'white');
+    }
     for (const m of street.ladders ?? []) {
       for (const s of [m - 1.25, m + 1.25]) band(s - .09, s + .09, -3, 3, 'white');
       const [l, r] = profile ? edgesAt(profile, m) : [-3, 3];
@@ -442,8 +492,17 @@ export function townStreets(roads: readonly Road[], village: readonly [number, n
       }
     }
     if (street.name === 'Paint Street') {
-      band(1352, 1489, -.72, -.58, 'yellow', 0, point);
-      stopBar(1489, 1, -.61, 5.86);
+      supplyCourt(lots, surfaces, walls, village);
+      // The left turn uses the middle of the three lanes. The final white
+      // divider is solid, with a combined through/right arrow on its far side.
+      band(1383, 1489, -2.84, -2.69, 'yellow', 0, point);
+      band(1463, 1489, .97, 1.11, 'white', 0, point);
+      for (const m of [1458.6, 1482.3]) {
+        arrow(m, -.77, 1, -1);
+        arrow(m, 3.41, 1, 0);
+        arrow(m - .52, 3.41, 1, 1);
+      }
+      stopBar(1489, 1, -2.76, 5.86);
       for (const m of [1492, 1495]) band(m - .1, m + .1, -3, 3, 'white');
     }
     if (street.name === 'Tamarac Drive') {
@@ -488,7 +547,7 @@ export function townStreets(roads: readonly Road[], village: readonly [number, n
       for (let i = 0; i < 6; i++) band(s - 0.27 + i * 0.1, s - 0.22 + i * 0.1, 2.56 * side, 2.95 * side, 'slot', 0.021);
     }
   }
-  if (widths.size) sites.push(field);
+  if (Number.isFinite(field.box[0])) sites.push(field);
   // The two approaches and deck must agree. Skip the change on another
   // bridge or a land release with a different crossing.
   const approachEnds: Point[] = [[627514.01, 5053372.14], [627525.81, 5053356.94]];
@@ -508,8 +567,32 @@ export function townStreets(roads: readonly Road[], village: readonly [number, n
     });
     return moved;
   }
+  function withRoadSigns(known: readonly ObservedRoadSign[]) {
+    // The waterfront park does not have a stop in the through lane. Keep
+    // the two signs on Prince. At wider intersections, place the posts on
+    // the verge using the survey instead of the old three-metre offset.
+    if (!granville) return [...known, ...signs];
+    const adjusted: ObservedRoadSign[] = [];
+    for (const entry of known) {
+      if (entry.road !== 'Granville Street') { adjusted.push(entry); continue; }
+      const [e,n] = entry.at;
+      if (entry.kind === 'stop' && e === 627238.35 && n === 5053181.99) continue;
+      const at: Point | undefined =
+        e === 628119.58 && n === 5052138.57 ? (hasSydney ? [628161.38,5052128] : [628118.92,5052133.44]) :
+        e === 627746.62 && n === 5052341.54 ? [627745.99,5052330.71] :
+        e === 628632.19 && n === 5051904.35 ? [628641.87,5051889.15] :
+        e === 628169.06 && n === 5052131.46 ? [628169.1,5052126.32] :
+        e === 627716.61 && n === 5052379 ? [627711.24,5052374.86] :
+        e === 628061.73 && n === 5052149.9 ? [628060.3,5052144.34] :
+        e === 627431.85 && n === 5052785.54 ? [627427.02,5052782.32] :
+        undefined;
+      adjusted.push(at ? { ...entry, at, exact:true } : entry);
+    }
+    return [...adjusted, ...signs];
+  }
   function applyToRoads(lines: Road[]) {
     for (let i = 0; i < lines.length; i++) {
+      if (corner && lines[i].id === corner.road.id) lines[i] = { ...lines[i], pts:corner.updated.pts };
       const width = widths.get(lines[i].id);
       if (width) lines[i] = { ...lines[i], halfWidth: width,
         ...(replacedWalks.has(lines[i].id) && lines[i].taper ? { taper: undefined } : {}) };
@@ -529,7 +612,7 @@ export function townStreets(roads: readonly Road[], village: readonly [number, n
       lines[i] = { ...road, railOffset, guardrailRuns };
     }
   }
-  return { lots, sites, surfaces, signs, applyToRoads, lamps, addTrees: streetTrees(trees, origin),
+  return { lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     replacedWalks, replacedApproaches, lawnAt, walls };
 }
