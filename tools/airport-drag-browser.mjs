@@ -42,7 +42,7 @@ async function pedal(tab, down, phone = false) {
 }
 
 const rows = [];
-for (const vehicle of ['car', 'truck', 'sxs', 'bike']) {
+for (const vehicle of ['car', 'gt', 'truck', 'sxs', 'bike']) {
   const phone = vehicle === 'bike';
   const url = new URL(first);
   url.search = new URLSearchParams({ area: 'pointtupper', mode: 'explore', site: 'just', vehicle, q: 'high', res: '1', hour: '13', mp: '0',

@@ -28,7 +28,7 @@ export function buildGT(low: boolean): Rig {
   const root = new THREE.Group(), body = new THREE.Group(), driverEye = new THREE.Object3D();
   root.name = 'Mabou GT'; root.rotation.order = 'YXZ'; root.add(body);
   driverEye.position.set(-.4, 1.08, .08); body.add(driverEye);
-  const shell = new Mesher(), glazing = new Mesher(), trim = new Mesher(), lamps = new Mesher();
+  const shell = new Mesher(), glazing = new Mesher(), trim = new Mesher(), lamps = new Mesher(), headlamps = new Mesher();
   // z, half-width, belt, top, top half-width
   const sections = [
     [-2.22,.76,.37,.49,.65],[-2.1,.87,.52,.6,.69],[-1.8,.92,.65,.71,.72],
@@ -86,7 +86,7 @@ export function buildGT(low: boolean): Rig {
     trim.box(s*.6,.94,1.89,.055,.19,.072,carbon);
     trim.box(s*.85,1.044,1.925,.024,.107,.29,carbon,false);
     lamps.box(s*.51,.69,2.192,.65,.048,.026,ivory,false);
-    trim.box(s*.56,.436,-2.227,.338,.045,.022,ivory);
+    headlamps.box(s*.56,.436,-2.227,.338,.045,.022,ivory);
     for(const x of [.531,.68]){
       trim.cyl(s*x,.263,2.166,.067,.126,steel,'z',14);
       trim.cyl(s*x,.263,2.188,.051,.09,carbon,'z',14);
@@ -115,12 +115,15 @@ export function buildGT(low: boolean): Rig {
   artTag(paint,'car');
   const satin = new THREE.MeshStandardMaterial({vertexColors:true,metalness:.17,roughness:.52,side:THREE.DoubleSide});
   const tail = new THREE.Mesh(lamps.geometry(), new THREE.MeshStandardMaterial({color:0xc90a06,emissive:0xff1204,emissiveIntensity:.5}));
+  // night.ts finds the head lamps by this material name. It aims the beams from them and lights the lens after dark.
+  const lens = new THREE.MeshStandardMaterial({vertexColors:true,metalness:.17,roughness:.3});
+  lens.name = 'Head lamp';
   const glass = new THREE.Mesh(glazing.geometry(),new THREE.MeshStandardMaterial({
     color:0x82a9ba, roughness:.17, transparent:true, opacity:.24, depthWrite:false,
     side:THREE.DoubleSide, forceSinglePass:true,
   }));
   glass.name = 'GT glass';
-  body.add(new THREE.Mesh(shell.geometry(),paint), new THREE.Mesh(trim.geometry(),satin),tail,glass);
+  body.add(new THREE.Mesh(shell.geometry(),paint), new THREE.Mesh(trim.geometry(),satin),tail,new THREE.Mesh(headlamps.geometry(),lens),glass);
   const rim = new Mesher(), n = low ? 16 : 28;
   rim.cyl(0,0,0,.35,.272,carbon,'x',n);
   for(const s of [-1,1]){

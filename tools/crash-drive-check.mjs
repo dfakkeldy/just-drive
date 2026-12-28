@@ -21,6 +21,7 @@ import { allowsCrashDrive, smashPreference } from '../web/src/gameplay/drive-mod
 import { AREAS } from '../web/src/area.ts';
 import { GT_SPEC } from '../web/src/gameplay/gt.ts';
 import { isDroneVehicle, isRacingCar, readVehicle } from '../web/src/garage.ts';
+import { vehicleChoice } from '../web/src/vehicle-choice.ts';
 import { bullPaintParams } from '../web/src/bull-paint-rules.ts';
 import { canCarryBullOnRoof, cattleRoof } from '../web/src/cattle-rules.ts';
 import { bindShiftWear } from '../web/src/mail/vehicle-wear.ts';
@@ -61,6 +62,26 @@ for (const {id} of AREAS) {
   assert.equal(isRacingCar(q(''),true,()=>{throw Error('blocked');}),false);
   const paint=bullPaintParams(q('trip=paint-bull&vehicle=gt'));
   assert.ok(paint.get('trip')==='paint-bull' && paint.get('vehicle')==='gt','the painting trip keeps the racing car');
+  // Another ride leaves Crash Drive and the Highway 19 race. Without a ride in the address, that needs a new address too.
+  const names=['location','localStorage','sessionStorage'], real=names.map(n=>Object.getOwnPropertyDescriptor(globalThis,n));
+  const kept=new Map(), store={getItem:k=>kept.get(k)??null,setItem:(k,v)=>kept.set(k,String(v)),removeItem:k=>kept.delete(k)};
+  try {
+    for (const [kind,next,search,want] of [
+      ['gt','car','?mode=explore&crash=1','mode=explore&vehicle=car'],
+      ['gt','bike','?mode=explore&crash=1&area=judique','mode=explore&area=judique&vehicle=bike'],
+      ['gt','car','?mode=explore&astra=highway19&vehicle=car&race=1','mode=explore&astra=highway19&vehicle=car'],
+      ['car','gt','?mode=explore&vehicle=car','mode=explore&vehicle=gt'],
+      ['car','gt','?mode=explore','reload'],
+      ['gt','gt','?mode=explore&crash=1','?mode=explore&crash=1'],
+    ]) {
+      kept.clear();
+      const place={hostname:'localhost',pathname:'/',search,reload(){this.search='reload';}};
+      for (const [i,value] of [place,store,store].entries()) Object.defineProperty(globalThis,names[i],{value,configurable:true,writable:true});
+      vehicleChoice(kind,{x:0,z:0,y:0,heading:0}).choose(next);
+      assert.equal(place.search,want,`${kind} to ${next} from ${search}`);
+      assert.equal(store.getItem('mmm.vehicle'),kind===next?null:next);
+    }
+  } finally { names.forEach((n,i)=>real[i]?Object.defineProperty(globalThis,n,real[i]):delete globalThis[n]); }
   assert.ok(canCarryBullOnRoof('gt') && Math.abs(cattleRoof('gt').y-GT_SPEC.height)<.02,'the bull stands on the low roof');
   assert.ok(cattleRoof('car').y>cattleRoof('gt').y && cattleRoof('truck').y>cattleRoof('car').y);
 }

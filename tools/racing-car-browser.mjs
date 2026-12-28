@@ -88,6 +88,33 @@ try {
   const left = await read(state);
   assert.ok(left.ride === 'car' && left.model !== 'Mabou GT' && !/crash=/.test(left.query), JSON.stringify(left));
 
+  // So does leaving the Highway 19 race.
+  await page.navigate(base + '&test=1&astra=highway19&vehicle=car&race=1');
+  assert.ok(isRacing(await read(state)) && await read('!!mmm.sprint19'), 'the race');
+  await choose('settingsVehicleChoice', 'car');
+  const slower = await read(state);
+  assert.ok(slower.ride === 'car' && slower.model !== 'Mabou GT' && !/race=/.test(slower.query) && await read('!mmm.sprint19'), JSON.stringify(slower));
+
+  // Head lamps after dark, on both detail settings.
+  for (const [q, beams] of [['low', 1], ['high', 2]]) {
+    await page.navigate(`${host}/?mode=explore&radio=0&res=1&test=1&q=${q}&area=judique&vehicle=gt&playerDate=2026-10-09&playerTime=22:30`);
+    const lamps = await read(`(()=>{const list=[];mmm.vehicle.car.root.traverse(o=>{if(o.isSpotLight&&o.name==='night head lamp')list.push(o.position.z)});return list;})()`);
+    assert.ok(lamps.length === beams && lamps.every(z => z < -2.2), q + ' head lamps: ' + JSON.stringify(lamps));
+    if (q === 'high') await page.shot(out + '/night.png');
+  }
+
+  // On a phone in Judique the mountain hint can put the player in a side by side. It gets the saved driving help.
+  await send('Emulation.setDeviceMetricsOverride', { mobile: true, width: 390, height: 844, deviceScaleFactor: 1 });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await page.navigate(base + '&test=1&touch=1&area=judique&vehicle=gt');
+  const helped = `(()=>({ride:mmm.vehicleId,strong:mmm.vehicle.strongHelp,shown:document.getElementById('drivingHelp')?.hidden===false}))()`;
+  assert.deepEqual(await read(helped), { ride: 'gt', strong: false, shown: false }, 'the racing car has no driving help');
+  assert.equal(await read('mmm.mountainHint.onSwitch().ok'), true, 'the change of ride');
+  assert.deepEqual(await read(helped), { ride: 'sxs', strong: true, shown: true }, 'the side by side has driving help');
+  assert.ok(await read(`mmm.vehicle.car.root.name !== 'Mabou GT' && !mmm.scene.getObjectByName('Mabou GT')`), 'the racing car is gone');
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await send('Emulation.clearDeviceMetricsOverride');
+
   // A mail shift keeps the mail car, and 1884 keeps its horse.
   await read("localStorage.setItem('mmm.vehicle','gt')");
   await page.navigate(base.replace('mode=explore', 'mode=mail') + '&test=1&vehicle=gt');
@@ -95,5 +122,5 @@ try {
   await page.navigate(base + '&test=1&era=1884');
   assert.ok(await read(`mmm.vehicleId==='horse' && !document.querySelector('#settingsVehicleChoice [data-vehicle="gt"]')`), '1884');
   assert.deepEqual(page.errors, []);
-  console.log('PASS racing car: picker, ' + areas.length + ' maps, a map border, Crash Drive, mail play and 1884');
+  console.log('PASS racing car: picker, ' + areas.length + ' maps, a map border, Crash Drive, the race, night, a change of ride, mail play and 1884');
 } finally { await page.close(); }

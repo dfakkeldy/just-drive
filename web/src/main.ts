@@ -1349,7 +1349,14 @@ const towingChunk = ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].i
 const fleetChunk = towingChunk && fleetEnabled(garageEntry, params, !mailMode, ERA.modern) ? early(import('./fleet')) : null;
 // A vehicle whose model is a file (the mail car): its download began at the top of this file. A load that fails must
 // never stop the game: the entry builds its fallback, and a rejection is swallowed here.
-const gt = gtChunk ? await gtChunk.take().catch(partFailed) : highway19?.gt ? await import('./gameplay/gt') : null;
+// The same holds for the racing car in free driving. Crash Drive has no other car, so it offers a retry.
+const gtFailed = (error: unknown) => {
+  if (crashMode) return partFailed(error);
+  console.warn('The racing car did not load. The ordinary car is used instead.', error);
+  return null;
+};
+const gtPart = gtChunk ? await gtChunk!.take().catch(gtFailed) : null;
+const gt = gtPart ?? (highway19?.gt ? await import('./gameplay/gt') : null);
 if (gt) vehicleSpec = gt.GT_SPEC;
 if (!droneVehicle && !gt) await garageEntry.ready?.(params, LOW).catch((error: unknown) => { console.warn('The vehicle model did not load.', error); });
 const horse = !droneVehicle && vehicleSpec.locomotion === 'horse';
@@ -1934,7 +1941,17 @@ if (ERA.modern && garageEntry.id === 'truck' && ['1', 'empty'].includes(params.g
 if (edge && ERA.modern && !tourConfig) edge.attachCrossings(crossingsForArea(AREA.id, manifest.mid), manifest.village, mailMode, mailMode || !!fleet);
 // The animals keep clear of a hitched trailer as well as the truck.
 if (roadAnimals && towing) roadAnimals.towed = towing;
-if (touchDevice && !bare && !horse && !droneVehicle && ride.drivingHelp && !gt) drivingHelpSetting(document.getElementById('settings'), document.getElementById('startOver'), strong => { vehicle.strongHelp = strong; if (fleet) for (const m of fleet.members) m.vehicle.strongHelp = strong; });
+// The racing car has no driving help. Keep the player's choice for the side by side that can replace it on the road.
+let strongHelp = false;
+if (touchDevice && !bare && !horse && !droneVehicle && ride.drivingHelp) {
+  drivingHelpSetting(document.getElementById('settings'), document.getElementById('startOver'), strong => {
+    strongHelp = strong;
+    if (rideId() !== RACING_CAR) vehicle.strongHelp = strong;
+    if (fleet) for (const m of fleet.members) m.vehicle.strongHelp = strong;
+  });
+  const help = document.getElementById('drivingHelp');
+  if (help) help.hidden = !!gt;   // ride.select shows it after the change of ride
+}
 bindShiftWear(vehicle, shift.damage, horse, !touchDevice && !LOW);
 if (import.meta.env.DEV) expose({ shift, roadScene, schoolBus, animals, sidewalks, aiDriver });
 if (import.meta.env.DEV && night) expose({ night });   // for tools/night-shots.mjs and the guard rail night pictures
@@ -2324,7 +2341,7 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
     next.touchSpeedLimit = vehicle.touchSpeedLimit;
     next.reducedMotion = reducedMotion;
     next.desktopPull = vehicle.desktopPull;
-    next.strongHelp = vehicle.strongHelp;
+    next.strongHelp = gt ? strongHelp : vehicle.strongHelp;
     next.damage = vehicle.damage;
     next.placementGuard = cleanHooks.placementGuard;
     next.canDrift = vehicle.canDrift;
