@@ -7,6 +7,7 @@ import { BuildingSolids, clearBuildingsForRoads } from '../web/src/building-soli
 import { CrashSites } from '../web/src/areas/crash-sites.ts';
 import { GT_SPEC } from '../web/src/gameplay/gt.ts';
 import { PortHawkesbury } from '../web/src/port-hawkesbury.ts';
+import { streets as surveyStreets } from '../web/src/hawkesbury-survey.ts';
 import { townStreets } from '../web/src/hawkesbury-streets.ts';
 import { edgesAt, StreetField } from '../web/src/hawkesbury-road-field.ts';
 import { paintSiteSurface, drawnRoadBytes } from '../web/src/terrain.ts';
@@ -18,6 +19,7 @@ import { signalStopDistance } from '../web/src/traffic-signal-rules.ts';
 import { TrafficSignals } from '../web/src/traffic-signals.ts';
 import { SceneRoad } from '../web/src/road-scene-rules.ts';
 import { AmbientTraffic } from '../web/src/ambient-traffic.ts';
+import { applyPropertyLookPack, filterGoneServiceDrops } from '../web/src/property-looks-apply.ts';
 import { StreetLanterns } from '../web/src/street-lanterns.ts';
 import { RoadPaint } from '../web/src/road-paint.ts';
 import { reevesFronts } from '../web/src/hawkesbury-shopfronts.ts';
@@ -168,22 +170,47 @@ if (existsSync(land + '/roads.json')) {
     const kit = townStreets(data.roads, village, low, origin);
     const walls = load('buildings').buildings;
     const place = new PortHawkesburySite(village);
+    const pack = JSON.parse(readFileSync('web/src/property-looks/pointtupper.json','utf8'));
+    const styled = applyPropertyLookPack(pack, walls);
+    const services = load('props').serviceDrops;
+    const serving = filterGoneServiceDrops(services, styled.goneIds);
+    for (const id of [839,1058,1062]) {
+      assert.ok(services.some(s=>s.building===id) && !serving.some(s=>s.building===id));
+      assert.ok(styled.goneIds.has(id) && !styled.buildings.some(b=>b.id===id), 'keep the vacant site clear');
+    }
+    assert.ok(serving.some(s=>s.building===1056),'keep the adjacent house connected');
+    for(const street of surveyStreets.filter(r=>r.pairs?.length)) {
+      for(const [m, gap, skew = 0] of street.pairs) {
+        for(const station of [m - gap / 2, m + gap / 2]) {
+          const lines=kit.surfaces.filter(s=>s.street===street.name&&Math.abs(s.station-station)<1e-4);
+          assert.ok(lines.length,street.name+' crossing at '+station);
+          if (skew) {
+            const [[e,n],,,[x,y]]=lines[0].points;
+            assert.ok(Math.hypot(e-x,n-y)>Math.abs(skew), 'oblique crossing spans the pavement');
+          }
+        }
+      }
+    }
     const before = [place.clear.length, place.solids.length];
     const fitted = place.fitRoofs(walls);
     const spots = place.waterfront;
-    assert.equal(spots.length, 4);
-    assert.equal(place.clear.length, before[0] + 9);
+    assert.equal(spots.length, 7);
+    assert.equal(spots.filter(h=>h.style==='birch').length,1);
+    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==719)).length, 6);
+    assert.deepEqual(spots.slice(-2).map(b=>b.style),['pier','utility']);
+    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==2456)).length, 5, 'leave the shore alone without a match');
+    assert.equal(place.clear.length, before[0] + 13);
     assert.ok(place.solids.length > before[1]);
     assert.equal(waterfrontHouses([]).length, 0);
     const newBoxes = spots.map(h => ({ x:h.e, y:h.n, axisDeg:h.az, length:8, width:6 }));
     assert.equal(waterfrontHouses([...walls,...newBoxes]).length, 0, 'skip a later mapped roof');
-    assert.equal(waterfrontHouses([...walls,newBoxes[0]]).length, 3);
+    assert.equal(waterfrontHouses([...walls,newBoxes[0]]).length, 6);
     const seats = new Kit(low, village, () => assert.fail('fixed survey floors'), true, low);
     granvilleHouses(seats, spots, 1.5, -.2);
     assert.deepEqual([...seats.parts.keys()], [null]);
     const shapes = seats.parts.get(null);
     const houseTriangles=shapes.reduce((total,g) => total + g.attributes.position.count / 3, 0);
-    console.log('four infill houses', houseTriangles, 'triangles');
+    console.log('five houses and two pier sheds', houseTriangles, 'triangles');
     assert.ok(houseTriangles < (low ? 1300 : 1900));
     for (const g of shapes) {
       for (const a of Object.values(g.attributes)) assert.ok(a.array.every(Number.isFinite));
@@ -206,7 +233,7 @@ if (existsSync(land + '/roads.json')) {
     const signs = kit.signs.filter(s=>s.road==='Granville Street' && s.kind==='stop');
     assert.ok(signs.length>=2);
     const fronts = new Kit(low,village,()=>assert.fail('use the building floor'),true,low);
-    const styles=JSON.parse(readFileSync('web/src/property-looks/pointtupper.json','utf8')).overrides;
+    const styles=pack.overrides;
     const faces=clearBuildingsForRoads(fitted,village,data.roads).map(w=>({ ...w,eave:styles[w.id]?.eave??w.eave,ridge:styles[w.id]?.ridge??w.ridge }));
     const names=granvilleFronts(fronts,faces,2,-.2);
     assert.deepEqual(names,['veranda','apartment','green','bank','inn','hall','red','blue','whitePorch','yellow','paleBlue','whiteShutters','twinGables','blueShed']);
@@ -278,7 +305,7 @@ if (existsSync(land + '/roads.json')) {
       const hit = kit.streetFinish.surface(e-village[0],village[1]-n);
       return hit ? hit.dist-hit.half : Infinity;
     };
-    for(const id of [1136,762,664]) {
+    for(const id of [1136,762,664,665,1294,2913]) {
       const b=faces.find(f=>f.id===id),old=walls.find(f=>f.id===id);
       assert.equal(b.site.x,old.x);
       assert.equal(b.site.y,old.y);
@@ -316,6 +343,26 @@ if (existsSync(land + '/roads.json')) {
       const f = kit.streetFinish.surface(x - village[0], village[1] - y);
       assert.ok(f && f.kind === 2 && f.half > 4 && f.dist < 2.5);
     }
+    for (const street of surveyStreets) {
+      for (const [a,b] of street.fences ?? []) {
+        assert.ok(kit.surfaces.some(p=>p.fencePost&&p.street===street.name&&p.station>=a&&p.station<=b),
+          street.name+' missing fence '+a);
+      }
+    }
+    const rail = lines=>lines.surfaces.filter(s=>s.street==='Railroad');
+    const railPaint = rail(kit);
+    assert.ok(railPaint.length>500);
+    const timber=railPaint.filter(p=>p.lift===.024);
+    assert.equal(timber.length,30,'boards across the full pier road');
+    const heads=railPaint.filter(p=>p.lift===.056);
+    const half=heads.length/2;
+    assert.ok(Number.isInteger(half));
+    const [x,z]=heads[0].points[0], [u,w]=heads[half].points[3];
+    assert.ok(Math.abs(Math.hypot(x-u,z-w)-1.434)<.001,'clear rail gauge');
+    const noTrack = townStreets(data.roads.filter(r=>r.name!=='Railroad'),village,low,origin);
+    assert.equal(rail(noTrack).length,0,'skip a missing track');
+    const missingStreet = townStreets(data.roads.filter(r=>r.name!=='MacSween Street'),village,low,origin);
+    assert.equal(rail(missingStreet).length,0,'skip a missing pier road');
     const barrierSides=kit.surfaces.filter(q=>q.street==='Paint Street' && q.station===284 && q.heights?.includes(-.36));
     assert.equal(barrierSides.length, 13*4, 'thirteen blocks separate the grass and the forecourt');
     for (const [i, shape] of kit.surfaces.entries()) {
@@ -328,7 +375,8 @@ if (existsSync(land + '/roads.json')) {
         assert.ok(Math.max(...shape.heights) > Math.min(...shape.heights));
         const span = Math.hypot(pts[2][0] - x, pts[2][1] - y);
         if (shape.fencePost) {
-          assert.equal(shape.street, 'Granville Street');
+          assert.ok(surveyStreets.some(street=>street.name===shape.street &&
+            street.fences?.some(([a,b])=>shape.station>=a && shape.station<=b)), 'post belongs to a measured run');
           assert.ok(span >= .115 && span < .16 && Math.abs(Math.max(...shape.heights) - 1.1) < .01);
         } else if (shape.street === 'Paint Street' && shape.station===284) {
           assert.ok([.21,.33,.35,.54,2.95,3.66,3.94].some(v=>Math.abs(v-span)<1e-5));
@@ -372,7 +420,7 @@ if (existsSync(land + '/roads.json')) {
     const roads = new Roads({ ...data, roads: roadLines }, village, terrain);
     for (const plan of [kit,revised,noSydney,reversed]) {
       const signsInTown = resolveObservedSigns(roads.roads,village,true,plan.withRoadSigns(OBSERVED_ROAD_SIGNS));
-      for (const q of signsInTown.filter(q=>q.entry.road==='Granville Street' || q.entry.road==='Sydney Road')) {
+      for (const q of signsInTown.filter(q=>['Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street'].includes(q.entry.road))) {
         const edge=plan.streetFinish.surface(q.x,q.z);
         const gap=edge ? edge.dist-edge.half : Infinity;
         assert.ok(gap >= .23, 'sign inside measured street '+JSON.stringify(q.entry)+' margin '+gap);

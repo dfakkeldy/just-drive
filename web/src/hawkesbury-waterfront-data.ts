@@ -2,7 +2,7 @@ import type { Building } from './buildings';
 import type { PhPlace } from './port-hawkesbury-site';
 
 interface House extends PhPlace {
-  style: 'bay' | 'gable' | 'store' | 'hill';
+  style: 'bay' | 'gable' | 'store' | 'hill' | 'pier' | 'utility' | 'birch';
   /** The high corner of the site and the lowest point at the back of the foundation. */
   floor: number; bottom: number;
 }
@@ -15,6 +15,12 @@ const infill: House[] = [
     rects: [[-5.14, 5.14, -6.68, 5.6], [-5, 5, 5.6, 7.18]], replaces: [] },
   { style: 'hill', e: 627869.37, n: 5052272.19, az: 121, floor: 12.96, bottom: 11.65,
     rects: [[-4.12, 4.12, -4.56, 3.11], [-4, 4, 3.11, 4.74]], replaces: [] },
+  { style: 'birch', e: 627601.78, n: 5052623.37, az: 235, floor: 18.11, bottom: 17.08,
+    rects: [[-3.47,3.47,-2.26,6.1],[-3.47,1.21,-6.1,-2.26]], replaces: [] },
+  { style: 'pier', e: 627487.65, n: 5052560.94, az: 323, floor: 2.63, bottom: 2.15,
+    rects: [[-2, 2, -1.45, 1.45]], replaces: [] },
+  { style: 'utility', e: 627520.3, n: 5052561.57, az: 145, floor: 3.41, bottom: 3.02,
+    rects: [[-2.12, 2.12, -1.92, 1.92]], replaces: [] },
 ];
 
 /** Match the block between two existing landmarks. Don't place a second
@@ -23,8 +29,12 @@ export function waterfrontHouses(walls: readonly Building[]) {
   const anchor = (x: number, y: number) => walls.some(b => Math.hypot(b.x - x, b.y - y) < .5);
   const pier = anchor(627432, 5052760.25) && anchor(627503.84, 5052678.83);
   const slope = anchor(627830.32, 5052301.33) && anchor(627891.31, 5052266.19);
+  const crossing = anchor(627513.81,5052615.76) && anchor(627480.34,5052537.01);
+  const corner = anchor(627607.2,5052604.3) && anchor(627513.81,5052615.76);
   return infill.filter(h => {
-    if (h.style === 'bay' || h.style === 'gable' ? !pier : !slope) return false;
+    const block = h.style === 'birch' ? corner : h.style === 'pier' || h.style === 'utility' ? crossing
+      : h.style === 'bay' || h.style === 'gable' ? pier : slope;
+    if (!block) return false;
     const a = h.az * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
     return !walls.some(b => {
       const e = b.x - h.e, n = b.y - h.n;

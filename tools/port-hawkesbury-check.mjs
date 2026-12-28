@@ -83,14 +83,14 @@ const props=read(AREA+'props.json').serviceDrops,aimed=aimDrops(props);
  // Keep the original survey for each adjusted roof and reconnect its service drop to the new wall corner.
  const refitted=site.fitRoofs([...retained]);
  const fit=refitted.filter(b=>!retained.has(b));
- assert.deepEqual(fit.map(b=>b.id).sort((a,b)=>a-b),[664,762,1136,1517]);
+ assert.deepEqual(fit.map(b=>b.id).sort((a,b)=>a-b),[664,665,762,1136,1294,1517,2456,2913]);
  const roof=fit.find(b=>b.id===1517), surveyed=baked.find(b=>b.id===roof.id);
  assert.deepEqual([roof.site.x,roof.site.y],[surveyed.x,surveyed.y]);
  assert.equal(roof.site.id,roof.id);
  assert.ok(roof.width<surveyed.width && roof.length<surveyed.length);
  assert.ok(roof.x<surveyed.x && roof.y<surveyed.y);
  const drops=props.map(d=>site.fitDrop(d));
- assert.deepEqual(drops.filter((d,i)=>d!==props[i]).map(d=>d.building).sort((a,b)=>a-b),[664,762,1136,1517]);
+ assert.deepEqual(drops.filter((d,i)=>d!==props[i]).map(d=>d.building).sort((a,b)=>a-b),[664,665,762,1136,1294,1517,2456,2913]);
  for (const b of fit) {
    const drop=drops.find(d=>d.building===b.id), original=baked.find(v=>v.id===b.id);
    assert.deepEqual([b.site.x,b.site.y,b.site.id],[original.x,original.y,original.id]);

@@ -367,6 +367,30 @@
       "roads": [
         "Hemlock Drive"
       ]
+    },
+    "straitview-street": {
+      "label": "Straitview Street",
+      "roads": [
+        "Straitview Street"
+      ]
+    },
+    "kennedy-street": {
+      "label": "Kennedy Street",
+      "roads": [
+        "Kennedy Street"
+      ]
+    },
+    "macquarrie-drive": {
+      "label": "MacQuarrie Drive",
+      "roads": [
+        "MacQuarrie Drive"
+      ]
+    },
+    "nova-crt": {
+      "label": "Nova Crt",
+      "roads": [
+        "Nova Crt"
+      ]
     }
   },
   "overrides": {
@@ -1197,10 +1221,12 @@
         627423.1,
         5053213.9
       ],
-      "wall": "#eeeae2",
-      "roof": "#6a7074",
-      "trim": "#f4f2ec",
-      "roofMaterial": "shingle"
+      "wall": "#505764",
+      "roof": "#686d73",
+      "trim": "#ebece9",
+      "roofMaterial": "metal",
+      "entrance": "deck",
+      "windowColumns": 3
     },
     "1309": {
       "group": "prince-street",
@@ -1239,10 +1265,12 @@
         627549.2,
         5053189.9
       ],
-      "wall": "#c5c8c4",
-      "roof": "#4e5458",
+      "wall": "#e6e6e2",
+      "roof": "#5a5f5d",
       "trim": "#f6f5f0",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "windowColumns": 3
     },
     "1324": {
       "group": "prince-street",
@@ -1251,14 +1279,15 @@
         627545.41,
         5053206.3
       ],
-      "wall": "#9ea69b",
-      "roof": "#4f7e52",
+      "wall": "#b5b6a8",
+      "roof": "#53786c",
       "trim": "#f4f2ec",
       "roofMaterial": "metal",
       "roofShape": "gable",
       "chimney": false,
       "satelliteDish": false,
-      "entrance": "deck"
+      "entrance": "deck",
+      "windowColumns": 3
     },
     "1326": {
       "group": "prince-street",
@@ -1267,11 +1296,13 @@
         627535.76,
         5053237.25
       ],
-      "wall": "#787e72",
-      "roof": "#3a3e42",
-      "trim": "#f2f0ea",
+      "wall": "#949b8a",
+      "roof": "#535750",
+      "trim": "#eeece7",
       "roofMaterial": "shingle",
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "chimney": true,
+      "windowColumns": 3
     },
     "14": {
       "group": "railroad",
@@ -2519,13 +2550,14 @@
         627480.34,
         5052537.01
       ],
-      "wall": "#a9a7b0",
-      "roof": "#8e969e",
-      "trim": "#3f8f83",
+      "wall": "#a3a4af",
+      "roof": "#797f7f",
+      "trim": "#518c84",
       "roofMaterial": "shingle",
       "kind": "shed",
-      "ridge": 4.8,
-      "roofShape": "gable"
+      "ridge": 3.61,
+      "roofShape": "gable",
+      "eave": 2.84
     },
     "2954": {
       "group": "macsween-street",
@@ -2644,9 +2676,11 @@
         627380.75,
         5053215.25
       ],
-      "wall": "#8f3b33",
+      "wall": "#8d433d",
       "roof": "#505154",
-      "trim": "#e7e0d1"
+      "trim": "#e9e8de",
+      "chimney": true,
+      "windowColumns": 2
     },
     "171": {
       "group": "water-street",
@@ -3455,9 +3489,12 @@
         627540.0,
         5053221.98
       ],
-      "wall": "#d6d5ce",
-      "roof": "#7e7e76",
-      "trim": "#f0efe8"
+      "wall": "#e3e4e1",
+      "roof": "#908f8c",
+      "trim": "#f0efe8",
+      "door": "#76433c",
+      "chimney": true,
+      "windowColumns": 3
     },
     "1321": {
       "group": "prince-street",
@@ -3466,9 +3503,11 @@
         627554.81,
         5053172.2
       ],
-      "wall": "#d6d6cc",
-      "roof": "#52565a",
-      "trim": "#f0efe8"
+      "wall": "#deded5",
+      "roof": "#4e535b",
+      "trim": "#f3f3ea",
+      "roofShape": "gable",
+      "chimney": true
     },
     "1315": {
       "group": "prince-street",
@@ -3477,9 +3516,12 @@
         627556.87,
         5053098.03
       ],
-      "wall": "#d8d8ce",
-      "roof": "#42464a",
-      "trim": "#f0efe8"
+      "wall": "#e3e2d9",
+      "roof": "#969892",
+      "trim": "#f0efe8",
+      "door": "#883b32",
+      "shutters": true,
+      "windowColumns": 2
     },
     "1320": {
       "group": "prince-street",
@@ -3499,10 +3541,11 @@
         627613.77,
         5053135.91
       ],
-      "wall": "#6c7278",
-      "roof": "#46494c",
-      "trim": "#f2f1ec",
-      "dormer": false
+      "wall": "#555a66",
+      "roof": "#535351",
+      "trim": "#f0f1eb",
+      "dormer": false,
+      "chimney": true
     },
     "1314": {
       "group": "prince-street",
@@ -3544,9 +3587,10 @@
         627680.74,
         5053017.1
       ],
-      "wall": "#e6dc9c",
-      "roof": "#585c60",
-      "trim": "#f4f3ee"
+      "wall": "#dad2ac",
+      "roof": "#535859",
+      "trim": "#f4f3ee",
+      "windowColumns": 2
     },
     "1519": {
       "group": "reeves-street",
@@ -3682,9 +3726,21 @@
         627607.2,
         5052604.3
       ],
-      "wall": "#8f322c",
-      "roof": "#3e4044",
-      "trim": "#44474a"
+      "wall": "#d8d7cf",
+      "roof": "#363336",
+      "trim": "#faf9f2",
+      "roofShape": "gable",
+      "eave": 4.32,
+      "ridge": 8.2,
+      "dormer": true,
+      "dormers": 3,
+      "chimney": true,
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
     },
     "1592": {
       "group": "charles-maclean-road",
@@ -3855,10 +3911,11 @@
         627612.23,
         5053022.11
       ],
-      "wall": "#b8ad96",
-      "roof": "#4a4e52",
-      "trim": "#ecebe4",
-      "shutters": false
+      "wall": "#d2d1ca",
+      "roof": "#595656",
+      "trim": "#f0f0ea",
+      "shutters": false,
+      "windowColumns": 3
     },
     "1312": {
       "group": "prince-street",
@@ -3867,11 +3924,14 @@
         627596.94,
         5053043.64
       ],
-      "wall": "#e8e6de",
-      "roof": "#4a4e52",
+      "wall": "#e2e3da",
+      "roof": "#ab916c",
       "trim": "#f2f2ec",
       "chimney": false,
-      "shutters": false
+      "shutters": false,
+      "dormer": true,
+      "dormers": 1,
+      "windowColumns": 2
     },
     "1313": {
       "group": "prince-street",
@@ -6916,15 +6976,16 @@
         5053218.28
       ],
       "kind": "house",
-      "wall": "#7d302c",
+      "wall": "#a45e50",
       "roof": "#474a4d",
-      "trim": "#e4e4de",
+      "trim": "#f2f2ed",
       "storeys": 1,
       "eave": 2.7,
       "ridge": 4.5,
       "chimney": true,
       "entrance": "deck",
-      "satelliteDish": false
+      "satelliteDish": false,
+      "windowColumns": 2
     },
     "1340": {
       "group": "reeves-street",
@@ -8498,9 +8559,9 @@
         5052346.15
       ],
       "kind": "house",
-      "wall": "#9c7b5c",
-      "roof": "#54585c",
-      "trim": "#d3c7b0",
+      "wall": "#684536",
+      "roof": "#5a5856",
+      "trim": "#e2e5e2",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
@@ -8519,9 +8580,9 @@
         5052292.7
       ],
       "kind": "house",
-      "wall": "#c6c9cb",
+      "wall": "#d9d3c8",
       "roof": "#54585c",
-      "trim": "#f0efea",
+      "trim": "#f5f3ec",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
@@ -8544,9 +8605,9 @@
         5052284.74
       ],
       "kind": "house",
-      "wall": "#54799d",
+      "wall": "#496c98",
       "roof": "#54585c",
-      "trim": "#f0efea",
+      "trim": "#f3f3eb",
       "roofMaterial": "shingle",
       "entrance": "small steps",
       "satelliteDish": false,
@@ -8569,8 +8630,8 @@
         5052276.68
       ],
       "kind": "house",
-      "wall": "#e9dfc2",
-      "roof": "#6a5546",
+      "wall": "#ebebe6",
+      "roof": "#676562",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "deck",
@@ -8593,9 +8654,9 @@
         5052269.05
       ],
       "kind": "house",
-      "wall": "#9fb8c9",
-      "roof": "#54585c",
-      "trim": "#f0efea",
+      "wall": "#9cb2bd",
+      "roof": "#5b5d5e",
+      "trim": "#fbfaf2",
       "roofMaterial": "shingle",
       "entrance": "front porch",
       "satelliteDish": false,
@@ -8618,18 +8679,19 @@
         5052300.65
       ],
       "kind": "house",
-      "wall": "#e9dfc2",
+      "wall": "#e9e9e5",
       "roof": "#9a9ea1",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "none",
-      "satelliteDish": false,
+      "satelliteDish": true,
       "dormer": false,
       "storeys": 2,
       "eave": 5.0,
       "ridge": 6.8,
       "roofShape": "gable",
-      "windowColumns": 3
+      "windowColumns": 4,
+      "shutters": true
     },
     "1072": {
       "group": "queen-street",
@@ -8659,9 +8721,9 @@
         5052247.5
       ],
       "kind": "house",
-      "wall": "#33435c",
-      "roof": "#54585c",
-      "trim": "#f0efea",
+      "wall": "#374d73",
+      "roof": "#53565e",
+      "trim": "#ececdf",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
@@ -8684,9 +8746,9 @@
         5052302.35
       ],
       "kind": "house",
-      "wall": "#c6c9cb",
-      "roof": "#9a9ea1",
-      "trim": "#f0efea",
+      "wall": "#bcbdc0",
+      "roof": "#706d68",
+      "trim": "#fcfbf4",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
@@ -8745,14 +8807,14 @@
         5052227.45
       ],
       "kind": "house",
-      "wall": "#9a9ea1",
-      "roof": "#b7bcbe",
-      "trim": "#f0efea",
+      "wall": "#717684",
+      "roof": "#5f6161",
+      "trim": "#f2f1ec",
       "roofMaterial": "metal",
       "entrance": "none",
       "satelliteDish": false,
       "dormer": false,
-      "door": "#f0efea",
+      "door": "#4e8585",
       "storeys": 1,
       "eave": 3.2,
       "ridge": 4.4,
@@ -8767,9 +8829,9 @@
         5052289.3
       ],
       "kind": "house",
-      "wall": "#e9dfc2",
-      "roof": "#9a9ea1",
-      "trim": "#f0efea",
+      "wall": "#d9d1bf",
+      "roof": "#9a9b9b",
+      "trim": "#f2f0e9",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
@@ -8788,9 +8850,9 @@
         5052217.65
       ],
       "kind": "house",
-      "wall": "#9fb8c9",
-      "roof": "#54585c",
-      "trim": "#f0efea",
+      "wall": "#e5eaf0",
+      "roof": "#4d5256",
+      "trim": "#465264",
       "roofMaterial": "shingle",
       "entrance": "small steps",
       "satelliteDish": false,
@@ -8814,9 +8876,9 @@
         5052202.21
       ],
       "kind": "house",
-      "wall": "#f0efea",
-      "roof": "#6a5546",
-      "trim": "#f0efea",
+      "wall": "#f1f0e8",
+      "roof": "#715952",
+      "trim": "#eeefec",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
@@ -8840,18 +8902,19 @@
         5052255.48
       ],
       "kind": "house",
-      "wall": "#f0efea",
-      "roof": "#9a9ea1",
+      "wall": "#f2f3ee",
+      "roof": "#858787",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
       "dormer": false,
       "storeys": 2,
-      "eave": 5.0,
-      "ridge": 6.8,
+      "eave": 4.17,
+      "ridge": 5.61,
       "roofShape": "gable",
-      "windowColumns": 3
+      "windowColumns": 3,
+      "shutters": true
     },
     "252": {
       "group": "queen-street",
@@ -8861,14 +8924,14 @@
         5052192.6
       ],
       "kind": "house",
-      "wall": "#9fb8c9",
-      "roof": "#54585c",
-      "trim": "#f0efea",
+      "wall": "#e2e8eb",
+      "roof": "#686e72",
+      "trim": "#ffffff",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
       "dormer": false,
-      "door": "#f0efea",
+      "door": "#f1f2eb",
       "storeys": 1,
       "eave": 3.0,
       "ridge": 4.4,
@@ -8884,8 +8947,8 @@
         5052244.24
       ],
       "kind": "house",
-      "wall": "#c6c9cb",
-      "roof": "#54585c",
+      "wall": "#eeede4",
+      "roof": "#595d60",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "small steps",
@@ -8897,7 +8960,8 @@
         "end": false,
         "side": 1
       },
-      "windowColumns": 3
+      "windowColumns": 3,
+      "shutters": true
     },
     "386": {
       "group": "queen-street",
@@ -8907,8 +8971,8 @@
         5052144.18
       ],
       "kind": "house",
-      "wall": "#c6c9cb",
-      "roof": "#54585c",
+      "wall": "#b6b3ac",
+      "roof": "#726e6a",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "deck",
@@ -8932,23 +8996,24 @@
         5052149.93
       ],
       "kind": "house",
-      "wall": "#d3c7b0",
-      "roof": "#9a9ea1",
-      "trim": "#f0efea",
+      "wall": "#d6cbb0",
+      "roof": "#797574",
+      "trim": "#f5f4ef",
       "roofMaterial": "shingle",
       "entrance": "small steps",
       "satelliteDish": false,
       "dormer": false,
-      "door": "#f0efea",
+      "door": "#edeee9",
       "storeys": 2,
-      "eave": 4.8,
-      "ridge": 7.0,
+      "eave": 5.25,
+      "ridge": 6.64,
       "roofShape": "gable",
       "front": {
         "end": false,
         "side": -1
       },
-      "chimney": true
+      "chimney": true,
+      "windowColumns": 3
     },
     "391": {
       "group": "macdonald-street",
@@ -9295,12 +9360,12 @@
         5052357.7
       ],
       "kind": "house",
-      "wall": "#c6c9cb",
-      "roof": "#9a9ea1",
+      "wall": "#ebece6",
+      "roof": "#817d74",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "small steps",
-      "satelliteDish": false,
+      "satelliteDish": true,
       "dormer": false,
       "storeys": 2,
       "eave": 5.0,
@@ -9311,7 +9376,8 @@
         "side": 1
       },
       "chimney": true,
-      "windowColumns": 3
+      "windowColumns": 3,
+      "door": "#526167"
     },
     "1110": {
       "group": "sydney-road",
@@ -9522,9 +9588,9 @@
         5052177.09
       ],
       "kind": "house",
-      "wall": "#c6c9cb",
-      "roof": "#9a9ea1",
-      "trim": "#f0efea",
+      "wall": "#bbbebf",
+      "roof": "#646a72",
+      "trim": "#f2f4f2",
       "roofMaterial": "shingle",
       "entrance": "deck",
       "satelliteDish": false,
@@ -9548,9 +9614,9 @@
         5052263.45
       ],
       "kind": "house",
-      "wall": "#d3c7b0",
-      "roof": "#54585c",
-      "trim": "#f0efea",
+      "wall": "#d4cdbf",
+      "roof": "#3d4147",
+      "trim": "#efede9",
       "roofMaterial": "shingle",
       "entrance": "deck",
       "satelliteDish": false,
@@ -12131,6 +12197,3015 @@
       "roofMaterial": "metal",
       "metalCladding": true,
       "entrance": "none"
+    },
+    "736": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627836.42,
+        5052712.74
+      ],
+      "wall": "#d0c6b5",
+      "roof": "#54463c",
+      "trim": "#f1efea",
+      "door": "#ecebe4",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "737": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627850.64,
+        5052697.99
+      ],
+      "wall": "#ece7dd",
+      "roof": "#717578",
+      "trim": "#f3f3eb",
+      "door": "#633828",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "eave": 5.08,
+      "ridge": 6.68,
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3
+    },
+    "1217": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627897.68,
+        5052715.29
+      ],
+      "wall": "#e6e4d8",
+      "roof": "#613e3c",
+      "trim": "#f8f7f0",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "dormer": true,
+      "dormers": 3,
+      "chimney": true,
+      "windowColumns": 3,
+      "eave": 3.45,
+      "ridge": 7.83
+    },
+    "738": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627857.47,
+        5052676.82
+      ],
+      "wall": "#a8aca2",
+      "roof": "#565956",
+      "trim": "#efefea",
+      "door": "#e8eae7",
+      "kind": "house",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1216": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627915.64,
+        5052714.48
+      ],
+      "wall": "#cbbca3",
+      "roof": "#75534b",
+      "trim": "#edede5",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "windowColumns": 2
+    },
+    "1215": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627905.5,
+        5052690.44
+      ],
+      "wall": "#e4e4de",
+      "roof": "#555a5d",
+      "trim": "#edeee5",
+      "chimney": true,
+      "shutters": true,
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "windowColumns": 2,
+      "front": {
+        "end": true,
+        "side": -1
+      }
+    },
+    "739": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627882.12,
+        5052652.79
+      ],
+      "wall": "#a0b7a4",
+      "roof": "#525858",
+      "trim": "#f1f2ea",
+      "door": "#435b51",
+      "chimney": true,
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "801": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627960.2,
+        5052628.51
+      ],
+      "wall": "#c5c7c1",
+      "roof": "#6d706e",
+      "trim": "#efeee7",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 4
+    },
+    "789": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627973.17,
+        5052610.59
+      ],
+      "wall": "#e2dfd2",
+      "roof": "#494d52",
+      "trim": "#eeefe8",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "790": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627939.6,
+        5052567.8
+      ],
+      "wall": "#427268",
+      "roof": "#5b605f",
+      "trim": "#eeeae5",
+      "door": "#5f4b40",
+      "kind": "house",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "eave": 5.48,
+      "ridge": 7.52,
+      "storeys": 2,
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1350": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627757.02,
+        5052920.52
+      ],
+      "wall": "#deded6",
+      "roof": "#484a47",
+      "trim": "#f0eee4",
+      "door": "#454649",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 2
+    },
+    "1294": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627727.0,
+        5052887.21
+      ],
+      "wall": "#ecece4",
+      "roof": "#515353",
+      "trim": "#f9f8f0",
+      "door": "#8d4a42",
+      "eave": 4.85,
+      "ridge": 7.46,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3
+    },
+    "1296": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627764.2,
+        5052898.83
+      ],
+      "wall": "#494d47",
+      "roof": "#4e514e",
+      "trim": "#ddddda",
+      "door": "#eee6d7",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "1295": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627732.23,
+        5052865.21
+      ],
+      "wall": "#756245",
+      "roof": "#b4a17e",
+      "trim": "#ece9e3",
+      "door": "#634f46",
+      "eave": 5.05,
+      "ridge": 6.95,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "entrance": "front porch",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "1297": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627782.5,
+        5052885.22
+      ],
+      "wall": "#728698",
+      "roof": "#84514b",
+      "trim": "#ebebdf",
+      "door": "#c2b8ad",
+      "roofShape": "gable",
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 2
+    },
+    "1243": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627742.84,
+        5052845.83
+      ],
+      "wall": "#974e44",
+      "roof": "#969ba0",
+      "trim": "#eeeae0",
+      "door": "#eeeae3",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1245": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627799.18,
+        5052860.26
+      ],
+      "wall": "#d7dace",
+      "roof": "#667e72",
+      "trim": "#edeae4",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "shutters": true,
+      "entrance": "deck",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "1240": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627756.16,
+        5052829.86
+      ],
+      "wall": "#e2e1dd",
+      "roof": "#929794",
+      "trim": "#efefeb",
+      "roofMaterial": "metal",
+      "shutters": true,
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "1244": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627812.75,
+        5052845.33
+      ],
+      "wall": "#465367",
+      "roof": "#414348",
+      "trim": "#ecece2",
+      "eave": 5.02,
+      "ridge": 7.62,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "storeys": 2,
+      "windowColumns": 2
+    },
+    "1239": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627768.44,
+        5052813.66
+      ],
+      "wall": "#d9dbd5",
+      "roof": "#66696b",
+      "trim": "#ebece4",
+      "chimney": true,
+      "shutters": true,
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1236": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627778.82,
+        5052795.74
+      ],
+      "wall": "#e6e6df",
+      "roof": "#797d7c",
+      "trim": "#eeeef0",
+      "chimney": true,
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "1246": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627819.42,
+        5052814.63
+      ],
+      "wall": "#eeeee9",
+      "roof": "#454747",
+      "trim": "#f7f6ee",
+      "roofShape": "gable",
+      "dormer": true,
+      "dormers": 2,
+      "windowColumns": 3
+    },
+    "733": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627802.48,
+        5052761.72
+      ],
+      "wall": "#4d5158",
+      "roof": "#777978",
+      "trim": "#f5f5ee",
+      "roofShape": "gable",
+      "windowColumns": 3,
+      "roofMaterial": "metal",
+      "eave": 4.8,
+      "ridge": 7.1
+    },
+    "734": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627816.82,
+        5052746.63
+      ],
+      "wall": "#e7e7e3",
+      "roof": "#4a5054",
+      "trim": "#f7f5eb",
+      "door": "#755b4a",
+      "eave": 4.87,
+      "ridge": 6.5,
+      "storeys": 2,
+      "roofShape": "gable",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1231": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627853.5,
+        5052773.01
+      ],
+      "wall": "#313643",
+      "roof": "#914544",
+      "trim": "#f2f1e8",
+      "door": "#eee9de",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "dormer": true,
+      "dormers": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 2
+    },
+    "735": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627823.1,
+        5052729.72
+      ],
+      "wall": "#616859",
+      "roof": "#454845",
+      "trim": "#e8e8dc",
+      "kind": "house",
+      "shutters": true,
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "1221": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627867.18,
+        5052757.01
+      ],
+      "wall": "#3d485e",
+      "roof": "#40454b",
+      "trim": "#e9e8dd",
+      "eave": 5.24,
+      "ridge": 7.62,
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "1308": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627632.84,
+        5052998.63
+      ],
+      "wall": "#d5d6d1",
+      "roof": "#726350",
+      "trim": "#f1efe5",
+      "eave": 5.34,
+      "ridge": 6.81,
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "storeys": 2,
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "1301": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627648.22,
+        5052976.38
+      ],
+      "wall": "#dadad3",
+      "roof": "#525752",
+      "trim": "#f4f5ec",
+      "roofShape": "flat",
+      "eave": 5.66,
+      "ridge": 5.83,
+      "storeys": 2,
+      "windowColumns": 3
+    },
+    "1300": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627655.4,
+        5052956.83
+      ],
+      "wall": "#c3c9c7",
+      "roof": "#516261",
+      "trim": "#eeeae2",
+      "roofShape": "gable"
+    },
+    "1292": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627686.25,
+        5052927.5
+      ],
+      "wall": "#d8dbd8",
+      "roof": "#5a5e5e",
+      "trim": "#eeeeea",
+      "roofShape": "gable",
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "windowColumns": 2
+    },
+    "1299": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627723.37,
+        5052954.76
+      ],
+      "wall": "#938f85",
+      "roof": "#796955",
+      "trim": "#e9e9e3",
+      "door": "#d5dadc",
+      "roofShape": "hip",
+      "eave": 5.64,
+      "ridge": 7.55,
+      "storeys": 2,
+      "chimney": true,
+      "windowColumns": 5
+    },
+    "1298": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627744.41,
+        5052940.04
+      ],
+      "wall": "#83524a",
+      "roof": "#3d4244",
+      "trim": "#f1eee5",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1293": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627706.43,
+        5052902.17
+      ],
+      "wall": "#3d4547",
+      "roof": "#62686d",
+      "trim": "#f1f0e9",
+      "door": "#e0e3dc",
+      "roofShape": "shed",
+      "storeys": 2,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "1252": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627336.1,
+        5053218.81
+      ],
+      "wall": "#d9dcd7",
+      "roof": "#63666a",
+      "trim": "#edf0ed",
+      "door": "#f0ece3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 2
+    },
+    "1258": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627444.1,
+        5053214.81
+      ],
+      "wall": "#e3e4e1",
+      "roof": "#616865",
+      "trim": "#eeeae2",
+      "shutters": true,
+      "chimney": true,
+      "roofMaterial": "shingle",
+      "entrance": "small steps",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "1330": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627484.12,
+        5053227.24
+      ],
+      "wall": "#52504d",
+      "roof": "#797671",
+      "trim": "#f2f2e7",
+      "door": "#f9f6ef",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1329": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627497.85,
+        5053237.81
+      ],
+      "wall": "#5f5b52",
+      "roof": "#73747a",
+      "trim": "#f1f2ef",
+      "shutters": true,
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1328": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627512.73,
+        5053250.3
+      ],
+      "wall": "#534e4c",
+      "roof": "#77777a",
+      "trim": "#f3f1e8",
+      "chimney": true,
+      "shutters": true,
+      "entrance": "deck",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1327": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627519.01,
+        5053265.84
+      ],
+      "wall": "#71829a",
+      "roof": "#737773",
+      "trim": "#f5f2eb",
+      "door": "#ebece8",
+      "roofShape": "gable",
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1250": {
+      "group": "prince-street",
+      "road": "Prince Street",
+      "at": [
+        627315.28,
+        5053210.46
+      ],
+      "wall": "#bcafa0",
+      "roof": "#76736e",
+      "trim": "#f7f5f0",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 4,
+      "storefront": false
+    },
+    "776": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628012.91,
+        5052567.74
+      ],
+      "wall": "#805949",
+      "trim": "#f1efe5",
+      "roof": "#5b5650",
+      "door": "#512f25",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "storeys": 1,
+      "windowColumns": 3,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "372": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628013.35,
+        5052516.84
+      ],
+      "wall": "#e7e4d8",
+      "trim": "#f6f4e7",
+      "roof": "#404248",
+      "door": "#73392f",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "775": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628044.83,
+        5052556.17
+      ],
+      "wall": "#e9e9e5",
+      "roof": "#363844",
+      "trim": "#f9f7f1",
+      "door": "#e7ebef",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 1,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "777": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628064.75,
+        5052546.14
+      ],
+      "wall": "#e8e9e2",
+      "trim": "#f4f5f2",
+      "roof": "#686562",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "storeys": 1,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "778": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628059.68,
+        5052495.14
+      ],
+      "wall": "#393941",
+      "trim": "#f2f1ef",
+      "roof": "#52545a",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "bareEnd": {
+        "side": 1,
+        "wall": "#393941"
+      }
+    },
+    "774": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628084.01,
+        5052535.77
+      ],
+      "wall": "#d5ccbc",
+      "trim": "#f9f7f3",
+      "roof": "#736f67",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "773": {
+      "group": "kennedy-street",
+      "road": "Kennedy Street",
+      "at": [
+        628121.35,
+        5052520.97
+      ],
+      "wall": "#efece3",
+      "roof": "#6d6d6b",
+      "trim": "#f5f5f3",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "783": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628104.56,
+        5052471.26
+      ],
+      "wall": "#83927d",
+      "roof": "#75756c",
+      "trim": "#e3e4da",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "storefront": false
+    },
+    "772": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628140.07,
+        5052512.2
+      ],
+      "wall": "#3b4147",
+      "trim": "#eeeeeb",
+      "roof": "#626261",
+      "door": "#4b5156",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "chimney": true,
+      "entrance": "small steps",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "784": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628132.05,
+        5052460.12
+      ],
+      "wall": "#eaebe4",
+      "trim": "#f1f0eb",
+      "roof": "#696967",
+      "door": "#eee7df",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.5,
+      "ridge": 6.9,
+      "shutters": true,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "408": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628168.92,
+        5052501.81
+      ],
+      "wall": "#908e87",
+      "trim": "#f4f4ed",
+      "roof": "#5d5a59",
+      "door": "#f1f0e9",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 3,
+      "eave": 7.04,
+      "ridge": 8.64,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 5
+    },
+    "1185": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628154.49,
+        5052447.16
+      ],
+      "wall": "#ecece6",
+      "roof": "#292c2c",
+      "trim": "#343333",
+      "door": "#edece9",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "220": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628202.71,
+        5052483.45
+      ],
+      "wall": "#c3b295",
+      "roof": "#73665a",
+      "trim": "#f0f0e7",
+      "door": "#594940",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 7.2,
+      "ridge": 8.88,
+      "windowColumns": 5,
+      "chimney": false,
+      "entrance": "none"
+    },
+    "1195": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628193.59,
+        5052434.04
+      ],
+      "wall": "#ecebe4",
+      "roof": "#826e60",
+      "trim": "#f4f3ee",
+      "door": "#f0f1ed",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "eave": 5.62,
+      "ridge": 8.11,
+      "chimney": true,
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "1186": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628211.48,
+        5052425.65
+      ],
+      "wall": "#bcb2a0",
+      "roof": "#786054",
+      "trim": "#f8f6ef",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "322": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628237.16,
+        5052466.38
+      ],
+      "wall": "#d1c193",
+      "roof": "#736c61",
+      "trim": "#f6f3ea",
+      "door": "#766554",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 5,
+      "chimney": false,
+      "entrance": "none"
+    },
+    "1194": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628230.17,
+        5052415.32
+      ],
+      "wall": "#e7e7de",
+      "trim": "#f6f5ee",
+      "roof": "#8c8c88",
+      "door": "#78583f",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 4
+    },
+    "337": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628286.48,
+        5052440.19
+      ],
+      "wall": "#d6d2cb",
+      "trim": "#f5f6f1",
+      "roof": "#727472",
+      "door": "#eeeeec",
+      "kind": "large",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "266": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628305.89,
+        5052464.66
+      ],
+      "wall": "#886648",
+      "trim": "#e9e8e6",
+      "roof": "#534e4b",
+      "door": "#2d2e30",
+      "kind": "large",
+      "roofShape": "hip",
+      "roofMaterial": "shingle"
+    },
+    "374": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628329.13,
+        5052439.14
+      ],
+      "wall": "#845f44",
+      "trim": "#e9e9e1",
+      "roof": "#504d49",
+      "door": "#2d2f32",
+      "kind": "large",
+      "roofShape": "hip",
+      "roofMaterial": "shingle"
+    },
+    "1048": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628315.23,
+        5052370.28
+      ],
+      "wall": "#673f32",
+      "trim": "#ebebe5",
+      "roof": "#656463",
+      "door": "#f3f2ef",
+      "kind": "large",
+      "roofShape": "flat"
+    },
+    "228": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628351.72,
+        5052414.1
+      ],
+      "wall": "#87634e",
+      "trim": "#ededea",
+      "roof": "#464344",
+      "door": "#2f2b2d",
+      "kind": "large",
+      "roofShape": "hip",
+      "roofMaterial": "shingle"
+    },
+    "1112": {
+      "group": "reynolds-street",
+      "road": "Reynolds Street",
+      "at": [
+        628430.83,
+        5052372.73
+      ],
+      "wall": "#54524c",
+      "trim": "#eeeae2",
+      "roof": "#454747",
+      "door": "#e9e8e2",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "chimney": false,
+      "windowColumns": 3
+    },
+    "1069": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628531.31,
+        5052309.74
+      ],
+      "wall": "#eeece3",
+      "trim": "#fbfbf6",
+      "door": "#4b595b",
+      "roof": "#7a7876",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 5.38,
+      "ridge": 6.7,
+      "shutters": true,
+      "satelliteDish": true,
+      "storeys": 2,
+      "windowColumns": 3
+    },
+    "1058": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628653.22,
+        5052274.45
+      ],
+      "gone": true
+    },
+    "1062": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628671.63,
+        5052268.06
+      ],
+      "gone": true
+    },
+    "326": {
+      "group": "queen-street",
+      "road": "Queen Street",
+      "at": [
+        628806.63,
+        5052200.05
+      ],
+      "wall": "#eeeff2",
+      "trim": "#333940",
+      "roof": "#6c6e72",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "storeys": 1,
+      "windowColumns": 5
+    },
+    "1433": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        628113.65,
+        5053042.95
+      ],
+      "wall": "#e7e8de",
+      "roof": "#6f775f",
+      "trim": "#f3f4ec",
+      "door": "#485040",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.64,
+      "ridge": 7.51,
+      "attachedGarage": {
+        "end": true,
+        "side": 1,
+        "doors": 2,
+        "offset": -2.28,
+        "width": 2.84
+      },
+      "windowColumns": 3
+    },
+    "1434": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        628129.56,
+        5053051.47
+      ],
+      "wall": "#e5e2da",
+      "roof": "#6e6c67",
+      "trim": "#f1f2ee",
+      "door": "#3b3a39",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "eave": 5.13,
+      "ridge": 7.5,
+      "attachedGarage": {
+        "end": true,
+        "side": 1,
+        "doors": 1,
+        "offset": -2.18,
+        "width": 5.12
+      },
+      "windowColumns": 4,
+      "chimney": true
+    },
+    "1392": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        628139.11,
+        5053064.42
+      ],
+      "wall": "#eeeee9",
+      "roof": "#6f6d6c",
+      "trim": "#ecebe4",
+      "door": "#44515a",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "chimney": true,
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "1391": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        628154.3,
+        5053069.98
+      ],
+      "wall": "#d6d2c9",
+      "roof": "#767775",
+      "trim": "#edece5",
+      "door": "#52483f",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "1390": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        628172.25,
+        5053079.25
+      ],
+      "wall": "#f1f1e9",
+      "roof": "#a29685",
+      "trim": "#f7f6ed",
+      "door": "#cdc7c0",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "dormers": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "1389": {
+      "group": "macquarrie-drive",
+      "road": "MacQuarrie Drive",
+      "at": [
+        628186.9,
+        5053091.6
+      ],
+      "wall": "#f3f2ec",
+      "roof": "#858178",
+      "trim": "#efdacf",
+      "door": "#f0efea",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "1386": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        628236.18,
+        5053122.52
+      ],
+      "wall": "#aba9a4",
+      "trim": "#f0f0e9",
+      "roof": "#9f9993",
+      "door": "#edece7",
+      "kind": "shed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "1385": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        628253.0,
+        5053138.0
+      ],
+      "wall": "#89493f",
+      "roof": "#aa885b",
+      "trim": "#f5f1e6",
+      "door": "#eae7e1",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "storeys": 1,
+      "eave": 3.65,
+      "ridge": 6.85,
+      "windowColumns": 2
+    },
+    "2393": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        628304.5,
+        5053122.0
+      ],
+      "wall": "#cdccc1",
+      "roof": "#959894",
+      "trim": "#eaece2",
+      "kind": "shed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "106": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        628283.22,
+        5053163.97
+      ],
+      "wall": "#afa992",
+      "roof": "#73695e",
+      "trim": "#f1f1e8",
+      "kind": "large",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "1431": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        628093.84,
+        5053022.38
+      ],
+      "wall": "#99866d",
+      "roof": "#9d8066",
+      "trim": "#f8f3ea",
+      "door": "#4e4a43",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "dormer": true,
+      "dormers": 2,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "chimney": true
+    },
+    "2965": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627597.91,
+        5052663.32
+      ],
+      "wall": "#ece9e0",
+      "roof": "#636469",
+      "trim": "#6c6b61",
+      "door": "#a39986",
+      "kind": "barn",
+      "roofShape": "gambrel",
+      "roofMaterial": "shingle",
+      "eave": 2.69,
+      "ridge": 6.32
+    },
+    "707": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627635.92,
+        5052650.7
+      ],
+      "wall": "#eeeae4",
+      "roof": "#353634",
+      "trim": "#fffdf6",
+      "door": "#e7e3de",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.2,
+      "ridge": 8.07,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 2
+    },
+    "723": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627626.15,
+        5052691.97
+      ],
+      "wall": "#b5aa94",
+      "roof": "#857a70",
+      "trim": "#f1f1f0",
+      "door": "#8b6853",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.75,
+      "ridge": 8.2,
+      "windowColumns": 3
+    },
+    "708": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627656.0,
+        5052667.5
+      ],
+      "wall": "#3d548f",
+      "roof": "#b39270",
+      "trim": "#eeeeeb",
+      "door": "#d1ba5d",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "metal",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "storeys": 1,
+      "windowColumns": 2
+    },
+    "724": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627633.52,
+        5052707.6
+      ],
+      "wall": "#b9afa0",
+      "roof": "#978e81",
+      "trim": "#edeee8",
+      "door": "#ecece4",
+      "kind": "shed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "709": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627681.68,
+        5052680.84
+      ],
+      "wall": "#d6d5c3",
+      "roof": "#838276",
+      "trim": "#e8e9eb",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1
+    },
+    "727": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627701.45,
+        5052734.35
+      ],
+      "wall": "#ebece7",
+      "roof": "#4a4a49",
+      "trim": "#ebeeea",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.34,
+      "ridge": 8.56,
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1233": {
+      "group": "nova-crt",
+      "road": "Nova Crt",
+      "at": [
+        627722.58,
+        5052756.56
+      ],
+      "wall": "#edece8",
+      "roof": "#727273",
+      "trim": "#f1f1ee",
+      "door": "#eeebdf",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "deck",
+      "chimney": true
+    },
+    "730": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627747.79,
+        5052722.81
+      ],
+      "wall": "#e8e8e4",
+      "roof": "#c6c5c1",
+      "trim": "#f1f1ef",
+      "door": "#ebece5",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "shutters": true,
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "731": {
+      "group": "nova-crt",
+      "road": "Nova Crt",
+      "at": [
+        627762.93,
+        5052734.77
+      ],
+      "wall": "#beb6a4",
+      "roof": "#6b6764",
+      "trim": "#f2efee",
+      "door": "#e9e7dd",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "eave": 3.32,
+      "ridge": 4.8,
+      "windowColumns": 3
+    },
+    "1235": {
+      "group": "nova-crt",
+      "road": "Nova Crt",
+      "at": [
+        627756.2,
+        5052778.52
+      ],
+      "wall": "#a8a896",
+      "roof": "#575656",
+      "trim": "#f9f6ed",
+      "door": "#eeede8",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.49,
+      "ridge": 6.87,
+      "windowColumns": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "732": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627781.06,
+        5052748.0
+      ],
+      "wall": "#bab69e",
+      "roof": "#595855",
+      "trim": "#f0f0ec",
+      "door": "#c1bbab",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.42,
+      "ridge": 4.84,
+      "windowColumns": 4
+    },
+    "1232": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627843.31,
+        5052791.35
+      ],
+      "wall": "#394760",
+      "trim": "#eff1ea",
+      "roof": "#555856",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.72,
+      "ridge": 6.76,
+      "windowColumns": 2
+    },
+    "2488": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627827.11,
+        5052825.12
+      ],
+      "wall": "#d9e7dc",
+      "trim": "#5c786a",
+      "roof": "#6f7d70",
+      "door": "#eeede7",
+      "kind": "shed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "rollUpDoor": true
+    },
+    "1247": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627851.35,
+        5052845.27
+      ],
+      "wall": "#efede8",
+      "roof": "#706f68",
+      "trim": "#f2f2ed",
+      "door": "#f8f7f2",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.75,
+      "ridge": 6.18,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": -5.83,
+        "width": 4.82
+      },
+      "shutters": true,
+      "windowColumns": 6
+    },
+    "1229": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627880.8,
+        5052813.72
+      ],
+      "wall": "#b2b3a0",
+      "trim": "#f3f2ef",
+      "roof": "#706f6d",
+      "door": "#f0efee",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1230": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627895.75,
+        5052826.25
+      ],
+      "wall": "#864f41",
+      "trim": "#f0efec",
+      "roof": "#676761",
+      "door": "#943d35",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 3,
+      "eave": 3.18,
+      "ridge": 4.4
+    },
+    "1248": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627874.37,
+        5052863.24
+      ],
+      "wall": "#edece3",
+      "trim": "#f2eee4",
+      "roof": "#746d63",
+      "door": "#884e4a",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "storeys": 2,
+      "eave": 5.42,
+      "ridge": 7.3,
+      "windowColumns": 4
+    },
+    "2913": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627907.79,
+        5052843.27
+      ],
+      "wall": "#525968",
+      "trim": "#edece5",
+      "roof": "#616262",
+      "door": "#e7e6df",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.66,
+      "ridge": 7.44,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "1355": {
+      "group": "macsween-street",
+      "road": "MacSween Street",
+      "at": [
+        627913.97,
+        5052893.79
+      ],
+      "wall": "#eeede8",
+      "trim": "#f3f2ee",
+      "roof": "#777878",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 2,
+      "storeys": 1
+    },
+    "702": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627697.4,
+        5052665.94
+      ],
+      "wall": "#ddd6b5",
+      "roof": "#7a8081",
+      "trim": "#f5f5e8",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "shutters": true,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "729": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627740.94,
+        5052692.18
+      ],
+      "wall": "#aca3a0",
+      "roof": "#534e4c",
+      "trim": "#f5f4ee",
+      "door": "#834d41",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "dormer": true,
+      "dormers": 2,
+      "storeys": 1,
+      "eave": 3.44,
+      "ridge": 6.88,
+      "windowColumns": 3
+    },
+    "701": {
+      "group": "white-birch-drive",
+      "road": "White Birch Drive",
+      "at": [
+        627713.15,
+        5052653.75
+      ],
+      "wall": "#acada3",
+      "roof": "#b0b1ad",
+      "trim": "#f6f6ef",
+      "door": "#51616a",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "746": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627758.41,
+        5052677.13
+      ],
+      "wall": "#beac8c",
+      "roof": "#787670",
+      "trim": "#efede8",
+      "door": "#e5d7c8",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "700": {
+      "group": "white-birch-drive",
+      "road": "White Birch Drive",
+      "at": [
+        627731.05,
+        5052641.5
+      ],
+      "wall": "#e0e2d9",
+      "roof": "#636665",
+      "trim": "#f6f5f0",
+      "door": "#eee9db",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "storeys": 1,
+      "eave": 3.47,
+      "ridge": 5.88,
+      "windowColumns": 2
+    },
+    "699": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627740.19,
+        5052620.27
+      ],
+      "wall": "#705341",
+      "roof": "#907864",
+      "trim": "#edebdf",
+      "door": "#53433b",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "744": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627779.88,
+        5052645.9
+      ],
+      "wall": "#dee1dc",
+      "roof": "#77786e",
+      "trim": "#f5f6ef",
+      "door": "#b56e42",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "743": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627791.81,
+        5052629.24
+      ],
+      "wall": "#e9e9e3",
+      "roof": "#6a644e",
+      "trim": "#f2f4f1",
+      "door": "#b78643",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4
+    },
+    "698": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627764.98,
+        5052582.36
+      ],
+      "wall": "#d7d3b6",
+      "roof": "#723e4d",
+      "trim": "#f6f1e5",
+      "kind": "large",
+      "roofMaterial": "metal"
+    },
+    "697": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627802.8,
+        5052538.61
+      ],
+      "wall": "#c0b7a0",
+      "roof": "#78564e",
+      "trim": "#f7f7ef",
+      "door": "#f7f5e9",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "eave": 5.07,
+      "ridge": 8.31,
+      "windowColumns": 3
+    },
+    "417": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627848.44,
+        5052557.29
+      ],
+      "wall": "#ac9e84",
+      "trim": "#e9e9e3",
+      "roof": "#655e57",
+      "door": "#655f5b",
+      "kind": "house",
+      "roofShape": "flat",
+      "storeys": 3,
+      "eave": 7.4,
+      "ridge": 7.46,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 6,
+      "chimney": false,
+      "entrance": "none"
+    },
+    "170": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627837.05,
+        5052492.92
+      ],
+      "wall": "#bcb89b",
+      "trim": "#f3efdc",
+      "roof": "#977357",
+      "kind": "house",
+      "roofMaterial": "shingle"
+    },
+    "225": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627878.75,
+        5052524.25
+      ],
+      "wall": "#8e9090",
+      "trim": "#f2f2ed",
+      "roof": "#6e635e",
+      "door": "#504b43",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 3,
+      "eave": 7.03,
+      "ridge": 8.48,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 5,
+      "chimney": false,
+      "entrance": "none"
+    },
+    "1259": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627411.41,
+        5053171.11
+      ],
+      "wall": "#86938b",
+      "trim": "#f4f4f1",
+      "roof": "#9d9e9e",
+      "door": "#eeeeea",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "1264": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627388.33,
+        5053132.89
+      ],
+      "wall": "#deded6",
+      "trim": "#f0f2ec",
+      "roof": "#8a897d",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "1262": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627423.25,
+        5053152.58
+      ],
+      "wall": "#f0f0ed",
+      "trim": "#fbfaf5",
+      "roof": "#777568",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "chimney": true,
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "1266": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627436.61,
+        5053134.42
+      ],
+      "wall": "#e9e9e2",
+      "trim": "#fbf9f4",
+      "roof": "#686f5d",
+      "door": "#eeefeb",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "1265": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627402.02,
+        5053111.86
+      ],
+      "wall": "#b4b3a2",
+      "trim": "#f4f4ee",
+      "roof": "#8d8579",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "1270": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627415.01,
+        5053095.14
+      ],
+      "wall": "#ecebe3",
+      "trim": "#f7f5f3",
+      "roof": "#71685b",
+      "door": "#425163",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "storeys": 2,
+      "eave": 5.36,
+      "ridge": 6.43,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "1267": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627446.33,
+        5053115.22
+      ],
+      "wall": "#eeeeeb",
+      "trim": "#f9faf5",
+      "roof": "#777565",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "chimney": true,
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 4
+    },
+    "1271": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627458.36,
+        5053096.34
+      ],
+      "wall": "#e1e1dc",
+      "trim": "#f5f5ef",
+      "roof": "#7b776d",
+      "door": "#edece7",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1274": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627471.79,
+        5053084.34
+      ],
+      "wall": "#e2e2df",
+      "trim": "#f5f5f2",
+      "roof": "#807d70",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1
+    },
+    "1275": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627439.75,
+        5053054.28
+      ],
+      "wall": "#bfb49b",
+      "trim": "#f9f7eb",
+      "roof": "#716e60",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 3
+    },
+    "1276": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627485.24,
+        5053065.65
+      ],
+      "wall": "#e9e5d7",
+      "trim": "#f5f3ee",
+      "roof": "#999b90",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1278": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627453.93,
+        5053030.16
+      ],
+      "wall": "#eeece2",
+      "trim": "#fbfcf5",
+      "roof": "#686b6c",
+      "door": "#f1eee8",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "eave": 5.25,
+      "ridge": 6.86,
+      "windowColumns": 3,
+      "storeys": 2
+    },
+    "1277": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627495.19,
+        5053045.16
+      ],
+      "wall": "#344562",
+      "trim": "#f5f6ed",
+      "roof": "#a9aa9a",
+      "door": "#774c42",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "1280": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627471.52,
+        5053011.7
+      ],
+      "wall": "#516377",
+      "trim": "#f1f2e8",
+      "roof": "#83806e",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1279": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627512.27,
+        5053017.83
+      ],
+      "wall": "#e1c168",
+      "trim": "#f1f1e7",
+      "roof": "#685d50",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.42,
+      "ridge": 6.97,
+      "windowColumns": 3
+    },
+    "1282": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627493.2,
+        5052975.6
+      ],
+      "wall": "#e4e1ce",
+      "trim": "#f1f2eb",
+      "roof": "#797568",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "storeys": 1,
+      "windowColumns": 4
+    },
+    "1281": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627541.81,
+        5052979.84
+      ],
+      "wall": "#e6e6df",
+      "trim": "#f9f9f0",
+      "roof": "#787778",
+      "door": "#693534",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.16,
+      "ridge": 6.92,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": -5.4,
+        "width": 2.9
+      },
+      "windowColumns": 4,
+      "entrance": "front porch"
+    },
+    "1284": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627509.25,
+        5052955.32
+      ],
+      "wall": "#b4b4a0",
+      "trim": "#efece2",
+      "roof": "#656765",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "1253": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627352.01,
+        5053190.84
+      ],
+      "wall": "#b7c8c2",
+      "roof": "#666872",
+      "trim": "#f1f1e9",
+      "door": "#f2f1ec",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.39,
+      "ridge": 5.44,
+      "windowColumns": 4,
+      "chimney": true
+    },
+    "1254": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627364.36,
+        5053171.74
+      ],
+      "wall": "#e5e6e2",
+      "roof": "#43464a",
+      "trim": "#f4f5f1",
+      "door": "#f8f8ed",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.22,
+      "ridge": 5.12,
+      "windowColumns": 4
+    },
+    "1255": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627399.75,
+        5053188.75
+      ],
+      "wall": "#e4c659",
+      "roof": "#565c61",
+      "trim": "#f0f1ee",
+      "door": "#7278a3",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.15,
+      "ridge": 5.24,
+      "windowColumns": 3,
+      "chimney": true
+    },
+    "1263": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627377.4,
+        5053151.89
+      ],
+      "wall": "#9f9e7b",
+      "roof": "#777369",
+      "trim": "#f3f3e8",
+      "door": "#efeee8",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.28,
+      "ridge": 5.34,
+      "windowColumns": 4,
+      "chimney": true
+    },
+    "1285": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627514.59,
+        5052935.64
+      ],
+      "wall": "#edeee8",
+      "trim": "#ffffff",
+      "roof": "#666a6b",
+      "door": "#643739",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.54,
+      "ridge": 7.64,
+      "dormer": true,
+      "dormers": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "storeys": 1,
+      "windowColumns": 3,
+      "chimney": true
+    },
+    "1286": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627554.41,
+        5052959.78
+      ],
+      "wall": "#8b3b36",
+      "trim": "#e5e8e6",
+      "roof": "#4b4b4a",
+      "door": "#f4f2ed",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 5.31,
+      "ridge": 7.52,
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": -5.5,
+        "width": 3.31
+      },
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1288": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627527.82,
+        5052920.66
+      ],
+      "wall": "#9a8169",
+      "trim": "#fbfaf4",
+      "roof": "#8f806d",
+      "door": "#413530",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 4.29,
+      "ridge": 7.61,
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": -5.15,
+        "width": 4.94
+      },
+      "dormer": true,
+      "dormers": 1,
+      "windowColumns": 3
+    },
+    "1287": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627571.22,
+        5052947.09
+      ],
+      "wall": "#dce2e0",
+      "trim": "#f2f4f3",
+      "roof": "#56524e",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "storeys": 1,
+      "windowColumns": 3
+    },
+    "835": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627544.97,
+        5052886.71
+      ],
+      "wall": "#eff0eb",
+      "trim": "#ffffff",
+      "roof": "#737575",
+      "door": "#f9f8f0",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "eave": 5.31,
+      "ridge": 7.31,
+      "windowColumns": 2
+    },
+    "847": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627583.06,
+        5052905.18
+      ],
+      "wall": "#88947c",
+      "trim": "#f9f8f1",
+      "roof": "#636263",
+      "door": "#555558",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.29,
+      "ridge": 7.95,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 2
+    },
+    "846": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627606.04,
+        5052870.93
+      ],
+      "wall": "#e4e1dd",
+      "trim": "#f7f7f3",
+      "roof": "#535353",
+      "door": "#eee8da",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.96,
+      "ridge": 7.73,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 2
+    },
+    "837": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627581.8,
+        5052827.22
+      ],
+      "wall": "#eff0eb",
+      "trim": "#f7f8f4",
+      "roof": "#727576",
+      "door": "#eae9e2",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 4
+    },
+    "845": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627625.32,
+        5052848.74
+      ],
+      "wall": "#acb1ae",
+      "trim": "#ecefeb",
+      "roof": "#615f5b",
+      "door": "#893a37",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3
+    },
+    "838": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627593.81,
+        5052803.73
+      ],
+      "wall": "#bbbba8",
+      "trim": "#ffffff",
+      "roof": "#b2a187",
+      "door": "#f5f5f1",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "844": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627638.67,
+        5052826.4
+      ],
+      "wall": "#d8d8cd",
+      "trim": "#eeefe8",
+      "roof": "#515253",
+      "door": "#713736",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": -6.15,
+        "width": 4.9
+      }
+    },
+    "839": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627604.66,
+        5052772.75
+      ],
+      "gone": true
+    },
+    "840": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627622.21,
+        5052763.89
+      ],
+      "wall": "#445a78",
+      "trim": "#e8eeec",
+      "roof": "#7e7e78",
+      "door": "#edeeed",
+      "kind": "house",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "842": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627665.17,
+        5052787.26
+      ],
+      "wall": "#e7e2cf",
+      "trim": "#f7f6f0",
+      "roof": "#69655f",
+      "door": "#7b3535",
+      "kind": "house",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "storeys": 2,
+      "eave": 5.14,
+      "ridge": 7.09,
+      "windowColumns": 3
+    },
+    "726": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627637.21,
+        5052751.71
+      ],
+      "kind": "house",
+      "wall": "#9caebe",
+      "roof": "#49494b",
+      "door": "#dbdedf",
+      "trim": "#f1f1e9",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 2.91,
+      "ridge": 4.8,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "841": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627670.87,
+        5052771.17
+      ],
+      "kind": "house",
+      "wall": "#e4e5df",
+      "roof": "#57595c",
+      "trim": "#f8f8ed",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.05,
+      "ridge": 4.27,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "728": {
+      "group": "napean-street",
+      "road": "Napean Street",
+      "at": [
+        627685.0,
+        5052752.44
+      ],
+      "kind": "house",
+      "wall": "#f1f1ec",
+      "roof": "#5e615c",
+      "trim": "#f7f8f3",
+      "door": "#663833",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 1,
+      "eave": 3.49,
+      "ridge": 4.63,
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 3
     }
   }
 }
