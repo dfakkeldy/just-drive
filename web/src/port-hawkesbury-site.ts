@@ -1,3 +1,5 @@
+import type { Stockyard } from './hawkesbury-stockyard';
+import { fitBuildingCentre } from './hawkesbury-building-centre';
 import type { Building } from './buildings';
 import type { Parked, Pushable, Solid } from './parked';
 import { strips } from './site-solids';
@@ -655,6 +657,8 @@ export class PortHawkesburySite {
   streetWalls: readonly Solid[] = [];
   park?: { resolveSolids(car: Pushable): void };
   bays: Parked[][] = [];
+  stock?: Stockyard;
+  play?: { resolveSolids(car:Pushable):void };
   waterfront: ReturnType<typeof waterfrontHouses> = [];
   court?: ReturnType<typeof apartmentCourt>;
   private relocated = new Map<number, { building: Building; point: P2 }>();
@@ -683,7 +687,7 @@ export class PortHawkesburySite {
       }
     }
     this.relocated.clear();
-    return list.map(b => {
+    return fitBuildingCentre(list).map(b => {
       const fit = refitRoof(b);
       if (fit.site) {
         const roof = setbacks.find(r => r.e===fit.x && r.n===fit.y);

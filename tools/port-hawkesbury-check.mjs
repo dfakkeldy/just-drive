@@ -1,3 +1,8 @@
+import { centreBlocks, fitBuildingCentre } from '../web/src/hawkesbury-building-centre.ts';
+import { townStreets as makeStreets } from '../web/src/hawkesbury-streets.ts';
+import { buildingCentreFront, yardFixtures } from '../web/src/hawkesbury-storefront.ts';
+import { buildingSolid } from '../web/src/building-solids.ts';
+import { roofHeights } from '../web/src/drone.ts';
 // Bundle with esbuild (tools/check-port-hawkesbury.sh), then run from the repository root.
 // Port Hawkesbury (the project brief): the site's rules against the baked land, no data change.
 import assert from 'node:assert/strict';
@@ -7,7 +12,7 @@ import {CORNER_SLACK,strips} from '../web/src/site-solids.ts';
 import {pushOut,PARKED_SIZE} from '../web/src/parked.ts';
 import {png} from './quarry-height-read.mjs';
 import {gunzipSync} from 'node:zlib';
-import {applyBuildingFoundations} from '../web/src/buildings.ts';
+import {buildingSites,applyBuildingFoundations} from '../web/src/buildings.ts';
 import {applyPropertyLooks} from '../web/src/property-looks.ts';
 import {readWalkPlan,restoreSelectedWalk} from '../web/src/sidewalks-cache.ts';
 import {piecePolygon,overlaps} from '../web/src/sidewalk-layout.ts';
@@ -82,7 +87,52 @@ const props=read(AREA+'props.json').serviceDrops,aimed=aimDrops(props);
 {
  // Keep the original survey for each adjusted roof and reconnect its service drop to the new wall corner.
  const refitted=site.fitRoofs([...retained]);
- const fit=refitted.filter(b=>!retained.has(b));
+ const centre=centreBlocks(refitted);
+ assert.ok(centre,'both building centre blocks');
+ const {main,porch}=centre;
+ const survey=baked.find(b=>b.id===119);
+ assert.equal(main.site,survey);
+ assert.equal(main.id,survey.id);
+ assert.equal(porch.buildingId,main.id);
+ assert.equal(refitted.length,retained.size+1);
+ assert.equal(new Set(refitted.map(b=>b.id)).size,refitted.length);
+ assert.deepEqual(buildingSites(refitted).map(b=>b.id),buildingSites([...retained]).map(b=>b.id));
+ assert.ok(Math.hypot(porch.x-629068.88,porch.y-5051960.01)<.1);
+ assert.ok(main.length>113 && main.width===survey.width);
+ for(const box of [main,porch]){
+   const s=buildingSolid(box,V);
+   assert.equal(s.half,box.length/2);
+   assert.equal(s.halfWidth,box.width/2);
+   for(const pt of box.footprint)assert.ok(roadGap(...pt)>10);
+   for(const level of [1,1.5,3]){
+     const roof=roofHeights(refitted,V,level,0);
+     assert.ok(Math.abs(roof(s.x,s.z)-((box.floorGround??box.ground)*level+box.ridge))<.01);
+   }
+ }
+ for(const test of [[{...survey,width:62}],[survey,{...survey,id:71}],[survey,{...porch,id:5,buildingId:undefined}],[{...survey,buildingId:survey.id}],[{...survey,x:survey.x-1}]]){
+   assert.equal(fitBuildingCentre(test),test,'keep a changed footprint or existing wing');
+ }
+ const renumber=centreBlocks(fitBuildingCentre([{...survey,id:9999}]));
+ assert.deepEqual(renumber.main.footprint,main.footprint);
+ assert.equal(renumber.porch.buildingId,9999);
+ for(const low of [true,false]) {
+   const k=new Kit(low,V,()=>assert.fail('shop floor follows the building'),true,low);
+   const ids=[];
+   buildingCentreFront(k,[main],1,0,b=>ids.push(b.id));
+   buildingCentreFront(k,[main,{...porch,x:porch.x+.9}],1,0,b=>ids.push(b.id));
+   assert.equal(ids.length,0);
+   buildingCentreFront(k,refitted,1,0,b=>ids.push(b.id));
+   assert.deepEqual(ids,[main.id,porch.id]);
+   const pieces=k.parts.get(null);
+   const tris=pieces.reduce((q,p)=>q+p.attributes.position.count/3,0);
+   console.log('Queen Street store',low?'phone':'desktop',tris,'triangles');
+   assert.ok(tris>=140 && tris<(low?600:1550));
+   for(const p of pieces){
+     for(const attr of Object.values(p.attributes))assert.ok(attr.array.every(Number.isFinite));
+     p.dispose();
+   }
+ }
+ const fit=refitted.filter(b=>b!==main && b!==porch && !retained.has(b));
  assert.deepEqual(fit.map(b=>b.id).sort((a,b)=>a-b),[11,207,208,212,216,223,230,232,240,245,250,251,255,256,259,260,262,263,265,268,269,270,279,283,286,290,296,298,304,305,306,308,309,312,316,320,325,331,340,341,344,345,347,354,356,361,365,366,370,373,377,382,388,389,401,406,414,416,420,421,426,664,665,762,1136,1176,1218,1294,1517,2380,2455,2456,2859,2913,2945,2946,2950]);
  const patio=fit.find(b=>b.id===1218), garage=fit.find(b=>b.id===2380);
  assert.ok(!overlap(patio.footprint,garage.footprint),'standalone garage clears the Embree house');
@@ -221,6 +271,33 @@ function ground(x,z){
  return line(row)*(1-b+row)+line(row+1)*(b-row);
 }
 const groundMap=(e,n)=>ground(e-V[0],V[1]-n);
+// Verify actual vertices at both tyre edges, including the crossfall
+// of the asphalt under each pair, in all three terrain settings.
+{
+ const fitted=site.fitRoofs(site.buildings(baked));
+ const {stock}=makeStreets(roads,V,false,manifest.origin,fitted);
+ const trailers=stock.filter(p=>p.kind==='trailer');
+ assert.equal(trailers.length,4);
+ const az=294.34*Math.PI/180;
+ for(const level of [1,1.5,3])for(const low of [false,true])for(const trailer of trailers){
+   const k=new Kit(low,V,()=>assert.fail('fixed parked trailer'));
+   yardFixtures(k,[trailer],level,0);
+   const tyres=k.parts.get(null).filter(g=>g.attributes.position.count===(low?6:10)*12);
+   assert.equal(tyres.length,2);
+   for(const tyre of tyres){
+     const pos=tyre.attributes.position, gaps=[Infinity,Infinity];
+     for(let i=0;i<pos.count;i++){
+       const x=pos.getX(i),z=pos.getZ(i);
+       const across=(x+V[0]-629021.1)*Math.cos(az)-(V[1]-z-5051979.25)*Math.sin(az)-trailer.z;
+       if(Math.abs(across)<1.1)continue;
+       const j=Number(across>0);
+       gaps[j]=Math.min(gaps[j],pos.getY(i)-level*ground(x,z));
+     }
+     assert.ok(gaps.every(g=>g>=-.045 && g<=.001),'tyres touch the asphalt '+gaps);
+   }
+   for(const mesh of k.parts.get(null))mesh.dispose();
+ }
+}
 const poles=read(AREA+'props.json').poles.map(p=>[p.x,p.y]);
 const modern=readFileSync('web/src/main.ts','utf8');
 assert.match(modern,/hawkesburySite = ERA\.modern && AREA\.hawkesbury/);

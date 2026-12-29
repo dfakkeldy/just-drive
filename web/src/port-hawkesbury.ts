@@ -1,3 +1,5 @@
+import { centreBlocks } from './hawkesbury-building-centre';
+import { buildingCentreFront, yardFixtures } from './hawkesbury-storefront';
 /**
  * Port Hawkesbury. The buildings, signs and roadside details use the game's own geometry and materials.
  *
@@ -710,6 +712,11 @@ export class PortHawkesbury implements HandBuiltPlace {
       metal: new Set<Tex | null>(['seam']),
     });
     this.solids.push(...site.solids, ...frontBoxSolids(site, walls));
+    const centre=centreBlocks(walls);
+    if(centre)for(const b of [centre.main,centre.porch]) {
+      this.centreWalls.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
+        half:b.length/2,halfWidth:b.width/2});
+    }
     this.pending = (Object.keys(PH_GROUPS) as GroupName[]).map(name => {
       const pts = groupPoints(name), xs = pts.map(p => p[0]), ns = pts.map(p => p[1]);
       const c = site.world((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ns) + Math.max(...ns)) / 2);
@@ -732,6 +739,7 @@ export class PortHawkesbury implements HandBuiltPlace {
     const westFaces = measureFronts(west, mark => {
       reevesFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
       hiramFronts(west,walls,terrain.exag,terrain.seaLevel,mark);
+      buildingCentreFront(west,walls,terrain.exag,terrain.seaLevel,mark);
       blockFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
       campusFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
       neighbourhoodFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
@@ -739,6 +747,7 @@ export class PortHawkesbury implements HandBuiltPlace {
       granvilleFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
     });
     const eastFaces = measureFronts(east, mark => paintFronts(east, walls, terrain.exag, terrain.seaLevel, mark));
+    if(site.stock)yardFixtures(west,site.stock,terrain.exag,terrain.seaLevel);
     granvilleHouses(west, site.waterfront.filter(h => h.style !== 'office'), terrain.exag, terrain.seaLevel);
     granvilleHouses(east, site.waterfront.filter(h => h.style === 'office'), terrain.exag, terrain.seaLevel);
     this.wallTriangles = 0;
@@ -922,10 +931,17 @@ export class PortHawkesbury implements HandBuiltPlace {
   }
   /** The site's fixed solids, and each built group's poles, corrals and parked vehicles (the towed trailer reads this list too). */
   readonly solids: Solid[] = [];
+  private readonly centreWalls:Solid[]=[];
   resolveSolids(car: Pushable): void {
+    // The player can breach either section in Smash. In normal driving
+    // and towing, use the two solid boxes through the place contact.
+    if(!car.crashDrive && this.centreWalls.length)pushOut(car,this.centreWalls,true);
     if (Math.hypot(car.x - this.site.centre.x, car.z - this.site.centre.z) < this.site.reach) pushOut(car, this.solids);
-    if (this.site.streetWalls.length) pushOut(car, this.site.streetWalls);
+    // A deep stack of lumber can be much longer across the wall
+    // than along it. Use both dimensions for the contact search.
+    if (this.site.streetWalls.length) pushOut(car, this.site.streetWalls, true);
     this.site.park?.resolveSolids(car);
+    this.site.play?.resolveSolids(car);
   }
 }
 

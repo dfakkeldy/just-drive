@@ -1,3 +1,4 @@
+import type { Building } from './buildings';
 import type { Road } from './roads';
 import type { Point, Street } from './hawkesbury-survey';
 
@@ -31,4 +32,26 @@ export function fitCourts(source: readonly Road[], streets: readonly Court[]) {
     selected.set(r.id,{...r,kind:2,pts:forward ? centreline : [...centreline].reverse()});
   }
   return selected;
+}
+
+/** Omit the decorations when a later survey puts a building or a road
+ * across an open site. Only sample segments close to the site. */
+export function openSite(roads:readonly Road[], walls:readonly Building[], e:number, n:number,
+    bearing:number, half:number, depth:number) {
+  const s=Math.sin(bearing), c=Math.cos(bearing);
+  const inside=(x:number,y:number,margin:number)=>
+    Math.abs((x-e)*s+(y-n)*c)<=half+margin && Math.abs((x-e)*c-(y-n)*s)<=depth+margin;
+  if(walls.some(b=>inside(b.x,b.y,Math.hypot(b.length,b.width)/2+.3)))return false;
+  const r=Math.hypot(half,depth);
+  for(const road of roads) {
+    const margin=(road.halfWidth||3)+.65, reach=r+margin;
+    for(let i=1;i<road.pts.length;i++){
+      const [x,y]=road.pts[i-1],[u,v]=road.pts[i];
+      if(Math.max(x,u)<e-reach || Math.min(x,u)>e+reach ||
+         Math.max(y,v)<n-reach || Math.min(y,v)>n+reach)continue;
+      const steps=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)));
+      for(let j=0;j<=steps;j++)if(inside(x+(u-x)*j/steps,y+(v-y)*j/steps,margin))return false;
+    }
+  }
+  return true;
 }

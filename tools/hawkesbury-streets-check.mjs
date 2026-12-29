@@ -1,3 +1,6 @@
+import { centreFrame } from '../web/src/hawkesbury-building-centre.ts';
+import { yardFixtures } from '../web/src/hawkesbury-storefront.ts';
+import { frameToMap as yardPoint } from '../web/src/site-kit.ts';
 import { RoadsideDamage } from '../web/src/areas/roadside-damage.ts';
 import { TRAILER_SPEC } from '../web/src/trailer.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
@@ -314,7 +317,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const connections = aimDrops(props.serviceDrops).map(d=>site.fitDrop(d,roofs));
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
-  assert.equal(routed.size,39);
+  assert.equal(routed.size,45);
   assert.deepEqual(kit.serviceLines(fitted,supports,fixes,faces,()=>false),fitted);
   assert.deepEqual(kit.serviceLines(connections,supports,fixes,faces,()=>true),connections);
   const changed = connections.map(d=>({...d,groundX:d.groundX+10}));
@@ -399,7 +402,7 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const moves = kit.movePoles(original,(plan.plan ?? plan.plans[0]).poleMoves);
   const poles = kit.addSupports(original,moves,skip);
   const added = poles.slice(original.length);
-  assert.equal(added.length,38);
+  assert.equal(added.length,41);
   assert.deepEqual(added.filter(p=>p.road===104).map(p=>p.n),[-5,-4,-3,-2,-1]);
   assert.deepEqual(poles.slice(0,original.length),original);
   assert.deepEqual(kit.addSupports(poles,moves,skip),poles,'never duplicate supports');
@@ -751,7 +754,45 @@ if (existsSync(land + '/roads.json')) {
     // Check the whole drive, not only the opening onto the street.
     // The street layout emits Queen's walkway before the 105 aprons.
     const rows=data.roads.filter(r=>courts.some(c=>c.name===r.name));
-    const access=townStreets(rows,village,low,origin).lots;
+    const courtPlan=townStreets(rows,village,low,origin);
+    const access=courtPlan.lots.slice(0,-3);
+    assert.deepEqual(courtPlan.lots.slice(-3).map(p=>p.surface),[2,1,2]);
+    const island=courtPlan.play;
+    const nearIsland=new THREE.Vector3(629105-village[0],0,village[1]-5052192);
+    assert.ok(island);
+    assert.equal(townStreets(rows.filter(r=>r.name!=='Gillis Cres'),village,low,origin).play,undefined);
+    island.update(nearIsland,{heightAt:()=>null},0);
+    assert.equal(island.group.children.length,0);
+    island.update(nearIsland,terrain,550);
+    assert.ok(island.group.visible && island.group.children.length===2);
+    const gear=island.group.children.map(x=>x.geometry);
+    const cost=gear.reduce((a,g)=>a+g.attributes.position.count/3,0);
+    assert.ok(cost>550 && cost<1600);
+    for(const part of gear) {
+      const p=part.attributes.position;
+      assert.ok(p.count>0 && p.array.every(Number.isFinite));
+      for(let i=0;i<p.count;i++) {
+        const edge=kit.streetFinish.surface(p.getX(i),p.getZ(i));
+        assert.ok(!edge || edge.dist>edge.half+.24,'playground clears the street at '+
+          [p.getX(i)+village[0],village[1]-p.getZ(i)]);
+      }
+    }
+    const bikeAtBench={x:629095.93-village[0],z:village[1]-5052198.03,y:0,vx:0,vz:0,speed:0,heading:0};
+    const beforeSeat=[bikeAtBench.x,bikeAtBench.z];
+    island.resolveSolids(bikeAtBench);
+    assert.ok(Math.hypot(bikeAtBench.x-beforeSeat[0],bikeAtBench.z-beforeSeat[1])>.15);
+    const binX=629102.07-village[0], binZ=village[1]-5052149.31;
+    for(const spec of [undefined,BIKE_SPEC]) {
+      const car={x:binX,z:binZ,y:0,heading:0,speed:0,vx:0,vz:0,spec};
+      island.resolveSolids(car);
+      assert.ok(Math.hypot(car.x-binX,car.z-binZ)>1,'Trainor bin outside the island');
+    }
+    island.update(close,terrain,1080);
+    assert.ok(!island.group.visible);
+    island.update(nearIsland,{heightAt:()=>6},1640);
+    assert.ok(island.group.visible);
+    assert.ok(Math.abs(island.group.children[0].geometry.attributes.position.getY(0)-gear[0].attributes.position.getY(0)-3)<.001);
+    console.log('Gillis fixtures',low?'phone':'desktop',cost,'triangles');
     const expected=courts.reduce((n,c)=>n+c.drives.length,0);
     assert.equal(expected,105);
     assert.equal(access.length,expected+7);
@@ -980,10 +1021,64 @@ if (existsSync(land + '/roads.json')) {
     }
     assert.deepEqual(blockFronts(omitted,[...faces,...faces],1.5,-.2),[]);
     const surveyedLots = townStreets(data.roads,village,low,origin,faces);
-    const occupied = townStreets(data.roads,village,low,origin,faces.filter(b=>!styled.goneIds.has(b.buildingId??b.id)));
-    assert.deepEqual(occupied.bays.map(row=>row.length),[8,10,6]);
-    assert.deepEqual(surveyedLots.bays.map(row=>row.length),[10,6]);
+    const standing=faces.filter(b=>!styled.goneIds.has(b.buildingId??b.id));
+    const occupied = townStreets(data.roads,village,low,origin,standing);
+    assert.deepEqual(occupied.bays.map(row=>row.length),[8,10,6,13]);
+    assert.deepEqual(surveyedLots.bays.map(row=>row.length),[10,6,13]);
     assert.deepEqual(kit.bays.map(row=>row.length),[10]);
+    const stock=occupied.stock;
+    assert.equal(stock?.length,30);
+    assert.equal(stock.filter(q=>q.kind==='trailer').length,4);
+    assert.equal(kit.stock,undefined);
+    assert.ok(occupied.play);
+    assert.equal(surveyedLots.play,undefined,'leave out the bin if the former building is present');
+    // Keep all parts of an object together if the surveyed land changes.
+    const newRoad={...rows[0],id:-81,name:'New lane',pts:[[629059,5052017],[629184,5051984]]};
+    const changedYard=townStreets([...data.roads,newRoad],village,low,origin,standing);
+    assert.equal(changedYard.stock,undefined);
+    assert.ok(changedYard.play);
+    const infill={...faces[0],id:-53,x:629095,y:5052186,length:4,width:5};
+    assert.equal(townStreets(rows,village,low,origin,[infill]).play,undefined);
+    assert.equal(townStreets(rows,village,low,origin,
+      [...faces,{...infill,x:629157,y:5051988}]).stock,undefined);
+    for(const [e,n] of [[628995.43,5052075.75],[628998.1,5052064.68],[628999.58,5051985.66],
+        [629014.15,5052022.73],[629064.58,5051999.62],[629113.84,5051975.8],
+        [629163.11,5051952.33],[629213.04,5051927.87]]) {
+      assert.equal(occupied.lamps.filter(p=>Math.hypot(p.east-e,p.north-n)<.05).length,1,
+        'keep the measured yard lamp at '+[e,n]);
+    }
+    const atEntrance=plan=>plan.lamps.some(p=>p.east===628995.43 && p.north===5052075.75);
+    assert.ok(atEntrance(occupied));
+    assert.ok(!atEntrance(townStreets(rows,village,low,origin,
+      [...standing,{...infill,x:628995.43,y:5052075.75}])));
+    const entranceLane={...newRoad,pts:[[628993,5052073],[628998,5052078]]};
+    const entrancePlan=townStreets([...rows,entranceLane],village,low,origin,standing);
+    assert.ok(entrancePlan.stock && !atEntrance(entrancePlan));
+    const materials=new Kit(low,village,()=>assert.fail('use surveyed slab heights'),true,low);
+    yardFixtures(materials,stock,1.5,-.2);
+    const frames=materials.parts.get(null);
+    const addedTris=frames.reduce((t,g)=>t+g.attributes.position.count/3,0);
+    assert.ok(addedTris>650 && addedTris<2100);
+    assert.equal(materials.parts.size,1);
+    for (const g of frames) {
+      for (const attribute of Object.values(g.attributes))assert.ok(attribute.array.every(Number.isFinite));
+      g.dispose();
+    }
+    const footprints=[];
+    for(const {kind,x,z,width,depth} of stock) {
+      if(kind==='board')continue;
+      const [e,n]=yardPoint(centreFrame,x,z);
+      const wall=occupied.walls.find(w=>Math.hypot(w.x+village[0]-e,village[1]-w.z-n)<.005);
+      assert.deepEqual([wall?.half,wall?.halfWidth],[width/2,depth/2]);
+      const footprint=bounds({x:e,y:n,length:width,width:depth,axisDeg:centreFrame.az});
+      for(const other of footprints)assert.ok(!overlap(footprint,other),'separate yard storage');
+      for(const b of built) {
+        if(Math.hypot(e-b.x,n-b.y)>Math.hypot(b.length,b.width)/2+12)continue;
+        assert.ok(!overlap(footprint,bounds(b)),'storage clears building '+b.id);
+      }
+      footprints.push(footprint);
+    }
+    assert.equal(occupied.surfaces.filter(s=>s.street==='Building Centre').length,249);
     for (const car of occupied.bays.flat()) {
       assert.ok([0,1,2].includes(car.type));
       const edge=occupied.streetFinish.surface(car.x,car.z);
@@ -1006,6 +1101,33 @@ if (existsSync(land + '/roads.json')) {
     const lotSite=new PortHawkesburySite(village);
     lotSite.streetWalls=occupied.walls;
     const model=new PortHawkesbury(lotSite,{exag:1,seaLevel:0},low,[],[],[]);
+    const [yardE,yardN]=yardPoint(centreFrame,-130,7.4);
+    const angle=centreFrame.az*Math.PI/180;
+    for(const spec of [undefined,BIKE_SPEC])for(const side of [-1,1]) {
+      const x=yardE-village[0]+side*5.75*Math.cos(angle);
+      const z=village[1]-yardN+side*5.75*Math.sin(angle);
+      const car={x,z,y:0,heading:angle-side*Math.PI/2,speed:0,vx:0,vz:0,spec};
+      model.resolveSolids(car);
+      assert.ok(Math.hypot(car.x-x,car.z-z)>1,'both ends of the long stack stop the vehicle');
+    }
+    // Drive through the gap under the sign. The poles must stop the car.
+    for(const offset of [-2.49,0,2.49]) {
+      const [e,n]=yardPoint(centreFrame,-158.73+offset,14.01);
+      const x=e-village[0],z=village[1]-n;
+      const car={x,z,y:0,heading:angle+Math.PI/2,speed:0,vx:0,vz:0};
+      model.resolveSolids(car);
+      assert.equal(Math.hypot(car.x-x,car.z-z)>.1,offset!==0);
+    }
+    const centreScene=new PortHawkesbury(lotSite,{exag:1,seaLevel:0},low,[],[],standing);
+    const [bodyOfShop,porchOfShop]=standing.filter(b=>b.buildingId===119);
+    for(const shop of [bodyOfShop,porchOfShop]){
+      const x=shop.x-village[0],z=village[1]-shop.y;
+      for(const smash of [true,false]){
+        const car={x,z,y:0,heading:angle,speed:0,vx:0,vz:0,crashDrive:smash?{displace:()=>false}:undefined};
+        centreScene.resolveSolids(car);
+        assert.equal(Math.hypot(car.x-x,car.z-z)>1,!smash,'only the damage system handles an active breach');
+      }
+    }
     const long=295*Math.PI/180, dx=Math.sin(long), dz=-Math.cos(long);
     const middleX=628152.08-village[0]- .09*dz+24.18*dx;
     const middleZ=village[1]-5052701.47+ .09*dx+24.18*dz;
