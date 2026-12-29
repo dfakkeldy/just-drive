@@ -140,6 +140,27 @@ const DEFAULT_STYLE = {
 
   // Shed roof shape + outward normals in wall-shadows mode
   const plain = new Buildings([baseHouse], village, 1, 0, { '1': DEFAULT_STYLE });
+  // On dense streets, retain all nearby geometry. Beyond ten cells the
+  // trim can disappear. Restoring it must preserve all original indices.
+  const streamed = new Buildings([baseHouse], village, 1, 0, { '1': DEFAULT_STYLE },
+    undefined, undefined, undefined, 10);
+  const sg=streamed.mesh.geometry;
+  assert.deepEqual(sg.attributes.position.array, plain.mesh.geometry.attributes.position.array);
+  const facing = new THREE.PerspectiveCamera();
+  const visible = x => {
+    facing.position.x=x;
+    facing.updateMatrixWorld();
+    streamed.mesh.onBeforeRender(null, null, facing);
+    return sg.index.array.slice(0,sg.drawRange.count);
+  };
+  const close=visible(0);
+  assert.equal(close.length,sg.attributes.position.count);
+  assert.deepEqual(visible(128*10+127),close);
+  const distant=visible(128*11);
+  assert.ok(distant.length>0 && distant.length<close.length);
+  assert.ok(distant.every((v,i)=>!i||v>distant[i-1]));
+  assert.deepEqual(visible(0), close);
+  streamed.mesh.geometry.dispose(); streamed.mesh.material.dispose();
   const withShed = new Buildings([baseHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, roofShape: 'shed' } });
   assert.notEqual(withShed.triangles, plain.triangles, 'shed roofShape changes geometry');
   const shedShadow = new Buildings([baseHouse], village, 1, 0,

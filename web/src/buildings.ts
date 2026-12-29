@@ -171,7 +171,7 @@ const facadeCellSize = 128;
 
 // Keep one draw and the original primitive order. Near-coplanar glass must still draw after its
 // backing. Crossing a cell selects a precomputed full or reduced sequence for each part of the mesh.
-function streamFacadeDetail(mesh: THREE.Mesh, ranges: FacadeRange[]): void {
+function streamFacadeDetail(mesh: THREE.Mesh, ranges: FacadeRange[], fullCells = 2): void {
   if (!ranges.length) return;
   const geo = mesh.geometry, count = geo.getAttribute('position').count;
   const source = new Uint32Array(count);
@@ -201,7 +201,7 @@ function streamFacadeDetail(mesh: THREE.Mesh, ranges: FacadeRange[]): void {
     lastX = x; lastZ = z;
     let used = 0;
     for (const part of parts) {
-      const near = Math.abs(part.x - x) <= 2 && Math.abs(part.z - z) <= 2;
+      const near = Math.abs(part.x - x) <= fullCells && Math.abs(part.z - z) <= fullCells;
       const selected = near ? part.full : part.far;
       indices.set(selected, used);
       used += selected.length;
@@ -297,7 +297,7 @@ export class Buildings {
 
   constructor(list: Building[], village: [number, number], exag: number, seaLevel: number, paint: BuildingPaint | FacadeStudy = {},
     details?: { pos: readonly number[]; col: readonly number[]; snowHeight?: readonly number[] | null }, winter?: THREE.IUniform,
-    spans?: Map<Building, BuildingRange>) {
+    spans?: Map<Building, BuildingRange>, fullDetailCells?: number) {
     const { styles = {}, study, low, sunDir } = isFacadeStudy(paint) ? paint : { styles: paint, study: undefined, low: false, sunDir: undefined };
     const pos: number[] = [], col: number[] = [];
     // In an art style each corner also says which part of the house it is (art-tags.ts). A colour is marked by the
@@ -339,7 +339,9 @@ export class Buildings {
     const windowLight = study === 'window-light';
     const simpleWindows = low && windowLight;
     const simpleSiding = low && study === 'wall-shadows';
-    const facadeRanges: FacadeRange[] | undefined = simpleSiding ? [] : undefined;
+    // The town streams distant trim and entrance details on phones without
+    // changing the appearance study. Walls, roofs and ordinary windows remain.
+    const facadeRanges: FacadeRange[] | undefined = simpleSiding || fullDetailCells !== undefined ? [] : undefined;
     const wallShadows = !low && study === 'wall-shadows';
     const closedWallRanges: number[] | undefined = wallShadows ? [] : undefined;
     // The two-sided paint hides an inward face, but the shadow lookup still offsets along its normal.
@@ -1102,7 +1104,7 @@ export class Buildings {
       };
       this.mesh.customDepthMaterial = depth;
     }
-    if (facadeRanges) streamFacadeDetail(this.mesh, facadeRanges);
+    if (facadeRanges) streamFacadeDetail(this.mesh, facadeRanges, simpleSiding ? undefined : fullDetailCells);
     this.mesh.frustumCulled = false;
   }
 }

@@ -1,6 +1,7 @@
 import type { Road } from './roads';
 import type { Building } from './buildings';
 import observed from './observed-signals.json';
+import { industrialOverpasses } from './hawkesbury-overpasses';
 import { reevesLights } from './hawkesbury-reeves-lights';
 import { trunkFour, oneOhFour, exitRamp, industrialApproach, throughLanes } from './hawkesbury-highway';
 import { civicEntrance } from './hawkesbury-civic';
@@ -196,6 +197,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const pieces = matchPieces(street, roads);
     if (pieces) active.push({ street, pieces });
   }
+  const overpasses = industrialOverpasses(roads,active,field,surfaces,lots,clearTree,lawnAt,
+    (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   const recreation = recreationGrounds(active, village, low, lots, surfaces, lamps);
   if (recreation) {
     sites.push(recreation.site);
@@ -711,7 +714,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         exit:civic ? {...civic.bar,road:civic.mouth,phase:1} : undefined});
     }
     if (street.name === 'Industrial Park Road') {
-      industrialApproach(point,band,arrow);
+      industrialApproach(point,band,arrow,!!overpasses);
       stopBar(664.34,1,1.04,9.27,trunkJunction);
       highwayPosts.set('629030.89,5052256.38',point(672.52,12.81));
       checkerPost = point(671.57,12.47);
@@ -819,7 +822,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const placed = new Set(moved.map(p => p.index));
     poles.forEach(({ x, y, road }, index) => {
       if (placed.has(index)) return;
-      const to = sidePoles.find(([a]) => Math.abs(x - a[0]) < .25 && Math.abs(y - a[1]) < .25)?.[1]
+      const to = overpasses?.pole(x,y) ?? sidePoles.find(([a]) => Math.abs(x - a[0]) < .25 && Math.abs(y - a[1]) < .25)?.[1]
         ?? polePlacement.get(road)?.(x, y);
       if (to) moved.push({ index, from: [x, y], to });
     });
@@ -832,6 +835,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (!granville && !atPier.size && !highwayPosts.size) return [...known, ...signs];
     const adjusted: ObservedRoadSign[] = [];
     for (const entry of known) {
+      if (overpasses && entry.road==='Industrial Park Road') {
+        const replacement = overpasses.sign(entry);
+        if (replacement) { adjusted.push(replacement); continue; }
+      }
       if (entry.road === 'Highway 4' || entry.road === 'Industrial Park Road') {
         const at = highwayPosts.get(entry.at.join(','));
         // The guide and the lower checker share the old centre-line pin.
@@ -875,6 +882,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         ...(replacedWalks.has(lines[i].id) && lines[i].taper ? { taper: undefined } : {}) };
       const railEdges = shoulders.get(lines[i].id);
       if (railEdges) lines[i] = { ...lines[i], railEdges, throughLanes:lanes.get(lines[i].id), turnLanes:turnLanes.get(lines[i].id) };
+      if (overpasses) lines[i] = overpasses.fit(lines[i]);
       const road = lines[i], spans = rails.get(road.id);
       if (!spans) continue;
       const railOffset = { ...road.railOffset }, guardrailRuns = [...(road.guardrailRuns ?? [])];
@@ -891,7 +899,12 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       lines[i] = { ...road, railOffset, guardrailRuns };
     }
   }
-  return { recreation, serviceLines, addSupports: addSupports.bind(null, spans), lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  const extend=addSupports.bind(null,spans);
+  const addMeasured: typeof extend = (poles,moves,skip) => {
+    const result=extend(poles,moves,skip);
+    return overpasses ? overpasses.wire(result,moves,skip) : result;
+  };
+  return { recreation, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!highwayPole?.(e,n,road),
     bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };

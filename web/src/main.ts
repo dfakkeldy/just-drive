@@ -824,7 +824,8 @@ const drawnOrdinaryBuildings = rawDrawnOrdinaryBuildings && ERA.modern && (AREA.
   : rawDrawnOrdinaryBuildings;
 const crashSpans = smashEligible ? new Map<import('./buildings').Building, import('./buildings').BuildingRange>() : undefined;
 const buildings = ERA.modern && drawnOrdinaryBuildings ? new Buildings(drawnOrdinaryBuildings,
-  manifest.village, EXAG, SEA_LEVEL, buildingStyles, novemberBuildings?.drawing, shared.winterCover, crashSpans) : null;
+  manifest.village, EXAG, SEA_LEVEL, buildingStyles, novemberBuildings?.drawing, shared.winterCover, crashSpans,
+  LOW && AREA.id === 'pointtupper' ? 10 : undefined) : null;
 const solidGoneIds = goneIds.size || !surveyedBuildings ? goneIds : goneBuildingIds(AREA.id, surveyedBuildings);
 const buildingSolids = ERA.modern && (AREA.buildingSolids || smashEligible) && drawnOrdinaryBuildings
   ? new BuildingSolids(filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds), manifest.village) : null;

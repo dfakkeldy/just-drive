@@ -109,11 +109,12 @@ export function exitRamp(point: Project, band: Band) {
 
 // The broad shoulder narrows into the crossing at Queen. From there the
 // inner lane turns onto Reeves and the outer one continues to Trunk 4.
-export function industrialApproach(point: Project, band: Band, arrow: Arrow) {
+export function industrialApproach(point: Project, band: Band, arrow: Arrow, fromBridge=false) {
   const { trace } = markings(point,band);
-  trace([[48,-3.12],[108,-7.8],[127,-7.69]]);
+  if (!fromBridge) trace([[48,-3.12],[108,-7.8],[127,-7.69]]);
+  else trace([[108,-7.8],[127,-7.69]]);
   trace([[154,-7.65],[222,-8.76],[291,-8.29],[338,-8.6],[385,-7.62],[448,-8.26],[483,-8.17]]);
-  trace([[48,3.11],[108,7.04],[127,7.19]]);
+  trace(fromBridge ? [[108,7.04],[127,7.19]] : [[48,3.11],[108,7.04],[127,7.19]]);
   trace([[158,7.06],[229,6.24],[273,6.32],[334,6.38],[386,7.13],[424,6.87],[484,6.78]]);
   trace([[117,-4],[134,-3.92]],true);
   trace([[154,-4.09],[229,-5.11],[321,-4.78],[392,-4.23],[482,-4.41]],true);

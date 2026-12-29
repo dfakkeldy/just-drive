@@ -437,9 +437,9 @@ export class Guardrails {
     right.x = mx - b.uz * centre; right.z = mz + b.ux * centre; right.half = half; right.halfWidth = halfWidth; right.heading = b.heading;
     pushOut(car, this.trimmedBridgeSolids, true, dt);
   }
-  /** Reset last pony-truss bridge displacement before a contact pass. */
+  /** Reset last bridge displacement before a contact pass. */
   clearBridgeHit(): void { this.lastBridgeCar = null; this.lastBridgeDx = 0; this.lastBridgeDz = 0; this.lastRoadMoved = false; }
-  /** True only when pony-truss bridge steel accounts for the entire contact displacement on `car`. */
+  /** True only when a bridge barrier accounts for the entire contact displacement on `car`. */
   bridgeHitMatches(car: Pushable, dx: number, dz: number): boolean {
     return !this.lastRoadMoved && this.lastBridgeCar === car && Math.hypot(dx - this.lastBridgeDx, dz - this.lastBridgeDz) <= 1e-7;
   }
@@ -501,8 +501,51 @@ export class Guardrails {
     this.activeBridgeSpan = null;
     return !this.checkPoseOverlaps;
   }
-  /** Pure, side-effect-free check that a body clears every pony-truss bridge steel member without building or mutating scene meshes. */
+  private readonly nearWalls: Solid[] = [];
+  /** Match the concrete panels on the two wide overpasses. A vehicle
+   * on the tracks below must never hit the wall above it. */
+  private atParapet(body: Pick<Pushable,'x'|'y'|'z'|'heading'|'spec'>,push?: Pushable,dt=0) {
+    const rails=this.roads.deckRails;
+    if(!rails?.length) return false;
+    const spec=body.spec??CAR_SPEC, env=spec.envelope;
+    // Coupled trailers can overhang envelope.reach. Match the broad
+    // phase used by pushOut, including circles off the centreline.
+    let far=0;
+    for(let i=0;i<env.circles.length;i++)far=Math.max(far,Math.hypot(env.circles[i],env.circleSides?.[i]??0));
+    const radius=far+env.radius;
+    const walls=this.nearWalls;
+    walls.length=0;
+    for(const deck of rails){
+      if(Math.abs(deck.x-body.x)>deck.reach+radius || Math.abs(deck.z-body.z)>deck.reach+radius) continue;
+      for(const wall of deck.walls){
+        if(body.y!==undefined && (body.y>wall.top || body.y+spec.height<wall.bottom))continue;
+        const reach=Math.hypot(wall.half,wall.halfWidth)+radius;
+        if(Math.abs(wall.x-body.x)>reach || Math.abs(wall.z-body.z)>reach)continue;
+        if(push){walls.push(wall);continue;}
+        const ax=Math.sin(wall.heading), az=-Math.cos(wall.heading);
+        const dx=Math.sin(body.heading), dz=-Math.cos(body.heading);
+        for(let i=0;i<env.circles.length;i++){
+          const m=env.circles[i],side=env.circleSides?.[i]??0;
+          const x=body.x+dx*m-dz*side-wall.x,z=body.z+dz*m+dx*side-wall.z;
+          const u=Math.max(0,Math.abs(x*ax+z*az)-wall.half);
+          const v=Math.max(0,Math.abs(z*ax-x*az)-wall.halfWidth);
+          if(u*u+v*v<(env.radius-1e-6)**2)return true;
+        }
+      }
+    }
+    if(!push || !walls.length)return false;
+    const x=push.x,z=push.z;
+    pushOut(push,walls,true,dt);
+    for(let i=0;i<8;i++){
+      const a=push.x,b=push.z;
+      pushOut(push,walls,true,0);
+      if(a===push.x && b===push.z)break;
+    }
+    return push.x!==x || push.z!==z;
+  }
+  /** Read-only clearance against concrete parapets and pony-truss steel. */
   allowsBridge(body: { x: number; z: number; y?: number; heading: number; spec?: Pushable['spec'] }): boolean {
+    if(this.atParapet(body))return false;
     if (!this.bridgeSpans.length) return true;
     const reach = (body.spec?.envelope.reach ?? 3.5) + (body.spec?.envelope.radius ?? 1.4);
     const rev = this.terrain.dataRevision ?? 0;
@@ -528,7 +571,7 @@ export class Guardrails {
     const reach = (car.spec?.envelope.reach ?? 3.5) + (car.spec?.envelope.radius ?? 1.4);
     const carHeight = car.spec?.height ?? 1.8;
     const rev = this.terrain.dataRevision ?? 0;
-    let touched = false;
+    let touched = this.atParapet(car,car,dt);
     for (let i = 0; i < this.bridgeSpans.length; i++) {
       const b = this.bridgeSpans[i];
       const dx = car.x - b.ax, dz = car.z - b.az;
@@ -658,9 +701,9 @@ export class Guardrails {
     this.clampRailYaw(car, heading, dt);
     if (dt === 0) car.heading = heading;
   }
-  /** Push a body out of only the pony-truss bridge rails (used by soloContacts for solo trailers). */
+  /** Push a body out of only the bridge rails (used by soloContacts for solo trailers). */
   blockBridge(car: Pushable, dt = 1 / 120): void {
-    if (!this.bridgeSpans.length) return;
+    if (!this.bridgeSpans.length && !this.roads.deckRails?.length) return;
     const heading = car.heading, bx = car.x, bz = car.z;
     const touched = this.pushBridge(car, dt);
     this.clampRailYaw(car, heading, dt);
@@ -684,7 +727,7 @@ export class Guardrails {
       }
     if (this.causewayCable && this.causewayCable.block(car, dt)) roadMoved = true;
     const bx = car.x, bz = car.z;
-    const touched = this.bridgeSpans.length ? this.pushBridge(car, dt) : false;
+    const touched = this.bridgeSpans.length || this.roads.deckRails?.length ? this.pushBridge(car, dt) : false;
     this.clampRailYaw(car, heading, dt);
     if (touched) this.settleBridgeClearance(car, dt > 0);
     if (dt === 0) car.heading = heading;

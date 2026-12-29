@@ -1,4 +1,5 @@
 import { RoadsideDamage } from '../web/src/areas/roadside-damage.ts';
+import { TRAILER_SPEC } from '../web/src/trailer.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -25,6 +26,8 @@ import { Props, splitRoadLines } from '../web/src/props.ts';
 import { inside as inCemetery } from '../web/src/cemetery-rules.ts';
 import { gunzipSync } from 'node:zlib';
 import { Roads } from '../web/src/roads.ts';
+import { BRIDGE_CROSSINGS } from '../web/src/bridge-crossings.ts';
+import { placementDeckReference } from '../web/src/vehicle.ts';
 import { signalStopDistance } from '../web/src/traffic-signal-rules.ts';
 import { TrafficSignals } from '../web/src/traffic-signals.ts';
 import { SceneRoad } from '../web/src/road-scene-rules.ts';
@@ -361,7 +364,8 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const moves = kit.movePoles(original,(plan.plan ?? plan.plans[0]).poleMoves);
   const poles = kit.addSupports(original,moves,skip);
   const added = poles.slice(original.length);
-  assert.equal(added.length,31);
+  assert.equal(added.length,36);
+  assert.deepEqual(added.filter(p=>p.road===104).map(p=>p.n),[-5,-4,-3,-2,-1]);
   assert.deepEqual(poles.slice(0,original.length),original);
   assert.deepEqual(kit.addSupports(poles,moves,skip),poles,'never duplicate supports');
   assert.equal(kit.addSupports(original,[],skip).length,original.length,'unmatched ends stay clear');
@@ -375,7 +379,7 @@ function checkSupports(kit, load, village, terrain, low, roads) {
     const edge = kit.streetFinish.surface(visible[i].x,visible[i].z);
     assert.ok(!edge || edge.dist > edge.half+.35,'keep support off the road at '+p.x);
     const joined = wires.filter(w=>w.a===i || w.b===i);
-    assert.equal(joined.length,2,'connect both spans at '+p.x);
+    assert.equal(joined.length,p.road===104 && p.n===-5 ? 1 : 2,'connect the surveyed run at '+p.x);
     assert.ok(joined.every(w=>w.b!==undefined && !w.drop),'no service drop can change poles');
   }
   return poles;
@@ -503,6 +507,70 @@ for (const low of [true, false]) {
   pair.update(new THREE.Vector3(628412-village[0],0,village[1]-5052900),terrain,580);
   assert.equal(net.visible,!low,'at 180 m only desktop resolves the net');
   assert.ok(pair.group.visible && frame.visible && hitsFence(628600) && hitsFence(628700));
+}
+
+// Check both levels without the local land pack. The game road has a
+// short bridge flag. The bank-to-bank span crosses the complete cut,
+// and its new paint belongs on top rather than at railway elevation.
+{
+  const village=[100,100], deck={id:2,name:'Overpass',bridge:true,kind:2,halfWidth:8.27,pts:[[100,94],[100,106]]};
+  const rail={id:3,name:'Railroad',bridge:false,kind:5,halfWidth:2,pts:[[40,100],[160,100]]};
+  const road=(id,pts)=>({...deck,id,bridge:false,halfWidth:3,pts});
+  const source=[road(1,[[100,0],[100,94]]),deck,road(4,[[100,106],[100,200]]),rail];
+  for (const exag of [1,1.5,3]) {
+    const heightAt=(_x,z)=>exag*Math.min(8,Math.abs(z)*.4);
+    const terrain={manifest:{area:{id:'test'},village},exag,heightAt,seaLevel:0,
+      surfaceAt:(x,z)=>({level:8,height:heightAt(x,z),kind:2})};
+    const section={first:deck.pts[0],last:deck.pts[1],halfWidth:8.27,
+      axis:[[100,76],[100,100],[100,124]],extensions:[1,4],approachLimits:[30,30],
+      lines:[[-12,55,4.2,4.2,.14,false],[0,48,-.26,-.26,.14,true]]};
+    const roads=new Roads({roads:source.map(p=>p===deck?{...p,deckSection:section}:p)},village,terrain);
+    const span=roads.modern.spans[0];
+    assert.equal(span.length,48);
+    for (const x of [-7,-4,0,4,7]) for(const z of [-23,-11,0,11,23]) {
+      const y=roads.deckHeight(x,z);
+      assert.ok(y>=8*exag && y<8*exag+.3,'same paved deck across all lanes');
+    }
+    assert.equal(roads.nameAt(0,0,roads.deckHeight(0,0)),'Overpass');
+    assert.equal(roads.nameAt(0,0,heightAt(0,0)),'Railroad');
+    assert.equal(roads.deckHeight(9,0),null);
+    for(const [z,id] of [[11,1],[-11,4]]) {
+      assert.equal(roads.nearest(0,z).road.id,id);
+      assert.equal(placementDeckReference(roads,0,z),roads.deckHeight(0,z));
+      assert.equal(roads.roadDeckHeight(0,z,id),roads.deckHeight(0,z));
+    }
+    assert.equal(roads.roadDeckHeight(0,0,3),null);
+    const rails=roads.guardrails;
+    for(const side of [-1,1]) {
+      const pose={x:side*(span.width-.4),z:0,heading:0,speed:0,vx:0,vz:0,spec:CAR_SPEC};
+      const below={...pose,y:0}, above={...pose,y:8*exag+.06};
+      assert.ok(rails.allowsBridge(below) && !rails.allowsBridge(above));
+      rails.block(below,0);
+      assert.equal(below.x,pose.x,'train level stays clear');
+      rails.block(above,0);
+      assert.ok(Math.abs(above.x)<span.width-1 && rails.allowsBridge(above),'hold a car against a parapet');
+      const spec={...CAR_SPEC,halfLength:TRAILER_SPEC.halfLength,halfWidth:TRAILER_SPEC.halfWidth,
+        height:2.5,envelope:TRAILER_SPEC.envelope};
+      const trailer={...pose,y:above.y,spec};
+      assert.ok(!rails.allowsBridge(trailer));
+      rails.blockBridge(trailer,0);
+      assert.ok(rails.allowsBridge(trailer));
+      const cap={...pose,x:side*(span.width-.18),y:above.y,z:side*(24.015+5.01),spec};
+      assert.ok(rails.allowsBridge({...cap,y:0}));
+      assert.ok(!rails.allowsBridge(cap),'the end circle reaches the parapet before the trailer does');
+      rails.blockBridge(cap,0);
+      assert.ok(Math.abs(cap.z)>29.12 && rails.allowsBridge(cap));
+    }
+    const {position,color}=span.geometry.attributes;
+    let paint=0;
+    for(let i=0;i<color.count;i++) if(color.getX(i)>.75) {
+      assert.ok(position.getY(i)>8*exag && position.getY(i)<8*exag+.35);
+      paint++;
+    }
+    assert.ok(paint>=96*3,'deck and approach markings follow the solved surface');
+    assert.deepEqual(source[1].pts,[[100,94],[100,106]]);
+    span.geometry.dispose();
+  }
 }
 
 const land = 'data/baked/areas/pointtupper';
@@ -866,6 +934,64 @@ if (existsSync(land + '/roads.json')) {
     assert.equal(moved.parts.size, 0);
     const roadLines = [...data.roads];
     kit.applyToRoads(roadLines);
+    const carry=roadLines.filter(r=>r.deckSection);
+    assert.deepEqual(carry.map(r=>r.id).sort(),[106,107]);
+    const crossings=new Roads({...data,roads:roadLines},village,{...terrain,manifest:load('manifest'),exag:1,seaLevel:0,
+      surfaceAt:()=>({level:8,height:3,kind:2})});
+    for(const [east,north] of [[628422.09,5051628.63],[628529.84,5051787.71]]) {
+      const bed=kit.streetFinish.surface(east-village[0],village[1]-north);
+      assert.ok(bed && bed.dist<.3 && bed.half===2.6 && bed.kind===3,'gravel under each paved deck');
+      const bytes=new Uint8ClampedArray([128,72,2,0]);
+      paintSiteSurface(bytes,0,bed,128,.1,.05);
+      assert.deepEqual(Array.from(bytes.slice(1,3)),[52,3]);
+    }
+    // The two extensions use their own flare widths rather than the
+    // fixed width of the long road they join.
+    const name=(east,north)=>crossings.nameAt(east-village[0],village[1]-north);
+    for (const [inner,outer] of [
+      [[628416.5,5051574],[628421.5,5051574]],
+      [[628478.91,5051749.87],[628476.62,5051751.81]],
+      [[628608.07,5051860.75],[628606.24,5051863.12]],
+    ]) {
+      assert.equal(name(...inner),'Industrial Park Road','inside the flared approach');
+      assert.equal(name(...outer),null,'outside the flared approach');
+    }
+    const decks=crossings.modern.spans.filter(span=>span.road.deckSection);
+    assert.equal(decks.length,2);
+    for(const span of decks) {
+      const west=span.road.sourceRoad===107, midpoint=crossings.modern.at(span,span.length/2);
+      assert.ok(Math.abs(span.length-(west?67:55))<.01);
+      assert.ok(span.width>8.5 && span.road.deckSection.lines.some(l=>l[5]));
+      for (const side of [-7,-2,2,7]) {
+        const x=midpoint.x+midpoint.nx*side,z=midpoint.z+midpoint.nz*side;
+        assert.ok(crossings.deckHeight(x,z)>3,'outside lane remains on top at a railway crossing');
+      }
+      assert.ok(span.start && span.end);
+      span.geometry.dispose();
+    }
+    const west=BRIDGE_CROSSINGS.find(c=>c.area==='pointtupper' && c.road===107);
+    const explicit={...west,bridge:true,id:-1000000,washboard:false};
+    for (const match of [true,false]) {
+      const baked=match?explicit:{...explicit,pts:explicit.pts.slice(1)};
+      const withSpan=new Roads({roads:roadLines,bridgeSpans:[baked]},village,
+        {...terrain,manifest:load('manifest'),exag:1,seaLevel:0,surfaceAt:()=>({level:8,height:3,kind:2})});
+      const carried=withSpan.modern.spans.filter(span=>span.road.sourceRoad===107);
+      assert.equal(carried.length,1);
+      const span=carried[0], p=withSpan.modern.at(span,span.length/2);
+      assert.equal(!!span.road.deckSection,match);
+      if(match){
+        assert.ok(Math.abs(span.length-67)<.01);
+        for(const side of [-7,7])assert.ok(withSpan.deckHeight(p.x+p.nx*side,p.z+p.nz*side)>3);
+        span.geometry.dispose();
+      }else assert.equal(span.road.halfWidth,explicit.halfWidth);
+    }
+    assert.equal(roadLines.find(r=>r.id===107).halfWidth,3.6,'do not widen the road all the way to Point Tupper');
+    for(const change of [r=>r.id===104?{...r,bridge:true}:r,r=>r.id===106?{...r,pts:r.pts.slice(1)}:r]) {
+      const revised=data.roads.map(change), safe=townStreets(revised,village,low,origin);
+      safe.applyToRoads(revised);
+      assert.ok(!revised.some(r=>r.deckSection),'recheck a changed bridge before widening');
+    }
+
     const junction = sydneyCorner(data.roads,village);
     assert.ok(junction);
     const sydney = roadLines.find(r=>r.id===junction.updated.id);
@@ -1135,7 +1261,7 @@ if (existsSync(land + '/roads.json')) {
     const roads = new Roads({ ...data, roads: roadLines }, village, terrain);
     for (const plan of [kit,revised,noSydney,reversed]) {
       const signsInTown = resolveObservedSigns(roads.roads,village,true,plan.withRoadSigns(OBSERVED_ROAD_SIGNS));
-      for (const q of signsInTown.filter(q=>['Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street'].includes(q.entry.road))) {
+      for (const q of signsInTown.filter(q=>['Industrial Park Road','Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street'].includes(q.entry.road))) {
         const edge=plan.streetFinish.surface(q.x,q.z);
         const gap=edge ? edge.dist-edge.half : Infinity;
         assert.ok(gap >= .23, 'sign inside measured street '+JSON.stringify(q.entry)+' margin '+gap);
