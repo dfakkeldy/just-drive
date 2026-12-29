@@ -57,7 +57,23 @@ const ROAD_JUNCTION_SEAM_NEW=`\n  /* MODERN_ROAD_PAINT_BEGIN */
     }
   }
   /* MODERN_ROAD_PAINT_END */`;
+// The atlas shares an exact edge between adjacent bridge triangles.
+// Compare only this reviewed unpacking sequence with the former XYZ reads.
+// The 200 program pins still check the unmodified current source.
+const CUT_UNPACK_OLD=`        int ix=offset+i;vec4 ids=cutPixel(ix/4);int vertex=int(ids[ix%4]);
+        vec3 a=cutPixel(vertex).xyz,b=cutPixel(vertex+1).xyz,c=cutPixel(vertex+2).xyz;
+`;
+const CUT_UNPACK_NEW=`        int ix=offset+i;vec4 ids=cutPixel(ix/4);int refId=int(ids[ix%4]);
+        int vertex=refId/3,order=refId%3;
+        vec4 p0=cutPixel(vertex),p1=cutPixel(vertex+1),p2=cutPixel(vertex+2);
+        vec3 p3=vec3(p0.w,p1.w,p2.w);
+        vec3 a=order==1?p2.xyz:order==2?p1.xyz:p0.xyz;
+        vec3 b=order==2?p3:p1.xyz,c=order==1?p3:p2.xyz;
+`;
 export function reviewedMirrorCrown(source){
+ const decoders=source.split(CUT_UNPACK_NEW).length-1;
+ assert.ok(decoders<=1,'only one copy of the reviewed bridge decoder');
+ source=source.replace(CUT_UNPACK_NEW,CUT_UNPACK_OLD);
  const n=source.split(MIRROR_CROWN_NEW).length-1;assert.ok(n<=1,'the reviewed mirror crown line stands once at most');
  const j=source.split(ROAD_JUNCTION_SEAM_NEW).length-1;assert.ok(j<=1,'the reviewed road junction seam block stands once at most');
  source=source.replace(ROAD_JUNCTION_SEAM_NEW,'');
@@ -67,3 +83,9 @@ export function reviewedMirrorCrown(source){
  for(const [now,old] of FAR_FOREST_REVIEWED){assert.ok(source.split(now).length-1<=1,'a reviewed far forest block stands once at most');source=source.replace(now,old);}
  return source.replace(MIRROR_CROWN_NEW,MIRROR_CROWN_OLD);
 }
+
+// A different winding, an adjacent edit, or a second copy must still fail the comparison.
+assert.equal(reviewedMirrorCrown(CUT_UNPACK_NEW),CUT_UNPACK_OLD);
+assert.notEqual(reviewedMirrorCrown(CUT_UNPACK_NEW.replace('p2.xyz','p0.xyz')),CUT_UNPACK_OLD);
+assert.notEqual(reviewedMirrorCrown(CUT_UNPACK_NEW+'changed'),CUT_UNPACK_OLD);
+assert.throws(()=>reviewedMirrorCrown(CUT_UNPACK_NEW+CUT_UNPACK_NEW),/one copy/);
