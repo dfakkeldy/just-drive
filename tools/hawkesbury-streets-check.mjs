@@ -43,6 +43,87 @@ import { granvilleFronts } from '../web/src/hawkesbury-granville-fronts.ts';
 import { sydneyCorner } from '../web/src/hawkesbury-sydney.ts';
 import { granvilleHouses } from '../web/src/hawkesbury-waterfront.ts';
 
+import { throughLanes } from '../web/src/hawkesbury-highway.ts';
+import { buildTourGraph as laneGraph, TourPlanner as LaneDriver } from '../web/src/tour-rules.ts';
+
+// A straight route and a left turn share the junction. Through cars
+// leave on the outside. Drivers turning from town take the inside lane.
+// The survey can be stored in either direction and split by side streets.
+for (const reverse of [false,true]) {
+  const end=677.637;
+  const segment=(id,name,kind,pts,reverse=false) => {
+    const length=Math.hypot(pts[0][0]-pts.at(-1)[0], pts[0][1]-pts.at(-1)[1]);
+    return {id,name,kind,bridge:false,halfWidth:3.6,pts:reverse?[...pts].reverse():pts,
+      throughLanes:throughLanes(name,length,!reverse), turnLanes:throughLanes(name,length,!reverse,true)};
+  };
+  const trunk=segment(91,'Highway 4',1,Array.from({length:551},(_,i)=>[0,-4*i]),reverse);
+  const west=segment(238,'Reeves Street',1,[[-140,0],[-40,0],[-8,0],[0,0]]);
+  const south=segment(105,'Industrial Park Road',2,[[0,end],[0,160],[0,40],[0,0]]);
+  const mall=segment(174,'Paint Street',2,[[90,-1086],[0,-1086]]);
+  const side=segment(172,'Side Street',2,[[0,-58],[150,-58]]);
+  const roads=[west,trunk,south,mall,side];
+  const graph=laneGraph(roads), driver=new LaneDriver(graph);
+  const route=graph.edges.find(r=>r.roadId===91 && Math.abs(r.pts[0][1])<.01);
+  const measure=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  for (const incoming of [105,238]) {
+    const edge=graph.edges.find(r=>r.roadId===incoming && r.to===route.from);
+    driver.setEdge(edge.id,edge.length-12);
+    driver.nextEdge=route.id;
+    if (incoming===105) {
+      for (const [m,x] of [[591.6,6.25],[613.4,6.6],[637.42,6.87],[659,7.11]]) {
+        assert.ok(Math.abs(driver.sampleChain(m,1,{}).x-x)<.01,'follow the straight arrow');
+      }
+    }
+    const before=driver.sampleChain(edge.length-.01,1,{});
+    const after=driver.sampleChain(edge.length+.01,1,{});
+    assert.ok(measure(before,after)<.13,'continuous target at the junction');
+    const expected=incoming===105 ? 7.1 : 3.18;
+    const peek=driver.sampleChain(edge.length+11,1,{});
+    assert.ok(Math.abs(peek.x-expected)<.01);
+    driver.setEdge(route.id,.01);
+    assert.ok(measure(after,driver.sampleChain(.01,1,{}))<.01,'same turn on both sides of handoff');
+    const onward=graph.edges.find(r=>r.roadId===91 && r.from===route.to && r.id!==route.twin);
+    const branch=graph.edges.find(r=>r.roadId===side.id && r.from===route.to);
+    driver.nextEdge=branch.id;
+    assert.ok(measure(peek,driver.sampleChain(11,1,{}))<.01,'the side street does not select a turn from town');
+    driver.nextEdge=onward.id;
+    const last=driver.sampleChain(57.99,1,{}), crossing=driver.sampleChain(58.01,1,{});
+    assert.ok(Math.abs(last.x-(incoming===105 ? 6.54 : 2.62))<.01 && measure(last,crossing)<.04,
+      'keep the selected lane across the side street');
+    driver.setEdge(onward.id,.01);
+    assert.ok(measure(driver.sampleChain(.01,1,{}),crossing)<.01);
+    assert.ok(Math.abs(driver.sampleChain(68.01,1,{}).x-1.72)<.01,'the two profiles meet');
+  }
+  // Industrial Park is a local road. The two highways form the ambient
+  // chain. The centre vertex belongs to the preceding piece at this join.
+  for (const points of [trunk.pts,[[0,0],[0,-2200]],[[0,0],[0,-830],[0,-2200]]]) {
+    const highway=points===trunk.pts ? trunk : segment(91,'Highway 4',1,points,reverse);
+    for (const chain of [[west,highway],[highway,west]]) {
+      const traffic=new AmbientTraffic({roads:chain},{heightAt:()=>0},false);
+      const incoming=traffic.paths.find(p=>p.points[0][0]===-140);
+      const entry=incoming.alongAt(0,0), probe={};
+      const point=m=>{const out={};incoming.at(entry+m,1.65,out);return out;};
+      assert.ok(measure(point(-.01),point(.01))<.1,'ambient turn joins smoothly');
+      assert.ok(Math.abs(point(11).x-3.18)<.01);
+      const back=traffic.paths.find(p=>p!==incoming);
+      back.at(back.alongAt(0,-1034),1.65,probe);
+      assert.ok(Math.abs(probe.x+6.76)<.02,'opposing traffic clears the left-turn pocket');
+    }
+    for (const gap of [-2,2]) {
+      // The road join drops the Highway 4 endpoint. Measurements from
+      // the first retained vertex onward still belong to Highway 4.
+      const offset={...west,pts:west.pts.map(([x])=>[x,gap])};
+      const shifted=new AmbientTraffic({roads:[offset,highway]},{heightAt:()=>0},false);
+      const path=shifted.paths.find(p=>p.points[0][0]===-140);
+      for (const [m,x] of [[11,3.18],[885,.81]]) {
+        const out={};
+        path.at(path.alongAt(0,-m),1.65,out);
+        assert.ok(Math.abs(out.x-x)<.01,'the shifted join keeps the survey origin');
+      }
+    }
+  }
+}
+
 // A moving car can cut a visible shop door. Exercise the normal crash code
 // on a single building, without the map pack or a WebGL context.
 {
