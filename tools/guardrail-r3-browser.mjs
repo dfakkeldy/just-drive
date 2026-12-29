@@ -59,7 +59,13 @@ for(const [name,along,offset,turn]of [['westbay-seam',17010,.5,18],['westbay-mai
  }finally{await page.close();}
 }
 const mines=roads('mabou').find(r=>r.id===55),p=station(mines,5484.51),query=new URLSearchParams({mode:'explore',area:'mabou',vehicle:'bike',at:`${p.e},${p.n},${deg(p.h)}`,hud:'0',radio:'0',exag:'1.5',hour:'12'});
-const page=process.env.RAIL_R3_ONLY&&process.env.RAIL_R3_ONLY!=='bike-crash-rail'?null:await open(`${origin}/?${query}`);if(page)try{
+// The same 45 degree strike should stop at intact steel and tip a
+// breakable rail. Select each mode explicitly, independent of stored settings.
+for(const [name,smash] of [['bike-crash-rail',false],['bike-break-rail',true]]){
+ if(process.env.RAIL_R3_ONLY && process.env.RAIL_R3_ONLY!==name)continue;
+ query.set('smash',smash?'1':'0');
+ const page=await open(`${origin}/?${query}`);
+ try{
  await settle(page);await releasePark(page);
  // Hold the game loop after its pending frame, then render the exact measured
  // crash instant. This prevents parked/AI updates from changing a photo pose.
@@ -71,35 +77,48 @@ const page=process.env.RAIL_R3_ONLY&&process.env.RAIL_R3_ONLY!=='bike-crash-rail
    const s=g.chunks.flatMap(c=>c.spans).filter(s=>s.road.id===55&&s.side===-1).sort((a,b)=>Math.abs(a.a.along-5484.51)-Math.abs(b.a.along-5484.51))[0];if(!s)throw Error('Mines rail span');
    const x=(s.a.x+s.b.x)/2,z=(s.a.z+s.b.z)/2,dx=s.b.x-s.a.x,dz=s.b.z-s.a.z,len=Math.hypot(dx,dz),fx=dx/len,fz=dz/len,nx=-fz*s.side,nz=fx*s.side,h=Math.atan2(fx,-fz),a=Math.PI/4;
    const far=Math.max(...v.spec.envelope.circles.map(Math.abs)),gap=.15+v.spec.envelope.radius+far*Math.sin(a)+.03,heading=h+s.side*a;
+   function feet(){
+    let footCorners=0,maxFootGap=-Infinity;
+    for(const c of g.chunks)if(c.mesh?.visible){const pos=c.mesh.geometry.attributes.position,rail=c.mesh.geometry.attributes.rail;
+     for(let i=0;i<pos.count;i++){if(rail.getZ(i)!==1)continue;const start=i;while(i+1<pos.count&&rail.getZ(i+1)===1)i++;let foot=Infinity;
+      for(let j=start;j<=i;j++)foot=Math.min(foot,pos.getY(j));
+      for(let j=start;j<=i;j++)if(Math.abs(pos.getY(j)-foot)<1e-5){const ground=m.terrain.meshHeightAt(pos.getX(j),pos.getZ(j),true);if(ground!==null){maxFootGap=Math.max(maxFootGap,pos.getY(j)-ground);footCorners++;}}
+     }
+    }
+    return {footCorners,maxFootGap};
+   }
+   const upright=feet();
    const placed=v.place(x-nx*gap,z-nz*gap,heading);if(!placed)throw Error('bike pose refused');
    v.speed=25;v.vx=25*Math.sin(heading);v.vz=-25*Math.cos(heading);
    const update=Object.getPrototypeOf(v).update;let beyond=-Infinity;
    for(let i=0;i<36;i++){update.call(v,1/120,{throttle:1,steer:0,handbrake:false});beyond=Math.max(beyond,(v.x-x)*nx+(v.z-z)*nz);}
    v.update=()=>{};
    m.vehicle.car.root.parent.onBeforeRender=(_r,_s,c)=>{const py=m.terrain.heightAt(v.x,v.z);c.fov=55;c.updateProjectionMatrix();c.position.set(v.x-nx*5-fx*3,py+2.2,v.z-nz*5-fz*3);c.lookAt(v.x,py+.4,v.z);c.updateMatrixWorld();};
-   let footCorners=0,maxFootGap=-Infinity;
-   for(const c of g.chunks)if(c.mesh?.visible){const pos=c.mesh.geometry.attributes.position,rail=c.mesh.geometry.attributes.rail;
-    for(let i=0;i<pos.count;i++){if(rail.getZ(i)!==1)continue;const start=i;while(i+1<pos.count&&rail.getZ(i+1)===1)i++;let foot=Infinity;
-     for(let j=start;j<=i;j++)foot=Math.min(foot,pos.getY(j));
-     for(let j=start;j<=i;j++)if(Math.abs(pos.getY(j)-foot)<1e-5){const ground=m.terrain.meshHeightAt(pos.getX(j),pos.getZ(j),true);if(ground!==null){maxFootGap=Math.max(maxFootGap,pos.getY(j)-ground);footCorners++;}}
-    }
-   }
-   return {modelBikeRotation:v.car.bikeMesh.rotation.toArray(),modelRiderRotation:v.car.riderMesh.rotation.toArray(),ride:Object.getPrototypeOf(v).constructor.name,footCorners,maxFootGap,placed,crashes:v.crashes,crashTime:v.crashTime,centreBeyondRail:beyond,speed:Math.hypot(v.vx,v.vz),road:s.road.id,along:s.a.along,surface:m.terrain.surfaceAt(v.x,v.z)?.kind,washboard:m.terrain.surfaceAt(v.x,v.z)?.washboard};};
+   const fallen=g.breaks?.down.get(s.road)?.size??0;
+   return {upright,fallen,...feet(),modelBikeRotation:v.car.bikeMesh.rotation.toArray(),modelRiderRotation:v.car.riderMesh.rotation.toArray(),ride:Object.getPrototypeOf(v).constructor.name,placed,crashes:v.crashes,crashTime:v.crashTime,centreBeyondRail:beyond,speed:Math.hypot(v.vx,v.vz),road:s.road.id,along:s.a.along,surface:m.terrain.surfaceAt(v.x,v.z)?.kind,washboard:m.terrain.surfaceAt(v.x,v.z)?.washboard};};
    const result=m.vehicle.railWitness();delete m.vehicle.railWitness;return result;})()`);
  assert.equal(state.ride,'BikeRide','actual production BikeRide crash branch');
- assert.ok(state.footCorners>20&&state.maxFootGap<.01,'actual steep-bank post feet meet drawn soil');
- assert.ok(state.crashes>0&&state.crashTime>0&&state.centreBeyondRail<0,'real crash tumble remains on road side');
+ assert.ok(state.upright.footCorners>20&&state.upright.maxFootGap<.01,'all intact posts enter the drawn bank');
+ assert.ok(state.placed&&state.crashes>0&&state.crashTime>0,'real bike crash');
+ if(smash){
+   assert.ok(state.fallen>=1&&state.centreBeyondRail>0,'the bike bends the posts and goes through');
+ }else{
+   assert.equal(state.fallen,0,'the steel stays intact');
+   assert.ok(state.footCorners>20&&state.maxFootGap<.01,'actual steep-bank post feet meet drawn soil');
+   assert.ok(state.centreBeyondRail<0,'real crash tumble remains on road side');
+ }
  await page.read('mmm.renderer.render(mmm.scene,mmm.camera)');
  assert.ok(state.modelBikeRotation.some(v=>typeof v==="number"&&Math.abs(v)>.1),'production model carries its real tumble pose');
- const file=resolve(out,'bike-crash-rail.png');await page.shot(file);evidence.push({name:'bike-crash-rail',file,state});console.log('PICTURE',file,JSON.stringify(state));
-}finally{await page.close();}
+ const file=resolve(out,`${name}.png`);await page.shot(file);evidence.push({name,file,state});console.log('PICTURE',file,JSON.stringify(state));
+ }finally{await page.close();}
+}
 writeFileSync(resolve(out,'r3-evidence.json'),JSON.stringify(evidence,null,2));
 // Same 120 Hz production controls on real Mines land, with the real washboard.
 // The dev proxy invokes this helper once; internal writes stay on the actual ride.
 if(!process.env.RAIL_R3_ONLY||process.env.RAIL_R3_ONLY==='drive-table'){
  const at=station(mines,5800),drive=[];
  for(const kind of ['car','bike']){
-  const query=new URLSearchParams({mode:'explore',area:'mabou',vehicle:kind,at:`${at.e},${at.n},${deg(at.h)}`,hud:'0',radio:'0',exag:'1.5',hour:'12'}),page=await open(`${origin}/?${query}`);
+  const query=new URLSearchParams({mode:'explore',area:'mabou',vehicle:kind,smash:'0',at:`${at.e},${at.n},${deg(at.h)}`,hud:'0',radio:'0',exag:'1.5',hour:'12'}),page=await open(`${origin}/?${query}`);
   try{
    await settle(page);await releasePark(page);
    const rows=await page.read(`(()=>{const m=mmm;m.vehicle.railDriveWitness=function(){const v=this,g=m.roads.guardrails;
