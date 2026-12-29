@@ -1,3 +1,4 @@
+import { lettering } from './hawkesbury-letters';
 import type { Building } from './buildings';
 import type { Kit } from './port-hawkesbury';
 import { frameToMap, v } from './site-kit';
@@ -23,6 +24,11 @@ const church = {
   portico: [628343.82, 5052550.25, 22.27, 16.6, 115, 0],
   greenCross: [628778.4, 5052342.3, 22.03, 11.77, 26, 90],
 } satisfies Record<string, Front>;
+const townBlocks = {
+  courthouse: [627957.68,5052319.89,47.18,28.68,40,0,10.62],
+  cafe: [628152.08,5052701.47,24.86,11.29,25,180,4.87],
+  brownOffice: [628098.75,5052670.25,16.56,11.61,45,180,3.45],
+} satisfies Record<string, Front>;
 const neighbourhood = {
   meetingHall: [627937.16, 5052470.16, 30.24, 29.28, 45, 90, 6.15],
   blueHouse: [628241, 5052285, 10, 8, 90, 0, 2.86],
@@ -39,8 +45,69 @@ export function reevesFronts(k: Kit, walls: readonly Building[], exag: number, s
 export function churchFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
   return drawFronts(church, k, walls, exag, sea, observe);
 }
+export function blockFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
+  return drawFronts(townBlocks,k,walls,exag,sea,observe);
+}
 export function neighbourhoodFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
   return drawFronts(neighbourhood, k, walls, exag, sea, observe);
+}
+/** The long glazed side of the hall faces the parking bays. At the
+ * far end of the drive the school's two teaching wings meet at a corner. */
+export function campusFronts(k:Kit, walls:readonly Building[], exag:number, sea:number, observe:(b:Building)=>void) {
+  const find=(e:number,n:number,l:number,w:number,a:number,h:number)=>{
+    const matches=walls.filter(b=>b.shape==='block' && b.buildingId!==undefined &&
+      Math.hypot(b.x-e,b.y-n)<.15 && Math.abs(b.length-l)<.06 && Math.abs(b.width-w)<.06 &&
+      Math.abs(b.axisDeg-a)<.08 && Math.abs(b.eave-h)<.06);
+    if (matches.length!==1 || !Number.isFinite((matches[0].floorGround??matches[0].ground)+exag+sea)) return;
+    return matches[0];
+  };
+  const frame=(b:Building,turn:number)=>{
+    const az=b.axisDeg+turn;
+    const [e,n]=frameToMap({e:b.x,n:b.y,az},0,(turn%180 ? b.length : b.width)/2);
+    k.atFloor({e,n,az},sea+((b.floorGround??b.ground)-sea)*exag);
+  };
+  const panel=(a:number,b:number,y:number,h:number,d:number,ink:number)=>{
+    k.facet([v(a,y,d),v(b,y,d),v(b,y+h,d),v(a,y+h,d)],ink);
+  };
+  const hall=find(628260.37,5052788.51,70.76,10.99,25.74,7.98);
+  if(hall) {
+    observe(hall);frame(hall,180);
+    panel(-35.27,35.27,0,7.92,.11,0xa17f66);
+    panel(-35.27,35.27,6.07,1.87,.148,0xb03f36);
+    for(let i=0;i<4;i++)panel(-35.27,35.27,1.3+i*1.18,.116,.136,0x895243);
+    for (let i=0;i<12;i++){
+      const x=-31.59+i*5.84;
+      panel(x-1.75,x+1.75,.38,5.53,.157,0x416371);
+      panel(x-1.75,x+1.75,3.27,1.22,.171,0x65838a);
+      panel(x-.062,x+.062,.38,5.53,.184,0xcebaa1);
+      panel(x-1.75,x+1.75,3.12,.112,.188,0xb9af9e);
+      if (!k.low) panel(x-2.18,x-1.94,0,6.05,.191,0x94473c);
+    }
+  }
+  const gym=find(628312.08,5052883.21,90.08,42.58,177.74,8.65);
+  const classrooms=find(628268.09,5052905.74,43.57,41.58,87.74,8.7);
+  if(!gym || !classrooms || gym.buildingId!==classrooms.buildingId) return;
+  const wing=(a:number,b:number,y:number)=>{
+    panel(a,b,0,y,.118,0xd2c7ae);
+    panel(a+1.44,b-1.44,.29,y-.4,.14,0xac4236);
+    for (const u of [1.32,5.26]) {
+      panel(a+1.68,b-1.68,u,1.59,.156,0x2f424a);
+      panel(a+1.68,b-1.68,u+.62,.88,.173,0x819398);
+      const n=Math.max(1,Math.round((b-a-3.36)/2.28));
+      for(let i=1;i<n;i++) {
+        const x=a+1.68+i*(b-a-3.36)/n;
+        panel(x-.067,x+.067,u,1.59,.181,0x813c36);
+      }
+    }
+    panel(a,b,y-.23,.21,.17,0xa39b8e);
+  };
+  observe(gym);frame(gym,0);
+  // The other 42 m of this face is inside the adjoining wing.
+  wing(-3.02,44.92,8.57);
+  observe(classrooms);frame(classrooms,0);
+  wing(-21.65,21.4,8.62);
+  frame(classrooms,90);
+  wing(-20.67,20.68,8.62);
 }
 function drawFronts(spec: Record<string, Front>, k: Kit, walls: readonly Building[], exag: number,
   sea: number, observe?: (building: Building) => void) {
@@ -87,7 +154,81 @@ function drawFronts(spec: Record<string, Front>, k: Kit, walls: readonly Buildin
     observe?.(b);
     k.atFloor({ e, n, az }, sea + (floor - sea) * exag);
     drawn.push(name);
-    if (name === 'meetingHall') {
+    if (name === 'courthouse') {
+      // The lobby is five metres left of the centre of the cream facade.
+      const stone=0xe6e3d6, blue=0x345785, window=0x537898, reflection=0x84abc4;
+      skin(w,h,stone);
+      panel(0,h-.18,w,.18,.122,blue);
+      panel(-5.24,0,18.44,h+.83,.142,0xeae7da);
+      panel(-5.24,h+.66,18.46,.17,.157,blue);
+      panel(-5.24,.02,7.74,8.79,.165,0x314652);
+      panel(-5.24,.17,7.34,8.43,.172,window);
+      for (let i=-2;i<=2;i++) {
+        const x=-5.24+i*1.45;
+        panel(x,3.24,1.32,2.5,.177,i%2===0?reflection:0x658ba9);
+        panel(x+.7,.17,.079,8.43,.193,blue);
+      }
+      for (const y of [3.08,5.74]) panel(-5.24,y,7.45,.125,.195,blue);
+      for(const side of [-1,1]) {
+        for (const x of [10.2,13.02]) {
+          const centre=-5.24+side*x;
+          panel(centre,.89,2.04,7.02,.169,window);
+          panel(centre,3.58,2.04,2.27,.179,reflection);
+          panel(centre,.89,.075,7.02,.19,blue);
+        }
+      }
+      for(const x of [11.46,16.37,21.28]) {
+        panel(x,1.17,4.18,2.42,.139,blue);
+        panel(x,1.25,3.99,2.18,.148,reflection);
+        panel(x,2.39,4.16,.093,.163,blue);
+        for(const u of [-1,1]) {
+          panel(x+u*.72,1.19,.069,2.32,.162,blue);
+          panel(x+u*1.32,5.62,1.18,1.57,.148,window);
+        }
+      }
+      lettering('COURTHOUSE',5.94,.66,.069,points=>
+        k.facet(points.map(([x,y])=>v(-5.24+x,9.57+y,.2)),0x878986));
+      // Blue vestibule framing and a glazed triangular canopy.
+      panel(-5.24,0,5.02,3.99,.222,blue);
+      panel(-5.24,.07,4.74,3.69,.236,window);
+      panel(-5.24,.04,2.49,2.41,.251,pale);
+      for (const x of [-5.82,-4.66]) panel(x,.22,1.03,2.09,.26,0x304e5e);
+      k.facet([v(-7.88,3.86,.28),v(-2.6,3.86,.28),v(-5.24,5.09,.28)],blue);
+      k.facet([v(-7.34,3.99,.29),v(-3.14,3.99,.29),v(-5.24,4.86,.29)],reflection);
+    } else if (name === 'cafe') {
+      // Two raised stone bays flank the striped awnings. The shop name
+      // uses simple red strokes drawn here like the other raised letters.
+      skin(w,h,0x6d5141);
+      for (const [x, span, height] of [[-8.12,8.46,5.55],[2.21,4.16,5.23]]) {
+        panel(x,0,span,height,.133,0xa59080);
+        panel(x,height-.12,span+.13,.14,.166,0x54423a);
+        panel(x,3.11,span-.38,.155,.197,pale);
+      }
+      entrance(-10.66,1.42);
+      for (const [x, span] of [[-8.24,2.52],[-5.61,2.21],[-1.8,3.12],[2.22,3.36]]) {
+        panel(x,.38,span,2.52,.153,pale);
+        panel(x,.48,span-.16,2.31,.17,glass);
+        panel(x,2.03,span,.087,.189,pale);
+        for (const side of [-1,1]) panel(x+side*span/6,.48,.069,2.31,.193,pale);
+      }
+      for (const x of [-1.81,2.21]) {
+        panel(x,2.73,3.82,.77,.21,0x392f30);
+        for (let i=-2;i<=2;i++) panel(x+i*.749,2.73,.36,.77,.226,0xb53a35);
+      }
+      lettering('TIM HORTONS',6.91,.83,.117,points=>
+        k.facet(points.map(([x,y])=>v(-8.12+x,3.89+y,.193)),0xb72f2e));
+    } else if (name === 'brownOffice') {
+      skin(w,h,0x504d4c);
+      panel(0,h-.18,w,.18,.14,0xe7e6df);
+      panel(.18,.05,1.29,2.36,.147,pale);
+      panel(.18,.15,1.08,2.18,.166,ink);
+      panel(.18,.81,.77,1.32,.184,glass);
+      for (const x of [-5.5,-2.32,2.23,5.15]) {
+        panel(x,.93,1.49,1.49,.13,pale);
+        panel(x,1.02,1.33,1.3,.17,glass);
+      }
+      panel(-3.92,1.41,1.46,.65,.18,0x2e3033);
+    } else if (name === 'meetingHall') {
       skin(w,h,0xaa906e);
       panel(0,.12,w*.56,h-.25,.14,ink);
       for (let i=-5;i<=5;i++) {

@@ -378,6 +378,16 @@
         "8c858765a149c15c4e67ee2140b58ec5d8307f00ea2ea49ce9d371e14105e664",
         "41f82fba3c3f9d8c3ec05eb760741911f59abb71ee8cbf4538bcc7da36ab5e72"
       ]
+    },
+    {
+      "file": "web/src/sidewalks.ts",
+      "before": "d6caa156ea8b4de43151ec5b07eca31e26980217cca265574ae05017da108efe",
+      "sha256": "0282cde46b153e570a3f3b5902c40c432a6f7434d1f63d0d325ae01ae9c73a9b",
+      "previous": [
+        "8c858765a149c15c4e67ee2140b58ec5d8307f00ea2ea49ce9d371e14105e664",
+        "41f82fba3c3f9d8c3ec05eb760741911f59abb71ee8cbf4538bcc7da36ab5e72",
+        "d6caa156ea8b4de43151ec5b07eca31e26980217cca265574ae05017da108efe"
+      ]
     }
   ]
 }

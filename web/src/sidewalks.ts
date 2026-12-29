@@ -84,9 +84,14 @@ export class Sidewalks {
   /** The installed walk mesh for a narrower road would run through a traffic lane.
    * Keep its job indices stable for the worker while the surveyed path is drawn. */
   private readonly replaced = new Set<number>();
-  replaceAlong(roads: ReadonlySet<number>) {
+  replaceAlong(roads: ReadonlySet<number>, openings: readonly { road: number; centre: Point; radius: number }[] = []) {
     this.plan.pieces.forEach(({ a, b }, id) => {
-      if (roads.has(a.road.id) && roads.has(b.road.id)) this.replaced.add(id);
+      // A wider side street can reach into just the end of a slab.
+      // Leave other sections of the same walk in the installed plan.
+      const overlaps = openings.some(({road,centre:[e,n],radius}) =>
+        a.road.id === road && b.road.id === road &&
+        (Math.hypot(a.inner[0]-e,a.inner[1]-n) < radius || Math.hypot(b.inner[0]-e,b.inner[1]-n) < radius));
+      if (overlaps || (roads.has(a.road.id) && roads.has(b.road.id))) this.replaced.add(id);
     });
   }
   readonly audit={draws:0,triangles:0,low:false,driving:'visual only',startupMs:0,planMs:0,geometryMs:0,maskMs:0,frameMax:0,updateMax:0,heightReads:0,heightJobs:0,maskBuilds:0,disabled:false};

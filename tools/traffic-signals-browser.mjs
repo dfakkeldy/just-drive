@@ -25,7 +25,11 @@ try {
     assert.ok(grounded,'head grounded after terrain loads');
     const result = await read(`(()=>{
       const s=mmm.trafficSignals, r=mmm.renderer, group=s.group;
-      if(s.stops.length!==14)throw Error('missing approaches');
+      if(s.stops.length!==15)throw Error('missing approaches');
+      const pitt=s.stops.filter(t=>t.junction.id==='reeves-pitt');
+      if (pitt.length!==4 || !pitt.some(t=>t.turn) || !pitt.some(t=>t.phase===1 && t.dx>0)) {
+        throw Error('Pitt turn lane or civic exit missing');
+      }
       const isolated=new mmm.scene.constructor(); isolated.add(group.clone(true));
       const camera=mmm.camera.clone(), head=group.children[1], matrix=mmm.camera.matrix.clone(); head.getMatrixAt(0,matrix);
       const target=mmm.camera.position.clone().setFromMatrixPosition(matrix), facing=s.heads[0].heading;
