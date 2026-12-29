@@ -74,7 +74,7 @@ for(const url of urls){
    for(const [g,s] of Object.entries(state.groups))assert.ok(s.meshes>=1&&s.meshes<=5,`${g}: one mesh per pattern (${s.meshes})`);
    assert.ok(state.triangles<=c.triangles,`${level} triangles ${state.triangles} > ${c.triangles}`);
    assert.ok(state.meshes<=c.meshes,`${level} meshes ${state.meshes}`);
-   assert.equal(state.attached,47,'each street front still belongs to its wall after all lots join');
+   assert.equal(state.attached,53,'each street front still belongs to its wall after all lots join');
    assert.equal(state.counted,state.merged,'the shared meshes and lot decals must include every fixed wall once');
    assert.equal(state.counted,state.triangles);assert.equal(state.keepers,0,'the shader keepers go once their materials are in use');
    // Built groups share their cluster's meshes: two clusters, each at most one mesh per pattern, the paint and the vehicles.

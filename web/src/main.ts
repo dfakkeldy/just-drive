@@ -1029,7 +1029,7 @@ const autumn = ERA.modern && !ART && !calendarWinter && !nightLook && !lightStud
 const summerLeaves = !!townStreets && monthNumber >= 6 && monthNumber <= 9;
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, fullTrees, treeExcludes, calendarWinter,
   autumn ? autumnTrees(LOW, sunColor, skyColor, summerLeaves, !!villageSite) : undefined,
-  townStreets?.addTrees, villageSite?.planting) : null;
+  townStreets?.addTrees, townStreets?.hedges ?? villageSite?.planting) : null;
 if (trees) scene.add(trees.group);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;

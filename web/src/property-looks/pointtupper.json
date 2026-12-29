@@ -421,6 +421,12 @@
       "roads": [
         "Waye Crt"
       ]
+    },
+    "spruce-street": {
+      "label": "Spruce Street",
+      "roads": [
+        "Spruce Street"
+      ]
     }
   },
   "overrides": {
@@ -2093,7 +2099,10 @@
       "door": "#a6a6a1",
       "roofMaterial": "shingle",
       "roof": "#777870",
-      "roofShape": "hip"
+      "roofShape": "hip",
+      "eave": 8.01,
+      "ridge": 9.72,
+      "storeys": 3
     },
     "1343": {
       "group": "philpott-street",
@@ -2369,10 +2378,15 @@
         5053066.2
       ],
       "wall": "#e2e4e1",
-      "roof": "#9aa09c",
+      "roof": "#777974",
       "trim": "#f4f5f2",
       "door": "#adada7",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "large",
+      "eave": 7.87,
+      "ridge": 9.42,
+      "roofShape": "hip",
+      "storeys": 3
     },
     "1342": {
       "group": "hiram-street",
@@ -3859,12 +3873,12 @@
         627709.86,
         5053003.01
       ],
-      "wall": "#8e4a44",
-      "roof": "#6c7074",
-      "trim": "#f2f1ec",
+      "wall": "#dadcd9",
+      "roof": "#727371",
+      "trim": "#f6f7f2",
       "kind": "shed",
       "rollUpDoor": true,
-      "door": "#ecece8",
+      "door": "#eeeeea",
       "roofShape": "gable"
     },
     "52": {
@@ -19672,6 +19686,1207 @@
       "roof": "#635f5b",
       "roofShape": "gable",
       "roofMaterial": "shingle"
+    },
+    "761": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627394.01,
+        5052766.45
+      ],
+      "kind": "house",
+      "wall": "#eff0e9",
+      "roof": "#a35c43",
+      "trim": "#f9f8f3",
+      "door": "#52585b",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "dormer": true,
+      "shutters": true,
+      "entrance": "front porch",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "windowColumns": 3
+    },
+    "770": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627492.09,
+        5052810.85
+      ],
+      "kind": "house",
+      "wall": "#903834",
+      "roof": "#484548",
+      "trim": "#f6f5ed",
+      "door": "#453d37",
+      "roofShape": "gable",
+      "dormers": 2,
+      "windowColumns": 3,
+      "eave": 3.54,
+      "ridge": 6.85,
+      "dormer": true
+    },
+    "768": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627486.37,
+        5052843.41
+      ],
+      "kind": "house",
+      "wall": "#ebece7",
+      "trim": "#faf9f6",
+      "roof": "#4d5356",
+      "door": "#494e50",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 5.64,
+      "ridge": 8.42,
+      "windowColumns": 3
+    },
+    "767": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627517.27,
+        5052864.1
+      ],
+      "kind": "house",
+      "wall": "#b5bbb7",
+      "trim": "#efeee7",
+      "roof": "#464943",
+      "door": "#955251",
+      "roofShape": "gable",
+      "windowColumns": 4,
+      "eave": 3.58,
+      "ridge": 6.54
+    },
+    "836": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627548.33,
+        5052843.2
+      ],
+      "kind": "house",
+      "wall": "#605850",
+      "trim": "#ececea",
+      "roof": "#464547",
+      "door": "#eeedeb",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 5.22,
+      "ridge": 7.26,
+      "windowColumns": 2,
+      "entrance": "none"
+    },
+    "1289": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627614.39,
+        5052935.6
+      ],
+      "kind": "house",
+      "wall": "#d7dad9",
+      "trim": "#f9f8f5",
+      "roof": "#676862",
+      "door": "#36443f",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "windowColumns": 4
+    },
+    "1290": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627634.11,
+        5052943.11
+      ],
+      "kind": "house",
+      "wall": "#e4dfd6",
+      "trim": "#f7f6f3",
+      "roof": "#77736a",
+      "door": "#eeede7",
+      "roofShape": "gable",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "1291": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627659.76,
+        5052908.65
+      ],
+      "kind": "house",
+      "wall": "#e9ebe6",
+      "trim": "#efefe9",
+      "roof": "#4a4d50",
+      "door": "#634439",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1347": {
+      "group": "philpott-street",
+      "road": "Philpott Street",
+      "at": [
+        627779.82,
+        5052991.84
+      ],
+      "kind": "house",
+      "wall": "#c7c8bc",
+      "trim": "#f7f7ef",
+      "roof": "#a3a6a1",
+      "door": "#55595b",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 4,
+      "chimney": true
+    },
+    "1460": {
+      "group": "spruce-street",
+      "road": "Spruce Street",
+      "at": [
+        628650.67,
+        5053712.69
+      ],
+      "kind": "house",
+      "wall": "#98968a",
+      "roof": "#766e61",
+      "trim": "#f5f3e8",
+      "door": "#646661",
+      "roofShape": "gable",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": -4.84,
+        "width": 5.83
+      },
+      "eave": 3.31,
+      "ridge": 5.66
+    },
+    "1461": {
+      "group": "spruce-street",
+      "road": "Spruce Street",
+      "at": [
+        628672.11,
+        5053700.35
+      ],
+      "kind": "house",
+      "wall": "#7b7a67",
+      "roof": "#746b5a",
+      "trim": "#f2f0e6",
+      "door": "#555651",
+      "roofShape": "gable",
+      "attachedGarage": {
+        "end": true,
+        "side": 1,
+        "doors": 1,
+        "offset": -3.68,
+        "width": 5.76
+      },
+      "eave": 3.13,
+      "ridge": 6.04
+    },
+    "1462": {
+      "group": "spruce-street",
+      "road": "Spruce Street",
+      "at": [
+        628693.68,
+        5053687.59
+      ],
+      "kind": "house",
+      "wall": "#c4ad74",
+      "roof": "#786b54",
+      "trim": "#f6f1db",
+      "door": "#6c5543",
+      "roofShape": "gable",
+      "entrance": "front porch",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "windowColumns": 4
+    },
+    "1463": {
+      "group": "spruce-street",
+      "road": "Spruce Street",
+      "at": [
+        628757.89,
+        5053646.31
+      ],
+      "kind": "house",
+      "wall": "#e5e1c7",
+      "roof": "#514d45",
+      "trim": "#fffdf2",
+      "door": "#34332f",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 5.41,
+      "ridge": 8.68,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 2,
+        "offset": -6.15,
+        "width": 6.13
+      },
+      "windowColumns": 3
+    },
+    "1464": {
+      "group": "spruce-street",
+      "road": "Spruce Street",
+      "at": [
+        628802.46,
+        5053619.6
+      ],
+      "kind": "house",
+      "wall": "#3b434a",
+      "roof": "#353634",
+      "trim": "#f6f5ee",
+      "door": "#443c36",
+      "roofShape": "gable",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 2,
+        "offset": -6.35,
+        "width": 6.44
+      },
+      "eave": 3.72,
+      "ridge": 6.6
+    },
+    "1339": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627736.53,
+        5053137.2
+      ],
+      "kind": "house",
+      "wall": "#364d40",
+      "roof": "#424748",
+      "trim": "#f5f2e9",
+      "door": "#eeeeea",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 4.6,
+      "ridge": 6.41,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1318": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627699.92,
+        5053103.34
+      ],
+      "kind": "house",
+      "wall": "#e8e8e3",
+      "roof": "#484d51",
+      "trim": "#f9faf4",
+      "door": "#4a4e52",
+      "roofShape": "gable",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "none",
+      "windowColumns": 5,
+      "eave": 5.26,
+      "ridge": 6.88,
+      "storeys": 2
+    },
+    "1348": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627794.25,
+        5052977.66
+      ],
+      "kind": "house",
+      "wall": "#f4f4ee",
+      "roof": "#4d5153",
+      "trim": "#e9e9e4",
+      "door": "#dadfe2",
+      "roofShape": "gable",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "1345": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627838.32,
+        5053003.15
+      ],
+      "kind": "house",
+      "wall": "#e8e9e5",
+      "roof": "#9e433a",
+      "trim": "#f8f9ef",
+      "door": "#8a8b82",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "storeys": 2,
+      "eave": 5.14,
+      "ridge": 6.3,
+      "windowColumns": 4
+    },
+    "1349": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627805.7,
+        5052965.19
+      ],
+      "kind": "house",
+      "wall": "#e7e9e8",
+      "roof": "#626267",
+      "trim": "#fbfaf6",
+      "door": "#a0a09b",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1346": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627849.68,
+        5052987.95
+      ],
+      "kind": "house",
+      "wall": "#b8bcbb",
+      "roof": "#4f575b",
+      "trim": "#f5f4ef",
+      "door": "#6e6b61",
+      "roofShape": "gable",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "1351": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627819.86,
+        5052946.71
+      ],
+      "kind": "house",
+      "wall": "#b9aabe",
+      "roof": "#5a5e61",
+      "trim": "#f7f4e9",
+      "door": "#948992",
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1356": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627826.92,
+        5052928.17
+      ],
+      "kind": "house",
+      "wall": "#deded7",
+      "roof": "#777673",
+      "trim": "#f8f5ef",
+      "door": "#ecece7",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "1352": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627874.58,
+        5052952.05
+      ],
+      "kind": "house",
+      "wall": "#575e64",
+      "roof": "#343a42",
+      "trim": "#f8f6f4",
+      "door": "#31343b",
+      "roofShape": "gable",
+      "eave": 4.35,
+      "ridge": 6.11,
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1357": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627841.22,
+        5052915.04
+      ],
+      "kind": "house",
+      "wall": "#e4e5df",
+      "roof": "#868887",
+      "trim": "#f9f8f6",
+      "door": "#54413f",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "shutters": true,
+      "storeys": 2,
+      "eave": 4.91,
+      "ridge": 6.63,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 5.33,
+        "width": 3.22
+      }
+    },
+    "2920": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627834.5,
+        5052896.74
+      ],
+      "kind": "house",
+      "wall": "#ebe9de",
+      "roof": "#68645e",
+      "trim": "#f8f6ec",
+      "door": "#a5a8a3",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2
+    },
+    "1353": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627895.25,
+        5052935.28
+      ],
+      "kind": "house",
+      "wall": "#cfcfcb",
+      "roof": "#686969",
+      "trim": "#f4f4ee",
+      "door": "#ecece9",
+      "roofShape": "hip",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4,
+      "storeys": 2,
+      "eave": 5.07,
+      "ridge": 7.24
+    },
+    "1358": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627853.32,
+        5052899.1
+      ],
+      "kind": "house",
+      "wall": "#efe7c7",
+      "roof": "#544b41",
+      "trim": "#f7f7ee",
+      "door": "#efece1",
+      "roofShape": "gable",
+      "dormers": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 4,
+      "dormer": true
+    },
+    "1359": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627864.02,
+        5052881.9
+      ],
+      "kind": "house",
+      "wall": "#858381",
+      "roof": "#757879",
+      "trim": "#f6f5f1",
+      "door": "#644948",
+      "roofShape": "hip",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "1354": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627904.28,
+        5052910.78
+      ],
+      "kind": "house",
+      "wall": "#e3e4e1",
+      "roof": "#654553",
+      "trim": "#efeee9",
+      "door": "#49545c",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "1228": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627960.42,
+        5052826.63
+      ],
+      "kind": "house",
+      "wall": "#ebebe4",
+      "roof": "#5e605e",
+      "trim": "#f6f5ef",
+      "door": "#696b62",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "11": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627922.27,
+        5052784.03
+      ],
+      "kind": "large",
+      "wall": "#735a48",
+      "roof": "#454746",
+      "trim": "#e6e5e0",
+      "door": "#eeede8",
+      "roofShape": "flat",
+      "eave": 8.62,
+      "ridge": 8.79,
+      "entrance": "none",
+      "rollUpDoor": false
+    },
+    "1227": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627972.42,
+        5052811.04
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#5f615f",
+      "trim": "#f5f4ee",
+      "door": "#f0f0e9",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "1226": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627981.28,
+        5052792.37
+      ],
+      "kind": "house",
+      "wall": "#e1dfd1",
+      "roof": "#5f5b57",
+      "trim": "#f5f3ed",
+      "door": "#eeeae5",
+      "roofShape": "hip",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "none",
+      "storeys": 2,
+      "windowColumns": 4,
+      "eave": 5.54,
+      "ridge": 7.13
+    },
+    "1222": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627926.87,
+        5052747.2
+      ],
+      "kind": "house",
+      "wall": "#bead96",
+      "roof": "#575b60",
+      "trim": "#f4f4ee",
+      "door": "#bfc4c2",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1225": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627993.0,
+        5052776.01
+      ],
+      "kind": "house",
+      "wall": "#e5e2d9",
+      "roof": "#5c5b58",
+      "trim": "#f7f6f1",
+      "door": "#eeede8",
+      "roofShape": "hip",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "none",
+      "storeys": 2,
+      "windowColumns": 4,
+      "eave": 5.54,
+      "ridge": 7.13
+    },
+    "1220": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627960.27,
+        5052748.05
+      ],
+      "kind": "house",
+      "wall": "#827969",
+      "roof": "#424746",
+      "trim": "#efeee9",
+      "door": "#615048",
+      "roofShape": "hip",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "storeys": 2,
+      "windowColumns": 3,
+      "eave": 5.53,
+      "ridge": 7.61,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": -6.7,
+        "width": 4.35
+      }
+    },
+    "1224": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        628007.92,
+        5052761.57
+      ],
+      "kind": "house",
+      "wall": "#d7d5cb",
+      "roof": "#5c5f63",
+      "trim": "#f9f9f2",
+      "door": "#3c393c",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "storeys": 2,
+      "eave": 4.69,
+      "ridge": 6.73,
+      "windowColumns": 3
+    },
+    "1219": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        627978.25,
+        5052722.25
+      ],
+      "kind": "house",
+      "wall": "#e2e1d4",
+      "roof": "#7a7b71",
+      "trim": "#f6f6f1",
+      "door": "#615d5a",
+      "roofShape": "gable",
+      "bareEnd": {
+        "side": -1,
+        "wall": "#e2e1d4"
+      },
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "1223": {
+      "group": "hiram-street",
+      "road": "Hiram Street",
+      "at": [
+        628025.44,
+        5052752.27
+      ],
+      "kind": "house",
+      "wall": "#bcc1c1",
+      "roof": "#626465",
+      "trim": "#f7f7f2",
+      "door": "#ededeb",
+      "roofShape": "gable",
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 2,
+        "offset": -1.57,
+        "width": 6.29
+      },
+      "eave": 3.48,
+      "ridge": 6.6
+    },
+    "689": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627719.38,
+        5052459.2
+      ],
+      "kind": "house",
+      "wall": "#c6c0b2",
+      "roof": "#6c6a68",
+      "trim": "#e8e7e4",
+      "door": "#f4f4f2",
+      "roofShape": "gable",
+      "shutters": false
+    },
+    "693": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627705.79,
+        5052518.1
+      ],
+      "kind": "house",
+      "wall": "#4059ac",
+      "trim": "#f4f4f3",
+      "roof": "#565a5e",
+      "door": "#ffffff",
+      "roofShape": "hip",
+      "windowColumns": 3
+    },
+    "695": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627723.63,
+        5052537.38
+      ],
+      "kind": "house",
+      "wall": "#b7bdc7",
+      "trim": "#f9f7ef",
+      "roof": "#53545b",
+      "door": "#9a4939",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 5.22,
+      "ridge": 7.17
+    },
+    "694": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627756.19,
+        5052514.11
+      ],
+      "kind": "house",
+      "wall": "#ededea",
+      "trim": "#f7f7f2",
+      "roof": "#42484c",
+      "door": "#f3f4ee",
+      "roofShape": "gable",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3,
+      "storeys": 2,
+      "eave": 5.62,
+      "ridge": 7.11
+    },
+    "696": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627736.68,
+        5052544.76
+      ],
+      "kind": "house",
+      "wall": "#e7e3d7",
+      "trim": "#fbfaf5",
+      "roof": "#797771",
+      "door": "#d9dbd9",
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
+    },
+    "742": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627823.29,
+        5052603.53
+      ],
+      "kind": "house",
+      "wall": "#e0dfdc",
+      "roof": "#5c615f",
+      "trim": "#f9faf5",
+      "door": "#435154",
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "front porch"
+    },
+    "2964": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627850.64,
+        5052583.79
+      ],
+      "kind": "house",
+      "wall": "#817b70",
+      "roof": "#5c5f5d",
+      "trim": "#f6f5ef",
+      "door": "#483f3a",
+      "roofShape": "gable",
+      "windowColumns": 3
+    },
+    "741": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627854.64,
+        5052624.47
+      ],
+      "kind": "house",
+      "wall": "#924f41",
+      "roof": "#5f5c5a",
+      "trim": "#efeeea",
+      "door": "#414d58",
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "deck"
+    },
+    "740": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627871.22,
+        5052636.82
+      ],
+      "kind": "house",
+      "wall": "#6b6960",
+      "roof": "#575352",
+      "trim": "#f3f0e7",
+      "door": "#424940",
+      "roofShape": "gable",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "dormer": true,
+      "chimney": true
+    },
+    "1213": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627924.75,
+        5052676.63
+      ],
+      "kind": "house",
+      "wall": "#dcd9c8",
+      "roof": "#74777c",
+      "trim": "#f5f5ee",
+      "door": "#e7e9e7",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "chimney": true,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": 5.71,
+        "width": 3.49
+      }
+    },
+    "800": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627962.8,
+        5052648.27
+      ],
+      "kind": "house",
+      "wall": "#e4e5e1",
+      "roof": "#a1a1a0",
+      "trim": "#f5f4eb",
+      "door": "#e4ecec",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true
+    },
+    "1214": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627943.88,
+        5052693.53
+      ],
+      "kind": "house",
+      "wall": "#baae95",
+      "roof": "#767673",
+      "trim": "#eef0e6",
+      "door": "#c4b194",
+      "roofShape": "hip",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "chimney": true
+    },
+    "799": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627982.91,
+        5052661.09
+      ],
+      "kind": "house",
+      "wall": "#e7e7da",
+      "roof": "#5e615f",
+      "trim": "#f4f4ef",
+      "door": "#ecece9",
+      "roofShape": "gable",
+      "shutters": true,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 6.34,
+        "width": 4.87
+      },
+      "eave": 4.52,
+      "ridge": 6.43
+    },
+    "1218": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627957.33,
+        5052707.74
+      ],
+      "kind": "house",
+      "wall": "#b3a58b",
+      "roof": "#6c6b65",
+      "trim": "#f5f2e6",
+      "door": "#555653",
+      "roofShape": "gable",
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3
+    },
+    "2380": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627955.79,
+        5052720.45
+      ],
+      "kind": "shed",
+      "wall": "#b5ac96",
+      "trim": "#f7f5ee",
+      "door": "#e1e0dc",
+      "roof": "#706e69",
+      "roofShape": "gable",
+      "rollUpDoor": true
+    },
+    "798": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        627994.34,
+        5052671.59
+      ],
+      "kind": "house",
+      "wall": "#f1f0e9",
+      "roof": "#696969",
+      "trim": "#f6f5f2",
+      "door": "#4b3f3b",
+      "roofShape": "gable",
+      "shutters": true,
+      "chimney": true
+    },
+    "797": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        628013.45,
+        5052684.97
+      ],
+      "kind": "house",
+      "wall": "#edeee7",
+      "roof": "#636562",
+      "trim": "#f3f3ec",
+      "door": "#675e55",
+      "roofShape": "gable",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4
+    },
+    "795": {
+      "group": "embree-street",
+      "road": "Embree Street",
+      "at": [
+        628037.15,
+        5052716.31
+      ],
+      "kind": "house",
+      "wall": "#b1afaa",
+      "roof": "#6e7072",
+      "trim": "#f0efee",
+      "door": "#f1efed",
+      "roofShape": "hip",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
     }
   }
 }

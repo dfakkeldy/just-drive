@@ -29,6 +29,14 @@ const townBlocks = {
   cafe: [628152.08,5052701.47,24.86,11.29,25,180,4.87],
   brownOffice: [628098.75,5052670.25,16.56,11.61,45,180,3.45],
 } satisfies Record<string, Front>;
+const hiram = {
+  fireHall:[627921.54,5052784.57,28.16,20.45,145.53,180,8.62],
+  pillars:[627699.92,5053103.34,18.76,10.2,141,180,5.26],
+  whiteFlats:[627793,5053066.25,26,14.71,143,0,7.87],
+  greyFlats:[627831.45,5053087.83,23.42,18.8,56,0,8.01],
+  nearPair:[627981.28,5052792.37,15.31,10.14,144,0,5.54],
+  farPair:[627993,5052776.01,15.16,9.61,146,0,5.54],
+} satisfies Record<string, Front>;
 const neighbourhood = {
   meetingHall: [627937.16, 5052470.16, 30.24, 29.28, 45, 90, 6.15],
   blueHouse: [628241, 5052285, 10, 8, 90, 0, 2.86],
@@ -47,6 +55,9 @@ export function churchFronts(k: Kit, walls: readonly Building[], exag: number, s
 }
 export function blockFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
   return drawFronts(townBlocks,k,walls,exag,sea,observe);
+}
+export function hiramFronts(k:Kit,walls:readonly Building[],exag:number,sea:number,observe?:(b:Building)=>void) {
+  return drawFronts(hiram,k,walls,exag,sea,observe);
 }
 export function neighbourhoodFronts(k: Kit, walls: readonly Building[], exag: number, sea: number, observe?: (building: Building) => void) {
   return drawFronts(neighbourhood, k, walls, exag, sea, observe);
@@ -154,7 +165,79 @@ function drawFronts(spec: Record<string, Front>, k: Kit, walls: readonly Buildin
     observe?.(b);
     k.atFloor({ e, n, az }, sea + (floor - sea) * exag);
     drawn.push(name);
-    if (name === 'courthouse') {
+    if (name==='fireHall') {
+      // Four glazed overhead doors and a separate entrance on Hiram.
+      // Keep the piers between doors visible from the end of the block.
+      const brick=0x6d5145, ivory=0xe6e4da, steel=0xa7a6a0, dark=0x292525;
+      skin(w,h,brick);
+      panel(-2.61,3.53,21.13,4.77,.121,ivory);
+      panel(0,h-.24,w,.24,.165,steel);
+      panel(-2.61,3.53,21.3,.13,.151,steel);
+      for(const x of [-10.52,-5.28,-.04,5.2]){
+        panel(x,.01,4.84,3.49,.135,dark);
+        panel(x,.05,4.57,3.35,.151,ivory);
+        panel(x,.91,4.46,2.39,.164,0x394449);
+        for(const u of [-1.11,0,1.11])panel(x+u,.91,.087,2.39,.181,steel);
+        for(const y of [1.49,2.08,2.67])panel(x,y,4.51,.078,.192,steel);
+        if(!k.low){
+          for(const y of [.45,.86])panel(x,y,4.55,.046,.186,steel);
+          panel(x,2.11,4.42,.55,.17,0x627477);
+        }
+        for(const u of [-1.81,-.63,.63,1.81]) {
+          panel(x+u,5.53,1.02,1.61,.151,glass);
+          panel(x+u,6.17,1.06,.06,.176,ivory);
+          if(!k.low)panel(x+u,6.23,1.02,.89,.168,0x7c8993);
+        }
+      }
+      lettering('PORT HAWKESBURY FIRE DEPT',15.78,.5,.082,points=>
+        k.facet(points.map(([u,y])=>v(-2.63+u,4.24+y,.182)),0x953b35));
+      panel(10.77,3.46,4.11,4.86,.127,ivory);
+      light(10.77,3.76,1.91,5.09);
+      panel(10.77,.02,4.07,2.96,.134,dark);
+      entrance(10.77,2.18);
+      panel(10.77,2.87,4.88,.62,.271,ivory);
+      for(const x of [8.66,12.89])panel(x,0,.17,2.89,.233,steel);
+      if(!k.low)for(const x of [-13.77,8.31,13.35])panel(x,0,.133,h-.24,.171,0xbdbeba);
+    } else if(name==='whiteFlats' || name==='greyFlats') {
+      const greyBlock=name==='greyFlats', finish=greyBlock?0x909496:0xe3e4e0;
+      skin(w,h,finish);
+      panel(0,h-.16,w,.16,.173,pale);
+      for(const row of [0,1,2]) {
+        const y=.46+row*2.53;
+        for(const x of [-w*.38,w*.38])light(x,y,greyBlock?1.34:2.18,y+1.25);
+        for(const x of [-w*.175,w*.175]){
+          light(x,y,2.25,y+1.64);
+          if(greyBlock && row){
+            panel(x,y-.27,3.48,.17,.28,ink);
+            panel(x,y+.69,3.48,.094,.29,ink);
+            for(let j=-2;j<=2;j++)panel(x+j*.78,y-.22,.061,.94,.305,ink);
+          }
+        }
+      }
+      entrance(0,1.46);
+      panel(0,2.28,3.51,.14,.22,pale);
+      k.facet([v(-1.87,2.42,.221),v(1.87,2.42,.221),v(0,3.05,.221)],grey);
+    } else if(name==='nearPair' || name==='farPair') {
+      skin(w,h,0xeadfce);
+      panel(0,.01,w,2.74,.124,0x77564b);
+      for(const side of [-1,1]){
+        entrance(side*5.82);
+        light(side*2.22,.86,2.81,2.1);
+        light(side*2.22,3.52,2.81,4.81);
+        light(side*5.82,3.52,1.34,4.81);
+      }
+    } else if(name==='pillars') {
+      skin(w,h,pale);
+      for(const side of [-1,1]){
+        for(const x of [4.61,7.08]){
+          light(side*x,.52,1.54,1.68,grey);
+          light(side*x,3.31,1.54,4.75,grey);
+        }
+        for(const x of [2.94,8.66])panel(side*x,0,.19,h,.235,0xf9f8f4);
+      }
+      entrance(0,1.36);
+      light(0,3.61,1.39,4.67);
+    } else if (name === 'courthouse') {
       // The lobby is five metres left of the centre of the cream facade.
       const stone=0xe6e3d6, blue=0x345785, window=0x537898, reflection=0x84abc4;
       skin(w,h,stone);

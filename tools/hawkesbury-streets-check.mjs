@@ -11,8 +11,9 @@ import { BuildingSolids, clearBuildingsForRoads } from '../web/src/building-soli
 import { CrashSites } from '../web/src/areas/crash-sites.ts';
 import { GT_SPEC } from '../web/src/gameplay/gt.ts';
 import { ParkFixtures } from '../web/src/hawkesbury-park-fixtures.ts';
-import { PortHawkesbury } from '../web/src/port-hawkesbury.ts';
+import { Decals, PortHawkesbury } from '../web/src/port-hawkesbury.ts';
 import { streets as surveyStreets } from '../web/src/hawkesbury-survey.ts';
+import { hiramFronts } from '../web/src/hawkesbury-shopfronts.ts';
 import { townStreets } from '../web/src/hawkesbury-streets.ts';
 import { edgesAt, StreetField } from '../web/src/hawkesbury-road-field.ts';
 import { paintSiteSurface, drawnRoadBytes } from '../web/src/terrain.ts';
@@ -241,6 +242,10 @@ assert.equal(build([...pine, pine[1]]).surfaces.length, 0, 'ambiguous road match
 assert.equal(build(pine.slice(1)).surfaces.length, 0, 'missing first piece');
 assert.equal(build(pine.map(p => ({ ...p, name: 'Other' }))).surfaces.length, 0);
 assert.equal(build(pine.map(p => ({ ...p, bridge: true }))).surfaces.length, 0);
+const shortenedSpruce = build([{ id:252, name:'Spruce Street', kind:2, halfWidth:3, bridge:false,
+  pts:[[628562.4,5053794.21],[629097.31,5053808.54]] }]);
+assert.equal(shortenedSpruce.signs.length,0,'changed bend must not place the warning at the end');
+assert.ok(!shortenedSpruce.buriedServices.has(252));
 const forward = build(pine), reversed = pine.map(p => ({ ...p, pts: [...p.pts].reverse() }));
 assert.deepEqual([...forward.buriedServices],[pine[2].id],'keep overhead poles on the lower two sections');
 assert.ok(forward.surfaces.length > 0 && forward.lots.length > 0);
@@ -279,7 +284,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const connections = aimDrops(props.serviceDrops).map(d=>site.fitDrop(d,roofs));
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
-  assert.equal(routed.size,26);
+  assert.equal(routed.size,28);
   assert.deepEqual(kit.serviceLines(fitted,supports,fixes,faces,()=>false),fitted);
   assert.deepEqual(kit.serviceLines(connections,supports,fixes,faces,()=>true),connections);
   const changed = connections.map(d=>({...d,groundX:d.groundX+10}));
@@ -364,7 +369,7 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const moves = kit.movePoles(original,(plan.plan ?? plan.plans[0]).poleMoves);
   const poles = kit.addSupports(original,moves,skip);
   const added = poles.slice(original.length);
-  assert.equal(added.length,36);
+  assert.equal(added.length,38);
   assert.deepEqual(added.filter(p=>p.road===104).map(p=>p.n),[-5,-4,-3,-2,-1]);
   assert.deepEqual(poles.slice(0,original.length),original);
   assert.deepEqual(kit.addSupports(poles,moves,skip),poles,'never duplicate supports');
@@ -573,6 +578,31 @@ for (const low of [true, false]) {
   }
 }
 
+// Parking paint keeps its drape on crowned and banked pavement. The
+// six original samples on each edge are still checked on flat ground.
+{
+  const site=new PortHawkesburySite([0,0]);
+  const test=(ground,step=1.5)=>{
+    const d=new Decals(site,ground,step);
+    d.line([0,0],[9,0],.12,0xffffff);
+    const mesh=d.geometry(), count=mesh.attributes.position.count;
+    const p=mesh.attributes.position;
+    for(let i=0;i<count;i+=3){
+      const ax=p.getX(i), ay=p.getY(i), az=p.getZ(i);
+      const bx=p.getX(i+1), by=p.getY(i+1), bz=p.getZ(i+1);
+      const dx=p.getX(i+2), dy=p.getY(i+2), dz=p.getZ(i+2);
+      assert.ok((bz-az)*(dx-ax)>(bx-ax)*(dz-az),'upward parking paint');
+      assert.ok(Math.abs(ay-ground(ax,az)-.05)<.00001,'same height at each retained corner');
+      assert.ok(Number.isFinite(by+dy));
+    }
+    mesh.dispose();return count;
+  };
+  assert.equal(test((x,z)=>3+.07*x+.02*z),12,'two long quads on a slope');
+  assert.equal(test((x,z)=>x%3===0?0:.13),36,'retain each crest');
+  assert.equal(test((x,z)=>z<0?0:x%3===0?.2:.04),36,'inspect the opposite edge');
+  assert.equal(test(()=>0,3),18,'unchanged low detail spacing');
+}
+
 const land = 'data/baked/areas/pointtupper';
 if (existsSync(land + '/roads.json')) {
   const load = name => JSON.parse(readFileSync(land + '/' + name + '.json', 'utf8'));
@@ -580,6 +610,15 @@ if (existsSync(land + '/roads.json')) {
   const terrain = { heightAt: () => 3, cartRoads: false };
   for (const low of [true, false]) {
     const kit = townStreets(data.roads, village, low, origin);
+    assert.ok(kit.hedges.length>140 && kit.hedges.every(p=>p.kind===4 && p.height>0 && p.radius<1.2));
+    for(const p of kit.hedges) {
+      const surface=kit.streetFinish.surface(p.x,p.z);
+      assert.ok(!surface || surface.dist>surface.half+.4,'keep hedge roots out of the lane');
+      const root=[p.x+village[0],village[1]-p.z];
+      assert.ok(!kit.lots.some(lot=>inCemetery(root,[...lot.ring,lot.ring[0]])), 'clear hedge roots from drives at '+root);
+    }
+    const arrow=kit.signs.find(s=>s.road==='Spruce Street' && s.symbol==='turn-right');
+    assert.equal(arrow?.plaque,'DO NOT\nLITTER');
     const tip = [627962.92-village[0],village[1]-5053337.89];
     const atTip = q => q.surface(tip[0],tip[1]-10)?.kind===2 && q.surface(tip[0],tip[1]-16)===null;
     const circle = kit.sites.find(atTip);
@@ -680,7 +719,11 @@ if (existsSync(land + '/roads.json')) {
     checkFrontages(kit,village,supported,
       clearBuildingsForRoads(fitted.filter(b=>!styled.goneIds.has(b.id)), village, data.roads), place.solids);
     const spots = place.waterfront;
-    assert.equal(spots.length, 10);
+    assert.equal(spots.length, 13);
+    const spruce=spots.filter(h=>['spruce','aspen','garden'].includes(h.style));
+    assert.deepEqual(spruce.map(h=>h.style),['spruce','aspen','garden']);
+    assert.ok(!waterfrontHouses(walls.filter(b=>b.id!==1458)).some(h=>h.style==='spruce'));
+    assert.ok(!waterfrontHouses(walls.filter(b=>b.id!==1459)).some(h=>h.style==='aspen' || h.style==='garden'));
     const office = spots.filter(h=>h.style==='office');
     assert.equal(office.length,1);
     assert.ok(!waterfrontHouses(walls.filter(b=>b.id!==394)).some(h=>h.style==='office'));
@@ -706,19 +749,19 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(Math.abs(height(flatX,flatZ)-(37.54*scale+12.34))<.001);
       assert.ok(Math.abs(height(627907.8035-village[0],village[1]-5052464.5969)-(25.92*scale+10.06))<.001);
     }
-    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==84)).length,9,'skip the new flats on a changed block');
+    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==84)).length,12,'skip the new flats on a changed block');
     assert.equal(spots.filter(h=>h.style==='tower').length,1);
-    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==141)).length, 9,'no freestanding tower without the church');
+    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==141)).length, 12,'no freestanding tower without the church');
     assert.equal(spots.filter(h=>h.style==='birch').length,1);
-    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==719)).length, 9);
+    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==719)).length, 12);
     assert.deepEqual(spots.slice(-2).map(b=>b.style),['pier','utility']);
-    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==2456)).length, 8, 'leave the shore alone without a match');
-    assert.equal(place.clear.length, before[0] + 20);
+    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==2456)).length, 11, 'leave the shore alone without a match');
+    assert.equal(place.clear.length, before[0] + 26);
     assert.ok(place.solids.length > before[1]);
     assert.equal(waterfrontHouses([]).length, 0);
     const newBoxes = spots.map(h => ({ x:h.e, y:h.n, axisDeg:h.az, length:8, width:6 }));
     assert.equal(waterfrontHouses([...walls,...newBoxes]).length, 0, 'skip a later mapped roof');
-    assert.equal(waterfrontHouses([...walls,newBoxes[0]]).length, 9);
+    assert.equal(waterfrontHouses([...walls,newBoxes[0]]).length, 12);
     // Sample the actual roof corners, eaves and projections of every infill.
     const clearance=roofHeights(place.roofBoxes(),village,1.5,-.2);
     for (const h of spots) {
@@ -755,7 +798,12 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(shape.attributes.position.array.every(Number.isFinite));
       shape.dispose();
     }
-    granvilleHouses(seats, spots.filter(h=>h.style!=='flats' && h.style!=='office'), 1.5, -.2);
+    const homes = new Kit(low,village,()=>assert.fail('fixed Spruce floors'),true,low);
+    granvilleHouses(homes,spruce,1.5,-.2);
+    const parts=homes.parts.get(null), triangles=parts.reduce((sum,g)=>sum+g.attributes.position.count/3,0);
+    assert.ok(triangles>100 && triangles<(low?460:935),'Spruce houses '+triangles+' triangles');
+    for(const g of parts)g.dispose();
+    granvilleHouses(seats, spots.filter(h=>h.style!=='flats' && h.style!=='office' && !spruce.includes(h)), 1.5, -.2);
     assert.deepEqual([...seats.parts.keys()], [null]);
     const shapes = seats.parts.get(null);
     const houseTriangles=shapes.reduce((total,g) => total + g.attributes.position.count / 3, 0);
@@ -907,6 +955,15 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(g.attributes.position.array.every(Number.isFinite));
       g.dispose();
     }
+    const station = new Kit(low,village,()=>assert.fail('Hiram wall floors'),true,low), fittedIds=[];
+    const fittedHiram = hiramFronts(station,faces,1.5,-.2,b=>fittedIds.push(b.id));
+    assert.deepEqual(fittedHiram,['fireHall','pillars','whiteFlats','greyFlats','nearPair','farPair']);
+    assert.deepEqual(fittedIds,[11,1318,1341,853,1226,1225]);
+    assert.deepEqual(hiramFronts(omitted,[...faces,...faces],1,0),[]);
+    const fireParts=station.parts.get(null);
+    const fireTriangles=fireParts.reduce((n,g)=>n+g.attributes.position.count/3,0);
+    assert.ok(fireTriangles>350 && fireTriangles<(low?920:1520),'Hiram fronts '+fireTriangles+' triangles');
+    for(const g of fireParts){assert.ok(g.attributes.position.array.every(Number.isFinite));g.dispose();}
     const streetside = new Kit(low, village, () => assert.fail('anchored fronts'), true, low);
     const attached = [];
     neighbourhoodFronts(streetside, faces, 1.5, -.2, b=>attached.push(b.id));
@@ -1193,6 +1250,8 @@ if (existsSync(land + '/roads.json')) {
       const known = changed.withRoadSigns(original);
       for (const sign of original) assert.ok(known.includes(sign), 'keep the original pier sign');
     }
+    assert.equal(kit.surfaces.filter(q=>q.street==='Fire station mast').length,28);
+    assert.ok(kit.walls.some(w=>Math.hypot(w.x+village[0]-627927.4,village[1]-w.z-5052803.28)<.01));
     const barrierSides=kit.surfaces.filter(q=>q.street==='Paint Street' && q.station===284 && q.heights?.includes(-.36));
     assert.equal(barrierSides.length, 13*4, 'thirteen blocks separate the grass and the forecourt');
     for (const [i, shape] of kit.surfaces.entries()) {
@@ -1218,6 +1277,8 @@ if (existsSync(land + '/roads.json')) {
         } else if (shape.street === 'Paint Street' && shape.station===284) {
           assert.ok([.21,.33,.35,.54,2.95,3.66,3.94].some(v=>Math.abs(v-span)<1e-5));
           assert.ok([.78,3.56,5.77,5.82].includes(Math.max(...shape.heights)));
+        } else if (shape.street==='Fire station mast') {
+          assert.ok(span>.12 && span<3.7 && Math.max(...shape.heights)<=10.37);
         } else if (shape.street==='Civic Centre') {
           const high=Math.max(...shape.heights);
           if (high>5.07 && high<5.57) assert.ok(span>.04 && span<.37,'letter stroke on the school board');
@@ -1261,7 +1322,7 @@ if (existsSync(land + '/roads.json')) {
     const roads = new Roads({ ...data, roads: roadLines }, village, terrain);
     for (const plan of [kit,revised,noSydney,reversed]) {
       const signsInTown = resolveObservedSigns(roads.roads,village,true,plan.withRoadSigns(OBSERVED_ROAD_SIGNS));
-      for (const q of signsInTown.filter(q=>['Industrial Park Road','Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street'].includes(q.entry.road))) {
+      for (const q of signsInTown.filter(q=>['Embree Street','Hiram Street','Philpott Street','Spruce Street','Industrial Park Road','Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street'].includes(q.entry.road))) {
         const edge=plan.streetFinish.surface(q.x,q.z);
         const gap=edge ? edge.dist-edge.half : Infinity;
         assert.ok(gap >= .23, 'sign inside measured street '+JSON.stringify(q.entry)+' margin '+gap);

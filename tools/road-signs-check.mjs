@@ -171,6 +171,31 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
       assert.ok(ray.intersectObject(pm).length > 0, `${kind} backplate must be visible from behind`);
       probe.dispose();
     }
+    const paired = new RoadSigns(mockRoads, mockTerrain, village, false, true, [
+      { ...testEntries[0], kind:'warning', symbol:'turn-right', plaque:'DO NOT\nLITTER' },
+    ]);
+    const near=new THREE.Vector3(0,20,0);
+    paired.update(near);
+    const post = paired.placed[0];
+    const heights = () => {
+      const a=paired.group.children[0].geometry.attributes.position;
+      assert.ok(a.count === 36, 'post, warning and plaque '+a.count);
+      return Array.from({length:a.count},(_,i)=>a.getY(i));
+    };
+    const upright = heights();
+    const down = {dx:1,dz:0,angle:Math.PI/2};
+    const checkPose = expected => heights().forEach((y,i)=>assert.ok(Math.abs(y-expected[i])<1e-5));
+    paired.tip(post,down);
+    const fallen = heights();
+    assert.ok(fallen.slice(-4).every((y,i)=>y < upright.at(i-4)-.35),'plaque follows the warning');
+    paired.update(new THREE.Vector3(1500,20,0));
+    assert.equal(paired.group.children.length,0);
+    paired.update(near);
+    checkPose(fallen);
+    paired.tip(post);
+    checkPose(upright);
+    paired.dispose();
+
     const before = Array.from({ length: pos.count }, (_, i) => pos.getY(i));
     assert.ok(mesh.geometry.boundingSphere, 'initial sign bounds');
     const centerY = mesh.geometry.boundingSphere.center.y;

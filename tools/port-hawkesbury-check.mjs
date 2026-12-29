@@ -83,19 +83,21 @@ const props=read(AREA+'props.json').serviceDrops,aimed=aimDrops(props);
  // Keep the original survey for each adjusted roof and reconnect its service drop to the new wall corner.
  const refitted=site.fitRoofs([...retained]);
  const fit=refitted.filter(b=>!retained.has(b));
- assert.deepEqual(fit.map(b=>b.id).sort((a,b)=>a-b),[664,665,762,1136,1176,1294,1517,2455,2456,2859,2913,2945,2946,2950]);
+ assert.deepEqual(fit.map(b=>b.id).sort((a,b)=>a-b),[11,664,665,762,1136,1176,1218,1294,1517,2380,2455,2456,2859,2913,2945,2946,2950]);
+ const patio=fit.find(b=>b.id===1218), garage=fit.find(b=>b.id===2380);
+ assert.ok(!overlap(patio.footprint,garage.footprint),'standalone garage clears the Embree house');
  const roof=fit.find(b=>b.id===1517), surveyed=baked.find(b=>b.id===roof.id);
  assert.deepEqual([roof.site.x,roof.site.y],[surveyed.x,surveyed.y]);
  assert.equal(roof.site.id,roof.id);
  assert.ok(roof.width<surveyed.width && roof.length<surveyed.length);
  assert.ok(roof.x<surveyed.x && roof.y<surveyed.y);
  const drops=props.map(d=>site.fitDrop(d));
- assert.deepEqual(drops.filter((d,i)=>d!==props[i]).map(d=>d.building).sort((a,b)=>a-b),[664,665,762,1136,1176,1294,1517,2456,2859,2913,2946,2950]);
+ assert.deepEqual(drops.filter((d,i)=>d!==props[i]).map(d=>d.building).sort((a,b)=>a-b),[11,664,665,762,1136,1176,1294,1517,2380,2456,2859,2913,2946,2950]);
  for (const b of fit) {
    const drop=drops.find(d=>d.building===b.id), original=baked.find(v=>v.id===b.id);
    assert.deepEqual([b.site.x,b.site.y,b.site.id],[original.x,original.y,original.id]);
-   if (b.id===2455 || b.id===2945) {
-     assert.equal(drop,undefined,'no connection on the two detached garages');
+   if (b.id===1218 || b.id===2455 || b.id===2945) {
+     assert.equal(drop,undefined,'no drop recorded for this building');
      continue;
    }
    assert.ok(b.footprint.some(([x,y])=>Math.hypot(drop.x-x,drop.y-y)<.001));

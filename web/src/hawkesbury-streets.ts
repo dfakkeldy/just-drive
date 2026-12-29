@@ -1,3 +1,4 @@
+import type { PlantedTree } from './trees';
 import type { Road } from './roads';
 import type { Building } from './buildings';
 import observed from './observed-signals.json';
@@ -17,7 +18,7 @@ import { StreetField, edgesAt } from './hawkesbury-road-field';
 import { addSupports, collectSpans, serviceLines, type Span } from './hawkesbury-poles';
 import { recreationGrounds } from './hawkesbury-recreation';
 import { pineRidgeField } from './hawkesbury-ball-field';
-import { cornerBoards, roadsideWalls } from './hawkesbury-verges';
+import { stationMast, cornerBoards, roadsideWalls } from './hawkesbury-verges';
 import { pierCrossing } from './hawkesbury-pier';
 import { supplyCourt } from './hawkesbury-court';
 import { sydneyStops } from './hawkesbury-harbour';
@@ -63,6 +64,11 @@ function matchPieces(street: Street, roads: readonly Road[]) {
       if (next.length !== 1) return;
       pieces.push(next[0]);
     }
+  }
+  if (street.surveyedLength !== undefined) {
+    let length = 0;
+    for (const {pts} of pieces) for (let i=1; i<pts.length; i++) length += dist(pts[i-1],pts[i]);
+    if (!(Math.abs(length - street.surveyedLength) < 1)) return;
   }
   return pieces;
 }
@@ -142,6 +148,7 @@ function streetTrees(plants: Planting[], origin: readonly [number, number], clea
 
 export function townStreets(source: readonly Road[], village: readonly [number, number], low: boolean, origin: readonly [number, number], buildings: readonly Building[] = []) {
   const lots: LotPaint[] = [], sites: Site[] = [], surfaces: PaintShape[] = [], signs: ObservedRoadSign[] = [];
+  const hedges: PlantedTree[] = [];
   const lamps: Lamp[] = [], trees: Planting[] = [], buriedServices = new Set<number>();
   const corner = sydneyCorner(source,village);
   const bend = reevesBend(source,village);
@@ -152,6 +159,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const shoulders = new Map<number, NonNullable<Road['railEdges']>>();
   let highwayPole: ((e: number, n: number, road: number) => boolean) | undefined;
   const atPier = new Map<string, Point>();
+  const refitted = new Map<string, Point>();
   const hasSydney = !!corner || !!matchPieces(sydney,source);
   const roads = corner || bend ? source.map(r => r === corner?.road ? corner.updated :
     r === bend?.road ? bend.updated : r) : source;
@@ -276,6 +284,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         : l + (r - l) * (offset + 3) / 6;
       return point(s, right);
     }
+    if (street.name==='Philpott Street') refitted.set('627701.93,5052965.92',at(412.4,-3.93));
     if (street.name === 'MacSween Street') {
       if (pierCrossing(roads, onLine, surfaces, lots, low, village, walls)) {
         // Keep the crossbucks, stop and warning off the wider pavement.
@@ -388,6 +397,23 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     collectSpans(spans, street, point);
     for (const [e, n, m, x] of street.poles ?? []) sidePoles.push([[e, n], point(m, x)]);
+    // Keep a continuous hedge on the grade, with separate openings at
+    // the drives. Use the game's low shrubs, including their winter shape.
+    for(const [from,to,side,setback,height] of street.hedges ?? []) {
+      if(from<0 || to>end || to<=from)continue;
+      const count=Math.ceil((to-from)/.92);
+      for(let j=0;j<count;j++) {
+        const m=from+(j+.5)*(to-from)/count;
+        const seed=(Math.round(from*33)+j*73)%256;
+        // Fill the base between adjacent crowns, especially on a bank.
+        for(const lower of [false,true]){
+          const [e,n]=point(m+(lower ? .31 : 0),side*(setback+seed/1600+(lower ? .16 : 0)));
+          hedges.push({x:e-village[0],z:village[1]-n,kind:4,seed:lower?(seed+41)%256:seed,
+            radius:.91+seed*.00061,height:lower ? height*.86 : height*1.27,
+            colour:seed%3===0 ? 0x648148 : 0x51723c});
+        }
+      }
+    }
     roadsideWalls(street, end, point, village, surfaces, walls, low);
     if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
       cornerBoards(village, surfaces, walls, low);
@@ -443,7 +469,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (const [m, travel, kind, offset, text, symbol, colour] of approach ? posts.concat(approach.signs) : posts) {
       const a = onLine(m - travel), b = onLine(m + travel);
       const bearing = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360;
-      signs.push({ road: street.name, at: at(m, travel * offset), bearing, side: 1, kind, exact: true, text, symbol, colour });
+      const plaque=street.name==='Spruce Street' && symbol==='turn-right' ? 'DO NOT\nLITTER' : undefined;
+      signs.push({ road: street.name, at: at(m, travel * offset), bearing, side: 1, kind, exact: true,
+        text, symbol, colour, ...(plaque ? {plaque} : {}) });
     }
     let start = 0;
     for (const piece of pieces) {
@@ -713,6 +741,13 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       signals.set('reeves-pitt',{...observed.junctions['reeves-pitt'],stopBars:bars,
         exit:civic ? {...civic.bar,road:civic.mouth,phase:1} : undefined});
     }
+    if (street.name==='Hiram Street') {
+      stationMast(village,surfaces,walls);
+      // Lines along the two edges of the truck apron run toward the
+      // outside piers. Stop short of the drain and sidewalk.
+      const apron = (m:number,x:number) => point(m,x+.022*(m-411));
+      for (const m of [402.79,423.98]) band(m-.059,m+.059,5.74,20.8,'yellow',0,apron);
+    }
     if (street.name === 'Industrial Park Road') {
       industrialApproach(point,band,arrow,!!overpasses);
       stopBar(664.34,1,1.04,9.27,trunkJunction);
@@ -832,9 +867,11 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     // The waterfront park does not have a stop in the through lane. Keep
     // the two signs on Prince. At wider intersections, place the posts on
     // the verge using the survey instead of the old three-metre offset.
-    if (!granville && !atPier.size && !highwayPosts.size) return [...known, ...signs];
+    if (!granville && !atPier.size && !highwayPosts.size && !refitted.size && !overpasses) return [...known, ...signs];
     const adjusted: ObservedRoadSign[] = [];
     for (const entry of known) {
+      const fitted=refitted.get(entry.at.join(','));
+      if (fitted) { adjusted.push({...entry,at:fitted,exact:true}); continue; }
       if (overpasses && entry.road==='Industrial Park Road') {
         const replacement = overpasses.sign(entry);
         if (replacement) { adjusted.push(replacement); continue; }
@@ -904,7 +941,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const result=extend(poles,moves,skip);
     return overpasses ? overpasses.wire(result,moves,skip) : result;
   };
-  return { recreation, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  return { recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!highwayPole?.(e,n,road),
     bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };

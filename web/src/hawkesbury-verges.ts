@@ -57,6 +57,33 @@ export function roadsideWalls(street: Street, length: number, point: Projection,
   }
 }
 
+// Single flagstaff on the grassy edge of the fire department apron.
+// Both the stem and its solid follow the measured foot, independently
+// of the building model or the terrain exaggeration.
+export function stationMast(village:readonly [number,number], paint:PaintShape[], solids:Solid[]) {
+  const e=627927.4,n=5052803.28;
+  solids.push({x:e-village[0],z:village[1]-n,half:.1,halfWidth:.1,heading:0});
+  const silver=[.46,.49,.52] as const, crimson=[.64,.045,.033] as const;
+  const strand=(a:Point,b:Point,lo:number,hi:number,tint:PaintShape['tint'],slant=0)=>{
+    for(const [left,right] of [[a,b],[b,a]]){
+      const x=left===a?0:slant, y=right===a?0:slant;
+      paint.push({street:'Fire station mast',station:0,baseEnd:1,colour:'white',tint,
+        points:[left,right,right,left],heights:[lo+x,lo+y,hi+y,hi+x]});
+    }
+  };
+  const post:Point[]=[[e-.073,n-.073],[e-.073,n+.073],[e+.073,n+.073],[e+.073,n-.073]];
+  for(let i=0;i<4;i++)strand(post[i],post[(i+1)%4],-.24,10.37,silver);
+  const arm=(x:number):Point=>[e-.83*x,n+.56*x];
+  strand(arm(-1.83),arm(1.83),6.68,6.73,silver);
+  // A short fold in each hanging flag leaves the silver stays visible.
+  for(const [x,d,top,colour] of [[0,-1,10.17,crimson],[-1.68,-1,6.58,[.05,.15,.5]],[1.68,1,6.58,[.056,.36,.115]]] as const){
+    const a=arm(x),b=arm(x+d*.38),c=arm(x+d*.65);
+    strand(a,b,top-.86,top,colour,-.22);
+    strand(b,c,top-1.08,top-.22,white,-.22);
+    strand(c,arm(x+d*.85),top-1.3,top-.44,colour,-.13);
+  }
+}
+
 // Short, red board fence above the corner at Sydney. The bottom follows
 // the bank. One continuous solid keeps cars out of the spaces between boards.
 export function cornerBoards(village: readonly [number,number], paint: PaintShape[], solids: Solid[], low: boolean) {

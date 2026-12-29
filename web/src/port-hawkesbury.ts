@@ -16,7 +16,7 @@ import { granvilleFronts } from './hawkesbury-granville-fronts';
 import { granvilleHouses } from './hawkesbury-waterfront';
 import type { Facing } from './areas/wall-opening';
 import { measureFronts } from './hawkesbury-facings';
-import { churchFronts, neighbourhoodFronts, campusFronts, blockFronts, reevesFronts } from './hawkesbury-shopfronts';
+import { hiramFronts, churchFronts, neighbourhoodFronts, campusFronts, blockFronts, reevesFronts } from './hawkesbury-shopfronts';
 import type { Building } from './buildings';
 import { ParkedVehicles, bakeParked, parkedMatrix, parkedSolid, pushOut, type Parked, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -102,13 +102,13 @@ function materials(low: boolean): Map<Tex | null, THREE.MeshLambertMaterial> {
 }
 
 // ---- ground decals: lot paint and pads, draped on the land in world coordinates ------------------------------------
-class Decals {
+export class Decals {
   private pos: number[] = [];
   private col: number[] = [];
-  /** `step`: the longest piece of a draped stripe (LOW drapes in longer pieces). */
+  /** Sample spacing for a draped stripe. LOW samples at longer intervals. */
   constructor(private site: PortHawkesburySite, private groundAt: (x: number, z: number) => number, private step = 1.5) {}
-  /** A convex quad of map points, cut into cells of at most `step` metres and lifted `lift` above the land. */
-  quad(q: P2[], color: number, lift: number, step = 1.5): void {
+  /** A convex quad sampled every `step` metres and lifted `lift` above the land. */
+  quad(q: P2[], color: number, lift: number, step = 1.5, stripe = false): void {
     const c = new THREE.Color(color), w = q.map(([e, n]) => this.site.world(e, n));
     const nu = Math.max(1, Math.ceil(Math.max(Math.hypot(w[1].x - w[0].x, w[1].z - w[0].z), Math.hypot(w[2].x - w[3].x, w[2].z - w[3].z)) / step));
     const nv = Math.max(1, Math.ceil(Math.max(Math.hypot(w[3].x - w[0].x, w[3].z - w[0].z), Math.hypot(w[2].x - w[1].x, w[2].z - w[1].z)) / step));
@@ -119,18 +119,36 @@ class Decals {
     };
     const grid: number[][][] = [];
     for (let i = 0; i <= nu; i++) { grid.push([]); for (let k = 0; k <= nv; k++) grid[i].push(P(i / nu, k / nv)); }
-    for (let i = 0; i < nu; i++) for (let k = 0; k < nv; k++) {
-      const a = grid[i][k], b = grid[i + 1][k], d = grid[i + 1][k + 1], e = grid[i][k + 1];
-      // Wound so the face looks up whichever way the quad was given.
-      const up = (b[0] - a[0]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[0] - a[0]) < 0;
-      for (const p of up ? [a, b, d, a, d, e] : [a, d, b, a, e, d]) { this.pos.push(p[0], p[1], p[2]); this.col.push(c.r, c.g, c.b); }
+    // Combine only straight parking stripes, never a pad. Check both
+    // ends of every cross section against the same plane. Both the old
+    // and new triangles then stay within 5 mm of it, less than 1 cm
+    // apart even where the slope changes across the stripe.
+    const flat = (i:number, j:number) => {
+      const start=grid[i], end=grid[j];
+      const rise=start[1][1]-start[0][1];
+      for(let n=i+1;n<=j;n++) {
+        const y=start[0][1]+(end[0][1]-start[0][1])*(n-i)/(j-i);
+        if(Math.abs(grid[n][0][1]-y)>.005 || Math.abs(grid[n][1][1]-y-rise)>.005) return false;
+      }
+      return true;
+    };
+    for (let i = 0; i < nu;) {
+      let j=i+1;
+      if(stripe && nv===1 && step<=1.5) while(j<nu && j-i<3 && flat(i,j+1))j++;
+      for (let k = 0; k < nv; k++) {
+        const a = grid[i][k], b = grid[j][k], d = grid[j][k + 1], e = grid[i][k + 1];
+        // Wound so the face looks up whichever way the quad was given.
+        const up = (b[0] - a[0]) * (e[2] - a[2]) - (b[2] - a[2]) * (e[0] - a[0]) < 0;
+        for (const p of up ? [a, b, d, a, d, e] : [a, d, b, a, e, d]) { this.pos.push(p[0], p[1], p[2]); this.col.push(c.r, c.g, c.b); }
+      }
+      i=j;
     }
   }
   /** A painted stripe from a to b (map points), `width` wide. */
   line(a: P2, b: P2, width: number, color: number, lift = 0.05): void {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 0.01) return;
     const nx = -(b[1] - a[1]) / len * width / 2, ny = (b[0] - a[0]) / len * width / 2;
-    this.quad([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]], color, lift, this.step);
+    this.quad([[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]], color, lift, this.step, true);
   }
   geometry(): THREE.BufferGeometry | null {
     if (!this.pos.length) return null;
@@ -713,6 +731,7 @@ export class PortHawkesbury implements HandBuiltPlace {
     const east: Kit = new SiteKit(low, site.village, () => 0, this.winter, low);
     const westFaces = measureFronts(west, mark => {
       reevesFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
+      hiramFronts(west,walls,terrain.exag,terrain.seaLevel,mark);
       blockFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
       campusFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
       neighbourhoodFronts(west, walls, terrain.exag, terrain.seaLevel, mark);

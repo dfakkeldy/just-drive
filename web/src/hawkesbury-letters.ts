@@ -3,6 +3,8 @@ import type { Point } from './hawkesbury-survey';
 // Straight strokes in an eight by six grid. Widths are in the local wall
 // frame. From the back of a roadside board the baseline runs the other way.
 const strokes: Record<string,string> = {
+  B:'0006 0666 6685 8584 8463 6303 6382 8281 8160 6000',
+  K:'0006 0386 0380', P:'0006 0686 8683 8303',
   A:'0046 4680 2363', C:'8606 0600 0080', D:'0006 0666 6684 8482 8260 6000',
   E:'8606 0600 0080 0363', F:'8606 0600 0363', H:'0006 8086 0383', I:'4640',
   L:'0600 0080', M:'0006 0643 4386 8680', N:'0006 0680 8086', O:'0006 0686 8680 8000',

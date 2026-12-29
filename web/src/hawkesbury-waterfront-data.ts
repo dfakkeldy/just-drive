@@ -3,7 +3,7 @@ import type { Site } from './terrain';
 import type { PhPlace } from './port-hawkesbury-site';
 
 interface House extends PhPlace {
-  style: 'bay' | 'gable' | 'store' | 'hill' | 'pier' | 'utility' | 'birch' | 'tower' | 'flats' | 'office';
+  style: 'bay' | 'gable' | 'store' | 'hill' | 'pier' | 'utility' | 'birch' | 'tower' | 'flats' | 'office' | 'spruce' | 'aspen' | 'garden';
   /** The high corner of the site and the lowest point at the back of the foundation. */
   floor: number; bottom: number;
 }
@@ -24,6 +24,12 @@ const infill: House[] = [
     rects: [[-9.45,9.45,-21.5,0],[-9.45,-6.21,0,1.72],[6.21,9.45,0,1.72]], replaces: [] },
   { style: 'office', e:628844.07, n:5052526.04, az:250, floor:37.16, bottom:35.93,
     rects: [[-12.52,12.52,-7.67,7.67],[-2.35,2.35,7.67,9.12]], replaces: [] },
+  { style:'spruce', e:628588.43, n:5053751.66, az:300, floor:50.59, bottom:48.69,
+    rects:[[-7.58,7.58,-4.65,4.65],[-3.65,3.67,4.65,6.41],[-1.65,1.65,6.41,7.68]], replaces:[] },
+  { style:'aspen', e:628739.04, n:5053731.19, az:211.4, floor:53.14, bottom:51.98,
+    rects:[[-11.92,11.92,-6.04,6.04],[-11.92,-6.51,6.04,7.28]], replaces:[] },
+  { style:'garden', e:628761.01, n:5053737.04, az:211.4, floor:52.95, bottom:52.36,
+    rects:[[-4.22,4.22,-2.62,2.62]], replaces:[] },
   { style: 'pier', e: 627487.65, n: 5052560.94, az: 323, floor: 2.63, bottom: 2.15,
     rects: [[-2, 2, -1.45, 1.45]], replaces: [] },
   { style: 'utility', e: 627520.3, n: 5052561.57, az: 145, floor: 3.41, bottom: 3.02,
@@ -34,6 +40,8 @@ const infill: House[] = [
  * house on a newer survey that already supplies the missing roof. */
 export function waterfrontHouses(walls: readonly Building[]) {
   const anchor = (x: number, y: number) => walls.some(b => Math.hypot(b.x - x, b.y - y) < .5);
+  const spruce = anchor(628565.24,5053836.47) && anchor(628651.08,5053775.39);
+  const aspen = anchor(628690.08,5053754.73) && anchor(628693.68,5053687.59);
   const pier = anchor(627432, 5052760.25) && anchor(627503.84, 5052678.83);
   const slope = anchor(627830.32, 5052301.33) && anchor(627891.31, 5052266.19);
   const crossing = anchor(627513.81,5052615.76) && anchor(627480.34,5052537.01);
@@ -42,7 +50,8 @@ export function waterfrontHouses(walls: readonly Building[]) {
   const office = anchor(628821.04,5052487.48) && anchor(628823.89,5052571.22);
   const flats = anchor(628257.97,5053010.49) && anchor(628497.1,5052893.73);
   return infill.filter(h => {
-    const block = h.style === 'office' ? office : h.style === 'flats' ? flats : h.style === 'tower' ? church : h.style === 'birch' ? corner : h.style === 'pier' || h.style === 'utility' ? crossing
+    const block = h.style==='spruce' ? spruce : h.style==='aspen' || h.style==='garden' ? aspen :
+      h.style === 'office' ? office : h.style === 'flats' ? flats : h.style === 'tower' ? church : h.style === 'birch' ? corner : h.style === 'pier' || h.style === 'utility' ? crossing
       : h.style === 'bay' || h.style === 'gable' ? pier : slope;
     if (!block) return false;
     const a = h.az * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
