@@ -5,7 +5,7 @@ import { TradeBuildings } from './hawkesbury-trades';
 import type { Parked, Pushable, Solid } from './parked';
 import { strips } from './site-solids';
 import { seeded } from './site-kit';
-import { apartmentCourt, waterfrontHouses } from './hawkesbury-waterfront-data';
+import { apartmentCourt, macleanPair, waterfrontHouses } from './hawkesbury-waterfront-data';
 import { plazaAisle } from './hawkesbury-entrances';
 export { townStreets } from './hawkesbury-streets';
 
@@ -649,13 +649,20 @@ const setbacks = [
   // Fit the single-storey roof directly below it to the street side.
   { x:629698.85, y:5053280.23, l:10.9, w:8.12, bearing:56, kind:'house',
     e:629690.14, n:5053279.18, az:96.84, length:14.12, width:8.7, corner:3, bottom:56.84 },
+  macleanPair,
+  // A tree canopy and a narrow lower wing pulled these boxes away
+  // from the long ridges, toward the drive and the lane.
+  { x:627489.68, y:5053607.14, l:16.07, w:14.15, bearing:146, kind:'house',
+    e:627485.66, n:5053603.76, az:146, length:13.71, width:9.07, corner:0, bottom:6.08 },
+  { x:627224.04, y:5053648.17, l:19.79, w:9.95, bearing:34, kind:'house',
+    e:627220.02, n:5053645.76, az:34, length:19.65, width:9.87, corner:0, bottom:8.77 },
 ] as const;
 
-function refitRoof(b: Building): Building {
+function refitRoof(b: Building, pairedGarage: boolean): Building {
   if (b.site || b.buildingId !== undefined || b.shape) return b;
   const roof = setbacks.find(r => b.kind===r.kind && Math.hypot(b.x-r.x,b.y-r.y)<.25 &&
     Math.abs(b.width-r.w)<.05 && Math.abs(b.length-r.l)<.05 && Math.abs(b.axisDeg-r.bearing)<.1);
-  if (!roof) return b;
+  if (!roof || (roof===macleanPair && !pairedGarage)) return b;
   const {length,width} = roof;
   const footprint = [[1,-1],[-1,-1],[-1,1],[1,1]].map(([u,v]) => toMap(roof,u*length/2,v*width/2));
   const base = 'bottom' in roof ? Math.min(b.foundationGround ?? b.ground,roof.bottom) : b.foundationGround;
@@ -678,7 +685,7 @@ export class PortHawkesburySite {
    * infill meshes. A newer surveyed building can replace any one of them. */
   roofBoxes() {
     const tops = { bay: 7.21, gable: 8.35, store: 9.39, hill: 8.23, birch: 5.42,
-      tower: 10.06, flats: 12.34, office: 6.71, spruce: 5.98, aspen: 6.44, garden: 3.55, pier: 3.795, utility: 3.66 };
+      tower: 10.06, flats: 12.34, office: 6.71, spruce: 5.98, aspen: 6.44, garden: 3.55, maclean: 8.36, tupper: 5.78, doubleGarage: 4.79, pier: 3.795, utility: 3.66 };
     return this.waterfront.flatMap(h => h.rects.map(([left,right,back,front]) => {
       const [x, y] = toMap(h, (left + right) / 2, (back + front) / 2);
       const ridge = tops[h.style];
@@ -699,8 +706,9 @@ export class PortHawkesburySite {
       }
     }
     this.relocated.clear();
+    const pairedGarage=this.waterfront.some(h=>h.style==='doubleGarage');
     return fitBuildingCentre(list).map(b => {
-      const fit = refitRoof(b);
+      const fit = refitRoof(b,pairedGarage);
       if (fit.site) {
         const roof = setbacks.find(r => r.e===fit.x && r.n===fit.y);
         if (roof) this.relocated.set(b.id, { building:fit, point:fit.footprint[roof.corner] });
