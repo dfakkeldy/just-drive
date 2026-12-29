@@ -25,6 +25,12 @@ export interface Road {
   railway?: string | boolean;
   tags?: { railway?: string | boolean };
   kind: number;          // 1 highway, 2 paved, 3 gravel, 4 track, 5 rail trail
+  /** Start in the mapped direction (1), the reverse (-1), or skip a closed or ambiguous piece (0). */
+  startDirection?: -1 | 0 | 1;
+  /** Range of road vertices still open to driving after a partial closure. */
+  openRange?: readonly [start: number, end: number];
+  /** Optional route for two carriageways with separate decks. Keep the physical surfaces. */
+  tourRoute?: false | { pts: [number, number][]; throughLanes?: import('./through-lanes').ThroughLanes };
   throughLanes?: import('./through-lanes').ThroughLanes;
   turnLanes?: import('./through-lanes').ThroughLanes;
   /** Metres from the centre for a barrier outside a walk, by side of the surveyed line. */
@@ -108,6 +114,8 @@ export class Roads {
     for (const r of data.roads) {
       if (terrain.cartRoads && (r.kind === 5 || r.modernOnly)) continue;
       const road: Road = { ...r, halfWidth: terrain.cartRoads ? eraRoadHalf(r.kind, r.halfWidth) : r.halfWidth, pts: r.pts.map(([e, n]) => [e - village[0], village[1] - n]) };
+      if (!terrain.cartRoads && r.openRange) road.pts = road.pts.slice(...r.openRange);
+      if (r.tourRoute) road.tourRoute = { ...r.tourRoute, pts: r.tourRoute.pts.map(([e,n])=>[e-village[0],village[1]-n]) };
       this.roads.push(road);
       this.maxHalfWidth = Math.max(this.maxHalfWidth, road.halfWidth);
       // The old through road keeps its normal half width for most of

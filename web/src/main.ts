@@ -1423,15 +1423,18 @@ if (mainLamps) lights.unshift(mainLamps);
 for (const cluster of lights) scene.add(cluster.group);
 const parkFixtures = townStreets?.recreation?.fixtures;
 const playArea = townStreets?.play;
+const barriers = townStreets?.barriers;
+if (barriers) scene.add(barriers.group);
 const unityGate = townStreets?.gate;
 if (unityGate) scene.add(unityGate.group);
 if (parkFixtures) scene.add(parkFixtures.group);
 if (playArea) scene.add(playArea.group);
-const streetLanterns = lights.length || parkFixtures || playArea || unityGate ? {
+const streetLanterns = lights.length || parkFixtures || playArea || unityGate || barriers ? {
   update(position: THREE.Vector3) {
     for (const cluster of lights) cluster.update(position);
     parkFixtures?.update(position, terrain);
     playArea?.update(position, terrain);
+    barriers?.update(position, terrain, roads);
     unityGate?.update(position, vehicle, terrain);
   },
 } : null;

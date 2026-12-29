@@ -34,6 +34,7 @@ export function readTour(params: URLSearchParams): TourConfig | null {
 }
 
 export interface TourRoad {
+  readonly tourRoute?: false | { pts: readonly (readonly [number, number])[]; throughLanes?: ThroughLanes };
   readonly throughLanes?: ThroughLanes;
   readonly turnLanes?: ThroughLanes;
   readonly id: number; readonly name: string | null; readonly kind: number; readonly halfWidth: number;
@@ -109,7 +110,9 @@ export function buildTourGraph(
     const cum = cumLen(pts), len = cum[cum.length - 1];
     if (len >= MIN_EDGE_LEN) pieces.push({ road, pts, start, cum, len, box: bbox(pts), splits: [0, len] });
   };
-  for (const r of roads) {
+  for (const source of roads) {
+    if (source.tourRoute===false) continue;
+    const r=source.tourRoute ? { ...source, ...source.tourRoute } : source;
     if (r.kind < 1 || r.kind > 3 || r.halfWidth < minW || r.pts.length < 2 || ONE_WAY.test(r.name ?? '')) continue;
     if (!bounds) { pushRun(r, r.pts.map(([x, z]) => [x, z])); continue; }
     let cur: [number, number][] = [];

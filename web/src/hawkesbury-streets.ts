@@ -10,6 +10,8 @@ import type { Road } from './roads';
 import type { Building } from './buildings';
 import observed from './observed-signals.json';
 import { industrialOverpasses } from './hawkesbury-overpasses';
+import { ShoreBarriers } from './hawkesbury-closures';
+import { granvilleLink } from './hawkesbury-inlet';
 import { reevesLights } from './hawkesbury-reeves-lights';
 import { trunkFour, oneOhFour, exitRamp, industrialApproach, throughLanes } from './hawkesbury-highway';
 import { civicEntrance } from './hawkesbury-civic';
@@ -986,6 +988,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     && r.pts.length >= 2 && approachEnds.every(end => Math.min(dist(end, r.pts[0]), dist(end, r.pts.at(-1)!)) < 1));
   if (crossing.length === 1 && approachEnds.every(end => roads.some(r => widths.has(r.id)
     && (dist(end, r.pts[0]) < 1 || dist(end, r.pts.at(-1)!) < 1)))) widths.set(crossing[0].id, 7.55);
+  const link = granville && widths.has(crossing[0]?.id)
+    ? granvilleLink(roads,village,field,surfaces,signs,walls,sidePoles,buildings) : undefined;
+  const barriers = link ? new ShoreBarriers(village,low,walls,link.bar) : undefined;
   const trunkLights = reevesLights(roads,field,surfaces,lots,signs,trunkJunction);
   if (trunkLights) {
     surfaces.push(...trunkPaint);
@@ -1075,6 +1080,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const railEdges = shoulders.get(lines[i].id);
       if (railEdges) lines[i] = { ...lines[i], railEdges, throughLanes:lanes.get(lines[i].id), turnLanes:turnLanes.get(lines[i].id) };
       if (overpasses) lines[i] = overpasses.fit(lines[i]);
+      if (link && lines[i].id===link.closed) lines[i] = {...lines[i],openRange:link.access};
+      const route = link?.drivers.get(lines[i].id);
+      if (route!==undefined) lines[i] = { ...lines[i], tourRoute:route,
+        startDirection:link?.directions.get(lines[i].id) };
       const road = lines[i], spans = rails.get(road.id);
       if (!spans) continue;
       const railOffset = { ...road.railOffset }, guardrailRuns = [...(road.guardrailRuns ?? [])];
@@ -1096,7 +1105,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const result=extend(poles,moves,skip);
     return overpasses ? overpasses.wire(result,moves,skip) : result;
   };
-  return { gate, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  return { barriers, gate, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!highwayPole?.(e,n,road),
     bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };
