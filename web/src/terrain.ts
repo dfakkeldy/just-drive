@@ -209,7 +209,7 @@ export interface SiteSurface {
   curb?: boolean;
   wornAsphalt?: boolean;
   /** Original residential segment, before moving and resurfacing it. */
-  bakedStreetKind?: 2 | 3;
+  bakedStreetKind?: 2 | 3 | 4;
   bakedStreetDistance?: number;
   /** Beyond the new edge and shoulder, touch only samples of the old street. */
   matchBakedOnly?: boolean;
@@ -330,7 +330,7 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
         // Retire only our old road and shoulder. Other widths, flags or signed
         // distances indicate a connecting street or a previous site edit.
         const distance = f.bakedStreetDistance;
-        const original = f.bakedStreetKind, half = original === 3 ? 2.6 : 3;
+        const original = f.bakedStreetKind, half = original === 4 ? 1.5 : original === 3 ? 2.6 : 3;
         if (distance === undefined || flags !== original || road[k + 1] !== Math.round(half / wScale) ||
             Math.abs((road[k] - zero) * dScale - distance) > dScale * .501) return;
       }

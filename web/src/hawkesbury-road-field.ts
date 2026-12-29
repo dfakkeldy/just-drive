@@ -11,9 +11,9 @@ export type Profile = {
   trackBed?: boolean;
   plain?: boolean;
   plainFrom?: number;
-  /** Kind of the original residential segment. Gravel and asphalt
+  /** Kind of the original segment. Tracks, gravel and asphalt
    * have different widths in the installed distance field. */
-  refit?: 2 | 3;
+  refit?: 2 | 3 | 4;
 };
 type Segment = {
   x: number; z: number; dx: number; dz: number; len: number;

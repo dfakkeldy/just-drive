@@ -1284,7 +1284,68 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
   }
 }
 
+function checkWilson(kit,data,village,low,origin) {
+  const verify=(fit,rows)=>{
+    const edits=rows.slice();
+    fit.applyToRoads(edits);
+    const net=new Roads({...data,roads:edits},village,{heightAt:()=>3,cartRoads:false});
+    const entries=fit.withRoadSigns(OBSERVED_ROAD_SIGNS);
+    const stops=resolveObservedSigns(net.roads,village,true,entries).filter(s=>s.entry.kind==='stop');
+    const named=net.roads.find(r=>r.id===277);
+    const access=net.roads.find(r=>r.id===928);
+    for(const r of [access,named]){
+      const placed=stops.filter(s=>s.roadId===r.id);
+      assert.equal(placed.length,1);
+      const {x,z}=placed[0], asphalt=fit.streetFinish.surface(x,z);
+      assert.ok(!asphalt || asphalt.dist>asphalt.half+.5);
+      assert.equal(r.kind,4,'keep the track out of ordinary traffic');
+    }
+    assert.equal(access.name,null);
+    const bare=stops.find(s=>s.roadId===928).entry;
+    for(const missing of [net.roads.filter(r=>r!==access),[...net.roads,access],[{...access,name:'Reeves Street'}]]){
+      assert.equal(resolveObservedSigns(missing,village,true,[bare]).length,0);
+    }
+    assert.equal(resolveObservedSigns(net.roads,village,false,[bare]).length,0);
+    assert.equal(resolveObservedSigns(net.roads,village,true,[{...bare,exact:false}]).length,0);
+    assert.equal(fit.surfaces.filter(q=>q.street==='Reeves access gates').length,80);
+    for(const [e,n] of [[626664.72,5054233.73],[626701.19,5054261.32],[626669.84,5054200.75],
+        [626694.99,5054213.76],[626716.17,5054223.54],[626725.03,5054227.05]]){
+      const x=e-village[0], z=village[1]-n;
+      const h=fit.streetFinish.surface(x,z);
+      assert.ok(h && h.kind===2 && h.half-h.dist>1.2,'lane at '+[e,n]);
+    }
+    const [e,n]=data.roads.find(r=>r.id===277).pts[49];
+    assert.equal(fit.streetFinish.surface(e-village[0],village[1]-n),null,'leave Wilson beyond the bend alone');
+    for(const [e,n] of [[626664.72,5054233.73],[626668.42,5054232.07]]){
+      assert.equal(net.nameAt(e-village[0],village[1]-n),'Wilson Drive');
+    }
+    // The signed road texture may only clear the old track on its own side.
+    const test={kind:2,half:3.25,dist:4,curb:false,replaceRoad:true,matchBakedOnly:true,
+      signedDist:4,bakedStreetKind:4,bakedStreetDistance:-1.3};
+    for(const [delta,half,flags] of [[-13,30,4],[13,30,4],[-13,31,4],[-13,30,3],[-13,30,36]]){
+      const bytes=new Uint8Array([128+delta,half,flags,0]),before=bytes.slice();
+      paintSiteSurface(bytes,0,test,128,.1,.05);
+      if(delta===-13 && half===30 && flags===4)assert.equal(bytes[2],2);
+      else assert.deepEqual(bytes,before);
+    }
+  };
+  verify(kit,data.roads);
+  const ids=[277,928];
+  const rev=data.roads.map(r=>ids.includes(r.id)?{...r,pts:[...r.pts].reverse()}:r);
+  verify(townStreets(rev,village,low,origin),rev);
+  const lane=data.roads.find(r=>r.id===928);
+  for(const variation of [{name:'new'},{kind:2},{halfWidth:1.56},{washboard:true},
+      {pts:lane.pts.map(([x,y],i)=>i===6?[x+.12,y]:[x,y])}]) {
+    const old=data.roads.map(r=>r===lane ? {...r,...variation}:r);
+    const plan=townStreets(old,village,low,origin);plan.applyToRoads(old);
+    assert.ok(!plan.signs.some(q=>q.unnamedRoad===928 || q.road==='Wilson Drive'));
+    assert.ok(!plan.surfaces.some(q=>q.street==='Reeves access gates'));
+    assert.equal(old.find(r=>r.id===277).railEdges,undefined);
+  }
+}
+
 async function checkUpperRoads(kit,data,load,village,low,origin) {
+  checkWilson(kit,data,village,low,origin);
   const lined=data.roads.slice();kit.applyToRoads(lined);
   const street=id=>lined.find(r=>r.id===id);
   const hill=street(19), west=street(96), end=roadLength(west);
@@ -1364,6 +1425,13 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
   });
   townStreets(bend,village,low,origin).applyToRoads(bend);
   assert.equal(bend.find(r=>r.id===96).railContinuation,undefined);
+  // Keep the measured terminal inside the flare if the very start of
+  // Highway 4 changes length but all the town end vertices stay put.
+  const longer=data.roads.map(r=>r.id!==96 ? r : {...r,pts:r.pts.map(([x,y],i)=>
+    i===32 ? [x+.23,y+.37] : [x,y])});
+  assert.ok(roadLength(longer.find(r=>r.id===96))>end+.01);
+  townStreets(longer,village,low,origin).applyToRoads(longer);
+  for(const id of [96,235])assert.equal(longer.find(r=>r.id===id).railContinuation,undefined);
   for(const s of [1633,1771,1864,2026]) {
     assert.ok(Math.abs(railOffset(west,1,s)+railOffset(back,-1,end-s))<.001);
     assert.ok(Math.abs(laneAt(west.throughLanes,s,true)-laneAt(back.throughLanes,end-s,false))<.001);
@@ -2608,6 +2676,10 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.02 && span<1.34 && Math.max(...shape.heights)<=3.68,'valves and portable hoop');
         } else if (shape.street==='Charles MacLean Road fixtures') {
           assert.ok(span>.26 && span<=.421 && Math.max(...shape.heights)<=.81,'two roadside hydrants');
+        } else if (shape.street==='Wilson Drive fixtures') {
+          assert.ok(span>.039 && span<1.6 && Math.max(...shape.heights)<=2.65);
+        } else if (shape.street==='Reeves access gates') {
+          assert.ok(span>.055 && span<=4.21 && Math.max(...shape.heights)<=1.14);
         } else if(shape.street==='Pinecrest Drive fixtures'){
           assert.ok(span>.13 && span<14.17 && Math.max(...shape.heights)<=1.56,'hydrant and privacy fence');
         } else assert.ok(span >= .8);

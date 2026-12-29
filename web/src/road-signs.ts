@@ -67,6 +67,8 @@ export type WarningSymbol =
 /** Observed official road sign in EPSG:2961: road name, approximate road point, travel bearing (deg CW from N), side (+1 right / -1 left of bearing). */
 export interface ObservedRoadSign {
   readonly road: string;
+  /** An exact survey can identify a service lane without giving it a name. */
+  readonly unnamedRoad?: number;
   readonly at: readonly [number, number];
   readonly bearing: number;
   readonly side: -1 | 1;
@@ -195,7 +197,10 @@ export function matchObservedSign(
   entry: ObservedRoadSign,
   village: readonly [number, number],
 ): PlacedRoadSign | null {
-  if (road.bridge || (!entry.exact && road.kind > 3) || road.name !== entry.road || road.pts.length < 2) return null;
+  if (road.bridge || (!entry.exact && road.kind > 3) || road.pts.length < 2) return null;
+  if (entry.unnamedRoad!==undefined) {
+    if (!entry.exact || entry.road!=='' || road.name!==null || road.id!==entry.unnamedRoad) return null;
+  } else if (road.name !== entry.road) return null;
   const ex = entry.at[0] - village[0];
   const ez = village[1] - entry.at[1];
 
@@ -275,7 +280,9 @@ export function resolveObservedSigns(
   }
   const placed: PlacedRoadSign[] = [];
   for (const entry of entries) {
-    const candidates = byName.get(entry.road);
+    const candidates = entry.unnamedRoad===undefined ? byName.get(entry.road) :
+      roads.filter(r=>r.id===entry.unnamedRoad);
+    if(entry.unnamedRoad!==undefined && candidates?.length!==1)continue;
     if (!candidates) continue;
     let best: PlacedRoadSign | null = null;
     let bestDist = Infinity;

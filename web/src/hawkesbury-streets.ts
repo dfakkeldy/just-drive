@@ -1,3 +1,4 @@
+import { wilsonEntrances } from './hawkesbury-access';
 import { vergeMail } from './hawkesbury-verge-mail';
 import { shoreAprons, type ShoreRoofs } from './hawkesbury-aprons';
 import { tradeYards } from './hawkesbury-trades';
@@ -259,6 +260,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const end = along.at(-1)!;
     if (!Number.isFinite(end) || along.some((s, i) => i && s - along[i - 1] < 0.1)
       || street.walks.some(([, , ...runs]) => runs.some(([, b]) => b > end + 1))) continue;
+    // Even a short upstream edit can push the western guardrail beyond
+    // its final measured edge. Never join it using the older two-lane width.
+    if(street.name==='Highway 4' && street.ends[0][0]===625010.71 && Math.abs(end-2030.163545)>.001)continue;
     active.push({ street, pieces, pts, along, end });
   }
   const overpasses = industrialOverpasses(roads,active,field,surfaces,lots,clearTree,lawnAt,
@@ -290,6 +294,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     joins.set(a,{id:b, start:westBack, side:westBack ? -1 : 1, heading:bearing+(westBack ? Math.PI : 0)});
     joins.set(b,{id:a, start:!townBack, side:townBack ? -1 : 1, heading:bearing+(townBack ? Math.PI : 0)});
   }
+  const entrances=town && wilsonEntrances(roads,village,field,signs,surfaces,walls,buildings,driveway,sidePoles,clearTree,hedges,
+    (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
   for (const {street, pieces, pts, along, end} of active) {
     if (street.underground) for (const piece of pieces) buriedServices.add(piece.id);
@@ -690,6 +696,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     for (const [s, side, width, depth, shift, gravel, tangent] of street.drives) {
+      if(north && entrances && (s===249 || s===284))continue;
       const edge = 2.85 * side, far = depth * side, w = width / 2;
       if (tangent || 'centreline' in street || street.tangentDrives) {
         // A court can turn more sharply than the driveway is deep.
@@ -1151,6 +1158,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (let i = 0; i < lines.length; i++) {
       if (bend && lines[i].id === bend.road.id) lines[i] = { ...lines[i], pts:bend.updated.pts };
       if (corner && lines[i].id === corner.road.id) lines[i] = { ...lines[i], pts:corner.updated.pts };
+      if(entrances && lines[i].id===entrances.id)lines[i]={...lines[i],pts:entrances.pts,halfWidth:3.24};
+      if(entrances && lines[i].id===entrances.hill)lines[i]={...lines[i],railEdges:entrances.edges};
       const lane = community?.get(lines[i].id);
       if (lane && lines[i].kind === 4 && lines[i].name === lane.name) {
         lines[i] = { ...lines[i], kind:lane.kind, pts:lane.pts };
