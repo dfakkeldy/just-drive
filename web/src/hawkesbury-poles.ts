@@ -16,6 +16,18 @@ const measured: Record<string, [start: number, end: number, ...posts: Post[]][]>
   'Embree Street': [
     [132.16,217.48,[179.71,6.02,true]],
   ],
+  'MacIntosh Ave': [
+    [238.1,322.8,[270.2,-13.9,true]],
+    [322.8,406.1,[356.6,-12.3,true]],
+    [406.1,463.1,[431.9,-11.8]],
+    [463.1,493.4,[478.4,-8.1]],
+  ],
+  'MacInnis Road': [
+    [191.2,278.6,[248.6,-9.1,true,true]],
+  ],
+  'Unity Drive': [
+    [83.7,182.8,[129.3,6.2]],
+  ],
   'Malcolm Ave': [
     [9.32,109.69,[40.06,7.06],[63.96,7.38,true,true]],
   ],

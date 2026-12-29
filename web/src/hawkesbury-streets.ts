@@ -1,3 +1,4 @@
+import { trainingGate, unityLot, type UnityGate } from './hawkesbury-unity';
 import { ParkFixtures } from './hawkesbury-park-fixtures';
 import { stockyard, type Stockyard } from './hawkesbury-stockyard';
 import { fitCourts, openSite } from './hawkesbury-court-roads';
@@ -67,6 +68,15 @@ function matchPieces(street: Street, roads: readonly Road[]) {
         && r.pts.length >= 2 && dist(r.pts[0], last) < .1 && !pieces.includes(r));
       if (next.length !== 1) return;
       pieces.push(next[0]);
+    }
+  }
+  if (street.junctionTrace) {
+    // A small change in heading swings an offset pole or sign into
+    // the crossing street even if the overall length barely changes.
+    if (pieces.length!==1) return;
+    const pts=pieces[0].pts;
+    for(const [i,e,n] of street.junctionTrace) {
+      if(!pts[i] || !(Math.hypot(pts[i][0]-e,pts[i][1]-n)<.031))return;
     }
   }
   if (street.surveyedLength !== undefined) {
@@ -177,6 +187,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const bays: Parked[][] = [];
   let stock: Stockyard|undefined;
   let play: ParkFixtures|undefined;
+  let gate: UnityGate|undefined;
   const clearRoots = new Set<number>();
   const field = new StreetField(village);
   if (roads.some(r => r.name === 'Reynolds Street' && r.pts.length > 1 &&
@@ -714,6 +725,16 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       bars.push({ road: street.name, east, north, dx: (b[0] - a[0]) / len,
         dz: (a[1] - b[1]) / len, halfWidth: (right - left) / 2 });
     }
+    if (street.name==='Unity Drive' && Math.abs(end-196.4)<.25 &&
+        dist(onLine(169.24),[629613.03,5052163.29])<.25 &&
+        openSite(roads.filter(r=>r.id!==pieces[0].id),buildings,629613.03,5052163.29,0,6,6)) {
+      gate=trainingGate(point,village,low);
+      unityLot(roads,buildings,point,village,lots,bays);
+      for(const [m,x] of [[169.24,-4.84],[169.24,4.36],[165.82,-5.89]]) {
+        const [e,n]=point(m,x);
+        walls.push({x:e-village[0],z:village[1]-n,half:.081,halfWidth:.081,heading:0});
+      }
+    }
     if (street.name==='Queen Street Extension' && 'centreline' in street) {
       stock=stockyard(roads,buildings,village,lots,surfaces,lamps,walls,bays,clearTree);
     }
@@ -983,7 +1004,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const result=extend(poles,moves,skip);
     return overpasses ? overpasses.wire(result,moves,skip) : result;
   };
-  return { stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  return { gate, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!highwayPole?.(e,n,road),
     bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };

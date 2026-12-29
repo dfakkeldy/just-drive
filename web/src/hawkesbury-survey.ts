@@ -2,6 +2,7 @@ import type { ObservedRoadSign } from './road-signs';
 import { blocks } from './hawkesbury-blocks';
 import { approaches } from './hawkesbury-approaches';
 import { subdivision } from './hawkesbury-subdivision';
+import { laneside } from './hawkesbury-laneside';
 import { neighbourhoods } from './hawkesbury-neighbourhoods';
 import { townCentre } from './hawkesbury-town-centre';
 import { harbour } from './hawkesbury-harbour';
@@ -15,6 +16,8 @@ type Drive = [station: number, side: Side, width: number, depth: number, shift: 
 export type Street = {
   name: string;
   surveyedLength?: number;
+  /** Original points at a junction, indexed from the survey start. */
+  junctionTrace?: [index:number,east:number,north:number][];
   ends: Point[];
   correction?: string;
   pavement?: 'lane-paint';
@@ -60,7 +63,7 @@ const aprons = (side: Side, depth: number, stations: number[]): Drive[] =>
 
 // Distances follow the survey from the first end. Positive offsets go right.
 // Leave separate openings where the sidewalk turns into a side street.
-export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, {
+export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, ...laneside, {
   name: 'Pine Ridge Drive',
   ends: [[628079.11, 5053209.34], [628186.01, 5053535.44], [628307.31, 5053625.64], [628592.12, 5053819.53]],
   profile: {

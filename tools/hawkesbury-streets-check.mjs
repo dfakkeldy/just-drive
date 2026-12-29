@@ -402,7 +402,7 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const moves = kit.movePoles(original,(plan.plan ?? plan.plans[0]).poleMoves);
   const poles = kit.addSupports(original,moves,skip);
   const added = poles.slice(original.length);
-  assert.equal(added.length,41);
+  assert.equal(added.length,47);
   assert.deepEqual(added.filter(p=>p.road===104).map(p=>p.n),[-5,-4,-3,-2,-1]);
   assert.deepEqual(poles.slice(0,original.length),original);
   assert.deepEqual(kit.addSupports(poles,moves,skip),poles,'never duplicate supports');
@@ -649,6 +649,121 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(!surface || surface.dist>surface.half+.4,'keep hedge roots out of the lane');
       const root=[p.x+village[0],village[1]-p.z];
       assert.ok(!kit.lots.some(lot=>inCemetery(root,[...lot.ring,lot.ring[0]])), 'clear hedge roots from drives at '+root);
+    }
+    const yardGate=kit.gate;
+    assert.ok(yardGate && !yardGate.group.visible);
+    const nearGate={...yardGate.centre,speed:0};
+    const approachYard={...nearGate,z:nearGate.z+17};
+    const emptyYard={...nearGate,z:nearGate.z+400};
+    yardGate.update(approachYard,approachYard,{heightAt:()=>null},100);
+    assert.ok(!yardGate.group.visible);
+    const sloping={heightAt:(x,z)=>3+(z-nearGate.z)*.07};
+    yardGate.update(approachYard,approachYard,sloping,200);
+    assert.ok(yardGate.group.visible);
+    const gateParts=yardGate.group.children;
+    assert.equal(gateParts.length,3);
+    const [,leftGate,rightGate]=gateParts;
+    const closed=()=>leftGate.rotation.y===0 && rightGate.rotation.y===0;
+    assert.ok(closed());
+    const leftHinge=leftGate.position.clone(),rightHinge=rightGate.position.clone();
+    assert.ok(Math.abs(leftHinge.y-rightHinge.y)>.05);
+    const boardCount=gateParts.reduce((t,q)=>t+q.children[0].geometry.attributes.position.count/3,0);
+    assert.ok(boardCount>200 && boardCount<600,'simple gate geometry '+boardCount);
+    yardGate.update(nearGate,{...nearGate,speed:20},sloping,260);
+    assert.ok(leftGate.rotation.y>1.55 && rightGate.rotation.y< -1.55,'never trap a vehicle');
+    assert.ok(leftHinge.equals(leftGate.position) && rightHinge.equals(rightGate.position));
+    yardGate.update(nearGate,emptyYard,sloping,1910);
+    assert.ok(closed());
+    yardGate.traffic=[{active:true,solid:nearGate,speed:6}];
+    yardGate.update(approachYard,emptyYard,sloping,1980);
+    assert.ok(leftGate.rotation.y>1.55,'traffic has room');
+    yardGate.traffic=[];
+    yardGate.update(emptyYard,emptyYard,sloping,1990);
+    assert.ok(!yardGate.group.visible);
+    const trainingRoad=data.roads.find(r=>r.name==='Unity Drive');
+    const changedApproach={...trainingRoad,id:-11,name:null,pts:[[629610,5052120],[629615,5052195]]};
+    assert.equal(townStreets([trainingRoad,changedApproach],village,low,origin).gate,undefined);
+    const backToFront={...trainingRoad,pts:[...trainingRoad.pts].reverse()};
+    const reverseGate=townStreets([backToFront],village,low,origin).gate;
+    assert.ok(Math.hypot(reverseGate.centre.x-nearGate.x,reverseGate.centre.z-nearGate.z)<.035);
+    const slidePast={...nearGate,z:nearGate.z+37,speed:24};
+    yardGate.update(slidePast,emptyYard,sloping,6000);
+    yardGate.update(slidePast,emptyYard,sloping,7600);
+    assert.ok(closed());
+    yardGate.update(slidePast,slidePast,sloping,7990);
+    assert.ok(leftGate.rotation.y>.01 && leftGate.rotation.y<1.56,'approach opens the leaves progressively');
+    yardGate.update(slidePast,{...nearGate,speed:0},sloping,8010);
+    assert.ok(leftGate.rotation.y>1.56);
+    // A normal braking approach to the last view must give the
+    // same closed gate as starting there. Keep it open for a trailer.
+    for(let frame=0;frame<=360;frame++) {
+      const t=Math.min(frame/60,2);
+      const stop={...nearGate,speed:12-6*t,z:nearGate.z+29-12*t+3*t*t};
+      yardGate.update(stop,stop,sloping,9000+frame*1000/60);
+    }
+    assert.ok(closed(),'stopped on the approach');
+    const localDriver=[];
+    yardGate.others=approach=>{for(const car of localDriver)approach(car,car.speed);};
+    localDriver.push(nearGate);
+    yardGate.update(approachYard,emptyYard,sloping,15100);
+    assert.ok(leftGate.rotation.y>1.56,'Point Tupper driver without ambient traffic');
+    localDriver.length=0;
+    yardGate.trailer=()=>({...nearGate,vehicle:approachYard});
+    yardGate.update(approachYard,approachYard,sloping,17400);
+    assert.ok(leftGate.rotation.y>1.56,'trailer axle stays clear');
+    yardGate.trailer=()=>null;
+    yardGate.update(approachYard,approachYard,sloping,20200);
+    assert.ok(closed());
+    for(const name of ['Unity Drive','MacIntosh Ave','MacInnis Road']){
+      const old=data.roads.find(r=>r.name===name);
+      const a=old.pts[0],b=old.pts.at(-1);
+      const changed=name==='MacIntosh Ave'?[a,b]:[a,[a[0]-17,a[1]-19],b];
+      for(const pts of [changed,[...changed].reverse()]){
+        const diverted=data.roads.map(r=>r!==old?r:{...r,pts});
+        const partial=townStreets(diverted,village,low,origin);
+        assert.ok(partial.signs.every(s=>s.road!==name),'changed land omits measured stops on '+name);
+        assert.ok(!partial.replacedWalks.has(old.id));
+        if(name==='Unity Drive')assert.equal(partial.gate,undefined);
+        const posts=load('props').poles;
+        assert.ok(!partial.movePoles(posts).some(move=>posts[move.index].road===old.id),
+          'do not push poles into an adjoining road');
+      }
+    }
+    const parkedTruck={...nearGate,z:nearGate.z+3};
+    const parkedAxle={...nearGate,z:nearGate.z+12,vehicle:parkedTruck};
+    yardGate.trailer=()=>parkedAxle;
+    yardGate.update(approachYard,approachYard,sloping,21500);
+    yardGate.update(approachYard,approachYard,sloping,25200);
+    assert.ok(leftGate.rotation.y>1.56,'parked truck holds the gate while riding the bike');
+    parkedTruck.z+=16;
+    parkedAxle.z+=16;
+    const farBike={...nearGate,z:nearGate.z+100,speed:12};
+    yardGate.update(approachYard,farBike,sloping,28500);
+    yardGate.update(approachYard,farBike,sloping,29800);
+    assert.ok(closed(),'a distant bike cannot give the parked rig its speed');
+    const avenue=data.roads.find(r=>r.name==='MacIntosh Ave');
+    const crossRoad=data.roads.find(r=>r.name==='MacInnis Road');
+    for(const corner of [[629693.22,5052648.42],[629691.7,5052650.64]]) {
+      const variant=avenue.pts.with(-2,corner);
+      for (const pts of [variant,[...variant].reverse()]) {
+        const changed=townStreets([crossRoad,{...avenue,pts}],village,low,origin);
+        const poles=load('props').poles;
+        assert.ok(!changed.movePoles(poles).some(m=>poles[m.index].road===avenue.id),
+          'a changed last heading omits the pole relocation');
+        assert.ok(!changed.signs.some(q=>q.road===avenue.name),'omit the offset stop too');
+        assert.equal(changed.signs.filter(q=>q.road===crossRoad.name).length,2);
+      }
+    }
+    const reverseAvenue=townStreets([{...avenue,pts:[...avenue.pts].reverse()}],village,low,origin);
+    assert.equal(reverseAvenue.signs.filter(q=>q.road===avenue.name).length,2);
+    const missingTrade=townStreets(data.roads.filter(r=>r.name!=='Unity Drive'),village,low,origin);
+    assert.equal(missingTrade.gate,undefined);
+    for(const road of ['MacInnis Road','MacIntosh Ave']){
+      assert.equal(kit.signs.filter(q=>q.road===road && q.kind==='stop').length,2);
+      const s=data.roads.find(q=>q.name===road);
+      const row=s.pts[Math.floor(s.pts.length/2)];
+      const mid=kit.streetFinish.surface(row[0]-village[0],village[1]-row[1]);
+      assert.ok(mid.half>3.93 && mid.kind===2,'broad industrial street');
     }
     const arrow=kit.signs.find(s=>s.road==='Spruce Street' && s.symbol==='turn-right');
     assert.equal(arrow?.plaque,'DO NOT\nLITTER');
@@ -1023,9 +1138,14 @@ if (existsSync(land + '/roads.json')) {
     const surveyedLots = townStreets(data.roads,village,low,origin,faces);
     const standing=faces.filter(b=>!styled.goneIds.has(b.buildingId??b.id));
     const occupied = townStreets(data.roads,village,low,origin,standing);
-    assert.deepEqual(occupied.bays.map(row=>row.length),[8,10,6,13]);
-    assert.deepEqual(surveyedLots.bays.map(row=>row.length),[10,6,13]);
+    assert.deepEqual(occupied.bays.map(row=>row.length),[8,10,6,12,13]);
+    assert.deepEqual(surveyedLots.bays.map(row=>row.length),[10,6,12,13]);
     assert.deepEqual(kit.bays.map(row=>row.length),[10]);
+    const unityRow=standing.find(b=>b.id===144);
+    const withoutShed=standing.filter(b=>b!==unityRow);
+    assert.equal(townStreets([trainingRoad],village,low,origin,withoutShed).bays.length,0);
+    const extraUnit={...unityRow,x:629576,y:5052222,width:10,length:12,id:9001};
+    assert.equal(townStreets([trainingRoad],village,low,origin,[...standing,extraUnit]).bays.length,0);
     const stock=occupied.stock;
     assert.equal(stock?.length,30);
     assert.equal(stock.filter(q=>q.kind==='trailer').length,4);

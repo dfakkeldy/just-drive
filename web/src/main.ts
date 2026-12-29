@@ -1408,13 +1408,16 @@ if (mainLamps) lights.unshift(mainLamps);
 for (const cluster of lights) scene.add(cluster.group);
 const parkFixtures = townStreets?.recreation?.fixtures;
 const playArea = townStreets?.play;
+const unityGate = townStreets?.gate;
+if (unityGate) scene.add(unityGate.group);
 if (parkFixtures) scene.add(parkFixtures.group);
 if (playArea) scene.add(playArea.group);
-const streetLanterns = lights.length || parkFixtures || playArea ? {
+const streetLanterns = lights.length || parkFixtures || playArea || unityGate ? {
   update(position: THREE.Vector3) {
     for (const cluster of lights) cluster.update(position);
     parkFixtures?.update(position, terrain);
     playArea?.update(position, terrain);
+    unityGate?.update(position, vehicle, terrain);
   },
 } : null;
 // Night lamps: the town street lamps the props already draw, and invented yard lamps far from every house and box.
@@ -1852,6 +1855,15 @@ if (ambientTraffic) { scene.add(ambientTraffic.group); fleetContacts.add(ambient
 if (canal && ambientTraffic) { ambientTraffic.others = canal.drivers; ambientTraffic.keepOut = canal.keepOut; canal.traffic = ambientTraffic.cars; }
 // Traffic and the Point Tupper drivers use the lights shown at the junctions.
 if (ambientTraffic && townStreets) ambientTraffic.signals = trafficSignals;
+if (unityGate) {
+  if (ambientTraffic) unityGate.traffic = ambientTraffic.cars;
+  unityGate.others = approach => {
+    if (aiDriver && aiDriverOn()) for (const car of aiDriver.onRoad) approach(car,car.speed);
+    if (boss) for (const car of boss.driver.onRoad) approach(car,car.speed);
+    if (fleet) for (const m of fleet.members) if (m.state==='PARKED') approach(m.vehicle,0);
+  };
+  unityGate.trailer = () => towing?.attached ? towing : null;
+}
 if (aiDriver) {
   aiDriver.signals = trafficSignals;
   if (ambientTraffic) {
