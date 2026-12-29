@@ -9,7 +9,7 @@
 //   4. When baked Mabou land is present: all ~1,042 drawn Mabou ordinary solids, real winged building 44/1720/1721,
 //      all 26 Mabou gone buildings, real Mabou driveway 10, all active Mabou mailboxes, Birch Street school bus loop,
 //      Highway 19 ambient traffic, Highway 19 & Highland Street AI/Santa autopilot, plus 7-area cost measurement.
-//   5. --mutations: seven in-memory mutants prove the check fails without the fix or on regressions.
+//   5. --mutations: in-memory mutants prove the check fails without the fix or on regressions.
 //
 // Run:
 //   node tools/run-node-check.mjs tools/building-solids-check.mjs
@@ -126,6 +126,82 @@ function mabouDrawnBuildings(rawBuildings, village, withLooks = true) {
   };
 }
 
+// Run the actual registration block with distinct lists. A name check on the
+// input to clearBuildingsForRoads can't tell which list the renderer consumes.
+function checkBuildingLists(source) {
+  const start = source.indexOf('const rawDrawnOrdinaryBuildings =');
+  const end = source.indexOf(';', source.indexOf('const buildingSolids =', start));
+  assert.ok(start >= 0 && end > start, 'ordinary building registration in main.ts');
+  const { transformSync } = require('../web/node_modules/esbuild');
+  const { code } = transformSync(source.slice(start, end + 1), { loader: 'ts' });
+  const village = [624271, 5103301], roads = [], overrides = [];
+  const raw = [{ id: 1 }], surveyed = [{ id: 2 }], cleared = [{ id: 3 }], present = [{ id: 4 }];
+  for (const area of ['mabou', 'pointtupper']) for (const looks of [true, false]) {
+    const mabou = area === 'mabou';
+    const calls = [], mapped = [], excluded = new Set([9]);
+    let input = mabou ? surveyed : raw;
+    const trades = {
+      complete(list, paths, existing) {
+        assert.ok(!mabou && looks, 'only complete an active town site');
+        assert.equal(list, raw);
+        assert.equal(paths, roads);
+        assert.equal(existing, mapped);
+        input = [...raw, { id: 5 }];
+        return input;
+      },
+      fronts(list) { assert.equal(list, cleared, 'fit fronts after road clearance'); },
+    };
+    const context = {
+      AREA: { id: area, buildingSolids: mabou }, ERA: { modern: true }, smashEligible: !mabou,
+      manifest: { village }, roadData: { roads }, finalBuildings: raw, mappedBuildings: mapped,
+      EXAG: 1, SEA_LEVEL: 0, LOW: false, buildingStyles: {}, novemberBuildings: null, shared: {},
+      mabouSite: mabou ? { drawn(list) { assert.equal(list, raw); return surveyed; } } : null,
+      hawkesburySite: mabou ? null : { trades }, propertyLooks: looks ? { goneIds: excluded } : null,
+      goneIds: looks ? excluded : new Set(), surveyedBuildings: surveyed,
+      goneBuildingIds(id, list) {
+        assert.equal(id, area);
+        assert.equal(list, surveyed);
+        assert.ok(!looks);
+        return excluded;
+      },
+      mabouRoadOverrides(r, modern, id) {
+        assert.equal(r, roads);
+        assert.equal(modern, true);
+        assert.equal(id, area);
+        return overrides;
+      },
+      clearBuildingsForRoads(list, origin, lines) {
+        assert.equal(list, input, 'clear the buildings selected by the site');
+        assert.equal(origin, village);
+        assert.equal(lines, overrides);
+        calls.push('clear');
+        return cleared;
+      },
+      Buildings: class {
+        constructor(list, origin) {
+          assert.equal(list, cleared, 'draw the cleared buildings');
+          assert.equal(origin, village);
+          calls.push('draw');
+        }
+      },
+      filterGoneBuildings(list, ids) {
+        assert.equal(list, cleared, 'filter the same cleared buildings for contacts');
+        assert.equal(ids, excluded, 'gone buildings excluded with and without looks');
+        return present;
+      },
+      BuildingSolids: class {
+        constructor(list, origin) {
+          assert.equal(list, present, 'exclude gone buildings from contacts');
+          assert.equal(origin, village);
+          calls.push('contacts');
+        }
+      },
+    };
+    new Function(...Object.keys(context), code)(...Object.values(context));
+    assert.deepEqual(calls, ['clear', 'draw', 'contacts']);
+  }
+}
+
 function runSuite({ BuildingSolidsCtor = BuildingSolids, clearForRoadsFn = clearBuildingsForRoads, VehicleCtor = Vehicle, areas = AREAS, mainSource = readFileSync('web/src/main.ts', 'utf8'), droneSource = readFileSync('web/src/drone.ts', 'utf8'), keepGoneSolid = false } = {}) {
   // 1. Area gating & main.ts registry wiring.
   const enabledAreas = areas.filter((a) => a.buildingSolids).map((a) => a.id);
@@ -136,8 +212,7 @@ function runSuite({ BuildingSolidsCtor = BuildingSolids, clearForRoadsFn = clear
     'main.ts computes solidGoneIds independently of ?looks=0');
   assert.match(mainSource, /const\s+buildingSolids\s*=\s*ERA\.modern\s*&&\s*\(AREA\.buildingSolids\s*\|\|\s*smashEligible\)\s*&&\s*drawnOrdinaryBuildings[\s\S]{0,120}new\s+BuildingSolids\(filterGoneBuildings\(drawnOrdinaryBuildings,\s*solidGoneIds\),\s*manifest\.village\)/,
     'main.ts creates buildingSolids from drawnOrdinaryBuildings with gone buildings excluded regardless of ?looks=0');
-  assert.match(mainSource, /clearBuildingsForRoads\(rawDrawnOrdinaryBuildings,\s*manifest\.village/,
-    'main.ts shares road-cleared building geometry between Buildings drawing and BuildingSolids contacts');
+  checkBuildingLists(mainSource);
   assert.doesNotMatch(mainSource, /propertyLooks[\s\S]{0,80}new\s+BuildingSolids/, 'BuildingSolids must not depend on propertyLooks');
   assert.doesNotMatch(droneSource, /buildingSolids|soloContacts|fleetContacts/, 'drone.ts stays independent of vehicle contacts');
 
@@ -586,6 +661,18 @@ if (MUTATIONS) {
   const compileMutatedBuildingSolids = (ts) => compileMutatedModule(ts, 'BuildingSolids');
 
   const mutants = [
+    ...[
+      ['bypass-site-list', /clearBuildingsForRoads\(\w+,/, 'clearBuildingsForRoads(finalBuildings,'],
+      ['bypass-site-with-looks', /clearBuildingsForRoads\((\w+),/, 'clearBuildingsForRoads(propertyLooks ? finalBuildings : $1,'],
+      ['draw-raw-town-with-looks', /new Buildings\(drawnOrdinaryBuildings,/,
+        'new Buildings(hawkesburySite && propertyLooks ? rawDrawnOrdinaryBuildings : drawnOrdinaryBuildings,'],
+      ['draw-uncleared-walls', /new Buildings\(drawnOrdinaryBuildings,/, 'new Buildings(rawDrawnOrdinaryBuildings,'],
+      ['collide-with-uncleared-walls', /filterGoneBuildings\(drawnOrdinaryBuildings,/, 'filterGoneBuildings(rawDrawnOrdinaryBuildings,'],
+    ].map(([name, pattern, replacement]) => {
+      const changed = mainSource.replace(pattern, replacement);
+      assert.notEqual(changed, mainSource, name + ' matched main.ts');
+      return { name, run: () => checkBuildingLists(changed) };
+    }),
     {
       name: 'remove-main-site-contact',
       run: () => {
