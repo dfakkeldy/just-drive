@@ -81,6 +81,21 @@ function runSynthetic(mod) {
     ],
   };
   const net = new mod.Roads(data, [0, 0], terrain);
+  // One flared approach followed by a second measured section on the
+  // opposite side. Keep the original road width outside the survey.
+  const axis=[[0,-50],[0,-40]], section={ first:axis[0], last:axis[1], axis,
+    halfWidth:8, approachLimits:[10,10], lines:[], extensions:[109] };
+  const edges={reach:9,at:(m,side) => m>60 && side===1 ? 9 : 3.6*side};
+  const flare=new mod.Roads({roads:[
+    { ...data.roads[0], railEdges:edges, deckSection:section },
+    { ...data.roads[0], id:109, railEdges:edges, pts:[[0,50],[0,150]] },
+  ]},[0,0],flatTerrain());
+  for (const z of [-30,-130]) {
+    assert.equal(flare.nameAt(8.85,z),'Industrial Park Road','edge of the measured lane');
+    assert.equal(flare.nameAt(10.05,z),null,'clear the verge');
+    assert.equal(flare.nameAt(-8,z),null,'keep the opposite shoulder narrow');
+  }
+  assert.equal(flare.nameAt(8,30),null,'outside the widened portion');
   // 1. Centre and road surface of road 107 -> named.
   assert.equal(net.nameAt(0, -20), 'Industrial Park Road', 'centre of road 107');
   assert.equal(net.nameAt(3.59, -20), 'Industrial Park Road', 'inside right pavement edge');
@@ -268,15 +283,19 @@ console.log('PASS road-name-hud synthetic rules (surface + 1 m, grade-separated 
 
 if (process.argv.includes('--mutations')) {
   const mutants = [
+    ['no-flare', 'web/src/roads.ts', roadsSource,
+      'this.flares.set(road,m);','void m;'],
+    ['no-approach-extension', 'web/src/roads.ts', roadsSource,
+      'road.deckSection || approaches.has(road.id)','road.deckSection'],
     ['old-14m-reach', 'web/src/roads.ts', roadsSource,
-      'const hit = this.query(this.cells, x, z, this.maxHalfWidth + 1, namedRoad, 1, skipOverhead);',
+      'const hit = this.query(this.cells, x, z, Math.max(this.nameReach,this.maxHalfWidth) + 1, namedRoad, 1, skipOverhead);',
       'const hit = this.query(this.cells, x, z, 14);'],
     ['no-edge-tolerance', 'web/src/roads.ts', roadsSource,
-      'const hit = this.query(this.cells, x, z, this.maxHalfWidth + 1, namedRoad, 1, skipOverhead);',
-      'const hit = this.query(this.cells, x, z, this.maxHalfWidth + 1, namedRoad, 0, skipOverhead);'],
+      'const hit = this.query(this.cells, x, z, Math.max(this.nameReach,this.maxHalfWidth) + 1, namedRoad, 1, skipOverhead);',
+      'const hit = this.query(this.cells, x, z, Math.max(this.nameReach,this.maxHalfWidth) + 1, namedRoad, 0, skipOverhead);'],
     ['no-unnamed-filter', 'web/src/roads.ts', roadsSource,
-      'const hit = this.query(this.cells, x, z, this.maxHalfWidth + 1, namedRoad, 1, skipOverhead);',
-      'const hit = this.query(this.cells, x, z, this.maxHalfWidth + 1, undefined, 1, skipOverhead);'],
+      'const hit = this.query(this.cells, x, z, Math.max(this.nameReach,this.maxHalfWidth) + 1, namedRoad, 1, skipOverhead);',
+      'const hit = this.query(this.cells, x, z, Math.max(this.nameReach,this.maxHalfWidth) + 1, undefined, 1, skipOverhead);'],
     ['no-surface-priority', 'web/src/roads.ts', roadsSource,
       'if (outside <= edgeTolerance && (!best || outside < bestOutside || (outside === bestOutside && d < best.dist))) {',
       'if (outside <= edgeTolerance && (!best || d < best.dist)) {'],
