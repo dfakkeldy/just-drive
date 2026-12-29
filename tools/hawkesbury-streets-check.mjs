@@ -17,6 +17,7 @@ import { edgesAt, StreetField } from '../web/src/hawkesbury-road-field.ts';
 import { paintSiteSurface, drawnRoadBytes } from '../web/src/terrain.ts';
 import { TERRAIN_FRAG } from '../web/src/shaders.ts';
 import { pavedGroundShader } from '../web/src/paved-shader.ts';
+import { buildTourGraph, TourPlanner, projectOnEdge } from '../web/src/tour-rules.ts';
 import { railOffset, railPoint } from '../web/src/guardrail-rules.ts';
 import { BIKE_SPEC } from '../web/src/bike.ts';
 import { roofHeights } from '../web/src/drone.ts';
@@ -40,6 +41,7 @@ import { aimDrops, PortHawkesburySite, PH_ITEMS, GARAGE_APRON } from '../web/src
 import { waterfrontHouses } from '../web/src/hawkesbury-waterfront-data.ts';
 import { paintFronts } from '../web/src/hawkesbury-industrial.ts';
 import { granvilleFronts } from '../web/src/hawkesbury-granville-fronts.ts';
+import { reevesBend } from '../web/src/hawkesbury-reeves-bend.ts';
 import { sydneyCorner } from '../web/src/hawkesbury-sydney.ts';
 import { granvilleHouses } from '../web/src/hawkesbury-waterfront.ts';
 
@@ -352,14 +354,14 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const data = load('props'), original = data.poles;
   const cemeteries = load('cemeteries').cemeteries;
   const quiet = (e,n) => cemeteries.some(c=>inCemetery([e,n],c.ring));
-  const buried = (_e,_n,id) => kit.buriedServices.has(id);
+  const buried = kit.excludesPole;
   const skip = (e,n,id) => quiet(e,n) || buried(e,n,id);
   const name = low ? 'sidewalks-low' : 'sidewalks-desktop';
   const plan = JSON.parse(gunzipSync(Buffer.from(load(name).payload,'base64')));
   const moves = kit.movePoles(original,(plan.plan ?? plan.plans[0]).poleMoves);
   const poles = kit.addSupports(original,moves,skip);
   const added = poles.slice(original.length);
-  assert.equal(added.length,28);
+  assert.equal(added.length,31);
   assert.deepEqual(poles.slice(0,original.length),original);
   assert.deepEqual(kit.addSupports(poles,moves,skip),poles,'never duplicate supports');
   assert.equal(kit.addSupports(original,[],skip).length,original.length,'unmatched ends stay clear');
@@ -610,7 +612,11 @@ if (existsSync(land + '/roads.json')) {
     checkFrontages(kit,village,supported,
       clearBuildingsForRoads(fitted.filter(b=>!styled.goneIds.has(b.id)), village, data.roads), place.solids);
     const spots = place.waterfront;
-    assert.equal(spots.length, 9);
+    assert.equal(spots.length, 10);
+    const office = spots.filter(h=>h.style==='office');
+    assert.equal(office.length,1);
+    assert.ok(!waterfrontHouses(walls.filter(b=>b.id!==394)).some(h=>h.style==='office'));
+    assert.ok(!waterfrontHouses(walls.filter(b=>b.id!==596)).some(h=>h.style==='office'));
     const block = spots.filter(h=>h.style==='flats');
     assert.equal(block.length,1);
     const court = place.court;
@@ -632,19 +638,19 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(Math.abs(height(flatX,flatZ)-(37.54*scale+12.34))<.001);
       assert.ok(Math.abs(height(627907.8035-village[0],village[1]-5052464.5969)-(25.92*scale+10.06))<.001);
     }
-    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==84)).length,8,'skip the new flats on a changed block');
+    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==84)).length,9,'skip the new flats on a changed block');
     assert.equal(spots.filter(h=>h.style==='tower').length,1);
-    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==141)).length, 8,'no freestanding tower without the church');
+    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==141)).length, 9,'no freestanding tower without the church');
     assert.equal(spots.filter(h=>h.style==='birch').length,1);
-    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==719)).length, 8);
+    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==719)).length, 9);
     assert.deepEqual(spots.slice(-2).map(b=>b.style),['pier','utility']);
-    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==2456)).length, 7, 'leave the shore alone without a match');
-    assert.equal(place.clear.length, before[0] + 18);
+    assert.equal(waterfrontHouses(walls.filter(b=>b.id!==2456)).length, 8, 'leave the shore alone without a match');
+    assert.equal(place.clear.length, before[0] + 20);
     assert.ok(place.solids.length > before[1]);
     assert.equal(waterfrontHouses([]).length, 0);
     const newBoxes = spots.map(h => ({ x:h.e, y:h.n, axisDeg:h.az, length:8, width:6 }));
     assert.equal(waterfrontHouses([...walls,...newBoxes]).length, 0, 'skip a later mapped roof');
-    assert.equal(waterfrontHouses([...walls,newBoxes[0]]).length, 8);
+    assert.equal(waterfrontHouses([...walls,newBoxes[0]]).length, 9);
     // Sample the actual roof corners, eaves and projections of every infill.
     const clearance=roofHeights(place.roofBoxes(),village,1.5,-.2);
     for (const h of spots) {
@@ -672,7 +678,16 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(shape.attributes.position.array.every(Number.isFinite));
       shape.dispose();
     }
-    granvilleHouses(seats, spots.filter(h=>h.style!=='flats'), 1.5, -.2);
+    const agency = new Kit(low, village, () => assert.fail('fixed office floor'), true, low);
+    granvilleHouses(agency, office, 1.5, -.2);
+    assert.deepEqual([...agency.parts.keys()],[null]);
+    const officeParts = agency.parts.get(null);
+    assert.ok(officeParts.reduce((total,g)=>total+g.attributes.position.count/3,0)<200);
+    for (const shape of officeParts) {
+      assert.ok(shape.attributes.position.array.every(Number.isFinite));
+      shape.dispose();
+    }
+    granvilleHouses(seats, spots.filter(h=>h.style!=='flats' && h.style!=='office'), 1.5, -.2);
     assert.deepEqual([...seats.parts.keys()], [null]);
     const shapes = seats.parts.get(null);
     const houseTriangles=shapes.reduce((total,g) => total + g.attributes.position.count / 3, 0);
@@ -878,7 +893,46 @@ if (existsSync(land + '/roads.json')) {
     }
     const absent = townStreets(roadLines.filter(r=>r.name!=='Granville Street'),village,low,origin);
     assert.equal(absent.withRoadSigns([prior])[0],prior);
-    assert.equal(kit.signs.filter(q=>q.road==='Sydney Road' && q.kind==='stop').length,1);
+    const sydneyStops=kit.signs.filter(q=>q.road==='Sydney Road' && q.kind==='stop');
+    assert.equal(sydneyStops.length,2);
+    assert.equal(sydneyStops.filter(q=>q.at[0]<628200).length,1);
+    const newBend = reevesBend(data.roads,village);
+    assert.ok(newBend);
+    const upper = roadLines.find(r=>r.id===newBend.road.id);
+    assert.deepEqual(upper.pts[0],[628729.5,5052474.5]);
+    assert.ok(newBend.reeves.pts.includes(upper.pts[0]));
+    assert.deepEqual(upper.pts.slice(30),newBend.road.pts.slice(28));
+    assert.equal(reevesBend([...data.roads,newBend.road],village),undefined);
+    assert.equal(reevesBend(roadLines,village),undefined);
+    for(const pts of [upper.pts,[...upper.pts].reverse()]) {
+      const mixed = [...data.roads,{...upper,id:9001,pts}];
+      assert.equal(reevesBend(mixed,village),undefined,'keep existing Sydney cut');
+      const plan = townStreets(mixed,village,low,origin);
+      const original = mixed.find(r=>r.id===newBend.road.id);
+      plan.applyToRoads(mixed);
+      assert.deepEqual(mixed.find(r=>r.id===original.id).pts,original.pts);
+      assert.equal(plan.walkOpenings.length,2);
+    }
+    assert.equal(reevesBend(data.roads.filter(r=>r!==newBend.reeves),village),undefined);
+    assert.equal(newBend.clearing.surface(628709-village[0],village[1]-5052501)?.kind,0);
+    assert.equal(newBend.clearing.surface(628689.15-village[0],village[1]-5052493.56),null);
+    for (const [e,n] of upper.pts.slice(4,36)) {
+      const f=kit.streetFinish.surface(e-village[0],village[1]-n);
+      assert.ok(f?.kind===2 && f.dist<f.half-1.4,'curved Sydney lane');
+    }
+    const highway=roadLines.find(r=>r.id===91);
+    const bypass=roadLines.find(r=>r.id===73);
+    for (const side of [-1,1]) {
+      assert.ok(Math.abs(railOffset(highway,side,530))>10.5);
+      assert.ok(Math.abs(railOffset(highway,side,1210))>8.4);
+      assert.equal(railOffset(highway,side,2300),railOffset(data.roads.find(r=>r.id===91),side));
+      assert.equal(railOffset(bypass,side,1550),railOffset(data.roads.find(r=>r.id===73),side));
+      assert.ok(Math.abs(railOffset(bypass,side,3321))>7.5);
+    }
+    assert.ok(kit.excludesPole(630145,5052762,bypass.id));
+    assert.ok(!kit.excludesPole(630145,5052762,highway.id));
+    assert.ok(!kit.excludesPole(630100,5051901,bypass.id));
+    assert.ok(kit.buriedServices.has(68));
     assert.equal(junction.clearing.surface(628163.13-village[0],village[1]-5052144.04)?.kind,0);
     assert.equal(junction.clearing.surface(628220-village[0],village[1]-5052163),null);
     const margin = ([e,n]) => {
@@ -908,8 +962,8 @@ if (existsSync(land + '/roads.json')) {
       const f=kit.streetFinish.surface(e-village[0],village[1]-n);
       assert.ok(f?.kind===2 && f.dist < f.half-.8,'road surface follows the full turn');
     }
-    const [opening,northWalk] = kit.walkOpenings;
-    assert.equal(kit.walkOpenings.length,2);
+    const [opening,northWalk,upperWalk] = kit.walkOpenings;
+    assert.equal(kit.walkOpenings.length,3);
     const walks = load(low ? 'sidewalks-low' : 'sidewalks-desktop');
     const cached = JSON.parse(gunzipSync(Buffer.from(walks.payload,'base64')));
     const plan = readWalkPlan(low ? restoreSelectedWalk(cached) : cached, low);
@@ -926,7 +980,7 @@ if (existsSync(land + '/roads.json')) {
       for(const side of [a,b]) assert.ok(Math.hypot(side.inner[0]-628142.2,side.inner[1]-5052746.6)<14);
     }
     const south = new Set(mask.replaced);
-    Sidewalks.prototype.replaceAlong.call(mask,kit.replacedWalks,kit.walkOpenings);
+    Sidewalks.prototype.replaceAlong.call(mask,kit.replacedWalks,[opening,northWalk]);
     const north = [...mask.replaced].filter(i=>!south.has(i));
     assert.equal(north.length,6,'two new curb returns on the campus side');
     for(const i of north) {
@@ -934,8 +988,17 @@ if (existsSync(land + '/roads.json')) {
       assert.equal(a.road.id,northWalk.road);
       assert.ok([a,b].every(q=>Math.hypot(q.inner[0]-northWalk.centre[0],q.inner[1]-northWalk.centre[1])<15));
     }
+    const pittMask = new Set(mask.replaced);
+    Sidewalks.prototype.replaceAlong.call(mask,kit.replacedWalks,kit.walkOpenings);
+    const upperCut = [...mask.replaced].filter(i=>!pittMask.has(i));
+    assert.equal(upperCut.length,2,'clear the crossing at the new Sydney bend');
+    for(const i of upperCut) {
+      const {a,b}=plan.pieces[i];
+      assert.ok([a,b].every(p=>p.road.id===upperWalk.road &&
+        Math.hypot(p.inner[0]-upperWalk.centre[0],p.inner[1]-upperWalk.centre[1])<13));
+    }
     assert.equal(kit.replacedWalks.size, 8, 'one approach and its seven transition pieces');
-    assert.equal(kit.lamps.filter(l => l.kind === 'crossing').length, 2);
+    assert.equal(kit.lamps.filter(l => l.kind === 'crossing').length, 4);
     assert.equal(kit.lamps.filter(l => l.kind === 'pennants').length, 5);
     for (const road of roadLines.filter(r => kit.replacedWalks.has(r.id))) {
       assert.ok(road.halfWidth >= 7.4 && !road.taper);
@@ -1072,11 +1135,15 @@ if (existsSync(land + '/roads.json')) {
     const roads = new Roads({ ...data, roads: roadLines }, village, terrain);
     for (const plan of [kit,revised,noSydney,reversed]) {
       const signsInTown = resolveObservedSigns(roads.roads,village,true,plan.withRoadSigns(OBSERVED_ROAD_SIGNS));
-      for (const q of signsInTown.filter(q=>['Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street'].includes(q.entry.road))) {
+      for (const q of signsInTown.filter(q=>['Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street'].includes(q.entry.road))) {
         const edge=plan.streetFinish.surface(q.x,q.z);
         const gap=edge ? edge.dist-edge.half : Infinity;
         assert.ok(gap >= .23, 'sign inside measured street '+JSON.stringify(q.entry)+' margin '+gap);
       }
+      const boards=signsInTown.filter(q=>q.entry.road==='Industrial Park Road' && q.entry.exact);
+      const guide=boards.find(q=>q.entry.kind==='guide'), checker=boards.find(q=>q.entry.symbol==='checker');
+      assert.ok(guide && checker && guide.bottomY>checker.bottomY+checker.height);
+      assert.ok(Math.hypot(guide.x-checker.x,guide.z-checker.z)>.8);
       assert.equal(signsInTown.some(q=>q.entry.at[0]===627238.35), false, 'old stop in the lane near the gazebo');
     }
     const signals = TrafficSignals.forArea('pointtupper', village, roads, terrain, false, kit.signals);
@@ -1103,6 +1170,38 @@ if (existsSync(land + '/roads.json')) {
     const outer=pitt.turn;
     assert.ok((pitt.x-outer.x)*pitt.dx+(pitt.z-outer.z)*pitt.dz>3.5);
     assert.ok(!townStreets(data.roads.filter(r=>r.name!=='Pitt Street'),village,low,origin).signals.has('reeves-pitt'));
+    const trunk = signals.stops.filter(s=>s.junction.id==='reeves-trunk4');
+    assert.equal(trunk.length,3);
+    const fromTown=trunk.find(s=>s.phase===0);
+    assert.ok(fromTown.turn);
+    for (const lane of [fromTown,fromTown.turn]) {
+      const at = (t,m)=>signalStopDistance(trunk,t,lane.x+m*lane.dx,lane.z+m*lane.dz,-lane.dx,-lane.dz);
+      assert.ok(Math.abs(at(0,14)-14)<.04);
+      assert.equal(at(25,14),Infinity);
+      assert.equal(at(0,-.6),Infinity);
+    }
+    for (const [id,station,side,direction] of [[105,664.34,2.61,1],[105,664.34,6.96,1],[91,11.21,-.69,-1]]) {
+      const road=roads.roads.find(r=>r.id===id);
+      const at=railPoint(road,station-direction*13,side);
+      const gap = t=>signalStopDistance(trunk,t,at.x,at.z,direction*Math.sin(at.heading),-direction*Math.cos(at.heading));
+      assert.ok(Math.abs(gap(25)-13)<.6);
+      assert.equal(gap(0),Infinity);
+    }
+    for (const id of [238,91,105]) {
+      const missing=townStreets(data.roads.filter(r=>r.id!==id),village,low,origin);
+      assert.ok(!missing.signals.has('reeves-trunk4'));
+      for(const [road,station] of [['Highway 4',11.21],['Industrial Park Road',664.34]]) {
+        const drawn = plan=>plan.surfaces.some(p=>p.street===road && Math.abs(p.station-station)<.01);
+        assert.ok(drawn(kit));
+        assert.equal(drawn(missing),false,'no measured bar with fallback signals');
+      }
+    }
+    const posts=signals.mounts.filter(m=>m.pole.heads[0].junction.id==='reeves-trunk4');
+    assert.equal(posts.length,4);
+    for (const { pole } of posts) {
+      const f=kit.streetFinish.surface(pole.x,pole.z);
+      assert.ok(!f || f.dist>=f.half+.21,'signal in a traffic lane '+JSON.stringify([pole.x,pole.z,f]));
+    }
     const bars = signals.stops.filter(s => s.junction.id === 'paint-tamarac-trunk4');
     assert.equal(bars.length, 4);
     for (const [id, station, offsets, dir, red, green] of [
@@ -1143,6 +1242,60 @@ if (existsSync(land + '/roads.json')) {
     path.at(1055, 1.65, player);
     advance(25, 1560, () => assert.equal(car.passing, false, 'no overtaking a queue at the red light'));
     assert.ok(car.along < 1045 && car.speed < .1);
+    // Sample the actual connected traffic paths, including reversed and
+    // split pieces. The inner turning lane cannot carry oncoming cars.
+    const route=roads.roads.find(r=>r.id===91);
+    const paths=ambient.paths.filter(p=>p.points.includes(route.pts[250]));
+    assert.equal(paths.length,2);
+    const graph=buildTourGraph(roads.roads.filter(r=>[91,174,261].includes(r.id)));
+    const planner=new TourPlanner(graph);
+    const inLane=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)<.14;
+    for (const back of [false,true]) {
+      const travel=paths.find(p=>(p.points.indexOf(route.pts[250])>p.points.indexOf(route.pts[251]))===back);
+      const origin=travel.alongAt(...route.pts[0]);
+      const at=m=>origin+(back ? -m : m);
+      for (const [m,f,r] of [[907,1.06,-6.69],[1034,.66,-6.76],[1131,1.03,-6.7],[1229,1.36,-6.21],[1508,2.35,-5.45],[2123,1.65,-1.65]]) {
+        const expected=railPoint(route,m,back ? r : f), current={};
+        travel.at(at(m),1.65,current);
+        assert.ok(inLane(expected,current),'through lane at '+m+' reverse '+back);
+        if (m>1884) continue;
+        const centre=railPoint(route,m,0);
+        const edge=graph.edges.find(e=>e.roadId===route.id && (e.id>e.twin)===back &&
+          projectOnEdge(e,centre.x,centre.z,{}).dist<.06);
+        assert.ok(edge);
+        const sample=projectOnEdge(edge,centre.x,centre.z,{});
+        const planned=planner.jump(edge.id,sample.s,1);
+        assert.ok(inLane(expected,planned),'tour follows through lane at '+m);
+      }
+      const bar=back ? 1103 : 1064;
+      Object.assign(car,{path:travel,speed:12,side:1.65,along:at(bar+(back ? 30 : -30)),active:true,held:0,passing:false});
+      travel.at(car.along,car.side,car.solid);
+      player.x=0; player.z=0;
+      advance(25,1200);
+      assert.ok(car.speed<.01 && Math.abs(at(bar)-car.along-3)<.17,'take the measured stop on the through path');
+      advance(44,480);
+      assert.ok(car.along>at(bar)+3 && car.speed>5,'through car moves again');
+    }
+    // The industrial road's outer lane continues straight past each
+    // left arrow, then meets the outside lane of Trunk 4 without a jump.
+    const joinedGraph=buildTourGraph(roads.roads.filter(r=>r.id===91 || r.id===105));
+    const tour=new TourPlanner(joinedGraph);
+    const arriving=joinedGraph.edges.find(e=>e.roadId===105 && e.id<e.twin);
+    const onward=joinedGraph.edges.find(e=>e.roadId===91 && e.id<e.twin);
+    assert.equal(arriving.to,onward.from);
+    tour.setEdge(arriving.id,0);
+    assert.equal(tour.nextEdge,onward.id);
+    const industry=roads.roads.find(r=>r.id===105);
+    for (const [m,x] of [[591.6,6.25],[613.4,6.6],[637.42,6.87],[659,7.11]]) {
+      assert.ok(inLane(tour.sampleChain(m,1,{}),railPoint(industry,m,x)),'tour follows the through arrow at '+m);
+    }
+    const join=arriving.length;
+    const left=tour.sampleChain(join-.01,1,{}), right=tour.sampleChain(join+.01,1,{});
+    assert.ok(Math.hypot(left.x-right.x,left.z-right.z)<.26,'no step in the tour target at Reeves');
+    const townPath=paths.find(p=>p.points.indexOf(route.pts[250])<p.points.indexOf(route.pts[251]));
+    const entry={};
+    townPath.at(townPath.alongAt(...route.pts[0])+11,1.65,entry);
+    assert.ok(inLane(railPoint(route,11,3.18),entry),'left turn from town takes the inner lane');
     for (const m of [1458.6,1482.3]) {
       const arrows=kit.surfaces.filter(q=>q.street==='Paint Street' && Math.abs(q.station-m)<.54 && q.colour==='white');
       assert.ok(arrows.length>=10, 'paired left and through/right markings are missing');

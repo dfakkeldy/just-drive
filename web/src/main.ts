@@ -1234,7 +1234,7 @@ const props = await (async () => {
     if (townStreets && Array.isArray(futurePropsData.poles)) {
       const planned = sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW ? 1 : 0].poleMoves : undefined;
       const moves = townStreets.movePoles(futurePropsData.poles, planned);
-      const skipPole = (e: number, n: number, road: number) => townStreets.buriedServices.has(road)
+      const skipPole = (e: number, n: number, road: number) => townStreets.excludesPole(e, n, road)
         || !!causewaySite?.excludesPole(e, n) || !!villageSite?.excludesPole(e, n);
       const excluded = (e: number, n: number, road: number) => !!cemeteries?.excludes(e, n) || skipPole(e, n, road);
       const poles = townStreets.addSupports(futurePropsData.poles, moves, excluded);

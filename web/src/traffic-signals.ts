@@ -20,7 +20,7 @@ type Pole = { x: number; z: number; height: number; arm?: { heading: number; len
 
 /** Half a tube over a lamp, with an outer and an inner face. A double-sided material would need its own shader program. */
 function hood() {
-  const tube = new THREE.CylinderGeometry(0.16, 0.16, 0.19, 5, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
+  const tube = new THREE.CylinderGeometry(0.16, 0.16, 0.19, 4, 1, true, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
   const geometry = new THREE.BufferGeometry();
   for (const name of ['position', 'normal']) {
     const outer = tube.getAttribute(name).array;
@@ -110,9 +110,12 @@ export class TrafficSignals {
       this.group.add(mesh);
       return mesh;
     };
-    const posts = batch(new THREE.CylinderGeometry(0.075, 0.11, 1, 6), poles.length + poles.filter(p => p.arm).length, 0x858b89);
+    // Keep all ten points of each lens, triangulated from the rim.
+    const lens = new THREE.CircleGeometry(0.145, 10);
+    lens.setIndex(Array.from({length:8},(_,i)=>[1,i+2,i+3]).flat());
+    const posts = batch(new THREE.CylinderGeometry(0.075, 0.11, 1, 5), poles.length + poles.filter(p => p.arm).length, 0x858b89);
     const boxes = batch(instanceBox(), count + walks + plates, 0xe0a010);
-    const lamps = batch(new THREE.CircleGeometry(0.145, 10), count * LAMP_NAMES.length);
+    const lamps = batch(lens, count * LAMP_NAMES.length);
     const shades = batch(hood(), visors, 0x242622);
     const squares = batch(new THREE.PlaneGeometry(0.27, 0.27), walks);
     const pose = new THREE.Object3D();

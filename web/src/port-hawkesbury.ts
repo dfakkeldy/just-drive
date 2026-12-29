@@ -720,7 +720,8 @@ export class PortHawkesbury implements HandBuiltPlace {
       granvilleFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
     });
     const eastFaces = measureFronts(east, mark => paintFronts(east, walls, terrain.exag, terrain.seaLevel, mark));
-    granvilleHouses(west, site.waterfront, terrain.exag, terrain.seaLevel);
+    granvilleHouses(west, site.waterfront.filter(h => h.style !== 'office'), terrain.exag, terrain.seaLevel);
+    granvilleHouses(east, site.waterfront.filter(h => h.style === 'office'), terrain.exag, terrain.seaLevel);
     this.wallTriangles = 0;
     for (const [name,kit] of [['west',west],['east',east]] as const) {
       const panels = kit.parts.get(null);

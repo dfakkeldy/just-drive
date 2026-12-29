@@ -6,7 +6,7 @@ import type { Terrain } from './terrain';
 import type { AnimalPassage } from './road-animal-rules';
 import { surveyedRailDamage, damageShape, DENT } from './guardrail-damage';
 import { railAccess } from './guardrail-access';
-import { planRailSteps, railOffset, railPoint, roadLength, nearCoast, railPosts, railMetres, RAIL, type RailSpan } from './guardrail-rules';
+import { planRailSteps, railEdge, railOffset, railPoint, roadLength, nearCoast, railPosts, railMetres, RAIL, type RailSpan } from './guardrail-rules';
 import { LOOK, RailMesher, railMaterial, beamTopEdgePoint } from './guardrail-look';
 import { CausewayCableRail } from './guardrail-cable';
 import type { CausewaySite } from './causeway-riprap';
@@ -314,7 +314,7 @@ export class Guardrails {
       let h = edges.get(key);
       if (h === undefined) {
         const s = Math.min(len, i * RAIL.pitch);
-        const e = railPoint(road, s, side * road.halfWidth), p = railPoint(road, s, railOffset(road, side));
+        const e = railPoint(road, s, railEdge(road, side, s)), p = railPoint(road, s, railOffset(road, side, s));
         let road0 = drawn(e.x, e.z);
         const post = drawn(p.x, p.z);
         if (road0 !== null && this.roads.builtDeckHeight) {
@@ -345,7 +345,7 @@ export class Guardrails {
       const key = `${road.id},${side},${along}`, cached = terminalFalls.get(key);
       if (cached !== undefined) return cached;
       if (meetsBridgeEnd(road, along)) { terminalFalls.set(key, 0); return 0; }
-      const i = Math.round(along / RAIL.pitch), p = railPoint(road, along, railOffset(road, side));
+      const i = Math.round(along / RAIL.pitch), p = railPoint(road, along, railOffset(road, side, along));
       const top = profile(road, side, i), soil = this.terrain.meshHeightAt?.(p.x, p.z, true) ?? this.terrain.heightAt(p.x, p.z);
       const fall = top === null || soil === null ? .4 : top + LOOK.top - LOOK.depth / 2 - soil - LOOK.endClear;
       terminalFalls.set(key, fall); return fall;
@@ -394,9 +394,10 @@ export class Guardrails {
       }
       // An unplanned close corridor is unknown, never proof that a rail is absent.
       for (let side = -1; side <= 1; side += 2) {
-        const offset = railOffset(c.road, side);
         for (let station = Math.round(c.start / RAIL.pitch); station < Math.floor((c.end + 1e-7) / RAIL.pitch); station++) {
-          const a = railPoint(c.road, station * RAIL.pitch, offset), b = railPoint(c.road, (station + 1) * RAIL.pitch, offset);
+          const s = station * RAIL.pitch, t = (station + 1) * RAIL.pitch;
+          const a = railPoint(c.road, s, railOffset(c.road, side, s));
+          const b = railPoint(c.road, t, railOffset(c.road, side, t));
           if (cowRailGap(body, a, b) < COW_REST.clearance) return -Infinity;
         }
       }
