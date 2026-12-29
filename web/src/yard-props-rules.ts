@@ -58,6 +58,8 @@ export interface RoadPoint { dist: number; x: number; z: number; heading: number
 export interface PlaceInput {
   buildings: readonly YardBuilding[];
   mailboxes: readonly { x: number; z: number }[];
+  /** Paved and gravel access to the building, in local X/Z coordinates. */
+  driveways?: readonly (readonly (readonly [number,number])[])[];
   /** Nearest public road (highway, paved or gravel) within `reach`. */
   publicRoad(x: number, z: number, reach: number): RoadPoint | null;
   /** Nearest road of any kind, tracks and rail trails too, within `reach`. */
@@ -134,7 +136,8 @@ export function isDry(s: GroundSample): boolean {
  * Every yard and field prop for one land. Houses get, by seeded chance, a front fence run (rail or picket, with a gap
  * for the driveway), a clothesline behind, one lawn ornament in front, a woodpile at the side, and bins at the road
  * by the driveway; barns get a few round bales out in their field. Each candidate must keep every clearance above.
- * A driveway is not mapped: it is taken as the line from the house to its mailbox (or to the nearest road point).
+ * Reserve the line between a house and its mailbox or nearest road.
+ * Surveyed drives can bend away from this line or be shared by two houses.
  */
 export function placeYard(input: PlaceInput): YardProp[] {
   const out: YardProp[] = [];
@@ -158,6 +161,13 @@ export function placeYard(input: PlaceInput): YardProp[] {
   }
   const boxes = new Map<number, { x: number; z: number }[]>();
   for (const m of input.mailboxes) index(boxes, m.x, m.z, m.x, m.z, m);
+  type Ring = readonly (readonly [number, number])[];
+  const drives = new Map<number, Ring[]>();
+  for (const ring of input.driveways ?? []) {
+    if (ring.length<3) continue;
+    const x=ring.map(q=>q[0]), z=ring.map(q=>q[1]);
+    index(drives,Math.min(...x),Math.min(...z),Math.max(...x),Math.max(...z),ring);
+  }
   const lanes = new Map<number, [number, number, number, number][]>();
   // Driveways first, for every house, so one yard never blocks a neighbour's lane.
   const fronts = new Map<number, { road: RoadPoint; mouth: [number, number]; depth: number }>();
@@ -185,6 +195,17 @@ export function placeYard(input: PlaceInput): YardProp[] {
       const edge = input.anyRoad(px, pz, 40);
       if (edge && edge.dist - edge.halfWidth < setback || input.place(px, pz) !== 'route') return false;
     }
+    // The centre may be inside a wide apron, or only the end of a
+    // fence section may cross an edge. Its bounding circle covers both.
+    if (drives.size && near(drives,x,z,r,ring=>{
+      let inside=false;
+      for (let i=0,j=ring.length-1;i<ring.length;j=i++) {
+        const [a,b]=ring[j], [u,v]=ring[i];
+        if (segmentDistance(x,z,a,b,u,v)<=r) return true;
+        if ((b>z)!==(v>z) && x<a+(z-b)*(u-a)/(v-b)) inside=!inside;
+      }
+      return inside;
+    })) return false;
     if (near(boxes, x, z, MAILBOX_CLEAR + r, m => boxDistance(m.x, m.z, x, z, yaw, half, halfWidth) < MAILBOX_CLEAR)) return false;
     if (near(lanes, x, z, DRIVEWAY_CLEAR + r, ([ax, az, bx, bz]) => {
       // The lane against the footprint's centre line, so a long section is judged along its length.

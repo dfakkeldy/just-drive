@@ -179,6 +179,13 @@ function streetTrees(plants: Planting[], origin: readonly [number, number], clea
 }
 
 export function townStreets(source: readonly Road[], village: readonly [number, number], low: boolean, origin: readonly [number, number], buildings: readonly Building[] = [], shore?: ShoreRoofs) {
+  // Keep the actual asphalt and gravel polygons for yard placement.
+  // Props use local metres with south positive, while Lots use northings.
+  const driveways: Point[][]=[];
+  function driveway(lot: LotPaint) {
+    lots.push(lot);
+    driveways.push(lot.ring.map(([e,n])=>[e-village[0],village[1]-n]));
+  }
   const lots: LotPaint[] = [], sites: Site[] = [], surfaces: PaintShape[] = [], signs: ObservedRoadSign[] = [];
   const hedges: PlantedTree[] = [];
   const turningHeads: Site[] = [];
@@ -514,7 +521,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         const a = bearing * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
         const corner = (u: number, v: number): Point => [e + u*s + v*c, n + u*c - v*s];
         const start = radius - 2, w = width / 2;
-        lots.push({ surface: 1, ring: [corner(start, w), corner(reach, w), corner(reach, -w), corner(start, -w)] });
+        driveway({ surface: 1, ring: [corner(start, w), corner(reach, w), corner(reach, -w), corner(start, -w)] });
       }
     }
     for (const [a, b, left, right] of street.openings ?? []) {
@@ -662,20 +669,20 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         lots.push({ surface: 1, ring: [at(m, start), at(n, start), at(n, outside), at(m, outside)] });
       }
     }
-    for (const [s, side, width, depth, shift, gravel] of street.drives) {
+    for (const [s, side, width, depth, shift, gravel, tangent] of street.drives) {
       const edge = 2.85 * side, far = depth * side, w = width / 2;
-      if ('centreline' in street || street.tangentDrives) {
+      if (tangent || 'centreline' in street || street.tangentDrives) {
         // A court can turn more sharply than the driveway is deep.
         // Use one tangent for the far edge so it cannot fold back
         // across itself. Depth stops short of the first fitted wall.
         const a=onLine(s-2), b=onLine(s+2), p=point(s,far), length=dist(a,b);
         if (length<.01) continue;
         const endPoint=(v:number):Point=>[p[0]+v*(b[0]-a[0])/length,p[1]+v*(b[1]-a[1])/length];
-        lots.push({surface:gravel ? 2 : 1, ring:[
+        driveway({surface:gravel ? 2 : 1, ring:[
           at(Math.max(0,s-w-1),edge),at(Math.min(end,s+w+1),edge),endPoint(shift+w),endPoint(shift-w),
         ]});
       } else {
-        lots.push({ surface: gravel ? 2 : 1, ring: [
+        driveway({ surface: gravel ? 2 : 1, ring: [
           at(s - w - 1, edge), at(s + w + 1, edge), point(s + w + shift, far), point(s - w + shift, far),
         ] });
       }
@@ -1017,7 +1024,11 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   if (bend) walkOpenings.push({road:bend.reeves.id,centre:[628731.95,5052483.44],radius:7.3});
   if (Number.isFinite(field.box[0])) sites.push(field, ...turningHeads);
   const surveyedRoads=new Set(active.map(({street})=>street.name));
-  if(shore)shoreAprons(surveyedRoads,buildings,shore,village,lots,sites);
+  if (shore) {
+    const aprons: LotPaint[]=[];
+    shoreAprons(surveyedRoads,buildings,shore,village,aprons,sites);
+    for (const apron of aprons) driveway(apron);
+  }
   // The two approaches and deck must agree. Skip the change on another
   // bridge or a land release with a different crossing.
   const approachEnds: Point[] = [[627514.01, 5053372.14], [627525.81, 5053356.94]];
@@ -1152,7 +1163,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   };
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
-  return { barriers, gate, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  return { barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!highwayPole?.(e,n,road),
     bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };

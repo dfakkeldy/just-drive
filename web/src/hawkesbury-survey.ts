@@ -15,7 +15,7 @@ export type Point = [number, number];
 type Range = readonly [from: number, to: number];
 export type Side = -1 | 1;
 type Path = 'asphalt' | 'concrete' | 'brick' | 'curb' | 'trail' | 'boulevard';
-type Drive = [station: number, side: Side, width: number, depth: number, shift: number, gravel?: boolean];
+type Drive = [station: number, side: Side, width: number, depth: number, shift: number, gravel?: boolean, tangent?: boolean];
 export type Street = {
   name: string;
   surveyedLength?: number;

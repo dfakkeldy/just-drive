@@ -1277,6 +1277,13 @@ if (existsSync(land + '/roads.json')) {
   for (const low of [true, false]) {
     const kit = townStreets(data.roads, village, low, origin);
     await checkUpperRoads(kit,data,load,village,low,origin);
+    assert.ok(kit.driveways.length>1200);
+    for(const [a,b,c,d] of kit.driveways) {
+      // Access runs must not cross themselves at an inside bend.
+      const side=([x,z],[u,v],[i,j])=>(u-x)*(j-z)-(v-z)*(i-x);
+      const cross=(a,b,c,d)=>side(a,b,c)*side(a,b,d)<0 && side(c,d,a)*side(c,d,b)<0;
+      assert.ok(!cross(a,b,c,d) && !cross(a,d,b,c),'folded driveway at '+a);
+    }
     assert.ok(kit.hedges.length>140 && kit.hedges.every(p=>p.kind===4 && p.height>0 && p.radius<1.2));
     for(const p of kit.hedges) {
       const surface=kit.streetFinish.surface(p.x,p.z);
