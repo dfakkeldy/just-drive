@@ -409,6 +409,18 @@
       "roads": [
         "Summit Drive"
       ]
+    },
+    "crandall-road": {
+      "label": "Crandall Road",
+      "roads": [
+        "Crandall Road"
+      ]
+    },
+    "waye-crt": {
+      "label": "Waye Crt",
+      "roads": [
+        "Waye Crt"
+      ]
     }
   },
   "overrides": {
@@ -15833,7 +15845,7 @@
         5052299.33
       ],
       "kind": "house",
-      "wall": "#e9e5d7",
+      "wall": "#d4cdb3",
       "roof": "#746c62",
       "trim": "#f2eee4",
       "door": "#e5e5de",
@@ -15846,11 +15858,7 @@
       "entrance": "small steps",
       "chimney": true,
       "shutters": true,
-      "windowColumns": 3,
-      "bareEnd": {
-        "side": 1,
-        "wall": "#e9e5d7"
-      }
+      "windowColumns": 3
     },
     "682": {
       "group": "bernard-street",
@@ -19427,6 +19435,243 @@
       "storeys": 1,
       "shutters": true,
       "windowColumns": 3
+    },
+    "1440": {
+      "group": "crandall-road",
+      "road": "Crandall Road",
+      "at": [
+        628148.73,
+        5053570.42
+      ],
+      "kind": "house",
+      "wall": "#dae0d7",
+      "roof": "#737567",
+      "trim": "#fcfbef",
+      "door": "#dce2da",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 4
+    },
+    "595": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628794.48,
+        5052557.13
+      ],
+      "kind": "house",
+      "wall": "#a29d8f",
+      "trim": "#f0eee4",
+      "roof": "#504e4c",
+      "door": "#674e39",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 4.17,
+      "ridge": 6.36,
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": -5.89,
+        "width": 3.68
+      },
+      "windowColumns": 3
+    },
+    "596": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628823.89,
+        5052571.22
+      ],
+      "kind": "house",
+      "wall": "#e5e4dd",
+      "trim": "#f4f2e9",
+      "roof": "#686662",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "eave": 4.92,
+      "ridge": 6.91,
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "577": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628898.86,
+        5052552.59
+      ],
+      "kind": "house",
+      "wall": "#f0eedd",
+      "trim": "#f4efe4",
+      "roof": "#644f44",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "none",
+      "windowColumns": 3
+    },
+    "583": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628894.83,
+        5052614.03
+      ],
+      "kind": "house",
+      "wall": "#b08163",
+      "trim": "#51423e",
+      "roof": "#766d68",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 5.15,
+      "ridge": 7.14,
+      "chimney": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "deck"
+    },
+    "578": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628945.54,
+        5052565.5
+      ],
+      "kind": "house",
+      "wall": "#dcdedc",
+      "trim": "#f7f1eb",
+      "roof": "#514f51",
+      "storeys": 2,
+      "eave": 4.54,
+      "ridge": 6.05,
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "579": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628966.33,
+        5052571.93
+      ],
+      "kind": "house",
+      "wall": "#d3d4d5",
+      "trim": "#eeeae0",
+      "roof": "#565253",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "580": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        628986.97,
+        5052580.12
+      ],
+      "kind": "house",
+      "wall": "#e2ded4",
+      "trim": "#f8f1e8",
+      "roof": "#694f42",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "581": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        629005.62,
+        5052588.09
+      ],
+      "kind": "house",
+      "wall": "#e9e8e2",
+      "trim": "#fcfcf9",
+      "roof": "#464344",
+      "door": "#e8eae7",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3
+    },
+    "582": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        629026.03,
+        5052596.07
+      ],
+      "kind": "house",
+      "wall": "#e7e4de",
+      "trim": "#f7faf6",
+      "roof": "#504a47",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "2350": {
+      "group": "sydney-road",
+      "road": "Sydney Road",
+      "at": [
+        629138.0,
+        5052688.5
+      ],
+      "kind": "shed",
+      "wall": "#867968",
+      "trim": "#f2f3ee",
+      "roof": "#635f5b",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
     }
   }
 }

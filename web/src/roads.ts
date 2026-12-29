@@ -17,6 +17,8 @@ export interface Road {
   turnLanes?: import('./through-lanes').ThroughLanes;
   /** Metres from the centre for a barrier outside a walk, by side of the surveyed line. */
   railOffset?: Partial<Record<-1 | 1, number>>;
+  /** Pavement edges on a road whose width changes within the same map line. */
+  railEdges?: { reach: number; at: (metres: number, side: number) => number };
   guardrailRuns?: { start: number; end: number; side: number; posts?: 'metal' | 'timber' }[];
   ponyTruss?: boolean;
   halfWidth: number;

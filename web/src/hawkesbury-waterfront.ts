@@ -49,6 +49,40 @@ export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHous
       k.box(b-a, .12-base,d-c,(a+b)/2,(base+.12)/2,(c+d)/2,0x817e76);
       k.box(b-a,h-.12,d-c,(a+b)/2,(h+.12)/2,(c+d)/2,colour);
     };
+    if (house.style === 'office') {
+      // Service Canada on Sydney Road. A low stone skirt runs under
+      // six tall windows and a projecting entrance with a metal hip.
+      const zinc=0x4a5056, frame=0x292f32, stucco=0xbebeb6, glass=0x334044;
+      wall(body,3.9,stucco);
+      k.box(25.1,.86,15.4,0,.49,0,0x777878);
+      k.roof({a0:-12.52,a1:12.52,w:7.67,eave:3.9,rise:2.81,over:.46,hip0:true,hip1:true,
+        alongX:true,color:zinc,tex:null,fascia:frame});
+      k.roof({a0:5.53,a1:9.24,w:2.4,eave:3.75,rise:1.04,over:.2,hip1:true,
+        alongX:false,color:zinc,tex:null,fascia:frame});
+      for (const side of [-1,1]) {
+        k.box(.24,3.75-base,.24,side*2.19,(3.75+base)/2,8.97,frame);
+        for (const along of [4.08,7.14,10.18]) {
+          const x=side*along;
+          panel(x,.98,7.72,1.84,2.05,frame);
+          panel(x,1.1,7.75,1.56,1.82,glass);
+          panel(x,2.37,7.78,1.58,.07,frame);
+          if (!k.low) panel(x,2.47,7.79,1.53,.42,0x5e6970);
+        }
+        for (const z of [-4.91,-1.63,1.63,4.91]) {
+          const x=side*12.57;
+          k.facet([v(x,1.06,z-.75),v(x,3,z-.75),v(x,3,z+.75),v(x,1.06,z+.75)],frame);
+          if (!k.low) {
+            const u=x+.05*side;
+            k.facet([v(u,1.18,z-.64),v(u,2.88,z-.64),v(u,2.88,z+.64),v(u,1.18,z+.64)],0x8c9599);
+          }
+        }
+      }
+      k.box(4.69,.14-base,1.46,0,(base+.14)/2,8.4,0xb6b2a8);
+      panel(0,.115,7.72,3.41,2.73,frame);
+      for (const x of [-1.27,-.45,.45,1.27]) panel(x,.28,7.75,.72,2.02,glass);
+      panel(0,2.48,7.77,3.17,.26,0x83898a);
+      continue;
+    }
     if (house.style === 'flats') {
       parkApartments(k, base);
       continue;

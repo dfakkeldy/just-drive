@@ -42,6 +42,7 @@ export type WarningSymbol =
   | 'one-lane-bridge'
   | 'stop-ahead'
   | 'yield-ahead'
+  | 'clearance'
   | 'signal-ahead'
   | 'side-road-left'
   | 'side-road-right'
@@ -72,7 +73,7 @@ export interface ObservedRoadSign {
   readonly exact?: true;
   readonly size?: readonly [number, number];
   readonly bottom?: number;
-  readonly colour?: 'blue';
+  readonly colour?: 'blue' | 'white' | 'yellow' | 'red';
   readonly symbol?: WarningSymbol;
 }
 
@@ -771,7 +772,18 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       ctx.strokeStyle = '#141515';
       ctx.lineWidth = Math.max(3, sz * 0.03);
       ctx.stroke();
-      drawWarningSymbol(ctx, entry.symbol, cx, cy, r * 0.72);
+      if (entry.symbol === 'clearance' && entry.text) {
+        ctx.fillStyle = '#141515';
+        for (const sign of [-1, 1]) {
+          const y = cy + sign*r*.32;
+          drawPolygon(ctx, [[cx-r*.22,y],[cx,y+sign*r*.26],[cx+r*.22,y]]);
+          ctx.fill();
+        }
+        ctx.font = 'bold ' + Math.round(r*.38) + 'px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(entry.text, cx, cy, r*1.23);
+      } else drawWarningSymbol(ctx, entry.symbol, cx, cy, r * 0.72);
       break;
     }
     case 'speed': {
@@ -892,13 +904,14 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       // Green blades use the original guide layout.
     case 'guide': {
       drawRoundRect(ctx, pad, pad, w, h, 7);
-      ctx.fillStyle = '#0d6840';
+      const ink = entry.colour === 'white' || entry.colour === 'yellow' ? '#141515' : '#f5f6f2';
+      ctx.fillStyle = entry.colour === 'white' ? '#f5f6f2' : entry.colour === 'yellow' ? '#eab308' : entry.colour === 'red' ? '#b71e20' : '#0d6840';
       ctx.fill();
       drawRoundRect(ctx, pad + 5, pad + 5, w - 10, h - 10, 5);
-      ctx.strokeStyle = '#f5f6f2';
+      ctx.strokeStyle = ink;
       ctx.lineWidth = 3.5;
       ctx.stroke();
-      ctx.fillStyle = '#f5f6f2';
+      ctx.fillStyle = ink;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const lines = (entry.text ?? entry.road.toUpperCase()).split('\n');

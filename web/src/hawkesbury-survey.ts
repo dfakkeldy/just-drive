@@ -1,5 +1,6 @@
 import type { ObservedRoadSign } from './road-signs';
 import { blocks } from './hawkesbury-blocks';
+import { approaches } from './hawkesbury-approaches';
 import { neighbourhoods } from './hawkesbury-neighbourhoods';
 import { townCentre } from './hawkesbury-town-centre';
 import { harbour } from './hawkesbury-harbour';
@@ -48,7 +49,7 @@ export type Street = {
   woods?: [start: number, end: number, side: Side, setback: number, height: number][];
   trees?: [station: number, offset: number, height: number, radius: number, spruce?: boolean][];
   rails?: [from: number, to: number, side: Side, offset: number][];
-  signs?: [station: number, travel: Side, kind: ObservedRoadSign['kind'], offset: number, text?: string, symbol?: ObservedRoadSign['symbol']][];
+  signs?: [station: number, travel: Side, kind: ObservedRoadSign['kind'], offset: number, text?: string, symbol?: ObservedRoadSign['symbol'], colour?: ObservedRoadSign['colour']][];
 };
 
 const aprons = (side: Side, depth: number, stations: number[]): Drive[] =>
@@ -56,7 +57,7 @@ const aprons = (side: Side, depth: number, stations: number[]): Drive[] =>
 
 // Distances follow the survey from the first end. Positive offsets go right.
 // Leave separate openings where the sidewalk turns into a side street.
-export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, {
+export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, {
   name: 'Pine Ridge Drive',
   ends: [[628079.11, 5053209.34], [628186.01, 5053535.44], [628307.31, 5053625.64], [628592.12, 5053819.53]],
   profile: {
@@ -258,18 +259,6 @@ export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, 
     [838, 12, 5.3, 1.9], [861, 12, 5.2, 2.2], [878, 12, 4.8, 1.8]],
   woods: [[827, 876, -1, 13, 12], [892, 981, -1, 12, 9], [906, 981, 1, 13, 6]],
   rails: [[908, 981, 1, 10.8]],
-}, {
-  name: 'Highway 4',
-  ends: [[629035.91, 5052262.14], [632460, 5055661.23]],
-  profile: {
-    highway: true, plain: true, curbs: [[978, 1190]], wear: [],
-    edges: [[884, -3.6, 3.6], [968, -8, 9.8], [1054, -8, 10.1], [1086, -10.2, 10.1],
-      [1113, -10, 8.0], [1190, -10, 8], [1265, -3.6, 3.6]],
-  },
-  poleMargin: 2,
-  lanes: [[962, 1066, -4.95], [962, 1066, 2.55], [1108, 1198, -5], [1108, 1198, 2.7]],
-  walks: [[-1, 'curb', [978, 1049], [1108, 1190]], [1, 'curb', [978, 1069], [1100, 1190]]],
-  drives: [], grates: [], crossings: [],
 }, {
   name: 'Paint Street',
   ends: [[629194.61, 5052437.14], [629795.41, 5052986.44]],
