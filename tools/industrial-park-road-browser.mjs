@@ -1,5 +1,5 @@
 // Browser picture and HUD check for Industrial Park Road (Point Tupper road 107) at both spots:
-// 1. Overpass over Railroad 216 (formerly a 3 m wooden bridge, now a 7.2 m concrete/asphalt highway overpass)
+// 1. Overpass over Railroad 216 (flared lanes, median and concrete parapets over the rail cut)
 // 2. Grade rail crossing with Railroad 200
 // Run only through tools/yard-shots.sh:
 // OUT=<dir> HUD=1 RUN=industrial-park-road-browser.mjs VIEWS="pt|area=pointtupper&mode=explore&radio=0&exag=1.5" tools/yard-shots.sh 1280 720
@@ -46,7 +46,7 @@ const SPOTS = [
 ];
 
 const OFF_ROAD_PROBES = [
-  { id: 'overpass-brush', e: 628416.5, n: 5051574, heading: 14 },
+  { id: 'overpass-brush', e: 628421.5, n: 5051574, heading: 14 },
   { id: 'crossing-brush', e: 629108, n: 5049447, heading: 340 },
 ];
 
@@ -163,7 +163,7 @@ try {
     const span = mmm.roads.modern?.spans?.find(s => s.road.id === -100084);
     return {
       r107: r107 ? { id: r107.id, name: r107.name, kind: r107.kind, halfWidth: r107.halfWidth, pavement: r107.pavement ?? null } : null,
-      overpass: span ? { id: span.road.id, kind: span.road.kind, halfWidth: span.road.halfWidth, width: span.width, timber: span.timber } : null,
+      overpass: span ? { id: span.road.id, kind: span.road.kind, halfWidth: span.road.halfWidth, width: span.width, length: span.length, timber: span.timber } : null,
     };
   })()`);
   assert.ok(meta.r107, 'road 107 loaded');
@@ -173,7 +173,9 @@ try {
   assert.equal(meta.r107.pavement, 'double-yellow', 'road 107 carries double-yellow paint flag');
   assert.ok(meta.overpass, 'overpass span -100084 loaded');
   assert.equal(meta.overpass.kind, 2, 'overpass -100084 is paved (kind 2)');
-  assert.equal(meta.overpass.halfWidth, 3.6, 'overpass -100084 matches 3.6 m halfWidth');
+  assert.equal(meta.overpass.halfWidth, 8.44, 'flared overpass -100084 spans the measured approach lanes');
+  assert.ok(Math.abs(meta.overpass.width - 8.89)<.01, 'paved lanes and parapet shoulder');
+  assert.ok(Math.abs(meta.overpass.length - 67)<.1, 'deck extends to both banks');
   assert.equal(meta.overpass.timber, false, 'overpass -100084 is concrete/asphalt, not timber');
   report.meta = meta;
 
@@ -236,6 +238,14 @@ try {
     report.spots.push({ ...spot, ...state, yellowPixels });
     console.log(`PASS ${spot.id}: ${state.hudFirstLine} (ROAD_PAVEMENT=${state.roadPavementDefine}, yellowPx=${yellowPixels})`);
   }
+
+  // This spot was brush along the narrow two-lane estimate. It now
+  // falls on the flared pavement. Check both it and the new outer verge.
+  await placeAndSettle(page,628416.5,5051574,14);
+  const edge=await page.read('({road:mmm.vehicle.roadName,surface:mmm.vehicle.surfaceName})');
+  assert.equal(edge.road,'Industrial Park Road','widened approach has the road name');
+  assert.equal(edge.surface,'pavement','widened approach has tyre contact');
+  report.approach=edge;
 
   // Verify active railway timber bridge (Railroad 207, osm/way/1180015822) reports gravel, never rail trail.
   await placeAndSettle(page, 628583.07, 5051739.3, 133, 'placeAt');

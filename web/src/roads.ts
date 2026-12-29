@@ -87,6 +87,8 @@ export class Roads {
   private maxCX = -Infinity; private maxCZ = -Infinity;
   private columns = 0;
   private maxHalfWidth = 0;
+  private nameReach = 0;
+  private readonly flares = new Map<Road, Float64Array>();
   private eraDecks = new Map<number, Deck>();
   private modern:ModernBridges|null=null;
 
@@ -101,11 +103,24 @@ export class Roads {
 
   constructor(data: { roads: Road[]; bridgeSpans?: Road[] },
     village: [number, number], private terrain: Terrain, bakedDecks?: BakedBridgeDecks | null) {
+    const approaches=new Set<number>();
+    for (const r of data.roads) for (const id of r.deckSection?.extensions ?? []) approaches.add(id);
     for (const r of data.roads) {
       if (terrain.cartRoads && (r.kind === 5 || r.modernOnly)) continue;
       const road: Road = { ...r, halfWidth: terrain.cartRoads ? eraRoadHalf(r.kind, r.halfWidth) : r.halfWidth, pts: r.pts.map(([e, n]) => [e - village[0], village[1] - n]) };
       this.roads.push(road);
       this.maxHalfWidth = Math.max(this.maxHalfWidth, road.halfWidth);
+      // The old through road keeps its normal half width for most of
+      // its length. Use the measured edges on the flared bridge approach.
+      if (!terrain.cartRoads && !road.bridge && road.railEdges && (road.deckSection || approaches.has(road.id))) {
+        const m = new Float64Array(road.pts.length);
+        for (let i=1;i<road.pts.length;i++) {
+          const a=road.pts[i-1], b=road.pts[i];
+          m[i]=m[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1]);
+        }
+        this.flares.set(road,m);
+        this.nameReach = Math.max(this.nameReach,road.railEdges.reach);
+      }
       for (const [x, z] of road.pts) {
         const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
         this.minCX = Math.min(this.minCX, cx); this.maxCX = Math.max(this.maxCX, cx);
@@ -164,6 +179,15 @@ export class Roads {
     return this.query(this.cells, x, z, reach, filter);
   }
 
+  private nameOutside(road:Road, seg:number, t:number, x:number, z:number, dist:number) {
+    const m=this.flares.get(road);
+    if (!m || !road.railEdges) return Math.max(0,dist-road.halfWidth);
+    const a=road.pts[seg], b=road.pts[seg+1];
+    const side=(b[0]-a[0])*(z-a[1])-(b[1]-a[1])*(x-a[0]) >= 0 ? 1 : -1;
+    const width=side*road.railEdges.at(m[seg]+t*(m[seg+1]-m[seg]),side);
+    return Math.max(0,dist-width);
+  }
+
   /** Name the road under the vehicle, with a metre of tolerance at the edge.
    * When `y` is given near a grade-separated modern bridge, the deck elevation decides upper vs lower road. */
   nameAt(x: number, z: number, y?: number): string | null {
@@ -180,9 +204,9 @@ export class Roads {
       }
       skipOverhead = deck.hasOverhead;
     }
-    const hit = this.query(this.cells, x, z, this.maxHalfWidth + 1, namedRoad, 1, skipOverhead);
+    const hit = this.query(this.cells, x, z, Math.max(this.nameReach,this.maxHalfWidth) + 1, namedRoad, 1, skipOverhead);
     if (deckName !== null) {
-      const hitOutside = hit ? Math.max(0, hit.dist - hit.road.halfWidth) : Infinity;
+      const hitOutside = hit ? this.nameOutside(hit.road,hit.seg,hit.t,x,z,hit.dist) : Infinity;
       return hit && hitOutside < deckOutside ? hit.road.name : deckName;
     }
     return hit?.road.name ?? null;
@@ -245,7 +269,7 @@ export class Roads {
           bestSquared=squared;bestRI=ri;best=this.eraBridgeHit!;
           best.road=road;best.dist=Math.sqrt(squared);best.x=px;best.z=pz;best.heading=Math.atan2(dx,-dz);best.seg=s;best.t=t;
         }else if (edgeTolerance !== undefined) {
-          const outside = Math.max(0, d - road.halfWidth);
+          const outside = this.nameOutside(road,s,t,x,z,d);
           if (outside <= edgeTolerance && (!best || outside < bestOutside || (outside === bestOutside && d < best.dist))) {
             bestOutside = outside;
             best = { road, dist: d, x: px, z: pz, heading: Math.atan2(dx, -dz), seg: s, t };

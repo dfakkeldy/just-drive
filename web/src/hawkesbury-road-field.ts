@@ -8,6 +8,7 @@ export type Profile = {
   curbs: readonly [number, number][];
   wear: readonly [number, number][];
   highway?: boolean;
+  trackBed?: boolean;
   plain?: boolean;
   plainFrom?: number;
 };
@@ -124,6 +125,9 @@ export class StreetField implements Site {
     const [l, r] = edgesAt(found.profile, m);
     const signedDist = found.direction * (offset - (l + r) / 2), dist = Math.abs(signedDist), half = (r - l) / 2;
     if (dist > half + 1.5 || best > (Math.max(-l, r) + 1.5) ** 2) return null;
+    // The road texture below the rail overpass can still carry the
+    // original road. Keep its driving and display bytes on the railway.
+    if (found.profile.trackBed) return { kind:3, half, dist, signedDist, replaceRoad:true };
     const curb = this.drawCurbs && found.profile.curbs.some(([a, b]) => a <= m && m <= b);
     const wornAsphalt = found.profile.wear.some(([a, b]) => a <= m && m <= b);
     return { kind: found.profile.highway ? 1 : 2, half, dist, signedDist, replaceRoad: true,

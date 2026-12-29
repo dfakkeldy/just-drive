@@ -938,6 +938,24 @@ if (existsSync(land + '/roads.json')) {
     assert.deepEqual(carry.map(r=>r.id).sort(),[106,107]);
     const crossings=new Roads({...data,roads:roadLines},village,{...terrain,manifest:load('manifest'),exag:1,seaLevel:0,
       surfaceAt:()=>({level:8,height:3,kind:2})});
+    for(const [east,north] of [[628422.09,5051628.63],[628529.84,5051787.71]]) {
+      const bed=kit.streetFinish.surface(east-village[0],village[1]-north);
+      assert.ok(bed && bed.dist<.3 && bed.half===2.6 && bed.kind===3,'gravel under each paved deck');
+      const bytes=new Uint8ClampedArray([128,72,2,0]);
+      paintSiteSurface(bytes,0,bed,128,.1,.05);
+      assert.deepEqual(Array.from(bytes.slice(1,3)),[52,3]);
+    }
+    // The two extensions use their own flare widths rather than the
+    // fixed width of the long road they join.
+    const name=(east,north)=>crossings.nameAt(east-village[0],village[1]-north);
+    for (const [inner,outer] of [
+      [[628416.5,5051574],[628421.5,5051574]],
+      [[628478.91,5051749.87],[628476.62,5051751.81]],
+      [[628608.07,5051860.75],[628606.24,5051863.12]],
+    ]) {
+      assert.equal(name(...inner),'Industrial Park Road','inside the flared approach');
+      assert.equal(name(...outer),null,'outside the flared approach');
+    }
     const decks=crossings.modern.spans.filter(span=>span.road.deckSection);
     assert.equal(decks.length,2);
     for(const span of decks) {

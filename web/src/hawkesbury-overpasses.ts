@@ -108,6 +108,21 @@ export function industrialOverpasses(roads: readonly Road[], active:{ street: St
   const west=99, westEnd=166, east=300, eastEnd=355;
   segment(-74,west);
   segment(westEnd,east);
+  // The old surface map picks the asphalt from above at the
+  // precise crossing. Follow the surveyed tracks under each deck.
+  for (const middle of [[628423.52,5051629.19],[628529.84,5051787.71]] as Point[]) {
+    const beds=roads.filter(r=>r.name==='Railroad' && !r.bridge && r.kind===3 &&
+      r.halfWidth===2.6 && r.pts.some(p=>near(p,middle)));
+    if (beds.length!==1) continue;
+    const bed=beds[0], mid=bed.pts.findIndex(p=>near(p,middle));
+    if (mid<5 || mid+5>=bed.pts.length) continue;
+    const path=bed.pts.slice(mid-5,mid+6), stations=[0];
+    for(let i=1;i<path.length;i++)stations.push(stations[i-1]+distance(path[i-1],path[i]));
+    if (stations.some((m,i)=>i && (m-stations[i-1]<3 || m-stations[i-1]>5))) continue;
+    const half=bed.halfWidth;
+    field.add(path,stations,{edges:[[0,-half,half],[stations.at(-1)!,-half,half]],
+      wear:[],curbs:[],trackBed:true},1);
+  }
   const previous=upper.street.profile;
   upper.street={...upper.street, profile:{...previous, edges:[
     [0,-8.23,8.32],[eastEnd-along[north],-8.3,8.22],[21.82,-8.47,8.11],[77.82,-8.74,8.3], ...previous.edges.filter(([m])=>m>106),
