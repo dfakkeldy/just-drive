@@ -230,6 +230,33 @@ function checkStrait(merge){
   for(const area of ['pointtupper','cansocauseway','westbay','judique']){
     const sourceDir=root+'data/baked/'+tallPath(area);
     const d=read(tallBase(area)+'/tall.json'),m=tallManifest(area),merged=merge(d);
+    if(area==='pointtupper') {
+      const pond=d.lines.find(l=>l.towers.length===6 && l.towers[2].e===627498.81 && l.towers[2].n===5053597.54);
+      assert.ok(pond,'Point Tupper legacy route fixture');
+      const original=structuredClone(pond);
+      const isLocal=t=>Math.hypot(t.e-627498.81,t.n-5053597.54)<1;
+      assert.ok(!merged.lines.some(l=>l.towers.some(isLocal)),'no steel pylon over Macmaster');
+      const empty=merge({...d,lines:d.lines.filter(l=>l!==pond)});
+      assert.deepEqual(merged.lines,empty.lines,'remove the five spans as well as their bases');
+      for(const edit of [
+        l=>l.source='updated', l=>l.ref='survey', l=>l.circuits=1,
+        l=>l.towers[3].source='measured', l=>l.towers[3].kind='standard',
+        l=>l.towers[2].light='A1', l=>l.towers[1].height+=.1, l=>l.towers[4].ground+=.1,
+        l=>l.towers[4].e+=.01, l=>l.pts[3][1]+=.01, l=>l.spans[2].sag+=.1,
+      ]) {
+        const changed=structuredClone(pond);
+        edit(changed);
+        assert.ok(merge({...d,lines:[changed]}).lines.includes(changed),'keep revised power line '+edit);
+      }
+      assert.ok(merge({...d,mid:d.mid.map(x=>x+25),lines:[pond]}).lines.includes(pond),'keep another area');
+      assert.deepEqual(pond,original,'leave the input alone');
+      const landmarks=new mod.exports.TallLandmarks(d,{manifest:m,seaLevel:0,exag:1.5,heightAt:()=>null},false,{},false);
+      for(const t of pond.towers) {
+        assert.ok(!landmarks.solids.some(p=>Math.hypot(p.x+m.village[0]-t.e,m.village[1]-p.z-t.n)<.25),
+          'no invisible tower solid at '+[t.e,t.n]);
+      }
+      for(const mesh of landmarks.group.children){mesh.geometry?.dispose();mesh.material?.dispose();}
+    }
     (function checkKeys(o){if(!o||typeof o!=='object')return;for(const [k,v] of Object.entries(o)){assert.ok(!/manufacturer|model|owner|project/i.test(k),'no identity fields in merged: '+k);checkKeys(v);}})(merged);
     const roads=read(sourceDir+'/roads.json').roads,buildings=read(sourceDir+'/buildings.json').buildings;
     for(const [kind,list] of [['mast',merged.towers],['line',merged.lines.flatMap(l=>l.towers)]])for(const p of list){
@@ -357,6 +384,8 @@ if(process.argv.includes('--mutations')){
   for(const [label,a,b] of [
     ['half-replaced baked line dropped whole','if (j > i && Math.max(...dist.slice(i, j + 1)) > 120) {','if (false) {'],
     ['restored piece drawn in every area','if (raw.m && !sameBox(raw.m, data.mid)) continue;',''],
+    ['Macmaster tower returns','if (pointTupper && inferredPondLine(line)) continue;',''],
+    ['pond line guard ignores updated heights','tower.height === height &&',''],
     ['restored lines left out','[...STRAIT_LINES, ...RESTORED_LINES]','[...STRAIT_LINES]'],
     ['runs not cut at the mid box','ground: raw.t[i][2] }, data.mid)','ground: raw.t[i][2] }, data.root)'],
     ['edge spans not counted as new routes','if (!raw.m) for (let i = 1;','if (false) for (let i = 1;'],
