@@ -1,3 +1,4 @@
+import { hemlock, standpipeDetail } from './water-towers-hemlock';
 import * as THREE from 'three';
 import type { CanopyBox } from './canopy-excludes';
 import { pushOut, type Pushable, type Solid } from './parked';
@@ -172,6 +173,7 @@ export function waterTowerCanopyExcludes(east: number, north: number, area?: str
 }
 
 interface MeshBuilder {
+  townMark(cx:number,base:number,cz:number,segments:number,low:boolean):void;
   addCylinder(
     cx: number, yBot: number, cz: number,
     rBot: number, rTop: number, height: number,
@@ -220,6 +222,15 @@ function createMeshBuilder(): MeshBuilder {
   };
 
   return {
+    townMark(cx,base,cz,segments,low) {
+      standpipeDetail(segments,low,([ax,ay,az],[bx,by,bz],[cx1,cy,cz1],[dx,dy,dz],hex)=>{
+        tmpColor.setHex(hex);
+        const {r,g,b}=tmpColor;
+        const x=ax+bx+cx1+dx,z=az+bz+cz1+dz,d=Math.hypot(x,z);
+        pushQuadFlat(cx+ax,base+ay,cz+az,cx+bx,base+by,cz+bz,
+          cx+cx1,base+cy,cz+cz1,cx+dx,base+dy,cz+dz,x/d,0,z/d,r,g,b);
+      });
+    },
     addCylinder(cx, yBot, cz, rBot, rTop, height, segments, hex, capTop = true, capBottom = false) {
       if (height <= 0 || segments < 3) return;
       tmpColor.setHex(hex);
@@ -343,6 +354,20 @@ function appendStructure(b: MeshBuilder, t: WaterTowerSpec, cx: number, baseY: n
   const segs = low
     ? (t.diameter >= 9 ? 12 : 6)
     : (t.diameter >= 9 ? 16 : t.diameter >= 5 ? 12 : 8);
+
+  if(t.id===hemlock.id) {
+    // Four white bands, the town name in the second red band from the
+    // top and a shallow cap. All courses share the same shell edges.
+    const count=low?12:20,cap=t.roofColor!;
+    const heights=[.33,4.91,7.15,11.61,13.81,18.33,20.49,24.69,26.94,t.shellHeight];
+    b.addCylinder(cx,baseY-skirt,cz,rad+.15,rad+.15,skirt+heights[0],count,CONCRETE_COLOR,true,false);
+    for(let i=0;i<heights.length-1;i++)b.addCylinder(cx,baseY+heights[i],cz,rad,rad,
+      heights[i+1]-heights[i],count,i%2===0?t.color:t.trimColor!,false,false);
+    b.addCylinder(cx,baseY+t.shellHeight,cz,rad,.71,t.roofHeight,count,cap,true,false);
+    b.addCylinder(cx,baseY+t.shellHeight+t.roofHeight,cz,.51,.51,.77,low?6:10,0x797875,true,false);
+    b.townMark(cx,baseY,cz,count,low);
+    return;
+  }
 
   if (t.kind === 'elevated') {
     const legH = t.legHeight ?? Math.max(10, t.shellHeight * 0.65);
@@ -611,7 +636,7 @@ export class WaterTowers {
     const { geometry, circles, solids } = buildWaterTowers(specs, village, exag, sea, low);
     this.circles = circles;
     this.solids = solids;
-    const canopyGrid = canopyGridForArea(area);
+    const canopyGrid = specs.includes(hemlock) ? buildCanopyExclusionGrid(specs) : canopyGridForArea(area);
     this.canopyBoxes = canopyGrid?.boxes ?? [];
     if (canopyGrid) {
       const { minE, maxE, minN, maxN, cols, cells } = canopyGrid;
@@ -645,8 +670,10 @@ export class WaterTowers {
     exag: number,
     sea: number,
     low: boolean,
+    includeHemlock = false,
   ): WaterTowers | null {
-    const specs = waterTowersForArea(area);
+    const original = waterTowersForArea(area);
+    const specs = includeHemlock && area==='pointtupper' ? [...original,hemlock] : original;
     if (!specs.length) return null;
     return new WaterTowers(area, specs, village, exag, sea, low);
   }
