@@ -40,8 +40,8 @@ export class RoadsideDamage {
       const id=cell(target.x,target.z), list=this.cells.get(id);
       if(list)list.push(target);else this.cells.set(id,[target]);
     };
-    props?.poleSites.forEach(({x,z},i)=>add({kind:'pole',x,z,heading:0,half:.14,halfWidth:.14,
-      height:9.5,resistance:6,tip:t=>props.tip(i,false,t)}));
+    props?.poleSites.forEach(({x,z,height=9.5},i)=>add({kind:'pole',x,z,heading:0,half:.14,halfWidth:.14,
+      height,resistance:6,tip:t=>props.tip(i,false,t)}));
     props?.sites.forEach(({x,z,heading},i)=>add({kind:'cabinet',cabinet:i,x,z,heading:heading*Math.PI/180,
       half:.42,halfWidth:.92,height:1.7,resistance:4,tip:t=>props.tip(i,true,t)}));
     signs?.placed.forEach(s=>add({kind:'sign',x:s.x,z:s.z,heading:-s.yaw,half:.1,

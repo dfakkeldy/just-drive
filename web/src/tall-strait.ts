@@ -5,6 +5,24 @@ const STRAIT_BOUNDS: readonly [number, number, number, number] = [616076, 504598
 const KINDS: readonly TowerKind[] = ['standard', 'double', 'crossing'];
 const LIGHTS: readonly (LightClass | undefined)[] = [undefined, 'A0', 'A1', 'A2', 'W'];
 
+// On the town end of this line the route is correct, the extrapolated
+// steel supports are not. Props builds the wooden distribution runs.
+// Leave the source geometry intact for identifying duplicate routes,
+// and only trim the recorded tail of the original generated profile.
+function steelCount(raw: (typeof STRAIT_LINES)[number]) {
+  if(raw.src!=='UTTR50:sha256:a2985e44d3528a98' || raw.ref!=='a2985e44' ||
+      raw.c!==1 || raw.t.length!==20 || raw.s.length!==19)return raw.t.length;
+  const end=[
+    [626225.31,5055125.22], [626405.71,5054985.24], [626475.05,5054777.52],
+    [626543.15,5054569.37], [626610.41,5054360.94], [626716.71,5054206.43],
+    [626836.61,5054032.14], [626950.21,5053949.34], [627020.61,5053924.64],
+  ];
+  return end.every(([x,y],i)=>{
+    const [e,n,,height,kind,light,node]=raw.t[i+11];
+    return e===x && n===y && height===27 && !kind && !light && !node;
+  }) ? 12 : raw.t.length;
+}
+
 function boxesOverlap(a: readonly number[], b: readonly number[]): boolean {
   return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 }
@@ -85,12 +103,13 @@ export function mergeStraitTall(data: TallFile): TallFile {
       runStart = -1;
     };
 
-    for (let i = 0; i < raw.t.length; i++) {
+    const count=steelCount(raw);
+    for (let i = 0; i < count; i++) {
       const inside = inBox({ e: raw.t[i][0], n: raw.t[i][1], ground: raw.t[i][2] }, data.mid);
       if (inside) { if (runStart < 0) runStart = i; }
       else flush(i);
     }
-    flush(raw.t.length);
+    flush(count);
   }
 
   // Keep the parts of baked lines that no verified OSM/Strait route replaces. A covered tower stays when it is the

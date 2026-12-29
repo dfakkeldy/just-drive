@@ -870,6 +870,66 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   console.log('Checked', checked, 'electrical connections at three hill settings');
 }
 
+// Use the actual wire vertices. A flipped head at a bend can swap the
+// two outer wires halfway across the road even when the pole sites fit.
+function checkFeeder(data,village,low,moves,quiet,buried,town) {
+  const land={low,cartRoads:false,exag:1,seaLevel:0,heightAt:()=>6,surfaceAt:()=>({level:8})};
+  const build=(plan=moves,keepOut=quiet,pack=data)=>
+    new Props(pack,village,land,keepOut,plan,new Map(),buried);
+  const count=mesh=>mesh.data.poles.filter(p=>p.road<0).length;
+  const p=build(), sites=p.poleSites;
+  assert.equal(count(p),town ? 28 : 24);
+  assert.equal(p.railObstacles.length,p.activeMail.length+p.sites.length+sites.length);
+  // The rising end fittings, damage cutoff and terrain probe at the
+  // end of the falling pole all follow the actual length of the trunk.
+  for(const height of town ? [9.5,10.58,11.08] : [9.5,10.58]){
+    const post=sites.find(s=>Math.abs(s.height-height)<.001);
+    assert.ok(post);
+    let strikes=0, probe=0;
+    const impact={heightAt:(x,z)=>{probe=Math.max(probe,Math.hypot(x-post.x,z-post.z));return 6;}};
+    const damage=new RoadsideDamage(impact,null,{poleSites:[post],sites:[],tip(){}},null,null,{smash:()=>strikes++});
+    const car={x:post.x,z:post.z+2.37,y:6+height+.25,heading:0,vx:0,vz:-13,speed:13,spec:CAR_SPEC};
+    damage.step(1/60,car);
+    assert.equal(strikes,0);
+    car.y=6+height-.08;
+    damage.step(1/60,car);
+    assert.equal(strikes,1);
+    assert.ok(Math.abs(probe-height)<.0001);
+  }
+  const seen=new Set();let spans=0;
+  for(const cell of p.cells.values()){
+    const links=cell.wires.filter(w=>p.data.poles[w.a].road<0 ||
+      w.b!==undefined && p.data.poles[w.b].road<0);
+    if(!links.length)continue;
+    cell.group=new THREE.Group();p.updateWires(cell);
+    for(const w of links) {
+      assert.ok(w.b!==undefined && !w.drop);
+      const a=sites[w.a],b=sites[w.b], v=w.vertices;
+      assert.equal(v.length,240);
+      assert.ok(Math.hypot(a.x-b.x,a.z-b.z)<80);
+      for(let j=0;j<60;j+=3)assert.ok(Math.hypot(v[j]-v[j+120],v[j+2]-v[j+122])>1);
+      for(const [id,k] of [[w.a,0],[w.b,57]]) {
+        const h=6+(p.data.poles[id].extension??0);
+        assert.ok(Math.abs(v[k+61]-h-8.92)<.001 && Math.abs(v[k+181]-h-6.71)<.001);
+        seen.add(id);
+      }
+      spans++;
+    }
+    cell.line?.geometry.dispose();
+  }
+  assert.equal(spans,town ? 29 : 23);
+  assert.equal(seen.size,town ? 31 : 24);
+  const west=(e,n)=>Math.hypot(e-626426,n-5054929)<16 || quiet(e,n);
+  assert.equal(count(build(moves,west)),town ? 5 : 0,'never reconnect across an excluded pole');
+  if(town) {
+    assert.equal(count(build([])),0,'unmatched roadside pole moves');
+    const extra={...data.poles[0],road:8123,x:626531.891,y:5054688.328};
+    assert.equal(count(build(moves,quiet,{...data,poles:[...data.poles,extra]})),0,'duplicate junction');
+    assert.equal(p.data.poles.filter(p=>p.extension && p.road===98).length,2);
+    assert.ok(!data.poles.some(p=>p.extension),'leave original pole records intact');
+  }
+}
+
 function checkSupports(kit, load, village, terrain, low, roads) {
   const data = load('props'), original = data.poles;
   const cemeteries = load('cemeteries').cemeteries;
@@ -888,6 +948,13 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   assert.deepEqual(kit.addSupports(poles,moves,skip),poles,'never duplicate supports');
   assert.equal(kit.addSupports(original,[],skip).length,original.length,'unmatched ends stay clear');
   assert.equal(kit.addSupports(original,moves,()=>true).length,original.length);
+  checkFeeder({...data,poles},village,low,moves,quiet,buried,true);
+  const canso='data/baked/areas/cansocauseway/';
+  if(existsSync(canso+'props.json')) {
+    const read=name=>JSON.parse(readFileSync(canso+name+'.json','utf8'));
+    const cem=read('cemeteries').cemeteries;
+    checkFeeder(read('props'),read('manifest').village,low,[],(x,y)=>cem.some(c=>inCemetery([x,y],c.ring)),undefined,false);
+  }
   const props = new Props({...data,poles},village,terrain,quiet,moves,splitRoadLines(roads),buried);
   const wires = [...props.cells.values()].flatMap(c=>c.wires);
   const visible = props.poleSites;

@@ -1,3 +1,4 @@
+import { feeder } from './strait-feeder';
 import { FINISH } from './finish-choice';
 import type { ContactBody } from './parked';
 import type { FlightBounds } from './mail-flight';
@@ -15,7 +16,7 @@ type Style = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 interface Position { x: number; y: number; heading: number }
 interface Mailbox extends Position { style: Style; tilt: number; group: number | null; parcelBox: boolean }
 interface Community extends Position { modules: number }
-interface Pole extends Position { road: number; n: number; transformer: boolean; light: boolean }
+interface Pole extends Position { extension?: number; road: number; n: number; transformer: boolean; light: boolean }
 interface ServiceDrop { building: number; road: number; n: number; x: number; y: number; height: number;
   ground: number | null; groundX: number; groundY: number }
 interface PropsData { mailboxes: Mailbox[]; communityBoxes: Community[]; poles: Pole[]; serviceDrops: ServiceDrop[] }
@@ -26,7 +27,7 @@ interface Motion { x: number; z: number; angle: number; down: boolean; smashed?:
 interface MailTarget extends WorldPosition { flagUp?: boolean; served: boolean; motion: Motion }
 interface SiteTarget extends WorldPosition { served: boolean; customers: number }
 interface Pending { position: WorldPosition; tilt: number; slots: Slot[]; level: number; y: number; motion: Motion | null; mailIndex: number }
-interface Wire { a: number; b?: number; drop?: ServiceDrop; levels: string; vertices: number[] }
+interface Wire { reverse?: boolean; a: number; b?: number; drop?: ServiceDrop; levels: string; vertices: number[] }
 interface Cell { x: number; z: number; mail: number[]; sites: number[]; poles: number[]; wires: Wire[];
   group: THREE.Group | null; pending: Pending[]; line: THREE.LineSegments | THREE.Mesh | null; low: boolean }
 export const RAIL_PROP_RADII = { mailbox: .8, pole: .18, communityModule: .43, communityClear: 1 } as const;
@@ -145,8 +146,8 @@ export class Props {
 
   /** Physical roadside objects that need a clear opening through a rail. */
   /** Every pole at its world place, with the bake's street-lamp and transformer marks (night.ts lights some). */
-  get poleSites(): (WorldPosition & { light: boolean; transformer: boolean })[] {
-    return this.poles.map((p, i) => ({ ...p, light: this.data.poles[i].light, transformer: this.data.poles[i].transformer }));
+  get poleSites(): (WorldPosition & { height: number; light: boolean; transformer: boolean })[] {
+    return this.poles.map((p, i) => ({ ...p, height: 9.5+(this.data.poles[i].extension??0), light: this.data.poles[i].light, transformer: this.data.poles[i].transformer }));
   }
   /** Non-retired rural mailboxes, for scenery/yard obstacle checks that must ignore gone buildings. */
   get activeMail(): readonly MailTarget[] {
@@ -203,6 +204,7 @@ export class Props {
     this.sites = this.data.communityBoxes.map((p) => ({ ...world(p), served: false, customers: p.modules * 15 }));
     this.totalCustomers = (this.mail.length - this.retiredMail.size) + this.sites.reduce((sum, p) => sum + p.customers, 0);
     // These are cosmetic relocations. Rail collision openings keep the original source positions.
+    const crossings = terrain.cartRoads ? [] : feeder(village,this.data.poles,shown,keepPole);
     this.sourcePoles = this.data.poles.map(world);
     this.poles = shown.map(world);
     this.mail.forEach((p, i) => { if (!this.retiredMail.has(i)) this.cell(p).mail.push(i); });
@@ -230,6 +232,10 @@ export class Props {
         const a = run[i - 1], b = run[i], p = this.poles[a], q = this.poles[b];
         if (Math.hypot(p.x - q.x, p.z - q.z) <= 80) this.cell(p).wires.push({ a, b, levels: '', vertices: [] });
       }
+    }
+    for (const [a,b] of crossings) {
+      const reverse=Math.cos(rad(this.poles[b].heading-this.poles[a].heading))<0;
+      this.cell(this.poles[a]).wires.push({a,b,reverse,levels:'',vertices:[]});
     }
     // References survive quiet-site filtering: a removed pole cannot reassign a drop to another pole.
     const poleByKey = new Map(this.data.poles.map((p, i) => [`${p.road}:${p.n}`, i]));
@@ -653,11 +659,14 @@ export class Props {
       const bottom = pole.groups.pop()!;
       pole.setIndex(Array.from(pole.index!.array.slice(0, bottom.start)));
     }
-    this.part(parts, 'pole', 0x766046, 0, 4.65, 0, 1, 1, 1, pole);
-    this.part(parts, 'crossarm', 0x89714d, 0, 8.6, 0, 2.1, .14, .16);
-    for (const x of [-.85, 0, .85]) this.part(parts, 'insulator', 0xaaa99b, x, 8.81, 0, .095, .22, .095);
-    this.part(parts, 'crossarm', 0x89714d, .23, 6.5, 0, .5, .09, .11);
-    this.part(parts, 'insulator', 0xaaa99b, .38, 6.64, 0, .08, .14, .08);
+    // Lengthen the trunk below the fittings, keeping the foot buried
+    // by the same 20 cm. The conductors use the same added height.
+    const rise=p.extension??0;
+    this.part(parts, 'pole', 0x766046, 0, 4.65+rise/2, 0, 1, 1+rise/9.7, 1, pole);
+    this.part(parts, 'crossarm', 0x89714d, 0, 8.6+rise, 0, 2.1, .14, .16);
+    for (const x of [-.85, 0, .85]) this.part(parts, 'insulator', 0xaaa99b, x, 8.81+rise, 0, .095, .22, .095);
+    this.part(parts, 'crossarm', 0x89714d, .23, 6.5+rise, 0, .5, .09, .11);
+    this.part(parts, 'insulator', 0xaaa99b, .38, 6.64+rise, 0, .08, .14, .08);
     if (p.transformer) {
       this.part(parts, 'transformer', 0x989d96, .33, 7.3, 0, .42, .75, .42,
         !this.templates.has('transformer') ? new THREE.CylinderGeometry(.5, .5, 1, 12) : undefined);
@@ -772,11 +781,13 @@ export class Props {
         : this.terrain.heightAt(ground.x, ground.z);
       if (ya === null || yb === null) continue;
       const vertices: number[] = [], length = Math.hypot(b.x - a.x, b.z - a.z);
+      const riseA=this.data.poles[w.a].extension??0;
+      const riseB=w.b===undefined ? 0 : this.data.poles[w.b].extension??0;
       const wires = drop ? [[.38, 6.71, drop.height]] : [[-.85, 8.92, 8.92], [0, 8.92, 8.92], [.85, 8.92, 8.92], [.38, 6.71, 6.71]];
       for (const [cross, ah, bh] of wires) {
-        const [ax, az] = offset(a, cross), [bx, bz] = drop ? [b.x, b.z] : offset(b, cross);
+        const [ax, az] = offset(a, cross), [bx, bz] = drop ? [b.x, b.z] : offset(b, w.reverse && ah===8.92 ? -cross : cross);
         const point = (t: number) => [ax + (bx - ax) * t,
-          ya + ah + (yb + bh - ya - ah) * t - 4 * t * (1 - t) * Math.min(drop ? .65 : 1.25, length * .018),
+          ya + ah + riseA + (yb + bh + riseB - ya - ah - riseA) * t - 4 * t * (1 - t) * Math.min(drop ? .65 : 1.25, length * .018),
           az + (bz - az) * t];
         for (let segment = 0; segment < 10; segment++) vertices.push(...point(segment / 10), ...point((segment + 1) / 10));
       }
