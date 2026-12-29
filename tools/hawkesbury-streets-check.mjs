@@ -753,17 +753,68 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const faces = clearBuildingsForRoads(complete, village, roads);
   await checkIslandDoors(land,load,village,roads,faces,shared?.styles ?? styles,site);
   const fronts=site.trades.fronts(faces,false);
-  assert.equal(fronts.size,22);
+  assert.equal(fronts.size,30);
   const loft=fronts.get(faces.find(b=>b.id===2998));
   assert.ok(loft.panels.some(([end,side,,,bottom,,colour])=>end && side===1 && bottom>4.7 && colour===null));
   assert.ok(loft.panels.some(([end,side,x,y,bottom,top,colour])=>
     end && side===1 && y-x>1.2 && bottom<.05 && top>2 && colour==='#f2e9d7'));
-  assert.equal([...site.trades.roofs].length,4);
+  const served=site.trades.roofs, slab=served.find(b=>b.id===1529);
+  assert.ok(slab && slab.site?.length===92.61 && slab.length===50.17 && slab.roof==='flat');
+  const rail=site.trades.rail;
+  assert.ok(rail && rail.ridge===1.53 && rail.width===slab.width);
+  assert.equal(served.length,12);
+  assert.equal(complete.filter(b=>b.buildingId===1529).length,7);
+  assert.ok(complete.every(b=>b.id!==1529 || b===slab));
+  assert.ok(served.every(b=>faces.includes(b)));
+  assert.deepEqual(buildings.filter(b=>!site.trades.keepRoof(b)).map(b=>b.id),[1529]);
+  assert.equal(complete.find(b=>b.id===1529).site.id,1529);
+  assert.equal([...fronts.keys()].filter(b=>b.buildingId===1529).length,7);
+  const backShop=served.find(b=>Math.hypot(b.x-626765.34,b.y-5054243.64)<.02);
+  assert.equal(backShop?.axisDeg,238);
+  const wing=served.find(b=>b.buildingId===1529 && Math.abs(b.width-5.7)<.001);
+  assert.equal(fronts.get(wing).strokes.length,8);
+  for (const scale of [1,1.5,3]) {
+    const clearance=roofHeights([...served,rail],village,scale,0);
+    for(const item of [slab,rail,backShop,wing]){
+      assert.ok(Math.abs(clearance(item.x-village[0],village[1]-item.y)-
+        (item.ground*scale+item.ridge))<.002,'clearance above '+item.x);
+    }
+  }
+  const anchor=buildings.find(b=>b.id===1529);
+  const access=roads.find(r=>r.id===928);
+  const countYard=walls=>{
+    const k=townStreets(roads,village,false,load('manifest').origin,walls);
+    return k.lots.filter(lot=>lot.surface===1 &&
+      lot.ring.every(([e,n])=>Math.hypot(e-626746.5,n-5054157.1)<98)).length;
+  };
+  assert.equal(countYard(faces),12,'both approaches reach their service courts');
+  assert.equal(countYard(faces.map(b=>b===slab?{...b,x:b.x+.17}:b)),3);
+  assert.equal(countYard(faces.filter(b=>b!==slab)),3);
+  assert.equal(countYard(faces.map(b=>b===slab?{...b,site:undefined}:b)),3);
+  for(const [candidate,neighbours,network] of [
+    [{...anchor,buildingId:1529},[],roads],
+    [{...anchor,ground:19},[],roads],
+    [anchor,[{...anchor,id:6000,buildingId:1529,x:626811}],roads],
+    [anchor,[{...anchor,id:6000,x:backShop.x,y:backShop.y}],roads],
+    [anchor,[],roads.filter(r=>r!==access)],
+    [anchor,[],roads.filter(r=>r.id!==235)],
+    [anchor,[],roads.map(r=>r.id===235 ? {...r,pts:r.pts.map(([x,y],i)=>i===135?[x+.12,y]:[x,y])} : r)],
+    [anchor,[],roads.map(r=>r===access?{...r,halfWidth:1.56}:r)],
+    [anchor,[],roads.map(r=>r===access?{...r,pts:r.pts.map(([x,y],i)=>i===6?[x+.12,y]:[x,y])}:r)],
+    [anchor,[],[...roads,{...access,pts:access.pts.slice().reverse()}]],
+    [anchor,[],[...roads,{...access,id:-220,pts:[[626760,5054244],[626777,5054244]]}]],
+  ]) {
+    const legacy=new TradeBuildings(),fixture=[candidate,...neighbours];
+    assert.equal(legacy.complete(fixture,network,fixture)[0],candidate);
+    assert.ok(legacy.keepRoof(candidate) && !legacy.rail);
+  }
   assert.equal(new Set(faces.map(b=>b.id)).size,faces.length);
   assert.equal(fronts.get(faces.find(b=>b.id===180))?.panels.filter(p=>p[0] && p[6]===null).length,17);
   for(const [b,f] of fronts) {
     for(const [end,,lo,hi,bot,top] of f.panels){
-      assert.ok(bot<top && top<=b.ridge && lo<hi && Math.max(-lo,hi)<=(end ? b.width : b.length)/2+.012,'shop '+b.id);
+      const railPiece=b===slab && end && top>slab.ridge;
+      if(railPiece)assert.ok(bot>=.33 && top<=rail.ridge && (hi-lo<=.065 || top-bot<.057));
+      assert.ok(bot<top && top<=(railPiece ? rail.ridge : b.ridge) && lo<hi && Math.max(-lo,hi)<=(end ? b.width : b.length)/2+.012,'shop '+b.id);
     }
     for(const [, ,points] of f.strokes) {
       assert.equal(points.length,4);
