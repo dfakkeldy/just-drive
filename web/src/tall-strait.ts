@@ -9,6 +9,31 @@ function boxesOverlap(a: readonly number[], b: readonly number[]): boolean {
   return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 }
 
+// The old Point Tupper line inferred six steel towers from bends in a
+// utility route. At Macmaster and J D Maclean the visible supports are
+// wooden distribution poles. At Reeves the inferred base is on open
+// ground. Keep the actual roadside poles and their wires in Props.
+// Only retire the original unsourced six-point profile. A new survey,
+// even along the same path, is independent of this correction.
+const pondRoute = [
+  [627203.01,5053850.04,22.18,29.6], [627401.51,5053774.74,16.39,29.8],
+  [627498.81,5053597.54,7.65,33.6], [627507.01,5053530.74,6.57,33.5],
+  [627594.11,5053314.34,3.68,30.2], [627808.61,5053232.34,7.99,30.5],
+] as const;
+
+function inferredPondLine(line: PowerLine): boolean {
+  if (line.source !== undefined || line.ref !== undefined || line.circuits !== undefined ||
+      line.towers.length !== pondRoute.length || line.pts.length !== pondRoute.length ||
+      line.spans.length !== pondRoute.length - 1 || !line.spans.every(s => s.sag === 8)) return false;
+  return pondRoute.every(([e,n,ground,height], i) => {
+    const tower = line.towers[i];
+    return tower.source === undefined && tower.kind === undefined && tower.light === undefined &&
+      tower.reason === (i === 0 || i === pondRoute.length - 1 ? 'end' : 'bend') &&
+      tower.e === e && tower.n === n && tower.ground === ground && tower.height === height &&
+      line.pts[i][0] === e && line.pts[i][1] === n;
+  });
+}
+
 /**
  * Merges the verified Strait of Canso crossings, restored overhead power lines and sourced communication masts
  * into an area's TallFile inside the existing tall.json load path (no extra network requests).
@@ -73,8 +98,10 @@ export function mergeStraitTall(data: TallFile): TallFile {
   // 120 m from the new routes is the same route drawn from another source (NSTDB vs OSM offsets), so it is dropped.
   const offset = (t: Mast) => Math.min(Infinity, ...straitSegments.map(s => pointSegment(t.e, t.n, [s[0], s[1]], [s[2], s[3]])));
   const keptLines: PowerLine[] = [];
+  const pointTupper = sameBox(data.mid, [620172,5045988,640652,5060324]);
   for (const line of data.lines) {
     if (!line.towers.length) continue;
+    if (pointTupper && inferredPondLine(line)) continue;
     const dist = line.towers.map(offset);
     const cov = dist.map(d => d <= 55);
     if (!cov.some(Boolean)) { keptLines.push(line); continue; }
