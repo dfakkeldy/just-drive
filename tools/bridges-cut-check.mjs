@@ -9,8 +9,34 @@ const read=p=>readFileSync(root+p,'utf8'),results=[];
 const mesh=()=>new THREE.Mesh(new THREE.BufferGeometry(),new THREE.ShaderMaterial({uniforms:{tRoadCut:{value:null},roadCutRect:{value:new THREE.Vector4()},roadCutLayout:{value:new THREE.Vector4()},roadCuts:{value:0}}}));
 const tile=()=>({x0:0,z0:0,size:256,roadCutRevision:-1,mesh:mesh()});
 const predicate=f=>Function('u','v','return '+f.TERRAIN_FRAG.match(/if\((u>=[^\n]*?)\)lowest/)[1]);
+// Adjacent triangles can meet in either winding. The fourth corner changes
+// the interpolated height, so verify both sides, not just the shared edge.
+function pairedCuts(f) {
+  const a=[0,1,0], b=[2,3,0], c=[0,5,2], d=[2,11,2];
+  function make(points) {
+    const it=f.rasterCuts([new Float32Array(points.flat())],0,0,2,2);
+    let next=it.next();
+    while(!next.done)next=it.next();
+    assert.equal(next.value.triangles,2);
+    return next.value;
+  }
+  for(const [first, second] of [[[a,b,c],[c,b,d]],[[a,b,c],[b,d,c]]]) {
+    const packed=make([...first,...second]);
+    const single=make([...first,d,c,b]);
+    assert.equal(packed.data.length+12,single.data.length,'reuse three texels for the exact reverse edge');
+    for(let ix=0;ix<=16;ix++)for(let iz=0;iz<=16;iz++){
+      const x=ix/8,z=iz/8;
+      const y=x+z<=2 ? 1+x+2*z : 3*x+4*z-3;
+      assert.equal(f.cutRasterHeight(packed,x,z),y);
+      assert.equal(f.cutRasterHeight(single,x,z),y);
+    }
+  }
+  const seam=make([a,b,c,[0,4,2],b,d]);
+  assert.equal(f.cutRasterHeight(seam,0,2),4,'a different elevation must keep its own vertex');
+}
 async function contracts(replacements={}){
  const f=await fixture('mabou',1,replacements),small=new Float32Array([0,2,0,1,2,0,0,2,1,3,2,0,4,2,0,4,2,1]);let revision=1;
+ if(!Object.keys(replacements).length)pairedCuts(f);
  const source={roadCutRevision:()=>revision,roadCutTriangles:()=>[small]},rc=new f.RoadCuts([source],new THREE.Texture()),a=tile(),b=tile();rc.update(a);rc.update(b);while(rc.pending)rc.step();
  const plain=new f.RoadCuts([],new THREE.Texture()),noCut=tile();plain.update(noCut);assert.equal(noCut.mesh.material.uniforms.tRoadCut.value,null,'plain land allocates no placeholder cut texture');plain.dispose();
  assert.ok(a.mesh.material.uniforms.tRoadCut.value===b.mesh.material.uniforms.tRoadCut.value,'tiles share a cut atlas');

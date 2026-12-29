@@ -663,8 +663,12 @@ if (roadCuts > 0.5) {
       vec4 record=cutPixel(block+(cell.y%16)*16+cell.x%16);
       int offset=int(record.r),count=int(record.g);float lowest=1e20;
       for(int i=0;i<count;i++){
-        int ix=offset+i;vec4 ids=cutPixel(ix/4);int vertex=int(ids[ix%4]);
-        vec3 a=cutPixel(vertex).xyz,b=cutPixel(vertex+1).xyz,c=cutPixel(vertex+2).xyz;
+        int ix=offset+i;vec4 ids=cutPixel(ix/4);int refId=int(ids[ix%4]);
+        int vertex=refId/3,order=refId%3;
+        vec4 p0=cutPixel(vertex),p1=cutPixel(vertex+1),p2=cutPixel(vertex+2);
+        vec3 p3=vec3(p0.w,p1.w,p2.w);
+        vec3 a=order==1?p2.xyz:order==2?p1.xyz:p0.xyz;
+        vec3 b=order==2?p3:p1.xyz,c=order==1?p3:p2.xyz;
         vec2 ab=b.xz-a.xz,ac=c.xz-a.xz,p=vWorld.xz-a.xz;float det=ab.x*ac.y-ab.y*ac.x;
         if(abs(det)<1e-8)continue;
         float u=(p.x*ac.y-p.y*ac.x)/det,v=(ab.x*p.y-ab.y*p.x)/det;

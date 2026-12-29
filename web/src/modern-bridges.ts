@@ -220,7 +220,9 @@ const nearLine = (pts:readonly (readonly [number,number])[],x:number,z:number,re
 };
 interface BridgeRoad extends Road {inferred?:boolean;sources?:readonly string[];road?:number;sourceRoad?:number}
 interface Approach {road:Road;cum:number[];distance:number;direction:number;offsetX:number;offsetZ:number}
+type DeckWall = { x:number; z:number; half:number; halfWidth:number; heading:number; bottom:number; top:number };
 interface Span {
+  parapet?: DeckWall[];
   road:BridgeRoad;chainKey:string;geomHash:bigint;hasNearbySpans:boolean;baked:BakedBridgeSpan|null;bakedVerified:boolean;bakedPrevWidth:number;bakedPrevNarrowRail:boolean;bakedPrevStartLength:number;bakedPrevEndLength:number;bakedWashHash:bigint;bakedPendingX:number;bakedPendingZ:number;bakedPendingSource:number;kinds:readonly number[]; pts:[number,number][]; cum:number[]; length:number; width:number; baseWidth:number; timber:boolean;
   x0:number;z0:number;x1:number;z1:number; y0:number;y1:number;outer0:number;outer1:number;level:number;revision:number;serial:number;
   skinBox:Float64Array;corridor:Float64Array;probes:Float64Array; triangles:Float32Array|null;triangleDeck:Uint8Array; cells:Map<number,number[]>; geometry:THREE.BufferGeometry|null;approachRanges:Int32Array;members:ReadonlySet<number>;parallel:Span[];parallelBanks:Span[];narrowRail:boolean;forceBuild:boolean;followed:boolean;startLength:number;endLength:number;smoothStart:boolean;smoothEnd:boolean;extendStart:boolean;extendEnd:boolean;
@@ -260,15 +262,36 @@ export class ModernBridges {
   ponyDeckVersion=0;
   readonly audit={builds:0,bakedBuilds:0,merges:0,heightTrianglesMax:0};
   private runList:{pts:readonly (readonly [number,number])[];roads:ReadonlySet<number>;halfWidth:number}[]|null=null;
+  /** The reference map can end a flagged bridge inside the rail cut.
+   * Placement and recovery still belong on the extended section. */
+  private carries(r:Span,id:number) {
+    return r.members.has(id) || r.road.sourceRoad===id || !!r.road.deckSection?.extensions?.includes(id);
+  }
   /** Each span's centre line and the road ids it carries (its members and source road), for traffic that follows a road. */
   get runs():readonly {pts:readonly (readonly [number,number])[];roads:ReadonlySet<number>;halfWidth:number}[] {
-    return this.runList??=this.spans.map(r=>({pts:r.pts,roads:new Set(r.road.sourceRoad===undefined?r.members:[...r.members,r.road.sourceRoad]),halfWidth:r.width}));
+    return this.runList??=this.spans.map(r=>({pts:r.pts,roads:new Set([
+      ...r.members,...(r.road.sourceRoad===undefined?[]:[r.road.sourceRoad]),...(r.road.deckSection?.extensions??[])]),halfWidth:r.width}));
   }
 
+  readonly deckRails:{x:number;z:number;reach:number;walls:DeckWall[]}[]=[];
   constructor(roads:readonly Road[],private terrain:Terrain,private group:THREE.Group,bakedSpans?:readonly BridgeRoad[],private nearest?:(x:number,z:number,reach:number,filter:(r:Road)=>boolean)=>RoadHit|null,private walks?:ReadonlyMap<number,{side:number;width:number}>,private bakedDecks?:BakedBridgeDecks|null){
     applyApproachShader(this.material,(terrain as {uniforms?:Record<string,THREE.IUniform>}).uniforms);
     const all:BridgeRoad[]=[...roads],m=terrain.manifest;
-    if(m&&bakedSpans)for(const r of bakedSpans)all.push({...r,sourceRoad:r.road,pts:r.pts.map(([e,n]):[number,number]=>[e-m.village[0],m.village[1]-n])});
+    // A land pack may include this crossing explicitly. Match the same
+    // source, road and bank coordinates on both paths before projection.
+    const sectionFor=(c:Pick<BridgeRoad,'road'|'name'|'kind'|'pts'|'sources'|'inferred'>)=>{
+      if(c.inferred || !c.sources?.length || c.pts.length<2)return;
+      const section=roads.find(r=>r.id===c.road && r.kind===c.kind && r.name===c.name)?.deckSection;
+      if(!section?.sources || section.sources.length!==c.sources.length ||
+         !section.sources.every(id=>c.sources!.includes(id)))return;
+      const same=(a:readonly number[],b:readonly number[])=>Math.hypot(a[0]-b[0],a[1]-b[1])<.1;
+      if(same(section.first,c.pts[0]) && same(section.last,c.pts.at(-1)!))return section;
+    };
+    if(m&&bakedSpans)for(const r of bakedSpans){
+      const deckSection=sectionFor(r);
+      all.push({...r,sourceRoad:r.road,deckSection,halfWidth:deckSection?.halfWidth??r.halfWidth,
+        pts:r.pts.map(([e,n]):[number,number]=>[e-m.village[0],m.village[1]-n])});
+    }
     const bakedSources=new Set(bakedSpans?.flatMap(r=>r.sources??[])??[]);
     if(m){
       // Bridge roads by kind for the cover test. A crossing added below joins its list, so it covers later crossings.
@@ -285,7 +308,9 @@ export class ModernBridges {
           if(Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dz*t)<2)return true;
         }return false;}))covered++;
         if(covered>=pts.length*.8)continue;
-        const crossing:BridgeRoad={id:-100000-i,name:c.name,kind:c.kind,halfWidth:c.halfWidth,bridge:true,pts,inferred:c.inferred,sourceRoad:c.road};
+        const deckSection=sectionFor(c);
+        const crossing:BridgeRoad={id:-100000-i,name:c.name,kind:c.kind,halfWidth:deckSection?.halfWidth??c.halfWidth,
+          deckSection,bridge:true,pts,inferred:c.inferred,sourceRoad:c.road};
         all.push(crossing);deck(crossing);
       }
     }
@@ -299,7 +324,11 @@ export class ModernBridges {
     const byId=new Map<number,number[]>();for(let i=0;i<all.length;i++){let list=byId.get(all[i].id);if(!list)byId.set(all[i].id,list=[]);list.push(i);}
     for(const road of all){
       if(!road.bridge)continue;const plan=timberPlan(road,spanRoads);if(seen.has(plan.chainKey))continue;seen.add(plan.chainKey);
-      const pts=plan.path,cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+      // A survey may include more of the rail cut than the short
+      // bridge flag on the land line. Preserve the original routing
+      // graph and use one common path for the mesh, contact and cuts.
+      const pts=road.deckSection && m ? road.deckSection.axis.map(([e,n]):[number,number]=>
+        [e-m.village[0],m.village[1]-n]) : plan.path,cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
       const length=cum[cum.length-1];if(length<.01)continue;
       const members=new Set(plan.chainKey.split(',').map(Number));
       const found:number[]=[];for(const id of members){const list=byId.get(id);if(list)found.push(...list);}
@@ -309,6 +338,11 @@ export class ModernBridges {
       const segments=new Float64Array((pts.length-1)*10);
       for(let j=1;j<pts.length;j++){const a=pts[j-1],b=pts[j],dx=b[0]-a[0],dz=b[1]-a[1];segments.set([a[0],a[1],dx,dz,dx*dx+dz*dz||1,Math.min(a[0],b[0]),Math.max(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[1],b[1]),.01+2e-7*(Math.abs(dx)+Math.abs(dz))],(j-1)*10);}
       const r:Span={road,chainKey:plan.chainKey,geomHash:0n,hasNearbySpans:false,baked:null,bakedVerified:false,bakedPrevWidth:width,bakedPrevNarrowRail:false,bakedPrevStartLength:16,bakedPrevEndLength:16,bakedWashHash:0n,bakedPendingX:NaN,bakedPendingZ:NaN,bakedPendingSource:-2,members,segments,halves:carried.map(r=>[r.id,r.halfWidth] as const),parallel:[],parallelBanks:[],narrowRail:false,forceBuild:false,followed:false,startLength:16,endLength:16,smoothStart:false,smoothEnd:false,extendStart:false,extendEnd:false,kinds:[...new Set(carried.map(r=>r.kind))],pts,cum,length,width,baseWidth:width,timber,x0:Infinity,z0:Infinity,x1:-Infinity,z1:-Infinity,y0:0,y1:0,outer0:0,outer1:0,level:-1,revision:-1,serial:0,skinBox:new Float64Array([Infinity,Infinity,-Infinity,-Infinity]),corridor:new Float64Array(),probes:new Float64Array(),triangles:null,triangleDeck:new Uint8Array(),cells:new Map(),geometry:null,approachRanges:new Int32Array()};
+      if(r.road.deckSection){
+        const centre=this.at(r,r.length/2);
+        r.parapet=[];
+        this.deckRails.push({x:centre.x,z:centre.z,reach:length/2+r.width+1,walls:r.parapet});
+      }
       r.start=this.approach(r,false);r.end=this.approach(r,true);
       const corridor:number[]=[];for(let s=-APPROACH;s<length+APPROACH;s+=4){const a=this.at(r,s),b=this.at(r,Math.min(s+4,length+APPROACH));corridor.push(a.x,a.z,b.x,b.z);}r.corridor=new Float64Array(corridor);
       const probes:number[]=[];
@@ -373,7 +407,7 @@ export class ModernBridges {
     if(!this.isSpan(x,z,kind))return false;
     const list=this.cells.get(key(x,z,CELL));
     if(list)for(const index of list){const r=this.spans[index];
-      const lower=this.nearest?.(x,z,12,road=>!road.bridge&&!r.members.has(road.id)&&r.road.sourceRoad!==road.id);
+      const lower=this.nearest?.(x,z,12,road=>!road.bridge&&!this.carries(r,road.id));
       if(!lower||lower.dist>lower.road.halfWidth+1.9)continue;
       for(let j=1;j<r.pts.length;j++){const a=r.pts[j-1],b=r.pts[j],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz)||1;
         if(Math.abs(dx*Math.cos(lower.heading)+dz*Math.sin(lower.heading))/len>.2)return false;
@@ -530,9 +564,11 @@ export class ModernBridges {
     return this.curveValue(this.curveData(r,end,length,side),t);
   }
   private toeLength(r:Span,end:boolean,minimum=16):number {
+    const limit=r.road.deckSection?.approachLimits[end?1:0]??MAX_APPROACH;
+    minimum=Math.min(minimum,limit);
     const columns=Math.ceil(2*r.width/.75),smooth=r.road.kind<=3&&r.length>=20&&Math.abs(r.y1-r.y0)/r.length<.06;let best=minimum,bestGrade=Infinity;
     if(end)r.smoothEnd=false;else r.smoothStart=false;
-    for(let length=minimum;length<=MAX_APPROACH;length++){
+    for(let length=minimum;length<=limit;length++){
       const p=this.at(r,end?r.length+length:-length),width=this.widthAt(r,end?r.length+length:-length);let grade=0,previous:number|null=null;
       for(let j=0;j<=columns;j++){const u=-width+2*width*j/columns,h=this.land(p.x+p.nx*u,p.z+p.nz*u);if(h===null){grade=Infinity;break;}if(Math.abs(u)<=width-.25){if(previous!==null)grade=Math.max(grade,Math.abs(h-previous)/(2*width/columns));previous=h;}else previous=null;}
       if(grade<bestGrade){bestGrade=grade;best=length;}
@@ -550,6 +586,16 @@ export class ModernBridges {
   }
   private widthAt(r:Span,s:number):number {
     if(r.narrowRail)return 1.25;
+    // The wide overpass and both of its paved ramps have one cross
+    // section even if the same map road runs on for kilometres.
+    if(r.road.deckSection){
+      // The exaggerated bank outside the running lanes can be steeper
+      // than a drivable ramp. Return to the road surface across that
+      // shoulder while keeping the whole bridge at its measured width.
+      const out=Math.max(0,-s,s-r.length);
+      const inset=Math.min(1,Math.max(0,((this.terrain.exag??1)-1.5)/1.5));
+      return r.width-inset*Math.min(1,out/16)*(r.width-6.64);
+    }
     const half=s<0?(r.start?.road.halfWidth??r.road.halfWidth):(r.end?.road.halfWidth??r.road.halfWidth),blend=Math.min(1,Math.max(0,s<0?-s:s-r.length)/4);
     return r.width+(half-r.width)*blend;
   }
@@ -900,6 +946,19 @@ export class ModernBridges {
       // In particular, do not extrapolate the uphill road across the bank edge.
       const bank=(s:number)=>{const p=this.at(r,s);return this.land(p.x,p.z)??this.terrain.seaLevel;};
       r.y0=Math.max(bank(0),bank(-3),bank(-6),bank(-8))+.04;r.y1=Math.max(bank(r.length),bank(r.length+3),bank(r.length+6),bank(r.length+8))+.04;
+      // These four-lane decks cross a banked slope. Clear both edges
+      // of the bank, even when the centre is appreciably lower.
+      if(r.road.deckSection){
+        const edgeTop=(at:number,y:number)=>{
+          const p=this.at(r,at);
+          for(const side of [-1,1]){
+            const u=side*r.width;
+            y=Math.max(y,(this.land(p.x+p.nx*u,p.z+p.nz*u)??-Infinity)+.06);
+          }
+          return y;
+        };
+        r.y0=edgeTop(0,r.y0);r.y1=edgeTop(r.length,r.y1);
+      }
       this.applyParallelNarrowing(r);
       // A few DTM spans retain a small road hump. Clear it with one level lift, not a local ramp.
       // The ends remain within the 45 cm slab thickness of the surveyed bank.
@@ -930,7 +989,7 @@ export class ModernBridges {
     let best:number|null=null;
     for(let i=0;i<list.length;i++){
       const r=this.spans[list[i]];
-      if(!r.members.has(roadId)&&r.road.id!==roadId&&r.road.sourceRoad!==roadId)continue;
+      if(!this.carries(r,roadId)&&r.road.id!==roadId)continue;
       this.ensure(r);const h=this.ownHeight(r,x,z);
       if(h!==null&&(best===null||h>best))best=h;
     }
@@ -1024,7 +1083,7 @@ export class ModernBridges {
     const deck=part===1,road=(part===0?r.start?.road:part===2?r.end?.road:r.road)??r.road;
     const wash=!!(r.road.washboard||road.washboard);
     this.driving.kind=wash?road.kind:deck?(r.timber?(r.road.name==='Railroad'?road.kind:5):9):road.kind;
-    this.driving.halfWidth=deck?r.width:r.narrowRail?1.25:road.halfWidth;this.driving.washboard=wash;this.driving.roadKind=road.kind;
+    this.driving.halfWidth=deck||r.road.deckSection?r.width:r.narrowRail?1.25:road.halfWidth;this.driving.washboard=wash;this.driving.roadKind=road.kind;
   }
   private ownHeight(r:Span,x:number,z:number):number|null {
     const a=r.triangles;if(!a)return null;const indices=r.cells.get(key(x,z,TRI_CELL))??EMPTY;
@@ -1231,7 +1290,9 @@ export class ModernBridges {
     // A hillside floor can conflict with the fixed gentle centre curve. Keep the
     // curve as the initial shape, then let the full-width grade constraint win.
     if(!relaxCurve&&(r.smoothStart||r.smoothEnd)&&invalid)return this.build(r,true);
-    r.extendStart=badStart&&r.startLength<MAX_APPROACH;r.extendEnd=badEnd&&r.endLength<MAX_APPROACH;
+    const limits=r.road.deckSection?.approachLimits;
+    r.extendStart=badStart&&r.startLength<(limits?.[0]??MAX_APPROACH);
+    r.extendEnd=badEnd&&r.endLength<(limits?.[1]??MAX_APPROACH);
     return grid;
   }
   /** The mesh of a solved grid. It sets the span's wheel triangles, their cells, skin box and approach ranges. */
@@ -1287,7 +1348,7 @@ export class ModernBridges {
       const road=(s<0?r.start?.road:r.end?.road)??r.road,kind=road.kind;
       const washboard=!!(r.road.washboard||road.washboard);
       const code=deck||kind<=2?0:kind===3?(washboard?6:3):kind===5?5:4;
-      const half=r.narrowRail?1.25:road.halfWidth;
+      const half=r.road.deckSection?r.width:r.narrowRail?1.25:road.halfWidth;
       const uMid=-r.width+2*r.width*(j+.5)/columns;
       const color:RGB=deck?(r.road.ponyTruss?(Math.abs(uMid)<=PONY_TRUSS.clearHalf?[.16,.165,.17]:[.42,.41,.39]):r.timber?[.31+(i%3)*.012,.225+(i%3)*.008,.14]:[.205,.215,.21]):kind<=2?[.16,.16,.17]:kind===3?[.25,.225,.19]:kind===5?[.34,.32,.28]:[.17,.13,.09];
       triangle(a,c,b,color,part,code,half);triangle(b,c,d,color,part,code,half);
@@ -1299,7 +1360,33 @@ export class ModernBridges {
       const z0=Math.floor(Math.min(top[i+2],top[i+5],top[i+8])/TRI_CELL),z1=Math.floor(Math.max(top[i+2],top[i+5],top[i+8])/TRI_CELL);
       for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){const k=key(x*TRI_CELL,z*TRI_CELL,TRI_CELL);let list=r.cells.get(k);if(!list)r.cells.set(k,list=[]);list.push(i);}
     }
-    approach(()=>{for(let i=0;i<rows;i++){
+    const section=r.road.deckSection;
+    if(r.parapet)r.parapet.length=0;
+    if(section) {
+      // Sample the solved surface at each side of every stripe. The
+      // rail bed lies below it and has no copy of the paint.
+      const vertex=(s:number,offset:number):[number,number,number]=>{
+        const p=this.at(r,s), x=p.x+p.nx*offset, z=p.z+p.nz*offset;
+        return [x,this.top(r,s,x,z)+.023,z];
+      };
+      for(const [a,b,u,v,width,yellow] of section.lines) {
+        const low=Math.max(a,-r.startLength), high=Math.min(b,r.length+r.endLength);
+        const x=(s:number)=>u+(v-u)*(s-a)/(b-a);
+        // Split at the abutments as well as each metre of the mesh.
+        for(let s=low;s<high-1e-6;) {
+          const end=Math.min(s+1,high,s<0?0:s<r.length?r.length:Infinity);
+          // The painted terrain continues either side of a tapered
+          // approach. Do not suspend a stripe past its outer edge.
+          if(Math.abs(x(s))+width/2>this.widthAt(r,s) || Math.abs(x(end))+width/2>this.widthAt(r,end)){
+            s=end;continue;
+          }
+          const emit=()=>m.quad([vertex(s,x(s)+width/2),vertex(end,x(end)+width/2),
+            vertex(end,x(end)-width/2),vertex(s,x(s)-width/2)],yellow?[.76,.52,.055]:[.84,.82,.72]);
+          if(s<0 || s>=r.length)approach(emit);else emit();
+          s=end;
+        }
+      }
+    } else approach(()=>{for(let i=0;i<rows;i++){
       const s0=along(i),s1=along(i+1);
       if(s0>=0&&s1<=r.length)continue;
       const road=(s0<0?r.start?.road:r.end?.road)??r.road;
@@ -1337,14 +1424,25 @@ export class ModernBridges {
     }else for(let s=0;s<r.length;s+=3){const run=Math.min(3,r.length-s),p=this.at(r,s+run/2),a=this.at(r,s),b=this.at(r,s+run),y=this.top(r,s+run/2,p.x,p.z),grade=(this.top(r,s+run,b.x,b.z)-this.top(r,s,a.x,a.z))/run,pitch=-Math.atan(grade),stretch=Math.hypot(1,grade);m.at(p.x,y,p.z,p.yaw,pitch);
       for(const side of[-1,1]){
         const edge=this.top(r,s+run/2,p.x+p.nx*side*r.width,p.z+p.nz*side*r.width)-y;
-        m.box(side*(r.width-.12),edge+.11,0,.25,.22,run*stretch+.03,r.timber?wood:concrete);
-        m.box(side*(r.width+.08),edge+.82,0,.12,.16,run*stretch+.03,rail);
-        m.box(side*(r.width+.08),edge+.43,0,.09,.11,run*stretch+.03,rail);
+        if(section){
+          // Retain the same curved, height-bounded wall for placement,
+          // truck and trailer contact. A rail vehicle passes below.
+          const offset=side*(r.width-.18),rise=Math.abs(grade)*run/2;
+          r.parapet!.push({x:p.x+p.nx*offset,z:p.z+p.nz*offset,half:(run+.03)/2,halfWidth:.18,
+            heading:-p.yaw,bottom:y+edge-rise-.07,top:y+edge+rise+1.02});
+          m.box(-offset,edge+.34,0,.36,.68,run*stretch+.03,concrete);
+          m.box(-offset,edge+.96,0,.13,.12,run*stretch+.03,steel);
+          m.box(-offset,edge+.81,0,.085,.3,.085,steel);
+        }else{
+          m.box(side*(r.width-.12),edge+.11,0,.25,.22,run*stretch+.03,r.timber?wood:concrete);
+          m.box(side*(r.width+.08),edge+.82,0,.12,.16,run*stretch+.03,rail);
+          m.box(side*(r.width+.08),edge+.43,0,.09,.11,run*stretch+.03,rail);
+        }
         if((this.land(p.x,p.z)??-Infinity)<y-.8)m.box(side*r.width*.72,-.8,0,.28,.5,run*stretch+.03,r.timber?wood:steel);
-        m.at(p.x,y,p.z,p.yaw);m.box(side*(r.width+.08),edge+.45,0,.14,.9,.14,rail);m.at(p.x,y,p.z,p.yaw,pitch);
+        if(!section){m.at(p.x,y,p.z,p.yaw);m.box(side*(r.width+.08),edge+.45,0,.14,.9,.14,rail);m.at(p.x,y,p.z,p.yaw,pitch);}
       }
       const deckYellow=(r.start?.road.kind??r.road.kind)===1||r.road.pavement==='double-yellow'||r.start?.road.pavement==='double-yellow'||r.end?.road.pavement==='double-yellow';
-      if(!r.timber&&deckYellow&&r.road.halfWidth>=2.8)for(const side of[-1,1])m.box(side*.115,.005,0,.12,.008,run*stretch+.01,[.55,.4,.04]);
+      if(!section&&!r.timber&&deckYellow&&r.road.halfWidth>=2.8)for(const side of[-1,1])m.box(side*.115,.005,0,.12,.008,run*stretch+.01,[.55,.4,.04]);
     }
     const support=(s:number,abutment:boolean)=>{const p=this.at(r,s),y=this.top(r,s,p.x,p.z),ground=this.land(p.x,p.z)??this.terrain.seaLevel-4,bottom=Math.min(y-.9,ground-.25),h=y-.45-bottom;
       m.at(p.x,bottom,p.z,p.yaw);

@@ -7,7 +7,19 @@ import type { Terrain } from './terrain';
 import { eraRoadHalf } from './era';
 import { timberBridge, periodBridgePlane, prepareTimberPlans, timberPlan, timberGroundPoints } from './eras/timber-bridge';
 
+/** Paint distances follow the deck, beginning at the first abutment.
+ * A negative station or a station beyond the deck lies on its ramp. */
+export type DeckLine = [start:number, end:number, offset:number, endOffset:number, width:number, yellow:boolean];
+export type DeckSection = {
+  /** Original map endpoints and surveyed abutment-to-abutment alignment in EPSG:2961. */
+  first:[number,number]; last:[number,number]; axis:[number,number][]; approachLimits:[number,number];
+  halfWidth:number; lines:DeckLine[];
+  /** Adjoining roads carried by an extended deck, separate from bake identity. */
+  extensions?: readonly number[];
+  sources?: readonly string[];
+};
 export interface Road {
+  deckSection?: DeckSection;
   id: number;
   name: string | null;
   railway?: string | boolean;
@@ -295,6 +307,7 @@ export class Roads {
 
   /** Modern bridge spans: centre line, carried road ids and deck half width. Empty in the era modes. */
   bridgeRuns():readonly {pts:readonly (readonly [number,number])[];roads:ReadonlySet<number>;halfWidth:number}[]{return this.modern?.runs??[];}
+  get deckRails() { return this.modern?.deckRails; }
   get bridgeRevision():number{return this.modern?.audit.builds??0;}
   bridgeArea(x:number,z:number,pad=0):boolean{return this.modern?.overlaps(x,z,pad)??false;}
   /** Bridge deck footprint only (excluding the 16 m approach corridor), so observed rails can meet bridge parapets. */
