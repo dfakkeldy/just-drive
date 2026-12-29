@@ -1259,7 +1259,8 @@ const props = await (async () => {
       const serviceDrops = Array.isArray(futurePropsData.serviceDrops)
         ? townStreets.serviceLines(futurePropsData.serviceDrops, poles, moves, drawnOrdinaryBuildings ?? [], excluded)
         : futurePropsData.serviceDrops;
-      return new Props({ ...futurePropsData, poles, serviceDrops }, manifest.village, terrain, cemeteries?.excludes, moves, splitRoadLines(roadData), skipPole, retiredMail);
+      const mailboxes=townStreets.moveMail(futurePropsData.mailboxes, cemeteries?.excludes);
+      return new Props({ ...futurePropsData, poles, serviceDrops, mailboxes }, manifest.village, terrain, cemeteries?.excludes, moves, splitRoadLines(roadData), skipPole, retiredMail);
     }
     return new Props(futurePropsData, manifest.village, terrain, cemeteries?.excludes, sidewalks && !sidewalks.audit.disabled ? sidewalkData?.plans[LOW?1:0].poleMoves : undefined, splitRoadLines(roadData), causewaySite?.excludesPole ?? villageSite?.excludesPole, retiredMail); }
   catch (e) { console.warn('props', e); return null; }

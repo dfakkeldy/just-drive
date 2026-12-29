@@ -638,7 +638,20 @@ async function checkIslandDoors(land,load,village,roads,walls,styles,place) {
   const roadsOut=townStreets([],village,false,origin,walls,{styles,houses:place.waterfront});
   const noDoors=townStreets(roads,village,false,origin,walls,{styles:{},houses:[]});
   assert.equal(roadsOut.sites.filter(s=>s.contactMesh && s.roadPaint).length,0,'grade only with a surveyed drive');
-  assert.equal(kit.sites.length-noDoors.sites.length,12,'match all built garage approaches');
+  assert.equal(kit.sites.length-noDoors.sites.length,22,'match all built garage approaches');
+  // Reject stale interior points along with the mail and driveway grades.
+  const davis=roads.find(r=>r.id===30);
+  const prior=load('props').mailboxes;
+  for (const pts of [davis.pts.map((p,i)=>i===15?davis.pts[14]:p),
+    davis.pts.map(([x,y],i)=>{
+      const offset=i>2 && i<39 ? 2*Math.sin(Math.PI*(i-2)/37) : 0;
+      return [x-.93358*offset,y-.35835*offset];
+    })]) {
+    const broken=townStreets([{...davis,pts}],village,false,origin,walls,{styles,houses:place.waterfront});
+    assert.equal(broken.streetFinish,null);
+    assert.equal(broken.moveMail(prior),prior);
+    assert.ok(!broken.sites.some(s=>s.contactMesh && s.roadPaint));
+  }
   const index=load('paved/index'),tiles=new Map(),cover=new Map();
   const paving=new Paved(index,'',village,()=>0,kit.lots);
   function lot(e,n) {
@@ -693,7 +706,8 @@ async function checkIslandDoors(land,load,village,roads,walls,styles,place) {
   }
   const prev=globalThis.window;globalThis.window={DecompressionStream};
   try {
-    for(const id of [1475,1479,1480,1481,1484,1485,1499,1500,1502,1508]) {
+    for(const id of [1475,1479,1480,1481,1484,1485,1499,1500,1502,1508,
+        1522,1538,1539,1542,1543,1550,1564,1571,1581,1585]) {
       const b=walls.find(q=>q.id===id),g=styles[id].attachedGarage;
       const y=1.5*(b.floorGround??b.ground)+.12, heading=(b.axisDeg+(g.end?0:90))*Math.PI/180;
       const geometry=new Buildings([b],village,1.5,0,styles).mesh.geometry;
@@ -737,7 +751,11 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const faces = clearBuildingsForRoads(complete, village, roads);
   await checkIslandDoors(land,load,village,roads,faces,shared?.styles ?? styles,site);
   const fronts=site.trades.fronts(faces,false);
-  assert.equal(fronts.size,21);
+  assert.equal(fronts.size,22);
+  const loft=fronts.get(faces.find(b=>b.id===2998));
+  assert.ok(loft.panels.some(([end,side,,,bottom,,colour])=>end && side===1 && bottom>4.7 && colour===null));
+  assert.ok(loft.panels.some(([end,side,x,y,bottom,top,colour])=>
+    end && side===1 && y-x>1.2 && bottom<.05 && top>2 && colour==='#f2e9d7'));
   assert.equal([...site.trades.roofs].length,4);
   assert.equal(new Set(faces.map(b=>b.id)).size,faces.length);
   assert.equal(fronts.get(faces.find(b=>b.id===180))?.panels.filter(p=>p[0] && p[6]===null).length,17);
@@ -776,7 +794,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const connections = aimDrops(props.serviceDrops).map(d=>site.fitDrop(d,roofs));
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
-  assert.equal(routed.size,46);
+  assert.equal(routed.size,49);
   assert.deepEqual(kit.serviceLines(fitted,supports,fixes,faces,()=>false),fitted);
   assert.deepEqual(kit.serviceLines(connections,supports,fixes,faces,()=>true),connections);
   const changed = connections.map(d=>({...d,groundX:d.groundX+10}));
@@ -861,7 +879,7 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const moves = kit.movePoles(original,(plan.plan ?? plan.plans[0]).poleMoves);
   const poles = kit.addSupports(original,moves,skip);
   const added = poles.slice(original.length);
-  assert.equal(added.length,57);
+  assert.equal(added.length,59);
   assert.equal(added.filter(p=>p.road===38).length,10);
   assert.deepEqual(added.filter(p=>p.road===104).map(p=>p.n),[-5,-4,-3,-2,-1]);
   assert.deepEqual(poles.slice(0,original.length),original);
@@ -1139,11 +1157,29 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
       const [x,y]=pts[j-1],u=pts[j][0]-x,v=pts[j][1]-y,len=Math.hypot(u,v);
       for(let i=0;i<=32;i++)for(const d of [0,lane-track,lane+track,track-lane,-lane-track]) {
         const meetsHighway=(name==='Embree Island Road' && (j<=4 || j>=pts.length-4)) ||
-          (name==='Macmaster Road' && j<=4);
+          ((name==='Macmaster Road' || name==='Hillcrest Drive') && j<=4);
         const gap=clearance(x+u*i/32+d*v/len,y+v*i/32-d*u/len,meetsHighway);
         assert.ok(gap>(name==='Macmaster Road' ? .27 : .38),name+' level '+level+' wheel clearance '+gap);
       }
     }
+  }
+  if(roads.some(r=>r.name==='Hilltop Drive')) {
+    assert.ok(clearance(626912.763,5054821.112)<-.92,'former gravel road inside the new verge');
+    assert.ok(clearance(626957.42,5054815.12)>8.5);
+    assert.ok(clearance(626664.62,5054654.81)>8.5);
+    // On the 5.2 m section, only the original signed gravel sample
+    // should give way. The adjacent street keeps its own surface.
+    const margin=field.surface(626912-e,n-5054822,0,level);
+    for(const rgba of [[140,52,2,255],[140,60,3,255],[116,52,3,255],[140,52,19,255],[140,52,131,255]]) {
+      const bytes=new Uint8ClampedArray(rgba);
+      paintSiteSurface(bytes,0,margin,enc.zero,enc.distance,enc.halfWidth);
+      assert.deepEqual([...bytes],rgba);
+    }
+    const original=new Uint8ClampedArray([140,52,3,255]);
+    paintSiteSurface(original,0,margin,enc.zero,enc.distance,enc.halfWidth);
+    assert.equal(original[2]&15,2);
+    assert.ok((original[0]-enc.zero)*enc.distance>original[1]*enc.halfWidth);
+    return;
   }
   if(!lamps) {
     assert.ok(clearance(627753,5053537)>8.5,'paved bulb beyond the end of the mapped crescent');
@@ -1179,6 +1215,60 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
   }
 }
 
+async function checkUpperRoads(kit,data,load,village,low,origin) {
+  const lined=data.roads.slice();kit.applyToRoads(lined);
+  const street=id=>lined.find(r=>r.id===id);
+  const upper=[30,47,98,101,102,126,127].map(street);
+  await checkCourtPavement(land,load('manifest'),kit.streetFinish,upper,null,low ? 7 : 8,kit.sites);
+  for(const id of [30,47,98,101,102,126,127]) {
+    const r=street(id);
+    assert.equal(r.kind,2,r.name);
+    assert.ok(r.halfWidth>2.8 && r.halfWidth<3.8);
+    for(const [e,n] of r.pts.slice(4,-4)) {
+      const s=kit.streetFinish.surface(e-village[0],village[1]-n);
+      assert.ok(s && s.kind===2 && s.half-s.dist>1.2,r.name+' centre inside asphalt at '+[e,n]);
+    }
+  }
+  for(const [name,count] of [['Hillcrest Drive',1],['Hilltop Drive',1],['MacKenzie Crt',1],
+      ['Davis Drive',1],['Grant Street',2]]) {
+    assert.equal(kit.signs.filter(q=>q.road===name && q.kind==='stop').length,count);
+  }
+  const box=kit.signs.find(q=>q.road==='Hillcrest Drive' && q.text==='NO\nEXIT');
+  assert.ok(box?.plaque.includes('DRIVE\nSLOWLY'));
+  // The raw boxes are followed by the new targets at restored houses.
+  const extra=[[626552.573,5054658.626],[626565.803,5054649.8],[626661.916,5054656.646],
+    [626670.364,5054649.194],[626740.894,5054833.633],[626788.787,5054838.918]].map(([x,y])=>({x,y,group:null}));
+  const src=Object.freeze([...load('props').mailboxes,...extra].map(b=>Object.freeze(b)));
+  const fixed=kit.moveMail(src), shifts=new Map();
+  assert.equal(fixed.length,src.length);
+  assert.equal(fixed.filter((b,i)=>b!==src[i]).length,37);
+  for(let i=0;i<fixed.length;i++) {
+    const b=fixed[i], old=src[i];
+    assert.deepEqual({...b,x:old.x,y:old.y},old,'retain customer '+i);
+    if (b.group!==null) {
+      const shift=[b.x-old.x,b.y-old.y].map(m=>m.toFixed(3));
+      if(shifts.has(b.group))assert.deepEqual(shift,shifts.get(b.group),'keep one frame');
+      shifts.set(b.group,shift);
+    }
+    if(b===old)continue;
+    const s=kit.streetFinish.surface(b.x-village[0],village[1]-b.y);
+    assert.ok(!s || s.dist>s.half+.7,'post in a lane '+i);
+    assert.ok(!kit.lots.some(l=>inCemetery([b.x,b.y],[...l.ring,l.ring[0]])),'post on a drive '+i);
+  }
+  assert.equal(kit.moveMail(fixed),fixed);
+  assert.equal(kit.moveMail(src,()=>true),src);
+  const rack=src.filter(b=>b.group===83);
+  assert.equal(rack.length,5);
+  assert.notEqual(kit.moveMail(rack),rack);
+  for(const stale of [rack.slice(1),[...rack,rack[0]],rack.map((b,i)=>i?b:{...b,x:b.x+.4}),
+    rack.map((b,i)=>i?b:{...b,group:null})])assert.equal(kit.moveMail(stale),stale);
+  const drift=data.roads.map(r=>r.id===127?{...r,pts:r.pts.slice(1)}:r);
+  const ignored=townStreets(drift,village,low,origin);
+  assert.equal(ignored.moveMail(rack),rack);
+  ignored.applyToRoads(drift);
+  assert.equal(drift.find(r=>r.id===127).kind,3);
+}
+
 const land = 'data/baked/areas/pointtupper';
 if (existsSync(land + '/roads.json')) {
   const load = name => JSON.parse(readFileSync(land + '/' + name + '.json', 'utf8'));
@@ -1186,6 +1276,7 @@ if (existsSync(land + '/roads.json')) {
   const terrain = { heightAt: () => 3, cartRoads: false };
   for (const low of [true, false]) {
     const kit = townStreets(data.roads, village, low, origin);
+    await checkUpperRoads(kit,data,load,village,low,origin);
     assert.ok(kit.hedges.length>140 && kit.hedges.every(p=>p.kind===4 && p.height>0 && p.radius<1.2));
     for(const p of kit.hedges) {
       const surface=kit.streetFinish.surface(p.x,p.z);
@@ -2347,6 +2438,8 @@ if (existsSync(land + '/roads.json')) {
           else assert.ok([[.153,2.21],[2.94,5.86],[2.65,4.37]].some(([w,h])=>Math.abs(w-span)<1e-5 && high===h));
         } else if(shape.street==='Hemlock Drive fixtures'){
           assert.ok(span>.02 && span<1.53 && Math.max(...shape.heights)<=6.82,'flagstaff and hoop');
+        } else if (['Hillcrest Drive fixtures','Hilltop Drive fixtures','MacKenzie Crt fixtures','Davis Drive fixtures'].includes(shape.street)) {
+          assert.ok(span>.02 && span<1.34 && Math.max(...shape.heights)<=3.68,'valves and portable hoop');
         } else if(shape.street==='Pinecrest Drive fixtures'){
           assert.ok(span>.13 && span<14.17 && Math.max(...shape.heights)<=1.56,'hydrant and privacy fence');
         } else assert.ok(span >= .8);

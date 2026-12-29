@@ -445,6 +445,24 @@
       "roads": [
         "Birchwood Crt"
       ]
+    },
+    "grant-street": {
+      "label": "Grant Street",
+      "roads": [
+        "Grant Street"
+      ]
+    },
+    "mackenzie-crt": {
+      "label": "MacKenzie Crt",
+      "roads": [
+        "MacKenzie Crt"
+      ]
+    },
+    "davis-drive": {
+      "label": "Davis Drive",
+      "roads": [
+        "Davis Drive"
+      ]
     }
   },
   "overrides": {
@@ -2526,11 +2544,13 @@
         626805.83,
         5054022.9
       ],
-      "wall": "#d4c4b0",
-      "roof": "#a89888",
-      "trim": "#e6ddd2",
-      "door": "#ababa5",
-      "roofMaterial": "shingle"
+      "wall": "#3f4652",
+      "roof": "#a4a7a3",
+      "trim": "#ebece7",
+      "door": "#474c53",
+      "roofMaterial": "metal",
+      "kind": "house",
+      "roofShape": "hip"
     },
     "161": {
       "group": "henry-paint-street",
@@ -7648,25 +7668,23 @@
         626483.28,
         5054624.46
       ],
-      "kind": "house",
-      "wall": "#a13a33",
-      "roof": "#54585c",
-      "trim": "#f0efea",
+      "kind": "barn",
+      "wall": "#8a4133",
+      "roof": "#684f46",
+      "trim": "#f3ebdf",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
       "dormer": false,
       "storeys": 1,
-      "roofShape": "gable",
-      "windowColumns": 4,
-      "door": "#e8e6df",
+      "roofShape": "gambrel",
+      "windowColumns": 2,
+      "door": "#efe8d7",
       "shutters": false,
-      "chimney": true,
+      "chimney": false,
       "skirting": false,
-      "front": {
-        "end": false,
-        "side": -1
-      }
+      "eave": 2.61,
+      "ridge": 6.52
     },
     "521": {
       "group": "lovers-lane",
@@ -25992,6 +26010,1401 @@
       "windowColumns": 4,
       "chimney": true,
       "dormer": false
+    },
+    "2974": {
+      "group": "hillcrest-drive",
+      "road": "Hillcrest Drive",
+      "at": [
+        626910.93,
+        5053985.79
+      ],
+      "kind": "shed",
+      "roofShape": "gable",
+      "wall": "#d4d8d7",
+      "roof": "#5f5e5b",
+      "trim": "#f2f1ea",
+      "roofMaterial": "shingle"
+    },
+    "1525": {
+      "group": "hillcrest-drive",
+      "road": "Hillcrest Drive",
+      "at": [
+        626981.21,
+        5054013.84
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#f3f2e9",
+      "roof": "#58575a",
+      "trim": "#eeeee6",
+      "door": "#5a554e",
+      "storeys": 2,
+      "eave": 4.84,
+      "ridge": 7.61,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 2,
+      "roofMaterial": "shingle"
+    },
+    "1521": {
+      "group": "hillcrest-drive",
+      "road": "Hillcrest Drive",
+      "at": [
+        626935.59,
+        5053922.59
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#e5dcca",
+      "roof": "#474a4d",
+      "trim": "#f6f1e8",
+      "door": "#403932",
+      "storeys": 2,
+      "eave": 5.55,
+      "ridge": 8.2,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 2,
+      "shutters": true,
+      "roofMaterial": "shingle",
+      "chimney": true
+    },
+    "1524": {
+      "group": "hillcrest-drive",
+      "road": "Hillcrest Drive",
+      "at": [
+        626997.61,
+        5053946.12
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#f4f1ed",
+      "roof": "#988776",
+      "trim": "#f9f8f4",
+      "door": "#dbe0de",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 4,
+      "roofMaterial": "shingle"
+    },
+    "1522": {
+      "group": "hillcrest-drive",
+      "road": "Hillcrest Drive",
+      "at": [
+        626957.86,
+        5053903.12
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#5a646e",
+      "roof": "#505456",
+      "trim": "#f2f1ea",
+      "door": "#eeeeeb",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": -7.47,
+        "width": 3.4
+      },
+      "roofMaterial": "shingle"
+    },
+    "2571": {
+      "group": "hillcrest-drive",
+      "road": "Hillcrest Drive",
+      "at": [
+        626963.9,
+        5053883.25
+      ],
+      "kind": "shed",
+      "roofShape": "gable",
+      "wall": "#deded9",
+      "roof": "#aaa9a6",
+      "trim": "#f6f5f0",
+      "roofMaterial": "metal"
+    },
+    "1546": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626518.72,
+        5054705.14
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#ebd9ab",
+      "roof": "#90785e",
+      "trim": "#f4eee2",
+      "door": "#4d4146",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "storeys": 2,
+      "windowColumns": 3,
+      "eave": 4.03,
+      "ridge": 6.13,
+      "shutters": true,
+      "roofMaterial": "shingle",
+      "solarSide": 1,
+      "chimney": false,
+      "dormer": false
+    },
+    "1547": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626539.07,
+        5054721.27
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#dedbd4",
+      "roof": "#92979a",
+      "trim": "#f6f2ed",
+      "door": "#343238",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "storeys": 2,
+      "windowColumns": 3,
+      "eave": 4.1,
+      "ridge": 6.17,
+      "roofMaterial": "metal",
+      "satelliteDish": false
+    },
+    "1548": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626553.86,
+        5054738.34
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#ead9a7",
+      "roof": "#60564c",
+      "trim": "#f7f4ed",
+      "door": "#edeaec",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "solarSide": 1,
+      "satelliteDish": false,
+      "dormer": false
+    },
+    "1549": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626577.5,
+        5054751.0
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#998b80",
+      "roof": "#a5a39c",
+      "trim": "#fbf7f0",
+      "door": "#24242a",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false
+    },
+    "1565": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626621.22,
+        5054730.87
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#555f56",
+      "roof": "#46494b",
+      "trim": "#f3f3eb",
+      "door": "#eff2f0",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "solarSide": -1,
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false
+    },
+    "1566": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626599.49,
+        5054770.23
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#516282",
+      "roof": "#7a7b7f",
+      "trim": "#edeeee",
+      "door": "#313530",
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "dormer": false
+    },
+    "1564": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626638.61,
+        5054744.61
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#625a63",
+      "roof": "#555659",
+      "trim": "#f4f2eb",
+      "door": "#693c45",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "storeys": 2,
+      "eave": 3.44,
+      "ridge": 4.79,
+      "windowColumns": 3,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": -6.18,
+        "width": 3.34
+      },
+      "roofMaterial": "shingle",
+      "shutters": false
+    },
+    "1567": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626613.63,
+        5054783.66
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#ded8bd",
+      "roof": "#908878",
+      "trim": "#fbf7f1",
+      "door": "#e6ca72",
+      "windowColumns": 3,
+      "shutters": true,
+      "roofMaterial": "shingle",
+      "satelliteDish": false
+    },
+    "1563": {
+      "group": "grant-street",
+      "road": "Grant Street",
+      "at": [
+        626662.77,
+        5054764.31
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#e0dacf",
+      "roof": "#575659",
+      "trim": "#fbfbf7",
+      "door": "#f0ede7",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 4,
+      "shutters": true,
+      "roofMaterial": "shingle",
+      "eave": 3.62,
+      "ridge": 5.81
+    },
+    "1569": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626699.64,
+        5054799.5
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#49363b",
+      "roof": "#575656",
+      "trim": "#e8e8e5",
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "chimney": false
+    },
+    "1568": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626689.65,
+        5054852.1
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#c8ae8f",
+      "roof": "#96745e",
+      "trim": "#f6f2e9",
+      "door": "#faf9f6",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "chimney": false,
+      "dormer": false
+    },
+    "1570": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626737.12,
+        5054810.97
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#8b8b79",
+      "roof": "#636572",
+      "trim": "#dad6cd",
+      "door": "#4e4968",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "eave": 4.19,
+      "ridge": 7.52,
+      "roofMaterial": "metal"
+    },
+    "1572": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626742.28,
+        5054864.0
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#e8eaea",
+      "roof": "#997e6d",
+      "trim": "#fbf8f3",
+      "door": "#e8e8e7",
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "chimney": false
+    },
+    "1571": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626767.54,
+        5054811.4
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#9ca19f",
+      "roof": "#7c766f",
+      "trim": "#edecec",
+      "door": "#624748",
+      "storeys": 2,
+      "eave": 4.5,
+      "ridge": 6.23,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": -4.09,
+        "width": 3.67
+      },
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "chimney": false,
+      "shutters": false
+    },
+    "1573": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626788.5,
+        5054865.0
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#ddddd9",
+      "roof": "#806a71",
+      "trim": "#f5f5ee",
+      "door": "#f0efea",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3,
+      "roofMaterial": "metal"
+    },
+    "1574": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626813.5,
+        5054861.5
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#eeece5",
+      "roof": "#7b7b77",
+      "trim": "#faf8f1",
+      "door": "#f3f0eb",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 4,
+      "roofMaterial": "shingle"
+    },
+    "1575": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626832.5,
+        5054856.5
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#f4f3ef",
+      "roof": "#5c605f",
+      "trim": "#e6e6e2",
+      "door": "#fafaf5",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "storeys": 2,
+      "eave": 4.09,
+      "ridge": 5.79,
+      "shutters": true,
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "chimney": false
+    },
+    "1586": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626900.38,
+        5054856.03
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#a78b74",
+      "roof": "#8b7160",
+      "trim": "#f5f0e8",
+      "door": "#d7cbbe",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "dormer": true,
+      "dormers": 2,
+      "chimney": true,
+      "windowColumns": 3,
+      "eave": 4.22,
+      "ridge": 8.46,
+      "roofMaterial": "shingle"
+    },
+    "1582": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626897.0,
+        5054803.13
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#8b8c98",
+      "roof": "#7b7065",
+      "trim": "#f8f5ed",
+      "door": "#4e5479",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "windowColumns": 4,
+      "roofMaterial": "shingle"
+    },
+    "1583": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626921.5,
+        5054801.5
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#874847",
+      "roof": "#71645c",
+      "trim": "#eee9e1",
+      "door": "#38282c",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "chimney": true,
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "dormer": false
+    },
+    "1585": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626930.14,
+        5054856.52
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#f3f2ea",
+      "roof": "#999b9c",
+      "trim": "#f9faf5",
+      "door": "#eeefe9",
+      "dormer": true,
+      "dormers": 2,
+      "eave": 3.23,
+      "ridge": 6.31,
+      "attachedGarage": {
+        "doors": 2,
+        "width": 2.56,
+        "offset": -0.2,
+        "side": 1,
+        "end": false
+      },
+      "roofMaterial": "shingle",
+      "chimney": false
+    },
+    "1584": {
+      "group": "hilltop-drive",
+      "road": "Hilltop Drive",
+      "at": [
+        626939.0,
+        5054850.0
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#f0f0ec",
+      "roof": "#66696e",
+      "trim": "#f7f6f3",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "dormer": true,
+      "dormers": 2,
+      "chimney": true,
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "satelliteDish": false
+    },
+    "1581": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626871.5,
+        5054803.5
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#dddbd6",
+      "roof": "#757471",
+      "trim": "#f1f0ee",
+      "door": "#3d3330",
+      "windowColumns": 3,
+      "attachedGarage": {
+        "end": true,
+        "side": -1,
+        "doors": 1,
+        "offset": 5.17,
+        "width": 3.31
+      },
+      "roofMaterial": "shingle"
+    },
+    "1576": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626824.78,
+        5054804.45
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#bac7c7",
+      "roof": "#686b71",
+      "trim": "#f4f3ea",
+      "door": "#f4f1ec",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 3,
+      "storeys": 2,
+      "eave": 4.15,
+      "ridge": 5.89,
+      "roofMaterial": "shingle",
+      "satelliteDish": false
+    },
+    "1580": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626870.98,
+        5054773.06
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#666e63",
+      "roof": "#565655",
+      "trim": "#f6f4e8",
+      "door": "#e8ebe3",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3,
+      "dormer": true,
+      "dormers": 2,
+      "eave": 3.48,
+      "ridge": 6.69,
+      "roofMaterial": "shingle",
+      "chimney": false
+    },
+    "1579": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626852.54,
+        5054756.34
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#403f44",
+      "roof": "#797978",
+      "trim": "#f4f4ec",
+      "door": "#dddcdb",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "dormer": false
+    },
+    "1577": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626807.05,
+        5054787.3
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#cdccbd",
+      "roof": "#887561",
+      "trim": "#f4eee9",
+      "door": "#673937",
+      "shutters": true,
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "chimney": false
+    },
+    "1578": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626789.22,
+        5054767.28
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#f5f3ec",
+      "roof": "#76706a",
+      "trim": "#f7f4ee",
+      "door": "#daa38d",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "storeys": 2,
+      "windowColumns": 4,
+      "roofMaterial": "shingle"
+    },
+    "1559": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626815.25,
+        5054726.75
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#e4e4df",
+      "roof": "#827667",
+      "trim": "#fdf9ee",
+      "door": "#eee9e2",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 4,
+      "roofMaterial": "shingle",
+      "chimney": false
+    },
+    "1558": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626799.72,
+        5054711.45
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#ece4cd",
+      "roof": "#787068",
+      "trim": "#f3f3e9",
+      "door": "#773e3a",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "shutters": false
+    },
+    "1557": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626777.64,
+        5054696.62
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#c6cbd0",
+      "roof": "#56575b",
+      "trim": "#eeeeec",
+      "door": "#333431",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4,
+      "roofMaterial": "shingle",
+      "chimney": false
+    },
+    "1556": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626756.44,
+        5054676.82
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#b7ac97",
+      "roof": "#9f8f76",
+      "trim": "#f1f0eb",
+      "door": "#e6e3df",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "shutters": true,
+      "windowColumns": 3,
+      "roofMaterial": "shingle"
+    },
+    "1555": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626741.75,
+        5054663.47
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#444044",
+      "roof": "#757679",
+      "trim": "#ecebe8",
+      "door": "#eceae6",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "windowColumns": 4,
+      "roofMaterial": "metal",
+      "chimney": false
+    },
+    "1554": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626717.75,
+        5054644.9
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#f3f3ea",
+      "roof": "#69696a",
+      "trim": "#e7e7df",
+      "door": "#414344",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "storeys": 2,
+      "eave": 4.41,
+      "ridge": 6.29,
+      "windowColumns": 4,
+      "roofMaterial": "shingle"
+    },
+    "1551": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626674.1,
+        5054689.0
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#974934",
+      "roof": "#877360",
+      "trim": "#e8e4d8",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "dormer": false,
+      "shutters": false
+    },
+    "1538": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626674.19,
+        5054620.59
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#eaeae3",
+      "roof": "#757571",
+      "trim": "#f2f0ea",
+      "door": "#2c3b5b",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "storeys": 2,
+      "windowColumns": 4,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": -5.64,
+        "width": 4.75
+      },
+      "roofMaterial": "shingle",
+      "shutters": false
+    },
+    "1539": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626641.19,
+        5054633.94
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#e8debe",
+      "roof": "#887560",
+      "trim": "#f3f1e9",
+      "door": "#41392e",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "storeys": 2,
+      "eave": 5.53,
+      "ridge": 7.53,
+      "shutters": true,
+      "windowColumns": 5,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": -9.47,
+        "width": 3.37
+      },
+      "roofMaterial": "shingle"
+    },
+    "1562": {
+      "group": "grant-street",
+      "road": "Grant Street",
+      "at": [
+        626709.5,
+        5054780.5
+      ],
+      "kind": "house",
+      "roofShape": "hip",
+      "wall": "#ece2ce",
+      "roof": "#88735e",
+      "trim": "#edeee8",
+      "door": "#753f35",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "chimney": false
+    },
+    "1560": {
+      "group": "grant-street",
+      "road": "Grant Street",
+      "at": [
+        626687.7,
+        5054732.8
+      ],
+      "kind": "house",
+      "roofShape": "hip",
+      "wall": "#3c3431",
+      "roof": "#6e6257",
+      "trim": "#ecebe6",
+      "door": "#eeeee9",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3,
+      "roofMaterial": "shingle"
+    },
+    "1561": {
+      "group": "grant-street",
+      "road": "Grant Street",
+      "at": [
+        626722.42,
+        5054763.43
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#8d4d40",
+      "roof": "#766858",
+      "trim": "#efede3",
+      "door": "#f5f1ed",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 4,
+      "roofMaterial": "shingle",
+      "chimney": false,
+      "shutters": false
+    },
+    "1553": {
+      "group": "grant-street",
+      "road": "Grant Street",
+      "at": [
+        626700.83,
+        5054718.14
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#9c9e8a",
+      "roof": "#abaead",
+      "trim": "#f3f3e9",
+      "door": "#eac169",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 3,
+      "roofMaterial": "metal",
+      "satelliteDish": false,
+      "chimney": false
+    },
+    "1552": {
+      "group": "grant-street",
+      "road": "Grant Street",
+      "at": [
+        626719.43,
+        5054700.93
+      ],
+      "kind": "house",
+      "roofShape": "hip",
+      "wall": "#ede9df",
+      "roof": "#888985",
+      "trim": "#f1f3ed",
+      "door": "#e4e0d6",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "chimney": true,
+      "windowColumns": 3,
+      "roofMaterial": "metal",
+      "shutters": false
+    },
+    "1543": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626539.12,
+        5054656.2
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#373635",
+      "roof": "#605d5b",
+      "trim": "#f2f2ec",
+      "door": "#884336",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "width": 3.72,
+        "offset": 5.11,
+        "doors": 1
+      },
+      "roofMaterial": "shingle",
+      "eave": 2.94,
+      "ridge": 4.91
+    },
+    "1544": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626587.21,
+        5054660.6
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#eeeeea",
+      "roof": "#787972",
+      "trim": "#ebece9",
+      "door": "#f2f0ef",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 3,
+      "roofMaterial": "shingle"
+    },
+    "1542": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626553.81,
+        5054621.59
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#9a9a8d",
+      "roof": "#746c65",
+      "trim": "#efeeea",
+      "door": "#f2f1ed",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "width": 3.12,
+        "offset": 3.22,
+        "doors": 1
+      },
+      "roofMaterial": "shingle",
+      "eave": 3.09,
+      "ridge": 5.13
+    },
+    "1541": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626593.74,
+        5054635.24
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#7f9985",
+      "roof": "#687277",
+      "trim": "#ecefea",
+      "shutters": true,
+      "storeys": 2,
+      "eave": 3.86,
+      "ridge": 5.47,
+      "windowColumns": 3,
+      "roofMaterial": "shingle",
+      "entrance": "none"
+    },
+    "1540": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626596.65,
+        5054614.86
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#efede9",
+      "roof": "#898e91",
+      "trim": "#f3f3ea",
+      "door": "#eeeae9",
+      "storeys": 2,
+      "eave": 4.46,
+      "ridge": 5.67,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 3,
+      "roofMaterial": "metal",
+      "chimney": false
+    },
+    "1534": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626564.62,
+        5054600.98
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#e2e1da",
+      "roof": "#a3aaa8",
+      "trim": "#e6e6e5",
+      "door": "#e9e9e6",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "windowColumns": 4,
+      "roofMaterial": "metal",
+      "shutters": false
+    },
+    "1535": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626606.66,
+        5054594.55
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#e8e6de",
+      "roof": "#858586",
+      "trim": "#ebe8df",
+      "door": "#e9e7df",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4,
+      "roofMaterial": "shingle",
+      "satelliteDish": false,
+      "chimney": false
+    },
+    "1533": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626574.37,
+        5054573.43
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#a49989",
+      "roof": "#746e62",
+      "trim": "#ecebe1",
+      "door": "#edeee6",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 4,
+      "roofMaterial": "shingle",
+      "satelliteDish": false
+    },
+    "1536": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626614.26,
+        5054571.22
+      ],
+      "kind": "house",
+      "roofShape": "hip",
+      "wall": "#a89d87",
+      "roof": "#766d5f",
+      "trim": "#f3f0e7",
+      "door": "#292936",
+      "chimney": true,
+      "windowColumns": 3,
+      "roofMaterial": "shingle"
+    },
+    "441": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626583.34,
+        5054546.98
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#894233",
+      "roof": "#6f6b5f",
+      "trim": "#e1d3ba",
+      "door": "#a4977b",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "windowColumns": 4,
+      "roofMaterial": "shingle"
+    },
+    "2995": {
+      "group": "davis-drive",
+      "road": "Davis Drive",
+      "at": [
+        626577.32,
+        5054523.62
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#d8dfdf",
+      "roof": "#595854",
+      "trim": "#f6f5f0",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "entrance": "none"
+    },
+    "1550": {
+      "group": "mackenzie-crt",
+      "road": "MacKenzie Crt",
+      "at": [
+        626627.22,
+        5054668.57
+      ],
+      "kind": "house",
+      "roofShape": "gable",
+      "wall": "#eeece7",
+      "roof": "#616664",
+      "trim": "#f7f5f2",
+      "door": "#eee8db",
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "attachedGarage": {
+        "doors": 2,
+        "width": 2.59,
+        "offset": 7.27,
+        "side": 1,
+        "end": false
+      },
+      "roofMaterial": "shingle"
     }
   }
 }

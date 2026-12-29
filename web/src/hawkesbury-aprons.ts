@@ -44,8 +44,8 @@ export function shoreAprons(roads: ReadonlySet<string>, buildings: readonly Buil
       b.kind==='house' && Math.hypot(b.x-x,b.y-y)<.1 && Math.abs(b.length-l)<.05 &&
       Math.abs(b.width-w)<.05 && Math.abs(b.axisDeg-bearing)<.1);
     if(found.length!==1)return;
-    const b=found[0],g=roofs.styles[b.id]?.attachedGarage,floor=b.floorGround;
-    if(!g || g.offset===undefined || g.width===undefined || floor===undefined || !Number.isFinite(floor))return;
+    const b=found[0],g=roofs.styles[b.id]?.attachedGarage,floor=b.floorGround ?? b.ground;
+    if(!g || g.offset===undefined || g.width===undefined || !Number.isFinite(floor))return;
     const frame={e:b.x,n:b.y,az:b.axisDeg};
     const [e,n]=g.end ? frameToMap(frame,g.side*b.length/2,g.offset) : frameToMap(frame,g.offset,g.side*b.width/2);
     const az=b.axisDeg+(g.end ? -90*g.side : g.side===1 ? 0 : 180);
@@ -56,6 +56,16 @@ export function shoreAprons(roads: ReadonlySet<string>, buildings: readonly Buil
   approach('Tupper Crt',627285.46,5053641.46,24.93,21.67,168,1);
   approach('Tupper Crt',627256.5,5053659.36,17.97,13.06,107,1);
   approach('Tupper Crt',627261.38,5053615.03,20.78,8.95,31,1);
+  approach('Hillcrest Drive',626957.86,5053903.12,23.44,11.05,161,1);
+  approach('Hilltop Drive',626638.61,5054744.61,16.87,10.9,45,1);
+  approach('Hilltop Drive',626767.54,5054811.4,13.57,12.23,96,2);
+  approach('Hilltop Drive',626930.14,5054856.52,10.56,9.62,99,1);
+  approach('MacKenzie Crt',626871.5,5054803.5,17.97,16.97,135,1);
+  approach('MacKenzie Crt',626674.19,5054620.59,17.39,14.8,82,1);
+  approach('MacKenzie Crt',626641.19,5054633.94,23.6,9.13,135,1);
+  approach('Davis Drive',626535.88,5054653.28,16.61,9.86,165.52,1);
+  approach('Davis Drive',626552.06,5054621.07,16.64,11.44,161.07,2);
+  approach('MacKenzie Crt',626627.22,5054668.57,25.56,12.55,14,1);
   const crescent='J D Maclean Cres';
   approach(crescent,627606.35,5053596.47,15.7,15.7,172,2);
   approach(crescent,627659.56,5053585.89,16.27,12.59,91,1);

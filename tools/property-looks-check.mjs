@@ -1325,7 +1325,7 @@ validatePack(glencoePack);
 // and every overlapping area pair must retain its shared building membership (so deletions fail CI too).
 const EXPECTED_SHARED_MIN = {
   'cansocauseway:judique': 9,
-  'cansocauseway:pointtupper': 183,
+  'cansocauseway:pointtupper': 237,
   'judique:porthood': 42,
   'mabou:porthood': 90,
   'pointtupper:westbay': 2,

@@ -71,7 +71,7 @@ export interface ObservedRoadSign {
   readonly side: -1 | 1;
   readonly kind: RoadSignKind;
   readonly text?: string;
-  /** Small white supplementary plate sharing the main sign's post. */
+  /** Supplementary plate sharing the main sign's post. */
   readonly plaque?: string;
   /** Use the surveyed panel position and bearing instead of the road shoulder. */
   readonly exact?: true;
@@ -303,6 +303,12 @@ const TILE_PX = 160;
 const ONE_SHAPE = new Set(['stop', 'yield', 'speed', 'warning']);
 
 function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
+  // The green neighbourhood reminder sits below the cream No Exit plate.
+  if (sign.entry.text==='NO\nEXIT') {
+    const width=.77, height=.59;
+    return {...sign,width,height,bottomY:sign.bottomY-height-.06,entry:{...sign.entry,kind:'guide',
+      size:[width,height],colour:undefined,symbol:undefined,text:sign.entry.plaque,plaque:undefined}};
+  }
   const height=.34, bottomY=sign.bottomY-height-.075;
   return {...sign,width:.63,height,bottomY,entry:{...sign.entry,kind:'regulatory',size:[.63,height],
     symbol:undefined,text:sign.entry.plaque,plaque:undefined}};
@@ -871,7 +877,7 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
     }
     case 'regulatory': {
       drawRoundRect(ctx, pad, pad, w, h, 8);
-      ctx.fillStyle = '#f3f4ef';
+      ctx.fillStyle = entry.text==='NO\nEXIT' ? '#f3e6c2' : '#f3f4ef';
       ctx.fill();
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#141515';
