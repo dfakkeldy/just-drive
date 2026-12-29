@@ -2335,10 +2335,20 @@
         627410.1,
         5053482.3
       ],
-      "wall": "#d2cdc3",
-      "roof": "#4a5056",
+      "wall": "#bbb8af",
+      "roof": "#686867",
       "trim": "#f6f5f2",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "roofShape": "gable",
+      "windowColumns": 4,
+      "door": "#eeede9",
+      "shutters": true
     },
     "455": {
       "group": "highway-104",
@@ -7138,14 +7148,19 @@
         5053551.94
       ],
       "kind": "house",
-      "wall": "#7c8374",
-      "roof": "#7a4a3e",
-      "trim": "#e6e6e0",
+      "wall": "#968b77",
+      "roof": "#746a68",
+      "trim": "#f2efea",
       "roofMaterial": "shingle",
       "storeys": 2,
       "chimney": true,
-      "entrance": "none",
-      "satelliteDish": false
+      "entrance": "deck",
+      "satelliteDish": false,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "windowColumns": 3
     },
     "1523": {
       "group": "reeves-street",
@@ -8038,15 +8053,19 @@
         5053526.89
       ],
       "kind": "house",
-      "wall": "#c6c9cb",
+      "wall": "#e4e5e7",
       "roof": "#54585c",
       "trim": "#f0eee7",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
-      "dormer": false,
+      "dormer": true,
       "roofShape": "gable",
-      "windowColumns": 4
+      "windowColumns": 3,
+      "eave": 4.03,
+      "ridge": 7.41,
+      "chimney": true,
+      "dormers": 1
     },
     "1981": {
       "group": "macinnis-road",
@@ -8115,18 +8134,23 @@
         5053577.64
       ],
       "kind": "house",
-      "wall": "#83919b",
-      "roof": "#54585c",
+      "wall": "#667b98",
+      "roof": "#54565b",
       "trim": "#f0eee7",
       "roofMaterial": "shingle",
-      "entrance": "none",
+      "entrance": "small steps",
       "satelliteDish": false,
       "dormer": false,
       "storeys": 1,
       "roofShape": "gable",
-      "eave": 3.0,
-      "ridge": 7.6,
-      "windowColumns": 3
+      "eave": 3.89,
+      "ridge": 7.95,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "door": "#97473e"
     },
     "1475": {
       "group": "macmaster-road",
@@ -8136,15 +8160,27 @@
         5053607.14
       ],
       "kind": "house",
-      "wall": "#a13a33",
-      "roof": "#54585c",
+      "wall": "#913e35",
+      "roof": "#755346",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
-      "dormer": false,
+      "dormer": true,
       "storeys": 1,
-      "windowColumns": 3
+      "windowColumns": 3,
+      "roofShape": "gable",
+      "chimney": true,
+      "eave": 3.72,
+      "ridge": 7.44,
+      "dormers": 1,
+      "attachedGarage": {
+        "end": true,
+        "side": 1,
+        "doors": 1,
+        "offset": 1.28,
+        "width": 3.18
+      }
     },
     "91": {
       "group": "paint-street",
@@ -8429,13 +8465,15 @@
         5053687.23
       ],
       "kind": "large",
-      "wall": "#f0efea",
-      "roof": "#54585c",
+      "wall": "#ecebe8",
+      "roof": "#807466",
       "trim": "#f0eee7",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "eave": 4.38,
+      "ridge": 6.64
     },
     "1209": {
       "group": "reynolds-street",
@@ -8626,15 +8664,25 @@
         5053659.36
       ],
       "kind": "house",
-      "wall": "#6d2f2e",
-      "roof": "#54585c",
+      "wall": "#b4a183",
+      "roof": "#505355",
       "trim": "#f0eee7",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
       "dormer": false,
       "roofShape": "gambrel",
-      "windowColumns": 3
+      "windowColumns": 3,
+      "storeys": 2,
+      "eave": 5.11,
+      "ridge": 7.36,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "offset": -5.34,
+        "doors": 1,
+        "width": 3.56
+      }
     },
     "478": {
       "group": "highway-4",
@@ -25265,6 +25313,685 @@
         "side": 1
       },
       "entrance": "small steps"
+    },
+    "1494": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627388.67,
+        5053492.15
+      ],
+      "kind": "shed",
+      "wall": "#e7e6df",
+      "roof": "#737375",
+      "trim": "#f8f7ef",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "satelliteDish": false,
+      "rollUpDoor": true,
+      "rollUpDoors": 3,
+      "door": "#d9d9d5",
+      "doorWindows": true
+    },
+    "1498": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627306.0,
+        5053574.14
+      ],
+      "kind": "house",
+      "wall": "#f0efea",
+      "roof": "#838480",
+      "trim": "#f7f7ee",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "windowColumns": 3,
+      "dormer": false
+    },
+    "1505": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627249.59,
+        5053543.81
+      ],
+      "kind": "house",
+      "wall": "#414852",
+      "roof": "#484c52",
+      "trim": "#ecebe1",
+      "door": "#ad5036",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "storeys": 2,
+      "eave": 5.61,
+      "ridge": 7.67,
+      "windowColumns": 3,
+      "entrance": "none",
+      "shutters": false,
+      "satelliteDish": false
+    },
+    "1506": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627228.68,
+        5053556.24
+      ],
+      "kind": "house",
+      "wall": "#e9e9e4",
+      "roof": "#72777a",
+      "trim": "#ffffff",
+      "door": "#373e45",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "windowColumns": 4
+    },
+    "1507": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627209.42,
+        5053570.13
+      ],
+      "kind": "house",
+      "wall": "#87969c",
+      "roof": "#505c63",
+      "trim": "#f1f0ea",
+      "door": "#d9dedb",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "dormer": false,
+      "windowColumns": 4
+    },
+    "1508": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627186.22,
+        5053580.89
+      ],
+      "kind": "house",
+      "wall": "#b2b3a9",
+      "roof": "#606363",
+      "trim": "#eeeae5",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "attachedGarage": {
+        "end": true,
+        "side": 1,
+        "doors": 1,
+        "offset": 4.9,
+        "width": 4.5
+      },
+      "windowColumns": 3,
+      "satelliteDish": false
+    },
+    "1509": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627168.18,
+        5053597.49
+      ],
+      "kind": "house",
+      "wall": "#e4e4de",
+      "roof": "#6b7379",
+      "trim": "#f5f4f2",
+      "door": "#6687a1",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "windowColumns": 4
+    },
+    "1510": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627148.99,
+        5053621.97
+      ],
+      "kind": "house",
+      "wall": "#aba795",
+      "roof": "#938d84",
+      "trim": "#fcf9f4",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "storeys": 2,
+      "eave": 5.28,
+      "ridge": 7.53,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1511": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627134.71,
+        5053640.19
+      ],
+      "kind": "house",
+      "wall": "#e8e1bf",
+      "roof": "#6e7377",
+      "trim": "#f9faf6",
+      "door": "#2e393f",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.34,
+      "ridge": 6.88,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch",
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1512": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627180.99,
+        5053638.92
+      ],
+      "kind": "shed",
+      "wall": "#e0dfd6",
+      "roof": "#808186",
+      "trim": "#f8f4ef",
+      "roofShape": "gable",
+      "roofMaterial": "shingle"
+    },
+    "1513": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627104.34,
+        5053667.39
+      ],
+      "kind": "house",
+      "wall": "#e5e7e6",
+      "roof": "#535e65",
+      "trim": "#ffffff",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "dormer": false,
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "1514": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627121.05,
+        5053650.45
+      ],
+      "kind": "house",
+      "wall": "#ebece8",
+      "roof": "#676d6a",
+      "trim": "#999da5",
+      "door": "#6683a3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1499": {
+      "group": "tupper-crt",
+      "road": "Tupper Crt",
+      "at": [
+        627285.46,
+        5053641.46
+      ],
+      "kind": "house",
+      "wall": "#cfc9ac",
+      "roof": "#55565a",
+      "trim": "#f3f0e8",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.36,
+      "ridge": 5.94,
+      "entrance": "none",
+      "satelliteDish": false,
+      "chimney": true,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "offset": 7.08,
+        "doors": 1,
+        "width": 4.28
+      }
+    },
+    "1501": {
+      "group": "tupper-crt",
+      "road": "Tupper Crt",
+      "at": [
+        627224.04,
+        5053648.17
+      ],
+      "kind": "house",
+      "wall": "#ab9d89",
+      "roof": "#625e5b",
+      "trim": "#efeeea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "storeys": 2,
+      "eave": 5.51,
+      "ridge": 7.4,
+      "windowColumns": 4
+    },
+    "1502": {
+      "group": "tupper-crt",
+      "road": "Tupper Crt",
+      "at": [
+        627261.38,
+        5053615.03
+      ],
+      "kind": "house",
+      "wall": "#d6ccac",
+      "roof": "#777573",
+      "trim": "#f2f2e9",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "chimney": true,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 3.97,
+        "width": 3.65
+      },
+      "windowColumns": 3
+    },
+    "1503": {
+      "group": "tupper-crt",
+      "road": "Tupper Crt",
+      "at": [
+        627249.96,
+        5053592.38
+      ],
+      "kind": "house",
+      "wall": "#eeede7",
+      "roof": "#778085",
+      "trim": "#ffffff",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "satelliteDish": false,
+      "windowColumns": 4
+    },
+    "1504": {
+      "group": "embree-island-road",
+      "road": "Embree Island Road",
+      "at": [
+        627208.51,
+        5053618.69
+      ],
+      "kind": "house",
+      "wall": "#e9ebe7",
+      "roof": "#71776f",
+      "trim": "#fbfaf5",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "none",
+      "storeys": 2,
+      "eave": 5.54,
+      "ridge": 8.08,
+      "satelliteDish": false,
+      "windowColumns": 5
+    },
+    "1477": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627546.85,
+        5053578.06
+      ],
+      "kind": "house",
+      "wall": "#e3e4e0",
+      "roof": "#707479",
+      "trim": "#edf0f2",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "shutters": true,
+      "windowColumns": 3
+    },
+    "1478": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627571.15,
+        5053586.81
+      ],
+      "kind": "house",
+      "wall": "#f0f2f4",
+      "roof": "#687286",
+      "trim": "#bfc7cc",
+      "door": "#737e8f",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch",
+      "dormer": false,
+      "windowColumns": 4
+    },
+    "1479": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627606.35,
+        5053596.47
+      ],
+      "kind": "house",
+      "wall": "#b9ac95",
+      "roof": "#585e63",
+      "trim": "#f3efdf",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "storeys": 2,
+      "windowColumns": 3,
+      "attachedGarage": {
+        "end": true,
+        "side": 1,
+        "doors": 2,
+        "offset": -3.74,
+        "width": 2.7
+      }
+    },
+    "1480": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627659.56,
+        5053585.89
+      ],
+      "kind": "house",
+      "wall": "#e9e4d3",
+      "roof": "#958271",
+      "trim": "#fcfaf6",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps",
+      "chimney": true,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": 4.82,
+        "width": 4.58
+      },
+      "eave": 3.35,
+      "ridge": 5.85,
+      "windowColumns": 4
+    },
+    "1481": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627705.64,
+        5053580.64
+      ],
+      "kind": "house",
+      "wall": "#d9dee2",
+      "roof": "#5f6466",
+      "trim": "#f4f4f2",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "dormer": true,
+      "dormers": 2,
+      "eave": 4.52,
+      "ridge": 8.57,
+      "windowColumns": 4,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": 5.25,
+        "width": 4.81
+      }
+    },
+    "1482": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627726.52,
+        5053577.64
+      ],
+      "kind": "house",
+      "wall": "#c9ccc5",
+      "roof": "#61696f",
+      "trim": "#f4f3ef",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "storeys": 2,
+      "windowColumns": 3
+    },
+    "1483": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627750.48,
+        5053570.48
+      ],
+      "kind": "house",
+      "wall": "#a38972",
+      "roof": "#976953",
+      "trim": "#eee6dc",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "windowColumns": 3
+    },
+    "1484": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627773.98,
+        5053564.02
+      ],
+      "kind": "house",
+      "wall": "#4c5155",
+      "roof": "#4e545b",
+      "trim": "#fbfaf5",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "entrance": "none",
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": 3.52,
+        "width": 5.12
+      },
+      "windowColumns": 3,
+      "solarSide": 1
+    },
+    "1485": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627786.5,
+        5053541.5
+      ],
+      "kind": "house",
+      "wall": "#dedfdb",
+      "roof": "#6c6e72",
+      "trim": "#f7faf8",
+      "door": "#d4dadd",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "none",
+      "dormer": true,
+      "dormers": 1,
+      "attachedGarage": {
+        "end": true,
+        "side": -1,
+        "doors": 1,
+        "offset": 0.0,
+        "width": 5.36
+      }
+    },
+    "1486": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627784.06,
+        5053513.65
+      ],
+      "kind": "house",
+      "wall": "#bdc1b7",
+      "roof": "#4c5558",
+      "trim": "#f3f4e9",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "none",
+      "eave": 3.42,
+      "ridge": 6.52,
+      "windowColumns": 5,
+      "solarSide": -1
+    },
+    "1488": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627679.18,
+        5053496.1
+      ],
+      "kind": "house",
+      "wall": "#d6d7cb",
+      "roof": "#565c60",
+      "trim": "#eeebe1",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "none"
+    },
+    "1489": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627643.6,
+        5053516.69
+      ],
+      "kind": "house",
+      "roof": "#6a6f68",
+      "trim": "#f5f4f2",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "eave": 5.62,
+      "ridge": 8.5,
+      "storeys": 2
+    },
+    "1490": {
+      "group": "j-d-maclean-cres",
+      "road": "J D Maclean Cres",
+      "at": [
+        627696.17,
+        5053529.81
+      ],
+      "kind": "house",
+      "wall": "#92918c",
+      "roof": "#817d77",
+      "trim": "#ffffff",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "entrance": "none",
+      "storeys": 2,
+      "eave": 4.75,
+      "ridge": 6.21,
+      "windowColumns": 4,
+      "chimney": true,
+      "dormer": false
     }
   }
 }

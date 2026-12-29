@@ -49,6 +49,63 @@ export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHous
       k.box(b-a, .12-base,d-c,(a+b)/2,(base+.12)/2,(c+d)/2,0x817e76);
       k.box(b-a,h-.12,d-c,(a+b)/2,(h+.12)/2,(c+d)/2,colour);
     };
+    if (house.style==='maclean') {
+      // Separate lower garage, recessed doorway and projecting grey gable.
+      const grey=0x959595, oak=0x968877, dark=0x575a5a, trim=0xe8e9e8;
+      wall(body,5.91,0xbbbdba);
+      k.roof({a0:-8.43,a1:8.43,w:5.785,c:-.165,eave:5.91,rise:2.26,
+        hip0:true,hip1:true,alongX:true,over:.31,color:dark,tex:null,fascia:trim});
+      wall(wing,2.93,grey);
+      k.roof({a0:-7.67,a1:.22,w:.94,c:6.29,eave:2.93,rise:.56,hip0:true,
+        alongX:true,over:.26,color:dark,tex:null,fascia:trim});
+      panel(-3.72,.09,7.25,6.81,2.54,trim);
+      panel(-3.72,.09,7.28,6.48,2.38,0xd7d9db);
+      if(!k.low)for(let i=1;i<5;i++)panel(-3.72,.08+i*.48,7.3,6.48,.025,0x9b9c9c);
+      wall(porch,5.94,0x848480);
+      const front=porch[3];
+      k.facet([v(.27,5.94,front),v(4.37,5.94,front),v(2.32,8.36,front)],grey);
+      k.roof({a0:2.7,a1:front,c:2.32,w:2.05,eave:5.94,rise:2.42,
+        alongX:false,over:.22,color:dark,tex:null,fascia:trim});
+      door(1.78,front,oak);
+      window(2.28,3.94,front,1.32,1.35);
+      window(6.28,.81,5.62,2.08,1.46);
+      for(const x of [-5.81,-2.18,6.28])window(x,3.94,5.62,1.75,1.35);
+      k.box(3.38,.15-base,.69,2.27,(base+.15)/2,front+.345,stoneGrey);
+      k.box(3.61,.18,.89,2.34,2.58,front+.43,dark);
+      for(const x of [.73,3.98])k.box(.16,2.34,.16,x,1.32,front+.61,trim);
+      if(!k.low)sideWindows(8.43,[-2.31,1.03],[1.53,4.63],true);
+      continue;
+    }
+    if (house.style==='doubleGarage') {
+      wall(body,2.89,0x969591);
+      k.roof({a0:-4.55,a1:4.55,w:3.91,eave:2.89,rise:1.9,hip0:true,hip1:true,
+        alongX:false,over:.28,color:0x817b72,tex:null,fascia:sash});
+      for(const x of [-1.8,1.8]) {
+        panel(x,.03,4.59,3.29,2.52,sash);
+        panel(x,.04,4.63,3.07,2.39,0xe6e8e5);
+        if(!k.low)for(let i=1;i<5;i++)panel(x,.04+.48*i,4.65,3.07,.019,0x9e9f9e);
+      }
+      continue;
+    }
+    if (house.style==='tupper') {
+      // Red gambrel shed just beyond the short court.
+      const red=0x83392e, roof=0x4b4845;
+      wall(body,3.03,red);
+      for(const sign of [-1,1]) {
+        const edge=3.48*sign, knee=2.27*sign, z=5.06*sign;
+        k.facet([v(-3.48,3.03,z),v(3.48,3.03,z),v(2.27,4.82,z),v(-2.27,4.82,z)],red);
+        k.facet([v(-2.27,4.82,z),v(2.27,4.82,z),v(0,5.78,z)],red);
+        for(const [a,h,b,t] of [[edge,3.03,knee,4.82],[knee,4.82,0,5.78]]) {
+          k.facet([v(a,h,-5.19),v(b,t,-5.19),v(b,t,5.19),v(a,h,5.19)],roof);
+          k.facet([v(a,h,5.21),v(b,t,5.21),v(b,t-.16,5.21),v(a,h-.16,5.21)],sash);
+        }
+        panel(3.35*sign,.03,5.09,.19,3.01,sash);
+      }
+      panel(0,.05,5.1,3.94,2.63,sash);
+      panel(0,.05,5.13,3.68,2.49,0x312b2a);
+      window(0,3.68,5.07,.87,.89);
+      continue;
+    }
     if (house.style==='spruce' || house.style==='aspen' || house.style==='garden') {
       const shed=house.style==='garden', bungalow=house.style==='spruce';
       const w=body[1], d=body[3], eave=shed?2.38:bungalow?3.22:3.64;

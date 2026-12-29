@@ -930,7 +930,8 @@ if (airport) {
   scene.add(airport.group);
   if (import.meta.env.DEV) expose({ airport });   // only where the airfield stands, like fleet: the pinned dev keys stay
 }
-const townStreets = hawkesburySite ? hawkesburyPart!.townStreets(roadData.roads, manifest.village, LOW, manifest.origin, drawnOrdinaryBuildings ?? []) : null;
+const townStreets = hawkesburySite ? hawkesburyPart!.townStreets(roadData.roads, manifest.village, LOW, manifest.origin, drawnOrdinaryBuildings ?? [],
+  {styles:resolvedBuildingStyles,houses:hawkesburySite.waterfront}) : null;
 if (townStreets && hawkesburySite) {
   if (hawkesburySite.court) terrain.sites.push(hawkesburySite.court);
   terrain.sites.push(...townStreets.sites);

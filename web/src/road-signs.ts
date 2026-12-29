@@ -383,6 +383,32 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
       }
       break;
     }
+    case 'playground': {
+      ctx.save();
+      ctx.translate(cx,cy);
+      ctx.scale(r/50,r/50);
+      for(const [x,y] of [[-15,-12],[14,-9],[0,-20]]) {
+        ctx.beginPath();
+        ctx.arc(x,y,4,0,Math.PI*2);
+        ctx.fill();
+      }
+      ctx.lineWidth=4.8;
+      ctx.stroke(new Path2D('M-15 -5 L-18 5 L-27 12 M-17 4 L-8 13 M-24 0 L-15 -5 L-7 0 M13 -3 L15 6 L10 14 M15 5 L23 12 M7 -8 L13 -3 L23 -6'));
+      ctx.textAlign='center';
+      ctx.textBaseline='middle';
+      ctx.font='800 9px sans-serif';
+      for(const side of [-1,1]) {
+        ctx.save();
+        ctx.translate(22*side,-25);
+        ctx.rotate(side*Math.PI/4);
+        ctx.fillText(side<0?'DRIVE':'SLOWLY',0,0,36);
+        ctx.restore();
+      }
+      ctx.fillText('CHILDREN',0,25,45);
+      ctx.fillText('PLAYING',0,35,31);
+      ctx.restore();
+      break;
+    }
     case 'cycle-crossing': {
       ctx.save();
       ctx.translate(cx,cy);ctx.scale(r/50,r/50);
@@ -806,7 +832,7 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
     case 'warning': {
       const r = w * 0.49;
       drawPolygon(ctx, [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]);
-      ctx.fillStyle = '#eab308';
+      ctx.fillStyle = entry.symbol==='playground' ? '#e2ed41' : '#eab308';
       ctx.fill();
       drawPolygon(ctx, [[cx, cy - r * 0.90], [cx + r * 0.90, cy], [cx, cy + r * 0.90], [cx - r * 0.90, cy]]);
       ctx.strokeStyle = '#141515';

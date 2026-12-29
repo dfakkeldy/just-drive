@@ -1,3 +1,4 @@
+import { shoreAprons, type ShoreRoofs } from './hawkesbury-aprons';
 import { tradeYards } from './hawkesbury-trades';
 import { trainingGate, unityLot, type UnityGate } from './hawkesbury-unity';
 import { ParkFixtures } from './hawkesbury-park-fixtures';
@@ -81,8 +82,12 @@ function matchPieces(street: Street, roads: readonly Road[]) {
   if (street.junctionTrace) {
     // A small change in heading swings an offset pole or sign into
     // the crossing street even if the overall length barely changes.
-    if (pieces.length!==1) return;
-    const pts=pieces[0].pts;
+    // Check the first point of the second piece as well. Flattening
+    // the line keeps just one copy of that shared point.
+    for (let j=1; j<pieces.length; j++) {
+      if (!(dist(pieces[j-1].pts.at(-1)!,pieces[j].pts[0]) < .031)) return;
+    }
+    const pts=pieces.flatMap((p,i)=>i ? p.pts.slice(1) : p.pts);
     if(pts.length!==street.junctionTrace.at(-1)![0]+1)return;
     for(const [i,e,n] of street.junctionTrace) {
       if(!pts[i] || !(Math.hypot(pts[i][0]-e,pts[i][1]-n)<.031))return;
@@ -169,15 +174,17 @@ function streetTrees(plants: Planting[], origin: readonly [number, number], clea
   };
 }
 
-export function townStreets(source: readonly Road[], village: readonly [number, number], low: boolean, origin: readonly [number, number], buildings: readonly Building[] = []) {
+export function townStreets(source: readonly Road[], village: readonly [number, number], low: boolean, origin: readonly [number, number], buildings: readonly Building[] = [], shore?: ShoreRoofs) {
   const lots: LotPaint[] = [], sites: Site[] = [], surfaces: PaintShape[] = [], signs: ObservedRoadSign[] = [];
   const hedges: PlantedTree[] = [];
+  const turningHeads: Site[] = [];
   const lamps: Lamp[] = [], trees: Planting[] = [], buriedServices = new Set<number>();
   const corner = sydneyCorner(source,village);
   const bend = reevesBend(source,village);
   let granville = false;
   const highwayPosts = new Map<string, Point>();
   const centres = new Map<number,Point[]>();
+  const resurfaced = new Set<number>();
   const lanes = new Map<number, NonNullable<Road['throughLanes']>>();
   const turnLanes = new Map<number, NonNullable<Road['turnLanes']>>();
   const shoulders = new Map<number, NonNullable<Road['railEdges']>>();
@@ -263,7 +270,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const forward = roads.find(r => r.id === pieces[0].id) === pieces[0];
       // The measured edge may lie inside the original six-metre road,
       // particularly around a grass island or an offset centre line.
-      const refit = street.followEdges && pieces.length === 1 && pieces[0].kind === 2 && pieces[0].halfWidth === 3;
+      const refit = street.followEdges && pieces[0].kind === 2 && pieces[0].halfWidth === 3;
       field.add(pts, along, refit ? { ...profile, refit: true } : profile, forward ? 1 : -1);
       if (street.name === 'Granville Street') granville = true;
       let from = 0;
@@ -281,6 +288,11 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         }
         from = to;
       }
+    }
+    if (street.name === 'J D Maclean Cres' && pieces[1]?.kind === 3) {
+      // The spur and the turning circle are paved up to the driveways.
+      sites.push(pavedSection(pieces[1],village));
+      resurfaced.add(pieces[1].id);
     }
     if (street.name === 'MacQuarrie Drive Extension' && pieces[1].kind === 3)
       sites.push(pavedSection(pieces[1],village));
@@ -316,20 +328,26 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         : l + (r - l) * (offset + 3) / 6;
       return point(s, right);
     }
-    if (street.followEdges && profile && pieces.length===1) {
-      // The original track can run through the grass island. Use the
-      // measured centre for AI drivers, keeping both ends of the loop
-      // and the Cedar junction on Hemlock connected to the road graph.
+    if (street.followEdges && profile) {
+      // Preserve both endpoints and the existing side road connections.
+      // The mapped centre can run through grass between the two arms.
+      const junction = street.name === 'Hemlock Drive' ? 306.5
+        : street.name === 'Embree Island Road' ? 247.92
+        : street.name === 'Macmaster Road' ? 56.7 : undefined;
       const points=pts.map((p,i):Point=>{
         const m=along[i];
         if(!i || i===pts.length-1)return p;
         const [left,right]=edgesAt(profile,m);
-        const tie=street.name==='Hemlock Drive' ? Math.max(0,Math.abs(m-306.5)-3) : end;
+        const tie=junction===undefined ? end : Math.max(0,Math.abs(m-junction)-3);
         const scale=Math.min(1,m/10,(end-m)/10,tie/8);
         return point(m,scale*(left+right)/2);
       });
-      const road=pieces[0];
-      centres.set(road.id,roads.find(r=>r.id===road.id)===road ? points : points.reverse());
+      let start=0;
+      for(const road of pieces) {
+        const local=points.slice(start,start+road.pts.length);
+        centres.set(road.id,roads.find(r=>r.id===road.id)===road ? local : local.reverse());
+        start+=road.pts.length-1;
+      }
     }
     if (street.name==='Philpott Street') refitted.set('627701.93,5052965.92',at(412.4,-3.93));
     if (street.name === 'MacSween Street') {
@@ -432,17 +450,32 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (const [station, right, radius, ...entrances] of street.circles ?? []) {
       // Pave the part beyond the last point without adding a loop to the route.
       if (Math.abs(end - station) > radius) continue;
-      const [e, n] = point(station, right);
+      // On J D Maclean the mapped centre stops short of the circular pad.
+      const centre = point(Math.min(station,end), right);
+      if (station > end) {
+        const a = pts.at(-2)!, b = pts.at(-1)!;
+        const t = (station-end)/dist(a,b);
+        centre[0] += t*(b[0]-a[0]);
+        centre[1] += t*(b[1]-a[1]);
+      }
+      const [e,n] = centre;
       const x = e - village[0], z = village[1] - n, extent = radius + 1.5;
       // Ground stops drawing road samples at 11.5 m from the centre.
       // Encode the distance from the rim so it stays in range on wide pads.
       const half = Math.min(9, radius);
-      sites.push({
+      const follow = street.followEdges;
+      (follow ? turningHeads : sites).push({
         box: [x - extent, z - extent, x + extent, z + extent], roadField: 'painted', roadPaint: true, maxTexel: 2,
         height: (_x, _z, y) => y,
-        surface(u, v) {
+        surface(u, v, y, level) {
           const d = Math.hypot(u - x, v - z);
           if (d > extent) return null;
+          // Where the approach enters the circle, take the deeper
+          // pavement sample so a narrow strip cannot cut the pad.
+          if (follow) {
+            const lane = field.surface(u,v,y,level);
+            if (lane && lane.dist - lane.half <= d - radius) return null;
+          }
           return { kind: 2, replaceRoad: true, dist: Math.max(0, d - radius + half), half, curb: field.drawCurbs };
         },
       });
@@ -944,7 +977,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
   }
   if (bend) walkOpenings.push({road:bend.reeves.id,centre:[628731.95,5052483.44],radius:7.3});
-  if (Number.isFinite(field.box[0])) sites.push(field);
+  if (Number.isFinite(field.box[0])) sites.push(field, ...turningHeads);
+  if(shore)shoreAprons(new Set(active.map(({street})=>street.name)),buildings,shore,village,lots,sites);
   // The two approaches and deck must agree. Skip the change on another
   // bridge or a land release with a different crossing.
   const approachEnds: Point[] = [[627514.01, 5053372.14], [627525.81, 5053356.94]];
@@ -1032,6 +1066,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       if (lane && lines[i].kind === 4 && lines[i].name === lane.name) {
         lines[i] = { ...lines[i], kind:lane.kind, pts:lane.pts };
       }
+      if(resurfaced.has(lines[i].id))lines[i]={...lines[i],kind:2};
       const centre=centres.get(lines[i].id);
       if(centre)lines[i]={...lines[i],pts:centre};
       const width = widths.get(lines[i].id);

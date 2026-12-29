@@ -25,7 +25,7 @@ export function roadsideWalls(street: Street, length: number, point: Projection,
       const face = (pts: Point[], y: number[]) => {
         const points = side === 1 ? pts : pts.reverse();
         surfaces.push({ street: street.name, station: m, baseEnd: length, points,
-          colour: 'white', tint: colour, fencePost: !masonry && n - m < .3 ? true : undefined, heights: side === 1 ? y : y.reverse(),
+          colour: 'white', tint: colour, fencePost: !masonry && width === half ? true : undefined, heights: side === 1 ? y : y.reverse(),
           foot: points.map(p => p === a || p === d ? footA : footB) });
       };
       face([a,a,b,b], [base,top,top,base]);
@@ -48,10 +48,22 @@ export function roadsideWalls(street: Street, length: number, point: Projection,
           j ? j * masonry / rows : -.25, j + 1 === rows ? masonry : (j+1) * masonry / rows,
           j % 2 ? faceB : faceA);
       } else {
-        section(a, a + .13, half, 1.1, -.18, 1.1, white);
-        if (i + 1 === count) section(b - .13, b, half, 1.1, -.18, 1.1, white);
-        for (const bottom of [.37, .84]) section(a + .1, b - (i + 1 === count ? .11 : -.02), .043,
-          1.1, bottom, bottom + .115, white);
+        const picket=street.name==='J D Maclean Cres';
+        const timber=street.name==='Tupper Crt';
+        const colour=picket ? [.037,.041,.035] as const : timber ? [.39,.24,.115] as const : white;
+        const height=timber ? 1.83 : 1.1;
+        section(a,a+.13,half,height,-.18,height,colour);
+        if(i+1===count)section(b-.13,b,half,height,-.18,height,colour);
+        if(timber) {
+          section(a+.12,b-.01,.044,height,-.12,1.76,colour);
+          if(!low)for(let z=a+.37;z<b-.12;z+=.26)
+            section(z,z+.018,.046,height,-.06,1.76,[.26,.15,.072]);
+        } else {
+          for(const bottom of picket ? [.19,.83] : [.37,.84])
+            section(a+.1,b-(i+1===count ? .11 : -.02),.043,height,bottom,bottom+(picket ? .047 : .115),colour);
+          if(picket)for(let z=a+.28;z<b-.18;z+=low ? .38 : .206)
+            section(z,z+.042,.026,height,.054,.99,colour);
+        }
       }
     }
   }
