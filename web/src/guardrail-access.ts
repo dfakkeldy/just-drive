@@ -85,6 +85,7 @@ export function railAccess(roads: Roads, ground: Ground, village?: readonly [num
       roads.forEachNearbySegment(p.x, p.z, 25, (other, seg) => {
         if (blocked || other === road || other.bridge || other.kind > 4 || railwayRoad(other)) return;
         if (road.name && other.name === road.name && other.kind <= 3) return;
+        if (road.railContinuation?.id === other.id && other.railContinuation?.id === road.id) return;
         const [ax, az] = other.pts[seg], [bx, bz] = other.pts[seg + 1];
         const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
         const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / l2));

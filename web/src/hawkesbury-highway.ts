@@ -35,6 +35,29 @@ function markings(point: Project, band: Band) {
   return { trace, island };
 }
 
+// The western section meets the start of Reeves. Blend the last
+// two-lane samples into the surveyed four lanes outside the town.
+const westCentre: Run[] = [[1532.529,0],[1563.529,.46],[1596.529,.69],
+  [1611.529,.7],[1644.529,.68],[1680.529,.7],[1695.529,1.04],[1721.529,1.49],[1736.529,1.71],[1758.529,1.46],
+  [1776.529,1.08],[1794,.95],[1814,.65],[1833,.16],[1851,-.34],[1870,-.51],
+  [1884,-.43],[1904,.24],[1937,.33],[1976,.38],[1996,.45],[2018,.65],[2030.16,.72]];
+
+export function westernTrunk(point:Project,band:Band) {
+  const {trace}=markings(point,band);
+  for(const side of [-1,1]) {
+    trace(westCentre.map(([m,x])=>[m,x+side*.115]),false,'yellow');
+    const shoulder:Run[]=westCentre.map(([m,x])=>[m,x+side*(m<1540 ? 3.12 : m<1570 ? 5.28 : 7.31)]);
+    // Leave an opening on the inland side at Charles MacLean.
+    trace(side===-1 ? shoulder.slice(0,-1) : shoulder);
+    trace(westCentre.slice(2).map(([m,x])=>[m,x+side*3.67]),true);
+  }
+}
+
+export function westernLanes(length:number,forward:boolean):ThroughLanes {
+  const lanes=westCentre.map(([m,x],i)=>[i===westCentre.length-1 ? length : m,1.75+x,1.75-x] as const);
+  return forward ? lanes : lanes.reverse().map(([m,a,b])=>[length-m,b,a]);
+}
+
 export function trunkFour(point: Project, band: Band, arrow: Arrow) {
   const { trace, island } = markings(point,band);
   // From the Reeves slip road past the equipment yards to MacInnis.

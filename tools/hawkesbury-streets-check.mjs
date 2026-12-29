@@ -32,7 +32,9 @@ import { TERRAIN_FRAG } from '../web/src/shaders.ts';
 import { pavedGroundShader } from '../web/src/paved-shader.ts';
 import { northJunctions, northLanes } from '../web/src/hawkesbury-reeves-north.ts';
 import { buildTourGraph, TourPlanner, projectOnEdge, tourLaneOffset } from '../web/src/tour-rules.ts';
-import { railOffset, railPoint } from '../web/src/guardrail-rules.ts';
+import { railAccess } from '../web/src/guardrail-access.ts';
+import { laneAt } from '../web/src/through-lanes.ts';
+import { railOffset, railPoint, planRails, roadLength } from '../web/src/guardrail-rules.ts';
 import { BIKE_SPEC } from '../web/src/bike.ts';
 import { roofHeights } from '../web/src/drone.ts';
 import { Props, splitRoadLines } from '../web/src/props.ts';
@@ -879,7 +881,7 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const moves = kit.movePoles(original,(plan.plan ?? plan.plans[0]).poleMoves);
   const poles = kit.addSupports(original,moves,skip);
   const added = poles.slice(original.length);
-  assert.equal(added.length,59);
+  assert.equal(added.length,60);
   assert.equal(added.filter(p=>p.road===38).length,10);
   assert.deepEqual(added.filter(p=>p.road===104).map(p=>p.n),[-5,-4,-3,-2,-1]);
   assert.deepEqual(poles.slice(0,original.length),original);
@@ -1218,6 +1220,92 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
 async function checkUpperRoads(kit,data,load,village,low,origin) {
   const lined=data.roads.slice();kit.applyToRoads(lined);
   const street=id=>lined.find(r=>r.id===id);
+  const hill=street(19), west=street(96), end=roadLength(west);
+  assert.ok(kit.signs.find(s=>s.road===hill.name && s.symbol==='school-bus-ahead' && s.plaque==='100 m'));
+  assert.ok(kit.signs.find(s=>s.road===hill.name && s.kind==='stop'));
+  assert.ok(kit.signs.find(s=>s.road===hill.name && s.text==='Hill Top →'));
+  assert.equal(railOffset(hill,-1),-5.69);
+  assert.ok(roadLength(hill)>1300);
+  assert.equal(railOffset(west,1,811),west.halfWidth+1.2);
+  assert.ok(railOffset(west,1,1840)>9.4);
+  const drive=(lines,reverse)=>{
+    const ground=()=>3, heightAt=low ? ground : (x,z)=>85+.032*x+.023*z;
+    const net=new Roads({...data,roads:lines},village,{heightAt,cartRoads:false,exag:1,low,
+      manifest:{village},seaLevel:-500,dataRevision:1,surfaceAt:(x,z)=>({level:8,ground:heightAt(x,z)})});
+    const r=net.roads.find(v=>v.id===96),town=net.roads.find(v=>v.id===235);
+    const access=railAccess(net,ground,village);
+    const spans=planRails(r,ground,access);
+    assert.ok(spans.length>200 && spans.every(p=>p.side===(reverse?-1:1)));
+    assert.ok(reverse ? spans[0].a.along===0 : Math.abs(spans.at(-1).b.along-end)<.01);
+    const join=railPoint(r,reverse?0:end,railOffset(r,reverse?-1:1,reverse?0:end));
+    const next=planRails(town,ground,access).some(p=>[p.a,p.b].some(q=>Math.hypot(join.x-q.x,join.z-q.z)<.001));
+    assert.ok(next,'water side guardrail meets Reeves');
+    // Build the beams as well. An ordinary terminal would still bend
+    // down to the soil at the joint, or step at a sloping shoulder.
+    const rails=net.guardrails;
+    for(let i=0;i<1000;i++){
+      rails.update(join);
+      if(!rails.audit.pending)break;
+    }
+    assert.equal(rails.audit.pending,0);
+    const heights=[];
+    for(const chunk of rails.chunks) for(const beam of chunk.built??[]) {
+      for(const [x,z,y,fall] of [[beam.ax,beam.az,beam.ya,beam.startFall],[beam.bx,beam.bz,beam.yb,beam.endFall]]){
+        if(Math.hypot(x-join.x,z-join.z)>.001)continue;
+        assert.equal(fall,0);
+        heights.push(y);
+      }
+    }
+    assert.equal(heights.length,2);
+    assert.ok(Math.abs(heights[0]-heights[1])<.0001);
+    assert.ok(rails.planning.turnDown(r,reverse ? -1 : 1,reverse ? end-1617 : 1617)>.1);
+    for(const mesh of rails.group.children)mesh.geometry.dispose();
+    assert.ok(planRails(net.roads.find(v=>v.id===19),ground,access).length>18);
+    for(let m=1600;m<2020;m+=2) for (const side of [-1,1]) {
+      const s=reverse ? end-m : m;
+      const q=railPoint(r,s,side*(laneAt(r.throughLanes,s,side<0)+3.7));
+      assert.equal(net.nameAt(q.x,q.z),r.name,'outside lane at '+m);
+    }
+    const off=railPoint(r,reverse?end-1840:1840,reverse?-12:12);
+    assert.notEqual(net.nameAt(off.x,off.z),r.name);
+    // A genuine branch at the same position must break the run.
+    const first=r.pts[reverse?0:r.pts.length-1];
+    const arm={...r,id:-811,name:'Access',pts:[first,[join.x,join.z]],railContinuation:undefined};
+    const junction={forEachNearbySegment:(x,z,d,visit)=>visit(arm,0)};
+    assert.equal(railAccess(junction,ground)(r,join),true);
+  };
+  drive(lined,false);
+  // Each direction keeps its own lane across the name change.
+  for(const reverse of [false,true]){
+    const near=laneAt(west.throughLanes,end,reverse), next=laneAt(street(235).throughLanes,0,reverse);
+    assert.ok(Math.abs(near-next)<.01);
+    for(let m=1600;m<end;m+=2){
+      const x=laneAt(west.throughLanes,m,reverse)*(reverse?-1:1);
+      for(const dx of [-.89,.89,-.89+(reverse?-3.7:3.7),.89+(reverse?-3.7:3.7)]){
+        assert.ok(x+dx < west.railEdges.at(m,1)-.6 && x+dx > west.railEdges.at(m,-1)+.6);
+      }
+    }
+  }
+  assert.ok(!west.turnLanes && street(91).turnLanes);
+  const before=data.roads.filter(r=>[19,96].includes(r.id));
+  const flip=data.roads.map(r=>[19,96,235].includes(r.id) ? {...r,pts:[...r.pts].reverse()} : r);
+  townStreets(flip,village,low,origin).applyToRoads(flip);
+  const back=flip.find(r=>r.id===96);
+  drive(flip,true);
+  const bend=data.roads.map(r=>r.id!==235 ? r : {
+    ...r,pts:r.pts.map(([x,y],i)=>[x+(i===1 ? .45 : 0),y]),
+  });
+  townStreets(bend,village,low,origin).applyToRoads(bend);
+  assert.equal(bend.find(r=>r.id===96).railContinuation,undefined);
+  for(const s of [1633,1771,1864,2026]) {
+    assert.ok(Math.abs(railOffset(west,1,s)+railOffset(back,-1,end-s))<.001);
+    assert.ok(Math.abs(laneAt(west.throughLanes,s,true)-laneAt(back.throughLanes,end-s,false))<.001);
+  }
+  const stale=before.map(r=>({...r,pts:r.pts.map(([x,y],i)=>i===r.pts.length-1?[x,y+1.3]:[x,y])}));
+  const old=townStreets(stale,village,low,origin);
+  old.applyToRoads(stale);
+  assert.ok(stale.every(r=>!r.guardrailRuns && !r.throughLanes));
+  assert.ok(!old.signs.some(q=>q.road===hill.name || q.road===west.name));
   const upper=[30,47,98,101,102,126,127].map(street);
   await checkCourtPavement(land,load('manifest'),kit.streetFinish,upper,null,low ? 7 : 8,kit.sites);
   for(const id of [30,47,98,101,102,126,127]) {
@@ -1241,7 +1329,11 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
   const src=Object.freeze([...load('props').mailboxes,...extra].map(b=>Object.freeze(b)));
   const fixed=kit.moveMail(src), shifts=new Map();
   assert.equal(fixed.length,src.length);
-  assert.equal(fixed.filter((b,i)=>b!==src[i]).length,37);
+  assert.equal(fixed.filter((b,i)=>b!==src[i]).length,40);
+  for(const [i,x,y] of [[33,626493.647,5054493.19],[34,626479.336,5054514.912],[35,626449.043,5054559.88]]) {
+    assert.ok(Math.hypot(fixed[i].x-x,fixed[i].y-y)<.002);
+    assert.equal(old.moveMail([src[i]])[0],src[i]);
+  }
   for(let i=0;i<fixed.length;i++) {
     const b=fixed[i], old=src[i];
     assert.deepEqual({...b,x:old.x,y:old.y},old,'retain customer '+i);
@@ -2447,6 +2539,8 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.02 && span<1.53 && Math.max(...shape.heights)<=6.82,'flagstaff and hoop');
         } else if (['Hillcrest Drive fixtures','Hilltop Drive fixtures','MacKenzie Crt fixtures','Davis Drive fixtures'].includes(shape.street)) {
           assert.ok(span>.02 && span<1.34 && Math.max(...shape.heights)<=3.68,'valves and portable hoop');
+        } else if (shape.street==='Charles MacLean Road fixtures') {
+          assert.ok(span>.26 && span<=.421 && Math.max(...shape.heights)<=.81,'two roadside hydrants');
         } else if(shape.street==='Pinecrest Drive fixtures'){
           assert.ok(span>.13 && span<14.17 && Math.max(...shape.heights)<=1.56,'hydrant and privacy fence');
         } else assert.ok(span >= .8);

@@ -63,6 +63,9 @@ const measured: Record<string, [start: number, end: number, ...posts: Post[]][]>
     [201.47, 275.38, [234.69, -6.71, false, true]],
     [317.56, 386.72, [352.08, 5.49, false, true]],
   ],
+  'Charles MacLean Road': [
+    [115.32,197.82,[164.06,-7.63,true]],
+  ],
   'Hilltop Drive': [
     [522.5,612.59,[567.7,-12.7]],
   ],

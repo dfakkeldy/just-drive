@@ -37,7 +37,9 @@ export interface Road {
   /** Metres from the centre for a barrier outside a walk, by side of the surveyed line. */
   railOffset?: Partial<Record<-1 | 1, number>>;
   /** Pavement edges on a road whose width changes within the same map line. */
-  railEdges?: { reach: number; at: (metres: number, side: number) => number };
+  railEdges?: { nameAtEdge?: boolean; reach: number; at: (metres: number, side: number) => number };
+  /** The same surveyed carriageway can continue under a new name. */
+  railContinuation?: { id: number; start: boolean; side: number; heading: number };
   guardrailRuns?: { start: number; end: number; side: number; posts?: 'metal' | 'timber' }[];
   ponyTruss?: boolean;
   halfWidth: number;
@@ -120,8 +122,9 @@ export class Roads {
       this.roads.push(road);
       this.maxHalfWidth = Math.max(this.maxHalfWidth, road.halfWidth);
       // The old through road keeps its normal half width for most of
-      // its length. Use the measured edges on the flared bridge approach.
-      if (!terrain.cartRoads && !road.bridge && road.railEdges && (road.deckSection || approaches.has(road.id))) {
+      // its length. Include the four-lane section and the flared bridge approaches.
+      if (!terrain.cartRoads && !road.bridge && road.railEdges &&
+          (road.railEdges.nameAtEdge || road.deckSection || approaches.has(road.id))) {
         const m = new Float64Array(road.pts.length);
         for (let i=1;i<road.pts.length;i++) {
           const a=road.pts[i-1], b=road.pts[i];

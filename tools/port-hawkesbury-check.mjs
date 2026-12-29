@@ -133,7 +133,7 @@ const props=read(AREA+'props.json').serviceDrops,aimed=aimDrops(props);
    }
  }
  const fit=refitted.filter(b=>b!==main && b!==porch && !retained.has(b));
- assert.deepEqual(fit.map(b=>b.id).sort((a,b)=>a-b),[11,207,208,212,216,223,230,232,240,245,250,251,255,256,259,260,262,263,265,268,269,270,279,283,286,290,296,298,304,305,306,308,309,312,316,320,325,331,340,341,344,345,347,354,356,361,365,366,370,373,377,382,388,389,401,406,414,416,420,421,426,664,665,762,867,879,991,1136,1176,1218,1294,1475,1490,1501,1517,1542,1543,2380,2455,2456,2859,2913,2945,2946,2950,2998]);
+ assert.deepEqual(fit.map(b=>b.id).sort((a,b)=>a-b),[11,207,208,212,216,223,230,232,240,245,250,251,255,256,259,260,262,263,265,268,269,270,279,283,286,290,296,298,304,305,306,308,309,312,316,320,325,331,340,341,344,345,347,354,356,361,365,366,370,373,377,382,388,389,401,406,414,416,420,421,426,439,664,665,762,867,879,991,1136,1176,1218,1294,1475,1490,1501,1517,1542,1543,2380,2455,2456,2859,2913,2945,2946,2950,2998]);
  const patio=fit.find(b=>b.id===1218), garage=fit.find(b=>b.id===2380);
  assert.ok(!overlap(patio.footprint,garage.footprint),'standalone garage clears the Embree house');
  const roof=fit.find(b=>b.id===1517), surveyed=baked.find(b=>b.id===roof.id);
@@ -146,7 +146,7 @@ const props=read(AREA+'props.json').serviceDrops,aimed=aimDrops(props);
  for (const b of fit) {
    const drop=drops.find(d=>d.building===b.id), original=baked.find(v=>v.id===b.id);
    assert.deepEqual([b.site.x,b.site.y,b.site.id],[original.x,original.y,original.id]);
-   if ([208,212,216,230,232,240,250,259,260,262,268,269,279,283,286,296,298,304,309,312,316,325,331,344,354,365,370,373,377,388,389,401,416,420,426,1218,1543,2455,2945,867].includes(b.id)) {
+   if ([208,212,216,230,232,240,250,259,260,262,268,269,279,283,286,296,298,304,309,312,316,325,331,344,354,365,370,373,377,388,389,401,416,420,426,439,1218,1543,2455,2945,867].includes(b.id)) {
      assert.equal(drop,undefined,'no drop recorded for this building');
      continue;
    }

@@ -89,7 +89,7 @@ export function northMarkings(point: (m: number, right: number) => Point, band: 
 // to the inside lane before the approach to the next bridge.
 export function northLanes(length: number, forward: boolean): ThroughLanes {
   const lanes: ThroughLanes = [
-    [0,1.65,1.65],[559,1.8,1.8],[626,5.68,1.8],[692,5.86,1.84],
+    [0,2.47,1.03],[234,2.47,1.03],[410,2.3,1.2],[559,1.8,1.8],[626,5.68,1.8],[692,5.86,1.84],
     [750,4.55,2.51],[822,4.16,2.94],[920,4.15,3.02],[1000,4.9,2.29],
     [1096,4.95,2.11],[1146,4.76,2.1],[1217,4.64,2.04],[1290,5.13,1.92],
     [1344,5.72,1.48],[1389,5.88,1.31],[1400,5.36,1.38],[1448,1.81,1.82],

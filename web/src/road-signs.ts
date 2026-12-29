@@ -55,6 +55,7 @@ export type WarningSymbol =
   | 'deer'
   | 'moose'
   | 'school'
+  | 'school-bus-ahead'
   | 'pedestrian'
   | 'playground'
   | 'truck'
@@ -371,6 +372,27 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
       ctx.lineWidth = 8;
       ctx.stroke(new Path2D('M0 34 V18 Q0 9 -22 0 M0 18 Q0 9 22 0'));
       ctx.fill(new Path2D('M-35 -6 L-12 -9 L-21 11 Z M35 -6 L12 -9 L21 11 Z'));
+      ctx.restore();
+      break;
+    }
+    case 'school-bus-ahead': {
+      ctx.save();
+      ctx.translate(cx,cy);
+      ctx.scale(r/50,r/50);
+      ctx.fill(new Path2D('M0 -39 L14 -22 H5 V-16 H-5 V-22 H-14 Z'));
+      ctx.fillRect(-13,-9,26,26);
+      ctx.fillRect(-13,16,5,6);
+      ctx.fillRect(8,16,5,6);
+      ctx.fillStyle='#eab308';
+      ctx.fillRect(-10,-6,20,10);
+      ctx.fillStyle='#141515';
+      for (const side of [-1,1]) {
+        ctx.beginPath();
+        ctx.arc(side*21,-5,3,0,2*Math.PI);
+        ctx.fill();
+        ctx.fillRect(side*21-2,0,4,16);
+        ctx.fillRect(side*21-5,1,10,3);
+      }
       ctx.restore();
       break;
     }
@@ -886,7 +908,7 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       ctx.fillStyle = '#141515';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      if(entry.text==='CROSSING') {
+      if(entry.text==='CROSSING' || entry.text==='100 m') {
         ctx.fillStyle='#eab844';
         drawRoundRect(ctx,pad+8,pad+8,w-16,h-16,5);
         ctx.fill();

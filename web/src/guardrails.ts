@@ -326,7 +326,22 @@ export class Guardrails {
       }
       return h;
     };
+    // Do not smooth just one half of a rail at a road-name boundary.
+    // The two pieces share an end post and one road-edge height.
+    const joined = (road: Road, side: number, along: number) => {
+      const join=road.railContinuation;
+      return join?.side===side && Math.abs((join.start ? 0 : roadLength(road))-along)<1e-6;
+    };
     const profile = (road: Road, side: number, i: number): number | null => {
+      if (road.railContinuation) {
+        const s=Math.min(roadLength(road),i*RAIL.pitch);
+        if (joined(road,side,s)) {
+          const offset=railOffset(road,side,s);
+          const p=railPoint(road,s,offset), e=railPoint(road,s,offset-side*RAIL.shoulder);
+          const h=drawn(e.x,e.z), atPost=drawn(p.x,p.z);
+          return h===null ? atPost : atPost===null ? h : Math.max(h,atPost-LOOK.berm);
+        }
+      }
       let sum = 0, weight = 0;
       for (let k = -LOOK.smooth; k <= LOOK.smooth; k++) { const h = edge(road, side, i + k); if (h !== null) { sum += h * WEIGHTS[k + LOOK.smooth]; weight += WEIGHTS[k + LOOK.smooth]; } }
       return weight ? sum / weight : null;
@@ -344,7 +359,7 @@ export class Guardrails {
     const turnDown = (road: Road, side: number, along: number): number => {
       const key = `${road.id},${side},${along}`, cached = terminalFalls.get(key);
       if (cached !== undefined) return cached;
-      if (meetsBridgeEnd(road, along)) { terminalFalls.set(key, 0); return 0; }
+      if (joined(road,side,along) || meetsBridgeEnd(road, along)) { terminalFalls.set(key, 0); return 0; }
       const i = Math.round(along / RAIL.pitch), p = railPoint(road, along, railOffset(road, side, along));
       const top = profile(road, side, i), soil = this.terrain.meshHeightAt?.(p.x, p.z, true) ?? this.terrain.heightAt(p.x, p.z);
       const fall = top === null || soil === null ? .4 : top + LOOK.top - LOOK.depth / 2 - soil - LOOK.endClear;

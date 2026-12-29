@@ -6,6 +6,7 @@ import { laneside } from './hawkesbury-laneside';
 import { eastside } from './hawkesbury-eastside';
 import { island } from './hawkesbury-island';
 import { westside } from './hawkesbury-westside';
+import { westgate } from './hawkesbury-westgate';
 import { neighbourhoods } from './hawkesbury-neighbourhoods';
 import { townCentre } from './hawkesbury-town-centre';
 import { harbour } from './hawkesbury-harbour';
@@ -72,7 +73,7 @@ const aprons = (side: Side, depth: number, stations: number[]): Drive[] =>
 
 // Distances follow the survey from the first end. Positive offsets go right.
 // Leave separate openings where the sidewalk turns into a side street.
-export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, ...laneside, ...eastside, ...island, ...westside, {
+export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, ...laneside, ...eastside, ...island, ...westside, ...westgate, {
   name: 'Pine Ridge Drive',
   ends: [[628079.11, 5053209.34], [628186.01, 5053535.44], [628307.31, 5053625.64], [628592.12, 5053819.53]],
   profile: {
@@ -223,7 +224,7 @@ export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, 
     [1001, 1242, -1, 16, 7], [1178, 1226, 1, 16, 7], [1230, 1335, 1, 11, 12],
     [1250, 1328, -1, 16, 9]],
   lanes: [[8, 663, -3.5], [8, 663, 3.55]],
-  rails: [[1006, 1232, -1, 9.75], [90, 912, 1, 10.7]],
+  rails: [[1006, 1232, -1, 9.75], [0, 912, 1, 10.7]],
   grates: [], crossings: [],
   signs: [[448, -1, 'speed', 4.45, '70']],
   trees: [[1198, 15, 8, 3, true], [1219, 16, 9, 3.7, true], [1224, 15, 8.8, 3.6, true],

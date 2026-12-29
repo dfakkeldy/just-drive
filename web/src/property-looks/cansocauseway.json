@@ -2749,33 +2749,40 @@
     },
     "1376": {
       "group": "charles-maclean-road",
-      "road": "Charles MacLean Road",
       "at": [
         626521.4,
         5054511.5
       ],
-      "wall": "#dde0dc",
-      "roof": "#5a5e64",
-      "trim": "#f0f0ea",
+      "road": "Charles MacLean Road",
+      "wall": "#e7e5dd",
+      "roof": "#656365",
+      "trim": "#f5f3ea",
       "satelliteDish": false,
-      "door": "#73817c"
+      "door": "#323a47",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "chimney": true
     },
     "1378": {
       "group": "charles-maclean-road",
-      "road": "Charles MacLean Road",
       "at": [
         626496.1,
         5054469.7
       ],
-      "wall": "#8e8b84",
-      "roof": "#686660",
-      "trim": "#b8b5ae",
-      "door": "#7a7872",
+      "road": "Charles MacLean Road",
+      "wall": "#a39780",
+      "roof": "#5e5c55",
+      "trim": "#786f60",
+      "door": "#716c67",
       "roofMaterial": "shingle",
       "front": {
-        "end": true,
+        "end": false,
         "side": 1
-      }
+      },
+      "roofShape": "gable",
+      "eave": 2.85,
+      "ridge": 3.43,
+      "rollUpDoor": false
     },
     "1402": {
       "group": "port-hastings-side-roads",
@@ -4832,16 +4839,16 @@
     },
     "1377": {
       "group": "charles-maclean-road",
-      "road": "Charles MacLean Road",
       "at": [
         626527.54,
         5054489.58
       ],
+      "road": "Charles MacLean Road",
       "kind": "house",
-      "wall": "#f0efea",
-      "roof": "#54585c",
+      "wall": "#f0eeea",
+      "roof": "#505153",
       "trim": "#f0efea",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "entrance": "none",
       "satelliteDish": false,
       "dormer": false,
@@ -4850,7 +4857,7 @@
       "windowColumns": 4,
       "door": "#e8e6df",
       "shutters": false,
-      "skirting": true,
+      "skirting": false,
       "front": {
         "end": false,
         "side": 1
@@ -4858,16 +4865,16 @@
     },
     "1379": {
       "group": "charles-maclean-road",
-      "road": "Charles MacLean Road",
       "at": [
         626505.77,
         5054532.96
       ],
+      "road": "Charles MacLean Road",
       "kind": "house",
-      "wall": "#f0efea",
-      "roof": "#9a9ea1",
+      "wall": "#e9e8dc",
+      "roof": "#adb0aa",
       "trim": "#f0eee7",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "entrance": "none",
       "satelliteDish": false,
       "dormer": false,
@@ -4875,12 +4882,14 @@
       "windowColumns": 4,
       "door": "#e8e6df",
       "shutters": false,
-      "chimney": true,
-      "skirting": true,
+      "chimney": false,
+      "skirting": false,
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "eave": 3.52,
+      "ridge": 6.02
     },
     "1381": {
       "group": "charles-maclean-road",
