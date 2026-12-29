@@ -1,6 +1,7 @@
 import type { Stockyard } from './hawkesbury-stockyard';
 import { fitBuildingCentre } from './hawkesbury-building-centre';
 import type { Building } from './buildings';
+import { TradeBuildings } from './hawkesbury-trades';
 import type { Parked, Pushable, Solid } from './parked';
 import { strips } from './site-solids';
 import { seeded } from './site-kit';
@@ -653,6 +654,7 @@ function refitRoof(b: Building): Building {
 }
 
 export class PortHawkesburySite {
+  readonly trades = new TradeBuildings();
   readonly clear: number[][] = [];
   streetWalls: readonly Solid[] = [];
   park?: { resolveSolids(car: Pushable): void };

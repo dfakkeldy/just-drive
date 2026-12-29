@@ -1,3 +1,4 @@
+import { tradeYards } from './hawkesbury-trades';
 import { trainingGate, unityLot, type UnityGate } from './hawkesbury-unity';
 import { ParkFixtures } from './hawkesbury-park-fixtures';
 import { stockyard, type Stockyard } from './hawkesbury-stockyard';
@@ -725,6 +726,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       bars.push({ road: street.name, east, north, dx: (b[0] - a[0]) / len,
         dz: (a[1] - b[1]) / len, halfWidth: (right - left) / 2 });
     }
+    if (street.name==='MacIntosh Ave' || street.name==='MacInnis Road')
+      tradeYards(street.name,roads,buildings,village,lots,surfaces,bays,walls,clearTree);
     if (street.name==='Unity Drive' && Math.abs(end-196.4)<.25 &&
         dist(onLine(169.24),[629613.03,5052163.29])<.25 &&
         openSite(roads.filter(r=>r.id!==pieces[0].id),buildings,629613.03,5052163.29,0,6,6)) {
