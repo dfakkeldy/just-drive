@@ -120,8 +120,9 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     paint:PaintShape[],solids:Solid[],low:boolean) {
   type Tone=NonNullable<PaintShape['tint']>;
   const iron:Tone=[.045,.044,.045],red:Tone=[.54,.054,.036],silver:Tone=[.43,.44,.45],white:Tone=[.76,.76,.71];
+  let label=street+' fixtures';
   const mark=(q:Point[],heights:number[],tint:Tone)=>{
-    for(const flip of [false,true])paint.push({street:street+' fixtures',baseEnd:407,station:128,colour:'white',
+    for(const flip of [false,true])paint.push({street:label,baseEnd:407,station:128,colour:'white',
       points:flip ? [...q].reverse() : q,heights:flip ? [...heights].reverse() : heights,tint});
   };
   const panel=(a:Point,b:Point,y:number,top:number,c:Tone,drop=0)=>
@@ -155,7 +156,35 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
   }
   if (street==='Charles MacLean Road') {
     hydrantAt(116.29,-7.11);
-    return hydrantAt(193.71,-6.72);
+    hydrantAt(193.71,-6.72);
+    label='Charles MacLean entrance';
+    const cap=(q:Point[],h:number[],tint:Tone)=>paint.push({street:label,baseEnd:407,station:87.12,colour:'white',
+      points:[...q].reverse(),heights:[...h].reverse(),tint});
+    // Two low lanterns at the gravel drive. Their tapered caps and
+    // translucent-looking panes read against the bank in daylight.
+    for(const m of [83.37,91.51]){
+      post(point(m,7.19),.064,1.24,iron);
+      const ring=(size:number)=>[point(m-size,7.19-size),point(m+size,7.19-size),
+        point(m+size,7.19+size),point(m-size,7.19+size)];
+      const rim=ring(.178),glass=ring(.127),peak=ring(.024);
+      for(let k=0;k<4;k++){
+        const j=(k+1)%4;
+        panel(rim[k],rim[j],1.19,1.29,iron);
+        panel(glass[k],glass[j],1.29,1.58,[.73,.68,.49]);
+        panel(rim[k],rim[j],1.58,1.64,iron);
+        cap([rim[k],rim[j],peak[j],peak[k]],[1.64,1.64,1.82,1.82],iron);
+        if(!low)panel(rim[k],[(rim[k][0]*.93+rim[j][0]*.07),(rim[k][1]*.93+rim[j][1]*.07)],1.26,1.61,iron);
+      }
+    }
+    // The old two-compartment wooden bin stands uphill of the north lamp.
+    const box=[point(92.61,6.44),point(94.35,6.44),point(94.35,7.29),point(92.61,7.29)];
+    for(let i=0;i<4;i++)panel(box[i],box[(i+1)%4],-.18,1.02,faceA);
+    cap(box,[1.02,1.02,1.08,1.08],faceB);
+    for(const m of [92.67,93.48,94.29])panel(point(m-.03,6.4),point(m+.03,6.4),.04,1.01,faceB);
+    for(const m of [92.81,93.64])panel(point(m,6.37),point(m+.47,6.37),.88,.915,iron);
+    const [a,b]=box,dx=b[0]-a[0],dy=b[1]-a[1],[e,n]=point(93.48,6.86);
+    solids.push({x:e-village[0],z:village[1]-n,heading:Math.atan2(dx,dy),half:Math.hypot(dx,dy)/2,halfWidth:.46});
+    return;
   }
   if (street==='Hillcrest Drive') return hydrantAt(14.4,-12.91);
   if (street==='Hilltop Drive') {

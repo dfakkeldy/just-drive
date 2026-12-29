@@ -303,6 +303,9 @@ export type BuildingRange = {first: number; end: number; base:number};
 // metres above its floor. A null colour uses the regular window glass.
 export type Facade = {
   wall?:string; roof?:string; profile?:Building['roof'];
+  // Solid trim in the building frame. A roof face uses ridge, across and height.
+  blocks?: [u0:number,u1:number,v0:number,v1:number,bottom:number,top:number,tint:string][];
+  sheets?: [corners:[number,number,number][],tint:string][];
   panels:[end:boolean, side:-1|1, lo:number, hi:number, bottom:number, top:number, colour:string|null, lift:number][];
   strokes:[end:boolean, side:-1|1, corners:[number,number][], colour:string, lift:number][];
 };
@@ -632,6 +635,12 @@ export class Buildings {
       }
       if (fitted) {
         const first=pos.length/3;
+        for(const [u0,u1,v0,v1,h0,h1,tint] of fitted.blocks ?? []) {
+          outwardBox(u0,u1,v0,v1,h0,h1,as(rgb(tint),ART_PART.trim));
+        }
+        for(const [[a,b,c,d],tint] of fitted.sheets ?? []) {
+          quadP(...a,...b,...c,...d,as(rgb(tint),ART_PART.trim));
+        }
         for (const [end,sign,lo,hi,bot,top,tint,offset] of fitted.panels) {
           panel(end,sign,lo,hi,bot,top,tint===null ? glass : as(rgb(tint),ART_PART.trim),offset);
         }

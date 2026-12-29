@@ -1,3 +1,4 @@
+import { hillsideParts, hillsideFronts } from './hawkesbury-hillside';
 import { serviceTerrace, terraceFront } from './hawkesbury-terrace';
 import type { Building, Facade } from './buildings';
 import type { Parked, Solid } from './parked';
@@ -37,12 +38,17 @@ const roofs:Roof[]=[
 export class TradeBuildings {
   private readonly added=new Map<Building,Addition>();
   private yard?: ReturnType<typeof serviceTerrace>;
+  private additions:Building[]=[];
+  get outsideRoofs() {
+    return this.additions.map(p=>({...p,ridge:p.axisDeg===137 ? 1.19 : 4.58}));
+  }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
   get rail() { return this.yard?.railing; }
   keepRoof(b:Building){return b.id!==this.yard?.old.id;}
   complete(list:Building[],roads:readonly Road[],survey:readonly Building[]) {
     this.added.clear();
     this.yard=undefined;
+    this.additions=[];
     if(!roads.length || !survey.length)return list;
     let id=0;
     const walls=survey.concat(list);
@@ -67,9 +73,16 @@ export class TradeBuildings {
     const drawing=list.map(b=>matches(b,ambulance) && Math.abs(b.eave-4.11)<.04 ?
       {...b,length:b.width,width:b.length,axisDeg:b.axisDeg+90} : b);
     this.yard=serviceTerrace(drawing,roads,survey,id);
-    return drawing.filter(b=>b!==this.yard?.old).concat(this.roofs);
+    const result=drawing.filter(b=>b!==this.yard?.old).concat(this.roofs);
+    this.additions=hillsideParts(result,roads,survey,id+(this.yard?.parts.size??0)+1);
+    return result.concat(this.additions);
   }
-  fronts(list:readonly Building[],low:boolean) {
+  fronts(list:readonly Building[],low:boolean,exag=1) {
+    const fronts=this.shopFronts(list,low);
+    hillsideFronts(list,this.additions,fronts,low,exag);
+    return fronts;
+  }
+  shopFronts(list:readonly Building[],low:boolean) {
     const drawn=new Set(list);
     for(const b of this.added.keys())if (!drawn.has(b)) this.added.delete(b);
     const fronts=new Map<Building,Facade>();
