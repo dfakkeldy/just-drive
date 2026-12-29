@@ -1916,6 +1916,7 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
     return h && { dist: h.dist, x: h.x, z: h.z, heading: h.heading, halfWidth: h.road.halfWidth };
   };
   const yardList = placeYard({
+    driveways: townStreets?.driveways,
     buildings: properties.map(b => ({ id: b.id, x: b.x - VX, z: VZ - b.y, kind: b.kind,
       openYard: !!propertyLooks?.styles[b.id]?.miniHome, axis: b.axisDeg * Math.PI / 180, length: b.length, width: b.width })),
     mailboxes: [...props?.activeMail ?? [], ...props?.sites ?? []],

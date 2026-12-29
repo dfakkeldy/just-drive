@@ -38,6 +38,23 @@ const yards = first.filter(p => ['whirligig', 'buoys', 'traps', 'well', 'woodpil
 const community = yards.map(p => ({ x: p.x + 1.5, z: p.z }));
 const input = { buildings, mailboxes: [...mailboxes, ...community], place, excluded, ...roads };
 const props = placeYard(input);
+{
+  // Force two previously clear sites onto a surveyed drive. Its edges
+  // can be far from the centre or can clip only one end of a fence.
+  const fence=props.find(p=>p.kind==='railFence' || p.kind==='picketFence');
+  const x=fence.x, z=fence.z, ux=Math.sin(fence.yaw), uz=-Math.cos(fence.yaw);
+  const h=SIZE[fence.kind].half;
+  const at=(u,v)=>[x+u*ux-v*uz,z+u*uz+v*ux];
+  const mouth=(a,b,w)=>[at(a,-w),at(b,-w),at(b,w),at(a,w)];
+  assert.deepEqual(placeYard({...input,driveways:[]}),props);
+  assert.deepEqual(placeYard({...input,driveways:[mouth(5000,5007,3)]}),props);
+  for (const ring of [mouth(-10,12,6),mouth(h-.09,h+4,1.6)]) {
+    const clear=placeYard({...input,driveways:[ring]});
+    assert.ok(!clear.some(p=>p.x===x && p.z===z && p.kind===fence.kind));
+    assert.ok(clear.length>0 && clear.every((p,i)=>i===p.id));
+    assert.deepEqual(placeYard({...input,driveways:[[...ring].reverse()]}),clear);
+  }
+}
 const shared = placeYard({...input,buildings:input.buildings.map(b=>({...b,openYard:b.kind==='house'}))});
 const houseIds=new Set(input.buildings.filter(b=>b.kind==='house').map(b=>b.id));
 const binsOnly=shared.filter(p=>houseIds.has(p.owner));
