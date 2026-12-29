@@ -30,6 +30,7 @@ import { terrainPixels } from '../web/src/terrain-png.ts';
 import { paintSiteSurface, drawnRoadBytes, Terrain } from '../web/src/terrain.ts';
 import { TERRAIN_FRAG } from '../web/src/shaders.ts';
 import { pavedGroundShader } from '../web/src/paved-shader.ts';
+import { northJunctions, northLanes } from '../web/src/hawkesbury-reeves-north.ts';
 import { buildTourGraph, TourPlanner, projectOnEdge, tourLaneOffset } from '../web/src/tour-rules.ts';
 import { railOffset, railPoint } from '../web/src/guardrail-rules.ts';
 import { BIKE_SPEC } from '../web/src/bike.ts';
@@ -354,6 +355,138 @@ assert.ok(build(pine, true).surfaces.length < forward.surfaces.length);
 // Sample the actual lower door mesh, installed level-eight height triangles
 // and the two-metre paved class cells. The wall footprint alone misses
 // garage doors placed over a basement or around the corner from a drive.
+function checkNorthApproach(data,kit,roads,village,origin,low) {
+  const close=(p,q,d=.2)=>Math.hypot(p.x-q.x,p.z-q.z)<d;
+  const primary=roads.roads.find(r=>r.id===235), d=primary.throughLanes.at(-1)[0];
+  assert.ok(Math.abs(d-1536.07)<.01);
+  // The game uses the same section in both renderers. Don't paint the
+  // old double yellow underneath a pocket or an open junction.
+  const at=(m,x=0)=>railPoint(primary,m,x);
+  const stripes=kit.surfaces.filter(p=>p.street==='Reeves Street' && p.baseEnd===d && p.station>663);
+  for (const m of [781,884,1027,1129,1314,1400,1508]) {
+    const p=at(m);
+    assert.ok(kit.streetFinish.surface(p.x,p.z).plainPaint);
+  }
+  for (const m of [846,867,888,941,963,989,1241,1281,1312,1404,1453,1473]) {
+    const arrows=stripes.filter(p=>p.station===m && p.tint?.[0]===.94 && p.lift===undefined);
+    assert.equal(arrows.length,m<1400 ? 5 : 6,'turn arrow at '+m);
+    // RoadPaint fans from the first point. A crossed elbow loses a
+    // triangle after back-face culling, even if the total area is positive.
+    for (const {points} of arrows) for(let i=2;i<points.length;i++) {
+      const [[e,n]]=points, [x,y]=points[i-1], [u,v]=points[i];
+      assert.ok((x-e)*(v-n)>(y-n)*(u-e)+1e-5);
+    }
+  }
+  const yellow=stripes.filter(p=>p.tint?.[0]===.83);
+  assert.ok(yellow.length>375);
+  for(const [a,b] of [[906,931],[1333,1355],[1497,1519]]) {
+    assert.equal(yellow.some(p=>p.station>=a && p.station<=b),false);
+  }
+  const check=network=>{
+    const world=network.roads, route=world.find(r=>r.id===235);
+    const traffic=new AmbientTraffic(network,{heightAt:()=>3},low);
+    const tracks=traffic.paths.filter(p=>p.points.includes(route.pts[250]));
+    assert.equal(tracks.length,2);
+    const graph=buildTourGraph(world), driver=new TourPlanner(graph);
+    const rev=route.pts[0][0]!==primary.pts[0][0];
+    for(const back of [false,true]){
+      const track=tracks.find(p=>(p.points.indexOf(route.pts[250])>p.points.indexOf(route.pts[251]))===(back!==rev));
+      for(const [m,to,from] of [[750,4.55,-2.51],[822,4.16,-2.94],[1000,4.9,-2.29],[1146,4.76,-2.1],
+          [1290,5.13,-1.92],[1389,5.88,-1.31],[1448,1.81,-1.82]]) {
+        const aim=at(m,back ? from : to), centre=at(m), q={};
+        track.at(track.alongAt(centre.x,centre.z),1.65,q);
+        assert.ok(close(q,aim),'ambient traffic at '+m);
+        const edge=graph.edges.find(e=>e.roadId===235 && (e.id>e.twin)===(back!==rev)
+          && projectOnEdge(e,centre.x,centre.z,{}).dist<.07);
+        const s=projectOnEdge(edge,centre.x,centre.z,{}).s;
+        driver.setEdge(edge.id,s);
+        driver.nextEdge=graph.nodes[edge.to].outEdges.find(id=>graph.edges[id].roadId===235 && id!==edge.twin);
+        assert.ok(driver.nextEdge!==undefined && close(driver.sampleChain(s,1,{}),aim),'straight tour at '+m);
+      }
+    }
+    let turns=0;
+    for (const e of graph.edges) {
+      for (const id of graph.nodes[e.to].outEdges) {
+        const n=graph.edges[id];
+        if (e.roadId!==235 && n.roadId!==235 || e.roadId===n.roadId ||
+            ![55,139,38,240,98].includes(e.roadId===235?n.roadId:e.roadId))continue;
+        driver.setEdge(e.id,0);driver.nextEdge=n.id;
+        const left=driver.sampleChain(e.length-.03,1,{});
+        const right=driver.sampleChain(e.length+.03,1,{});
+        assert.ok(close(left,right,.1),'no jump across '+e.roadName+' to '+n.roadName);
+        if(e.roadId===235 && (e.id>e.twin)===rev && n.roadId===139){
+          const p=at(1312);
+          assert.ok(close(driver.sampleChain(projectOnEdge(e,p.x,p.z,{}).s,1,{}),at(1312,1.78)));
+        }
+        if(e.roadId===235 && (e.id>e.twin)!==rev && n.roadId===38){
+          const p=at(963);
+          assert.ok(close(driver.sampleChain(projectOnEdge(e,p.x,p.z,{}).s,1,{}),at(963,1.04)));
+        }
+        const targetAt=(m,x)=>{
+          const p=at(m);
+          const t=projectOnEdge(e,p.x,p.z,{});
+          assert.ok(t.dist<.05 && close(driver.sampleChain(t.s,1,{}),at(m,x)),'turn from the outside lane at '+m);
+        };
+        if(e.roadId===235 && (e.id>e.twin)!==rev && n.roadId===98) targetAt(582,-5.7);
+        if(e.roadId===235 && (e.id>e.twin)!==rev && n.roadId===139) targetAt(1375,-4.74);
+        if(e.roadId===235 && (e.id>e.twin)===rev && n.roadId===55) {
+          targetAt(1404,5.88);targetAt(1453,5.35);targetAt(1473,5.13);targetAt(1488,5.12);
+          const bend=driver.sampleChain(e.length-16,1,{});
+          const offset=projectOnEdge(e,bend.x,bend.z,{}).side;
+          assert.ok(offset>5 && offset<5.46,'curve begins inside the right-turn lane');
+        }
+        driver.setEdge(n.id,.03);
+        assert.ok(close(driver.sampleChain(.03,1,{}),right,.001));
+        turns++;
+      }
+    }
+    assert.equal(turns,18);
+
+    // Exercise real steering targets and natural branch selection
+    // through short splits, long splits and two cuts in one pocket.
+    const length=1536.07, station=1344.1;
+    const line=(id,name,pts)=>({id,name,kind:2,halfWidth:3,pts});
+    const main={...line(235,'Reeves Street',rev?[[length,0],[0,0]]:[[0,0],[length,0]]),
+      kind:1,halfWidth:3.6,throughLanes:northLanes(length,!rev),sideJunctions:northJunctions(length,!rev)};
+    for (const splits of [[1270],[1326],[1361],[1270,1326]]) {
+      const back=splits[0]>station;
+      const parts=buildTourGraph([main,...splits.map((x,i)=>line(9007+i,'Side road',[[x,0],[x,50]])),
+        line(139,'Macmaster Road',[[station,0],[station,-110]])],[{id:1,kind:'house',x:station,z:-85}]);
+      const start=parts.edges.find(e=>e.roadId===235 && (e.id>e.twin)===(rev!==back)
+        && Math.abs(e.pts.at(-1)[0]-splits[0])<.1);
+      const car={wheelbase:2.7,halfWidth:1,maxSteer:.6,gripLock:.9,cornering:1,surfaceName:'pavement',speed:14};
+      const d=new TourPlanner(parts);
+      d.setEdge(start.id,0);
+      if(!back) assert.ok(Math.abs(d.sampleChain(1281,1,{}).z-1.62)<.05,'inside stripe before solid line');
+      for(const cut of splits){
+        const e=parts.edges[d.currentEdge];
+        assert.ok(Math.abs(e.pts.at(-1)[0]-cut)<.1);
+        let last;
+        for(const delta of [-3.50001,-3.49999,-.002,.002]) {
+          const pose=d.sampleChain(e.length+delta,1,{});
+          const cmd=d.stepControl({...car,...pose},Infinity,{});
+          if(last && Math.abs(last.delta-delta)<.01) {
+            assert.ok(close(last.target,d.tgt,.02),'steering target at '+cut);
+            assert.ok(Math.abs(cmd.steer-last.cmd.steer)<.01 && Math.abs(cmd.targetSpeed-last.cmd.targetSpeed)<.02);
+          }
+          last={delta,cmd,target:{...d.tgt}};
+        }
+      }
+      assert.equal(parts.edges[d.nextEdge].roadId,139);
+    }
+
+  };
+  check(roads);
+  const reverse=data.roads.map(r=>[235,240].includes(r.id)?{...r,pts:[...r.pts].reverse()}:r);
+  const back=townStreets(reverse,village,low,origin);
+  back.applyToRoads(reverse);
+  check(new Roads({...data,roads:reverse},village,{heightAt:()=>3,cartRoads:false}));
+  const changed=data.roads.map(r=>r.id===235?{...r,pts:r.pts.map(([x,y],j)=>[x+(j===230 ? .19 : 0),y])}:r);
+  townStreets(changed,village,low,origin).applyToRoads(changed);
+  assert.equal(changed.find(r=>r.id===235).throughLanes,undefined);
+}
+
+
 function checkGranvilleLink(source,roads,kit,terrain,village,origin,low) {
   const barriers=kit.barriers;
   assert.ok(barriers);
@@ -2254,6 +2387,7 @@ if (existsSync(land + '/roads.json')) {
     }
     const roads = new Roads({ ...data, roads: roadLines }, village, terrain);
     checkGranvilleLink(data,roads,kit,terrain,village,origin,low);
+    checkNorthApproach(data,kit,roads,village,origin,low);
     for (const plan of [kit,revised,noSydney,reversed]) {
       const signsInTown = resolveObservedSigns(roads.roads,village,true,plan.withRoadSigns(OBSERVED_ROAD_SIGNS));
       for (const q of signsInTown.filter(q=>['Embree Island Road','Tupper Crt','Macmaster Road','Hemlock Drive','Pinecrest Drive','Cedar Crt','Elm Crt','Birchwood Crt','Embree Street','Hiram Street','Philpott Street','Spruce Street','Industrial Park Road','Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street'].includes(q.entry.road))) {
