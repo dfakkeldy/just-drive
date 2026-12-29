@@ -649,6 +649,9 @@ const setbacks = [
   // Fit the single-storey roof directly below it to the street side.
   { x:629698.85, y:5053280.23, l:10.9, w:8.12, bearing:56, kind:'house',
     e:629690.14, n:5053279.18, az:96.84, length:14.12, width:8.7, corner:3, bottom:56.84 },
+  // The utility shed stands on a gravel apron between the two roads.
+  { x:626496.11, y:5054469.73, l:7.85, w:3.84, bearing:160, kind:'shed',
+    e:626489.58, n:5054467.32, az:335.24, length:7.01, width:3.82, corner:0, bottom:11.19, floor:12.23 },
   // Davis. Line the garage fronts up with the two driveways.
   { x:626539.12, y:5054656.2, l:22.45, w:17.01, bearing:157, kind:'barn',
     e:626535.88, n:5054653.28, az:165.52, length:16.61, width:9.86, corner:0, bottom:29.82 },

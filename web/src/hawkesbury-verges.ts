@@ -153,6 +153,10 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     panel(valve(-.21),valve(.21),.53,.66,silver);
     panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
   }
+  if (street==='Charles MacLean Road') {
+    hydrantAt(116.29,-7.11);
+    return hydrantAt(193.71,-6.72);
+  }
   if (street==='Hillcrest Drive') return hydrantAt(14.4,-12.91);
   if (street==='Hilltop Drive') {
     hydrantAt(303.51,12.02);

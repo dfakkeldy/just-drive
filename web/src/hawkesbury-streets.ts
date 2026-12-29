@@ -15,7 +15,7 @@ import { ShoreBarriers } from './hawkesbury-closures';
 import { granvilleLink } from './hawkesbury-inlet';
 import { northMarkings, northLanes, northJunctions } from './hawkesbury-reeves-north';
 import { reevesLights } from './hawkesbury-reeves-lights';
-import { trunkFour, oneOhFour, exitRamp, industrialApproach, throughLanes } from './hawkesbury-highway';
+import { trunkFour, westernTrunk, westernLanes, oneOhFour, exitRamp, industrialApproach, throughLanes } from './hawkesbury-highway';
 import { civicEntrance } from './hawkesbury-civic';
 import { courthouseLots, pittLots } from './hawkesbury-pitt';
 import type { ObservedRoadSign } from './road-signs';
@@ -200,6 +200,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const lanes = new Map<number, NonNullable<Road['throughLanes']>>();
   const turnLanes = new Map<number, NonNullable<Road['turnLanes']>>();
   const shoulders = new Map<number, NonNullable<Road['railEdges']>>();
+  let westPole: ((e:number,n:number,road:number)=>boolean) | undefined;
   let highwayPole: ((e: number, n: number, road: number) => boolean) | undefined;
   const atPier = new Map<string, Point>();
   const refitted = new Map<string, Point>();
@@ -273,6 +274,22 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const reeves = roads.find(r => r.name==='Reeves Street' && r.correction==='width:Reeves Street' &&
     !r.bridge && r.pts.length && dist(r.pts[0],[628134.69,5052769.62])<1 &&
     dist(r.pts.at(-1)!,[628992.08,5052303.24])<1);
+  // The name changes at the junction with Charles MacLean. The rail on
+  // the water side carries straight through to Reeves. Link only the
+  // two complete profiles and keep each side street's own access check.
+  const joins = new Map<number, NonNullable<Road['railContinuation']>>();
+  const west = active.find(s=>s.street.name==='Highway 4' && s.street.ends[0][0]===625010.71);
+  const town = active.find(s=>s.street.name==='Reeves Street' && s.street.ends[0][0]===626490.4);
+  if (west && town && dist(west.pts.at(-1)!,town.pts[0])<.0005 &&
+      dist(town.pts[1],[626492.52,5054420.57])<.031) {
+    const a=west.pieces[0].id,b=town.pieces[0].id;
+    // Use one normal on both sides of the shared end post.
+    const [p,q]=town.pts, bearing=Math.atan2(q[0]-p[0],q[1]-p[1]);
+    const westBack=roads.find(r=>r.id===a) !== west.pieces[0];
+    const townBack=roads.find(r=>r.id===b) !== town.pieces[0];
+    joins.set(a,{id:b, start:westBack, side:westBack ? -1 : 1, heading:bearing+(westBack ? Math.PI : 0)});
+    joins.set(b,{id:a, start:!townBack, side:townBack ? -1 : 1, heading:bearing+(townBack ? Math.PI : 0)});
+  }
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
   for (const {street, pieces, pts, along, end} of active) {
     if (street.underground) for (const piece of pieces) buriedServices.add(piece.id);
@@ -280,7 +297,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (street.throughTaper) replacedApproaches.add(street.name);
     const profile = street.profile;
     const sealed=street.name==='Hillcrest Drive' || street.name==='Hilltop Drive' || street.name==='MacKenzie Crt';
-    const north = street.name === 'Reeves Street' && street.ends[0][0] === 626490.4;
+    const western=street===west?.street;
+    const north = street===town?.street;
     if (profile) {
       const forward = roads.find(r => r.id === pieces[0].id) === pieces[0];
       // The measured edge may lie inside the original six-metre road,
@@ -364,10 +382,11 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         : street.name === 'Embree Island Road' ? [247.92]
         : street.name === 'Macmaster Road' ? [56.7]
         : street.name === 'Hilltop Drive' ? [155,309.7,514.4]
-        : street.name === 'MacKenzie Crt' ? [173.7] : [];
+        : street.name === 'MacKenzie Crt' ? [173.7]
+        : street.name === 'Charles MacLean Road' ? [205.1] : [];
       const points=pts.map((p,i):Point=>{
         const m=along[i];
-        if(!i || i===pts.length-1)return p;
+        if(!i || i===pts.length-1 || m>profile.edges.at(-1)![0])return p;
         const [left,right]=edgesAt(profile,m);
         let tie=end;
         for(const j of junctions) tie=Math.min(tie,Math.max(0,Math.abs(m-j)-3));
@@ -550,7 +569,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     roadsideWalls(street, end, point, village, surfaces, walls, low);
-    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive'].includes(street.name))
+    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road'].includes(street.name))
       estateDetails(street.name,point,village,surfaces,walls,low);
     if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
       cornerBoards(village, surfaces, walls, low);
@@ -607,7 +626,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const a = onLine(m - travel), b = onLine(m + travel);
       const bearing = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360;
       const reminder=street.name==='Hillcrest Drive' && text==='NO\nEXIT';
-      const plaque=reminder ? 'DRIVE\nSLOWLY\nWE LOVE OUR\nCHILDREN' : symbol==='cycle-crossing' ? 'CROSSING' : symbol==='share-road' ? 'NEW' : street.name==='Spruce Street' && symbol==='turn-right' ? 'DO NOT\nLITTER' : undefined;
+      const plaque=symbol==='school-bus-ahead' ? '100 m' : reminder ? 'DRIVE\nSLOWLY\nWE LOVE OUR\nCHILDREN' : symbol==='cycle-crossing' ? 'CROSSING' : symbol==='share-road' ? 'NEW' : street.name==='Spruce Street' && symbol==='turn-right' ? 'DO NOT\nLITTER' : undefined;
       signs.push({ road: street.name, at: at(m, travel * offset), bearing, side: 1, kind, exact: true,
         text, symbol, colour, ...(plaque ? {plaque} : {}), ...(reminder ? {size:[.62,.52] as const,bottom:2.04} : {}) });
     }
@@ -630,11 +649,12 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       // Keep both guardrail heights and contacts on the changing shoulder.
       if (profile && (street.name === 'Highway 4' || street.name === 'Highway 104' || street.name === 'Industrial Park Road')) {
         const here = start, edges = profile.edges;
-        const guide = throughLanes(street.name,length,forward);
+        const guide = western ? westernLanes(length,forward) : throughLanes(street.name,length,forward);
         if (guide) lanes.set(piece.id,guide);
-        const turning = throughLanes(street.name,length,forward,true);
+        const turning = !western && throughLanes(street.name,length,forward,true);
         if (turning) turnLanes.set(piece.id,turning);
         shoulders.set(piece.id, {
+          nameAtEdge: western,
           reach: Math.max(piece.halfWidth, ...edges.flatMap(([, l, r]) => [-l, r])),
           at(m, side) {
             const s = here + (forward ? m : length-m);
@@ -703,6 +723,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (const m of street.crossings) {
       for (let i = 0; i < 7; i++) band(m - 1.45, m + 1.45, i * 0.84 - 2.74, i * 0.84 - 2.3, 'white');
       band(m - 0.88, m + 0.88, 3.38, 4.02, 'tactile', 0.07);
+    }
+    if (street.name==='Charles MacLean Road') {
+      // The stop bar is skew to the centre line at the foot of the hill.
+      band(18.02,18.58,-8.03,-4.16,'white',0,(s,x)=>point(s-.3*(x+4.16),x));
     }
     const bars = street.bars ?? [];
     for (const [m, side] of approach ? bars.concat(approach.bars) : bars) band(m - .24, m + .24, 0, 2.94 * side, 'white');
@@ -939,7 +963,13 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       highwayPole = (e,n,road) => road === id && n > 5052216 && n < 5053350 && e > 630045 && e < 630310;
     }
     if (street.name === 'Highway 104 EB Exit 43 On Ramp') exitRamp(point,band);
-    if (street.name === 'Highway 4') {
+    if (western) {
+      westernTrunk(point,band);
+      // There is one power run between the trunk road and the
+      // parallel street. The second row was standing in traffic.
+      const trunk=pieces[0].id;
+      westPole=(e,n,road)=>road===trunk && e>626352 && e<626503 && n>5054432 && n<5054650;
+    } else if (street.name === 'Highway 4') {
       trunkFour(point,band,arrow);
       stopBar(11.21,-1,-2.42,1.35,trunkJunction);
       for (const m of [1070, 1073, 1096, 1099]) band(m - .09, m + .09, -3, 3, 'white');
@@ -1140,6 +1170,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const route = link?.drivers.get(lines[i].id);
       if (route!==undefined) lines[i] = { ...lines[i], tourRoute:route,
         startDirection:link?.directions.get(lines[i].id) };
+      const continuation=joins.get(lines[i].id);
+      if(continuation!==undefined)lines[i]={...lines[i],railContinuation:continuation};
       const road = lines[i], spans = rails.get(road.id);
       if (!spans) continue;
       const railOffset = { ...road.railOffset }, guardrailRuns = [...(road.guardrailRuns ?? [])];
@@ -1165,6 +1197,6 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     vergeMail(boxes,surveyedRoads,excludes);
   return { barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
-    excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!highwayPole?.(e,n,road),
+    excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),
     bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };
 }

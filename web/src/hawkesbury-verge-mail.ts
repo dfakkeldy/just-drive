@@ -4,6 +4,9 @@
 type Point = readonly [number,number];
 type Box = {x:number;y:number;group:number|null};
 const moves: readonly [road:string, east:number, north:number, original:Point[]][] = [
+  ['Charles MacLean Road', 1.502, -2.054, [[626492.145,5054495.244]]],
+  ['Charles MacLean Road', 1.81, -1.799, [[626477.526,5054516.711]]],
+  ['Charles MacLean Road', 0.397, 0.241, [[626448.646,5054559.639]]],
   ['Davis Drive', -2.91, 4.779, [
     [626573.722,5054603.369], [626573.937,5054602.809], [626574.152,5054602.249],
     [626574.368,5054601.689], [626574.583,5054601.129], [626574.798,5054600.569],

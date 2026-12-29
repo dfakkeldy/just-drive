@@ -51,6 +51,11 @@ export function railPoint(road: Road, along: number, offset = 0): RailPoint {
   while (lo < cum.length - 1 && cum[lo] === cum[lo - 1]) lo++;
   const a = road.pts[lo - 1] ?? road.pts[0], b = road.pts[lo] ?? a, dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
   const t = len ? (station - cum[lo - 1]) / len : 0;
+  const join = road.railContinuation;
+  if (join && (join.start ? station : total-station) < 1e-6) {
+    const end = join.start ? road.pts[0] : road.pts[road.pts.length-1];
+    return {x:end[0]+Math.cos(join.heading)*offset, z:end[1]+Math.sin(join.heading)*offset, heading:join.heading, along};
+  }
   return { x: a[0] + dx * t - (len ? dz / len : 0) * offset, z: a[1] + dz * t + (len ? dx / len : 0) * offset, heading: Math.atan2(dx, -dz), along };
 }
 /** null is a hard break: bridge, access, missing survey. false is a joinable shallow patch. */
