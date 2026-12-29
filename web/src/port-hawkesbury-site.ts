@@ -639,6 +639,16 @@ const setbacks = [
     e:629303.36, n:5051939.55, az:124.0, length:20.25, width:5.61, corner:2, bottom:25.11 },
   { x:629241.35, y:5052058.85, l:21.67, w:5.81, bearing:44.0, kind:'house',
     e:629241.35, n:5052058.85, az:44.0, length:20.41, width:4.83, corner:0, bottom:27.58 },
+  // These two broad roof boxes ran into the flagstaff and fence. Use
+  // the actual narrower walls. Retain the original sites for delivery.
+  { x:629535.25, y:5052903.25, l:16.56, w:14.44, bearing:135, kind:'house',
+    e:629532.62, n:5052899.31, az:131.49, length:13.15, width:9.26, corner:1, bottom:54.63 },
+  { x:629680.93, y:5052867.13, l:14.67, w:8.81, bearing:21, kind:'shed',
+    e:629679.72, n:5052865.18, az:20.8, length:12.16, width:7.35, corner:2, bottom:55.52 },
+  // The tall canopy behind Birchwood reached the surface survey.
+  // Fit the single-storey roof directly below it to the street side.
+  { x:629698.85, y:5053280.23, l:10.9, w:8.12, bearing:56, kind:'house',
+    e:629690.14, n:5053279.18, az:96.84, length:14.12, width:8.7, corner:3, bottom:56.84 },
 ] as const;
 
 function refitRoof(b: Building): Building {

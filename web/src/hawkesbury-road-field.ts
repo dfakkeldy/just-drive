@@ -11,6 +11,7 @@ export type Profile = {
   trackBed?: boolean;
   plain?: boolean;
   plainFrom?: number;
+  refit?: boolean;
 };
 type Segment = {
   x: number; z: number; dx: number; dz: number; len: number;
@@ -134,13 +135,19 @@ export class StreetField implements Site {
     // Leave wheel, tree and junction queries at the measured distances.
     const border = level === undefined || found.profile.trackBed || found.profile.highway
       ? 1.5 : level === 8 ? 3.4 : 4.8;
-    if (dist > half + border || best > (Math.max(-l, r) + border) ** 2) return null;
+    // A relocated road can leave the old 1.9 m gravel shoulder across
+    // a grass island. Reach the old edge plus its shoulder and one
+    // texel diagonal. Clearance queries still stop at the new edge.
+    const outside = dist > half + border || best > (Math.max(-l, r) + border) ** 2;
+    const refit = found.profile.refit && level !== undefined && best < (level === 8 ? 6.35 : 7.75) ** 2;
+    if (outside && !refit) return null;
     // The road texture below the rail overpass can still carry the
     // original road. Keep its driving and display bytes on the railway.
     if (found.profile.trackBed) return { kind:3, half, dist, signedDist, replaceRoad:true };
     const curb = this.drawCurbs && found.profile.curbs.some(([a, b]) => a <= m && m <= b);
     const wornAsphalt = found.profile.wear.some(([a, b]) => a <= m && m <= b);
     return { kind: found.profile.highway ? 1 : 2, half, dist, signedDist, replaceRoad: true,
+      matchBakedOnly: outside, bakedStreetDistance: refit ? Math.sign(found.direction * offset) * Math.sqrt(best) : undefined,
       plainPaint: found.profile.plain || m >= (found.profile.plainFrom ?? Infinity), curb, wornAsphalt };
   }
 }

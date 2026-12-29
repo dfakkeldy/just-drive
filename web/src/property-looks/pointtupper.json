@@ -433,6 +433,18 @@
       "roads": [
         "Unity Drive"
       ]
+    },
+    "cedar-crt": {
+      "label": "Cedar Crt",
+      "roads": [
+        "Cedar Crt"
+      ]
+    },
+    "birchwood-crt": {
+      "label": "Birchwood Crt",
+      "roads": [
+        "Birchwood Crt"
+      ]
     }
   },
   "overrides": {
@@ -8284,14 +8296,22 @@
         629716.69,
         5052950.41
       ],
-      "kind": "shed",
-      "wall": "#c6c9cb",
+      "kind": "house",
+      "wall": "#e3dfd6",
       "roof": "#54585c",
       "trim": "#f0eee7",
       "roofMaterial": "shingle",
-      "entrance": "none",
+      "entrance": "small steps",
       "satelliteDish": false,
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "side": -1,
+        "end": false
+      },
+      "door": "#9a7554"
     },
     "855": {
       "group": "pinecrest-drive",
@@ -8301,16 +8321,23 @@
         5052967.92
       ],
       "kind": "house",
-      "wall": "#f0efea",
+      "wall": "#605754",
       "roof": "#54585c",
       "trim": "#f0eee7",
       "roofMaterial": "shingle",
-      "entrance": "none",
+      "entrance": "front porch",
       "satelliteDish": false,
       "dormer": false,
       "storeys": 1,
       "roofShape": "gable",
-      "windowColumns": 3
+      "windowColumns": 3,
+      "eave": 4.7,
+      "ridge": 6.53,
+      "chimney": false,
+      "front": {
+        "side": -1,
+        "end": false
+      }
     },
     "8": {
       "group": "reeves-street",
@@ -10406,7 +10433,11 @@
       "roofShape": "gable",
       "shutters": true,
       "chimney": true,
-      "windowColumns": 2
+      "windowColumns": 2,
+      "bareEnd": {
+        "side": 1,
+        "wall": "#f0efed"
+      }
     },
     "982": {
       "group": "oak-cres",
@@ -10449,8 +10480,8 @@
         629751.73,
         5053236.13
       ],
-      "wall": "#b3b7a6",
-      "roof": "#a2a39c",
+      "wall": "#686b63",
+      "roof": "#80796d",
       "trim": "#edeee3",
       "roofShape": "gable",
       "chimney": true,
@@ -10461,7 +10492,11 @@
         "offset": 5.4,
         "width": 3.1
       },
-      "windowColumns": 4
+      "windowColumns": 2,
+      "storeys": 2,
+      "eave": 5.87,
+      "ridge": 7.35,
+      "door": "#ebeae7"
     },
     "984": {
       "group": "oak-cres",
@@ -11060,7 +11095,13 @@
         "side": 1,
         "wall": "#757b77"
       },
-      "windowColumns": 2
+      "windowColumns": 5,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "door": "#eae9ec",
+      "entrance": "small steps"
     },
     "1040": {
       "group": "oak-cres",
@@ -11097,7 +11138,13 @@
         "side": -1,
         "wall": "#bcb6a3"
       },
-      "windowColumns": 2
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "door": "#e7e8e5",
+      "entrance": "small steps"
     },
     "1041": {
       "group": "oak-cres",
@@ -11388,7 +11435,14 @@
       "chimney": true,
       "roofShape": "gable",
       "roofMaterial": "metal",
-      "windowColumns": 2
+      "windowColumns": 2,
+      "front": {
+        "side": 1,
+        "end": false
+      },
+      "entrance": "small steps",
+      "door": "#f0efea",
+      "shutters": true
     },
     "918": {
       "group": "tamarac-drive",
@@ -23660,6 +23714,1557 @@
       "windowColumns": 3,
       "satelliteDish": false,
       "entrance": "none"
+    },
+    "868": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629635.39,
+        5052853.13
+      ],
+      "kind": "house",
+      "wall": "#e8e5df",
+      "roof": "#615a53",
+      "trim": "#f1efe8",
+      "door": "#4c5753",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "none"
+    },
+    "869": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629619.7,
+        5052858.43
+      ],
+      "kind": "house",
+      "wall": "#dac999",
+      "roof": "#77654f",
+      "trim": "#eceae2",
+      "door": "#cec8b3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "870": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629602.54,
+        5052866.88
+      ],
+      "kind": "house",
+      "wall": "#92938f",
+      "roof": "#777674",
+      "trim": "#f4efe7",
+      "door": "#f3f1ed",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "871": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629633.8,
+        5052894.81
+      ],
+      "kind": "house",
+      "wall": "#8d9398",
+      "roof": "#696a6a",
+      "trim": "#eaeae7",
+      "door": "#604532",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck"
+    },
+    "872": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629616.59,
+        5052903.32
+      ],
+      "kind": "house",
+      "wall": "#b7b9ae",
+      "roof": "#626462",
+      "trim": "#eeede8",
+      "door": "#e4e3da",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck"
+    },
+    "873": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629585.72,
+        5052871.9
+      ],
+      "kind": "house",
+      "wall": "#716959",
+      "roof": "#3d454b",
+      "trim": "#f4f2ed",
+      "door": "#4d4a43",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch"
+    },
+    "874": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629596.8,
+        5052909.35
+      ],
+      "kind": "house",
+      "wall": "#deddd8",
+      "roof": "#6e6b61",
+      "trim": "#f6f5ef",
+      "door": "#736356",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 4,
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck"
+    },
+    "875": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629566.71,
+        5052878.92
+      ],
+      "kind": "house",
+      "wall": "#c4c8c8",
+      "roof": "#636768",
+      "trim": "#efefe7",
+      "door": "#f1eee6",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "windowColumns": 3,
+      "entrance": "none"
+    },
+    "876": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629576.37,
+        5052924.78
+      ],
+      "kind": "house",
+      "wall": "#e1e1da",
+      "roof": "#7a6a57",
+      "trim": "#f0f0ec",
+      "door": "#74604c",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 2,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "877": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629558.09,
+        5052930.27
+      ],
+      "kind": "house",
+      "wall": "#a6a3a3",
+      "roof": "#505050",
+      "trim": "#edece8",
+      "door": "#efefee",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "878": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629549.15,
+        5052888.59
+      ],
+      "kind": "house",
+      "wall": "#c0c5bf",
+      "roof": "#555b5e",
+      "trim": "#edece7",
+      "door": "#dcd7d0",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3,
+      "entrance": "none"
+    },
+    "879": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629535.25,
+        5052903.25
+      ],
+      "kind": "house",
+      "wall": "#706f5d",
+      "roof": "#53585b",
+      "trim": "#f1efe8",
+      "door": "#eeece5",
+      "roofShape": "hip",
+      "roofMaterial": "metal",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "880": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629548.66,
+        5052946.38
+      ],
+      "kind": "house",
+      "wall": "#944f43",
+      "roof": "#69635d",
+      "trim": "#eee7da",
+      "door": "#e5e3db",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "889": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629536.81,
+        5052961.14
+      ],
+      "kind": "house",
+      "wall": "#c1bfb8",
+      "roof": "#555856",
+      "trim": "#ebeae6",
+      "door": "#614e41",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "890": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629527.46,
+        5052973.27
+      ],
+      "kind": "house",
+      "wall": "#636c7b",
+      "roof": "#74777c",
+      "trim": "#e8e7df",
+      "door": "#403e49",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "891": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629516.91,
+        5052990.65
+      ],
+      "kind": "house",
+      "wall": "#4e525c",
+      "roof": "#666a6d",
+      "trim": "#dcdcd5",
+      "door": "#776454",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "892": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629506.13,
+        5053008.07
+      ],
+      "kind": "house",
+      "wall": "#eeeae4",
+      "roof": "#71675f",
+      "trim": "#e3e1da",
+      "door": "#e1e0d4",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "893": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629523.97,
+        5052916.64
+      ],
+      "kind": "house",
+      "wall": "#c7cace",
+      "roof": "#676e74",
+      "trim": "#f2eee6",
+      "door": "#eeeeeb",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "894": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629511.81,
+        5052931.43
+      ],
+      "kind": "house",
+      "wall": "#ecebe7",
+      "roof": "#4d555e",
+      "trim": "#f6f4ee",
+      "door": "#ebebeb",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "895": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629498.54,
+        5052944.79
+      ],
+      "kind": "house",
+      "wall": "#e4e6e4",
+      "roof": "#424a54",
+      "trim": "#f7f6ef",
+      "door": "#e1e4e2",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "896": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629490.73,
+        5052960.51
+      ],
+      "kind": "house",
+      "wall": "#e4e4de",
+      "roof": "#576267",
+      "trim": "#f0efee",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "897": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629477.2,
+        5052974.53
+      ],
+      "kind": "house",
+      "wall": "#ac5e4b",
+      "roof": "#836850",
+      "trim": "#ebe9df",
+      "door": "#f3efe3",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "898": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629468.44,
+        5052991.48
+      ],
+      "kind": "house",
+      "wall": "#e3e4e2",
+      "roof": "#828282",
+      "trim": "#eae9e4",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "899": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629463.78,
+        5053011.73
+      ],
+      "kind": "house",
+      "wall": "#f0eddb",
+      "roof": "#7c6351",
+      "trim": "#e9e6df",
+      "door": "#eeeae2",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3,
+      "entrance": "none"
+    },
+    "900": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629477.44,
+        5053032.83
+      ],
+      "kind": "house",
+      "wall": "#d0d3d2",
+      "roof": "#7f7a71",
+      "trim": "#eeeeea",
+      "door": "#b1a695",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "901": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629490.04,
+        5053047.41
+      ],
+      "kind": "house",
+      "wall": "#e7e8e4",
+      "roof": "#7d8488",
+      "trim": "#f6f5ef",
+      "door": "#5b5a4e",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "902": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629530.79,
+        5053029.95
+      ],
+      "kind": "house",
+      "wall": "#b8bec1",
+      "roof": "#70777d",
+      "trim": "#e9e9e6",
+      "door": "#534643",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "eave": 4.53,
+      "ridge": 6.21,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "chimney": true
+    },
+    "903": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629504.14,
+        5053056.98
+      ],
+      "kind": "house",
+      "wall": "#ecebe5",
+      "roof": "#888d8c",
+      "trim": "#f0eee9",
+      "door": "#747957",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "904": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629519.21,
+        5053068.45
+      ],
+      "kind": "house",
+      "wall": "#e5e4de",
+      "roof": "#858882",
+      "trim": "#efece5",
+      "door": "#68635f",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "923": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629535.48,
+        5053081.41
+      ],
+      "kind": "house",
+      "wall": "#dedddb",
+      "roof": "#777770",
+      "trim": "#e9e8dd",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "924": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629547.53,
+        5053089.88
+      ],
+      "kind": "house",
+      "wall": "#d7d6cd",
+      "roof": "#686e72",
+      "trim": "#f0efed",
+      "door": "#484c49",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "925": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629564.13,
+        5053101.59
+      ],
+      "kind": "house",
+      "wall": "#eeeee9",
+      "roof": "#6e7176",
+      "trim": "#e6e3df",
+      "door": "#6e6459",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "907": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629564.93,
+        5053049.92
+      ],
+      "kind": "house",
+      "wall": "#e7e3dc",
+      "roof": "#6f7370",
+      "trim": "#efefe9",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "bareEnd": {
+        "side": -1,
+        "wall": "#e7e3dc"
+      },
+      "entrance": "small steps",
+      "front": {
+        "side": 1,
+        "end": false
+      },
+      "windowColumns": 3,
+      "door": "#674741",
+      "chimney": true
+    },
+    "908": {
+      "group": "hemlock-drive",
+      "road": "Hemlock Drive",
+      "at": [
+        629588.73,
+        5053069.78
+      ],
+      "kind": "house",
+      "wall": "#9a988f",
+      "roof": "#656366",
+      "trim": "#efeee7",
+      "door": "#9d7253",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "857": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629685.13,
+        5052974.21
+      ],
+      "kind": "house",
+      "wall": "#b3ab99",
+      "roof": "#69645b",
+      "trim": "#eeece6",
+      "door": "#807363",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.93,
+      "ridge": 5.72,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "858": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629674.13,
+        5052957.94
+      ],
+      "kind": "house",
+      "wall": "#c4c1b8",
+      "roof": "#74797e",
+      "trim": "#eeede9",
+      "door": "#ac976f",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "860": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629707.14,
+        5052936.13
+      ],
+      "kind": "house",
+      "wall": "#e5e5e0",
+      "roof": "#858687",
+      "trim": "#eeeae4",
+      "door": "#e3dfda",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "861": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629700.34,
+        5052918.27
+      ],
+      "kind": "house",
+      "wall": "#dfe2e3",
+      "roof": "#939291",
+      "trim": "#edefee",
+      "door": "#f3f1e7",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "862": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629666.83,
+        5052937.05
+      ],
+      "kind": "house",
+      "wall": "#dbdbd9",
+      "roof": "#82878b",
+      "trim": "#edeee8",
+      "door": "#9d8971",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "863": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629695.41,
+        5052899.77
+      ],
+      "kind": "house",
+      "wall": "#aea697",
+      "roof": "#78756a",
+      "trim": "#f4f2e8",
+      "door": "#995e42",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "864": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629660.22,
+        5052915.84
+      ],
+      "kind": "house",
+      "wall": "#e8e7e2",
+      "roof": "#6e6e69",
+      "trim": "#eeece6",
+      "door": "#e9e4da",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "865": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629653.52,
+        5052887.84
+      ],
+      "kind": "house",
+      "wall": "#e9e8e4",
+      "roof": "#95989a",
+      "trim": "#eeeae5",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "eave": 2.98,
+      "ridge": 4.68,
+      "windowColumns": 3,
+      "entrance": "none"
+    },
+    "866": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629688.13,
+        5052883.61
+      ],
+      "kind": "house",
+      "wall": "#737e91",
+      "roof": "#5d656a",
+      "trim": "#eeede8",
+      "door": "#eeebe0",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "eave": 5.06,
+      "ridge": 6.44,
+      "storeys": 2,
+      "windowColumns": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "867": {
+      "group": "pinecrest-drive",
+      "road": "Pinecrest Drive",
+      "at": [
+        629680.93,
+        5052867.13
+      ],
+      "kind": "house",
+      "wall": "#e7e7e4",
+      "roof": "#626766",
+      "trim": "#f3f1e9",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "entrance": "none"
+    },
+    "881": {
+      "group": "cedar-crt",
+      "road": "Cedar Crt",
+      "at": [
+        629585.99,
+        5052955.98
+      ],
+      "kind": "house",
+      "wall": "#dad5ce",
+      "roof": "#896f59",
+      "trim": "#e9e4d9",
+      "door": "#7a6347",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps",
+      "windowColumns": 4,
+      "chimney": true
+    },
+    "882": {
+      "group": "cedar-crt",
+      "road": "Cedar Crt",
+      "at": [
+        629611.12,
+        5052941.81
+      ],
+      "kind": "house",
+      "wall": "#c8c7b9",
+      "roof": "#59656b",
+      "trim": "#f1eee8",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "windowColumns": 3
+    },
+    "883": {
+      "group": "cedar-crt",
+      "road": "Cedar Crt",
+      "at": [
+        629632.5,
+        5052942.52
+      ],
+      "kind": "house",
+      "wall": "#c3ccca",
+      "roof": "#6c777e",
+      "trim": "#e8ebe6",
+      "door": "#294e44",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "chimney": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "884": {
+      "group": "cedar-crt",
+      "road": "Cedar Crt",
+      "at": [
+        629639.57,
+        5052963.43
+      ],
+      "kind": "house",
+      "wall": "#c6b9ae",
+      "roof": "#817f7a",
+      "trim": "#eeefeb",
+      "door": "#ebebe4",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "885": {
+      "group": "cedar-crt",
+      "road": "Cedar Crt",
+      "at": [
+        629646.76,
+        5052983.7
+      ],
+      "kind": "house",
+      "wall": "#dad5cb",
+      "roof": "#6e6962",
+      "trim": "#f6f4ef",
+      "door": "#5e4840",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "front porch"
+    },
+    "886": {
+      "group": "cedar-crt",
+      "road": "Cedar Crt",
+      "at": [
+        629635.31,
+        5052999.69
+      ],
+      "kind": "house",
+      "wall": "#eae8e2",
+      "roof": "#53575a",
+      "trim": "#efeeeb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "chimney": true,
+      "windowColumns": 3
+    },
+    "887": {
+      "group": "cedar-crt",
+      "road": "Cedar Crt",
+      "at": [
+        629619.7,
+        5053018.3
+      ],
+      "kind": "house",
+      "wall": "#e8e6df",
+      "roof": "#595d62",
+      "trim": "#f0f0ec",
+      "door": "#f0efea",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "905": {
+      "group": "cedar-crt",
+      "road": "Cedar Crt",
+      "at": [
+        629547.0,
+        5053017.33
+      ],
+      "kind": "house",
+      "wall": "#a3a094",
+      "roof": "#575f68",
+      "trim": "#f0efe8",
+      "door": "#eae8e4",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "906": {
+      "group": "cedar-crt",
+      "road": "Cedar Crt",
+      "at": [
+        629574.25,
+        5053036.75
+      ],
+      "kind": "house",
+      "wall": "#e5e5e0",
+      "roof": "#667075",
+      "trim": "#eeeee7",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "eave": 4.18,
+      "ridge": 5.71,
+      "windowColumns": 2,
+      "entrance": "none"
+    },
+    "888": {
+      "group": "cedar-crt",
+      "road": "Cedar Crt",
+      "at": [
+        629556.06,
+        5052997.19
+      ],
+      "kind": "house",
+      "wall": "#d1d5d5",
+      "roof": "#575b5d",
+      "trim": "#eae9e1",
+      "door": "#e6e5db",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "1021": {
+      "group": "elm-crt",
+      "road": "Elm Crt",
+      "at": [
+        629683.76,
+        5053373.97
+      ],
+      "kind": "house",
+      "wall": "#e4e1d8",
+      "roof": "#a4a290",
+      "trim": "#e7e1da",
+      "door": "#ededeb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "skirting": true,
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "1020": {
+      "group": "elm-crt",
+      "road": "Elm Crt",
+      "at": [
+        629701.54,
+        5053392.5
+      ],
+      "kind": "house",
+      "wall": "#e7e7e0",
+      "roof": "#71726f",
+      "trim": "#e9ebe4",
+      "door": "#b0b4a3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1019": {
+      "group": "elm-crt",
+      "road": "Elm Crt",
+      "at": [
+        629726.69,
+        5053389.47
+      ],
+      "kind": "house",
+      "wall": "#ccc8ba",
+      "roof": "#777b76",
+      "trim": "#f0eee5",
+      "door": "#626655",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck"
+    },
+    "1018": {
+      "group": "elm-crt",
+      "road": "Elm Crt",
+      "at": [
+        629735.43,
+        5053369.34
+      ],
+      "kind": "house",
+      "wall": "#e7e6e2",
+      "roof": "#777472",
+      "trim": "#eeefe8",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1017": {
+      "group": "elm-crt",
+      "road": "Elm Crt",
+      "at": [
+        629751.64,
+        5053359.27
+      ],
+      "kind": "house",
+      "wall": "#ebebe5",
+      "roof": "#666863",
+      "trim": "#f2f0ec",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3
+    },
+    "987": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629705.86,
+        5053228.79
+      ],
+      "kind": "house",
+      "wall": "#eeeee9",
+      "roof": "#585858",
+      "trim": "#f4f2e8",
+      "door": "#ebeae3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "988": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629737.43,
+        5053251.51
+      ],
+      "kind": "house",
+      "wall": "#979194",
+      "roof": "#777977",
+      "trim": "#f3efec",
+      "door": "#eeedec",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "989": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629727.18,
+        5053267.68
+      ],
+      "kind": "house",
+      "wall": "#d9dbd7",
+      "roof": "#626563",
+      "trim": "#ededec",
+      "door": "#713c38",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck"
+    },
+    "990": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629711.0,
+        5053276.54
+      ],
+      "kind": "house",
+      "wall": "#e7e2d7",
+      "roof": "#6b6963",
+      "trim": "#ebebe7",
+      "door": "#efefe9",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 2,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "991": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629698.85,
+        5053280.23
+      ],
+      "kind": "house",
+      "wall": "#e6e6e2",
+      "roof": "#929598",
+      "trim": "#f1efe9",
+      "door": "#d7d4cb",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "eave": 3.13,
+      "ridge": 4.81,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "992": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629677.7,
+        5053283.49
+      ],
+      "kind": "house",
+      "wall": "#a3a58f",
+      "roof": "#4d5751",
+      "trim": "#efeee7",
+      "door": "#a56d62",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.14,
+      "ridge": 4.81,
+      "windowColumns": 2,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "1001": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629670.34,
+        5053236.4
+      ],
+      "kind": "house",
+      "wall": "#c8c7c2",
+      "roof": "#696c6a",
+      "trim": "#dededb",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 2
+    },
+    "1000": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629649.4,
+        5053237.87
+      ],
+      "kind": "house",
+      "wall": "#d4dce0",
+      "roof": "#676259",
+      "trim": "#e9e7dc",
+      "door": "#dbe2e3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "deck"
+    },
+    "999": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629629.72,
+        5053240.5
+      ],
+      "kind": "house",
+      "wall": "#e4e2dd",
+      "roof": "#676661",
+      "trim": "#f0eee7",
+      "door": "#e5dfd6",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "small steps"
+    },
+    "998": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629595.23,
+        5053262.32
+      ],
+      "kind": "house",
+      "wall": "#bcb9ae",
+      "roof": "#696862",
+      "trim": "#efede9",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "windowColumns": 3
+    },
+    "997": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629581.35,
+        5053276.91
+      ],
+      "kind": "house",
+      "wall": "#e2e0d8",
+      "roof": "#6a6b65",
+      "trim": "#eeeae3",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3
+    },
+    "996": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629602.5,
+        5053311.81
+      ],
+      "kind": "house",
+      "wall": "#92938c",
+      "roof": "#66696a",
+      "trim": "#f1f0e8",
+      "door": "#e5e5df",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "995": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629626.71,
+        5053322.76
+      ],
+      "kind": "house",
+      "wall": "#b9c4b1",
+      "roof": "#67686a",
+      "trim": "#efece3",
+      "door": "#ebeae1",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
+    },
+    "994": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629642.25,
+        5053304.92
+      ],
+      "kind": "house",
+      "wall": "#534a44",
+      "roof": "#565550",
+      "trim": "#f3f1e7",
+      "door": "#903d31",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "shutters": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "front porch"
+    },
+    "993": {
+      "group": "birchwood-crt",
+      "road": "Birchwood Crt",
+      "at": [
+        629655.97,
+        5053287.53
+      ],
+      "kind": "house",
+      "wall": "#777d7d",
+      "roof": "#73716a",
+      "trim": "#eeece7",
+      "door": "#e3e2df",
+      "roofShape": "hip",
+      "roofMaterial": "shingle",
+      "chimney": true,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "small steps"
     }
   }
 }

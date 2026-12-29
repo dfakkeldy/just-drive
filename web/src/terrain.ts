@@ -208,6 +208,10 @@ export interface SiteSurface {
   /** A town curb ends the asphalt without a gravel shoulder. Only affects the drawn road. */
   curb?: boolean;
   wornAsphalt?: boolean;
+  /** Signed distance to the former six-metre residential street, before shifting its centre. */
+  bakedStreetDistance?: number;
+  /** Beyond the new edge and shoulder, touch only samples of the old street. */
+  matchBakedOnly?: boolean;
   gravelDrive?: boolean;
   /** Reclassify a mapped gravel sample without moving the centre line or changing its width. */
   paveGravel?: boolean;
@@ -320,8 +324,14 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
       // Leave overpasses and the through road intact. At the edge of a wider
       // street, keep side streets connected right up to the new asphalt.
       if ((flags & 16) || (existing === 1 && f.kind !== 1)) return;
-      if (existing && existing <= 4 && f.dist >= f.half - .4 &&
-          Math.abs(road[k] - zero) * dScale < road[k + 1] * wScale) return;
+      if (f.matchBakedOnly || (existing && existing <= 4 && f.dist >= f.half - .4 &&
+          Math.abs(road[k] - zero) * dScale < road[k + 1] * wScale)) {
+        // Retire only our old asphalt and shoulder. Other widths, flags or signed
+        // distances indicate a connecting street or a previous site edit.
+        const distance = f.bakedStreetDistance;
+        if (distance === undefined || flags !== 2 || road[k + 1] !== Math.round(3 / wScale) ||
+            Math.abs((road[k] - zero) * dScale - distance) > dScale * .501) return;
+      }
     }
     // Later street or site samples may replace a curb at a junction.
     const index = (road.byteOffset + k) >> 2;
