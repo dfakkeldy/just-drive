@@ -101,3 +101,77 @@ export function cornerBoards(village: readonly [number,number], paint: PaintShap
       points:[x,y,y,x],heights:[-.15,-.15,height,height],tint,colour:'white'});
   }
 }
+
+/** The flagstaff, roadside hoop, chain-link return and hydrant sit behind
+ * the kerbs. Their supports join the same collisions as the garden walls. */
+export function estateDetails(street:string,point:Projection,village:readonly [number,number],
+    paint:PaintShape[],solids:Solid[],low:boolean) {
+  type Tone=NonNullable<PaintShape['tint']>;
+  const iron:Tone=[.045,.044,.045],red:Tone=[.54,.054,.036],silver:Tone=[.43,.44,.45],white:Tone=[.76,.76,.71];
+  const mark=(q:Point[],heights:number[],tint:Tone)=>{
+    for(const flip of [false,true])paint.push({street:street+' fixtures',baseEnd:407,station:128,colour:'white',
+      points:flip ? [...q].reverse() : q,heights:flip ? [...heights].reverse() : heights,tint});
+  };
+  const panel=(a:Point,b:Point,y:number,top:number,c:Tone,drop=0)=>
+    mark([a,b,b,a],[y,y+drop,top+drop,top],c);
+  function post([e,n]:Point,r:number,h:number,c:Tone) {
+    const corners:Point[]=[[e-r,n-r],[e+r,n-r],[e+r,n+r],[e-r,n+r]];
+    for(let i=0;i<4;i++)panel(corners[i],corners[(i+1)%4],-.21,h,c);
+    solids.push({x:e-village[0],z:village[1]-n,heading:0,half:r,halfWidth:r});
+  }
+  if(street==='Pinecrest Drive'){
+    const hydrant=point(147.75,7.09);
+    post(hydrant,.135,.73,red);
+    const valve=(x:number):Point=>[hydrant[0]+x,hydrant[1]];
+    panel(valve(-.21),valve(.21),.53,.66,silver);
+    panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
+    // Black privacy mesh across the side lot and along the drive.
+    const corner=point(145.47,-5.42);
+    for(const b of [point(145.31,-19.57),point(154.2,-5.55)]) {
+      const [x,n]=corner,dx=b[0]-x,dy=b[1]-n,d=Math.hypot(dx,dy);
+      panel(corner,b,.02,1.42,iron);panel(corner,b,1.42,1.46,silver);
+      solids.push({x:x+dx/2-village[0],z:village[1]-n-dy/2,heading:Math.atan2(dx,dy),half:d/2,halfWidth:.046});
+      if(!low)for(let i=.07;i<d;i+=2.54){
+        const e=x+i*dx/d,q=n+i*dy/d;
+        panel([e-.044,q+.06],[e+.044,q-.06],-.05,1.56,silver);
+      }
+    }
+    return;
+  }
+  const staff=point(128.51,-9.92);
+  post(staff,.063,6.82,silver);
+  const fly=(x:number):Point=>[staff[0]+x*.78,staff[1]-x*.63];
+  // The upper flag has red ends and a maple leaf. The lower one
+  // carries blue diagonals. Follow the slope of the hanging fabric.
+  const flag=(a:number,b:number,y:number,t:number,c:Tone,z=0,drop=-.51)=>{
+    for(const face of z===0?[0]:[-1,1]){
+      const at=(x:number):Point=>[fly(x)[0]+face*z,fly(x)[1]+face*z];
+      panel(at(a),at(b),y-.51*a,y+t-.51*a,c,(b-a)*drop);
+    }
+  };
+  flag(0,.38,5.87,.79,red);flag(.38,1.14,5.87,.79,white);flag(1.14,1.52,5.87,.79,red);
+  flag(.727,.798,5.95,.59,red,.018);
+  for(const side of [-1,1]) {
+    flag(.76+side*.032,.76+side*.161,6.1,.31,red,.018,.27*side-.51);
+    flag(.76+side*.157,.76+side*.29,6.12,.22,red,.018,.86*side-.51);
+  }
+  const blue:Tone=[.038,.137,.58];
+  flag(0,1.52,4.86,.79,white);
+  flag(.02,1.5,4.86,.12,blue,.018,-.062);
+  flag(.02,1.5,5.53,.12,blue,.018,-.958);
+  flag(.69,.83,5.15,.21,[.86,.58,.073],.033);
+
+  // A portable net facing the street, short of the driveway.
+  const hoop=(u:number,z=0)=>point(201.83+u,-6.67+z);
+  post(hoop(0),.067,3.36,iron);
+  panel(hoop(-.66,.12),hoop(.66,.12),2.77,3.68,[.63,.58,.48]);
+  for(const side of [-1,1])panel(hoop(side*.244-.012,.14),hoop(side*.244+.012,.14),3.047,3.339,iron);
+  for(const y of [3.046,3.339])panel(hoop(-.252,.14),hoop(.252,.14),y,y+.021,iron);
+  const count=low?6:12;
+  for(let i=0;i<count;i++){
+    const rim=(j:number)=>hoop(.231*Math.sin(j*2*Math.PI/count),.344+.231*Math.cos(j*2*Math.PI/count));
+    const a=rim(i),b=rim(i+1);
+    panel(a,b,2.97,3.016,red);
+    if(!low && i%2===0)panel(a,[a[0]+.016,a[1]+.015],2.62,2.97,white);
+  }
+}

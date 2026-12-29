@@ -23,10 +23,11 @@ const surveyStreets=[...regularStreets,...courts];
 import { hiramFronts } from '../web/src/hawkesbury-shopfronts.ts';
 import { townStreets } from '../web/src/hawkesbury-streets.ts';
 import { edgesAt, StreetField } from '../web/src/hawkesbury-road-field.ts';
-import { paintSiteSurface, drawnRoadBytes } from '../web/src/terrain.ts';
+import { terrainPixels } from '../web/src/terrain-png.ts';
+import { paintSiteSurface, drawnRoadBytes, Terrain } from '../web/src/terrain.ts';
 import { TERRAIN_FRAG } from '../web/src/shaders.ts';
 import { pavedGroundShader } from '../web/src/paved-shader.ts';
-import { buildTourGraph, TourPlanner, projectOnEdge } from '../web/src/tour-rules.ts';
+import { buildTourGraph, TourPlanner, projectOnEdge, tourLaneOffset } from '../web/src/tour-rules.ts';
 import { railOffset, railPoint } from '../web/src/guardrail-rules.ts';
 import { BIKE_SPEC } from '../web/src/bike.ts';
 import { roofHeights } from '../web/src/drone.ts';
@@ -717,6 +718,70 @@ for (const low of [true, false]) {
   assert.equal(test((x,z)=>x%3===0?0:.13),36,'retain each crest');
   assert.equal(test((x,z)=>z<0?0:x%3===0?.2:.04),36,'inspect the opposite edge');
   assert.equal(test(()=>0,3),18,'unchanged low detail spacing');
+}
+
+// Apply the installed road bytes in the same order as the tile builder, then
+// use the game's bilinear tyre query. Raw geometry alone misses old pavement.
+async function checkCourtPavement(land,manifest,field,roads,lamps,level) {
+  const {origin,village,roads:{encoding:enc}}=manifest;
+  const [e,n]=village, dx=e-origin[0],dz=origin[1]-n;
+  const spacing=2**(8-level),size=256*spacing,blank=new Float32Array(257*257);
+  const id=(x,z)=>Math.floor((dx+x)/size)+'_'+Math.floor((dz+z)/size);
+  const tiles=new Map(), oldWindow=globalThis.window;
+  try {
+    globalThis.window={DecompressionStream};
+    for(const road of roads)for(const [east,north] of road.pts)for(const a of [-10,10])for(const b of [-10,10]) {
+      const key=id(east-e+a,n-north+b);
+      if(tiles.has(key))continue;
+      const [i,j]=key.split('_').map(Number),x0=i*size-dx,z0=j*size-dz;
+      const bytes=readFileSync(land+'/'+level+'/'+key+'.r.png');
+      const road=await terrainPixels(new Blob([bytes]));
+      for(let v=0;v<=256;v++)for(let u=0;u<=256;u++) {
+        const surface=field.surface(x0+u*spacing,z0+v*spacing,0,level);
+        if(surface)paintSiteSurface(road,4*(v*257+u),surface,enc.zero,enc.distance,enc.halfWidth);
+      }
+      tiles.set(key,{level,x0,z0,size,road,ground:blank,canopy:blank});
+    }
+  } finally {
+    if(oldWindow===undefined)delete globalThis.window;
+    else globalThis.window=oldWindow;
+  }
+  const query={manifest,zero:enc.zero,find:(x,z)=>tiles.get(id(x,z)),surveying:true,
+    waterLevelAt:()=>null,withDeck:(_x,_z,g)=>g,groundClassAt:()=>0};
+  function clearance(east,north) {
+    const surface=Terrain.prototype.surfaceAt.call(query,east-e,n-north);
+    assert.equal(surface.kind,2,'residential street sample at '+[east,north]);
+    return surface.halfWidth-surface.roadDist;
+  }
+  for(const {pts,halfWidth,name} of roads) {
+    const lane=tourLaneOffset(halfWidth,CAR_SPEC.halfWidth),track=CAR_SPEC.track/2;
+    for(let j=1;j<pts.length;j++) {
+      const [x,y]=pts[j-1],u=pts[j][0]-x,v=pts[j][1]-y,len=Math.hypot(u,v);
+      for(let i=0;i<=32;i++)for(const d of [0,lane-track,lane+track,track-lane,-lane-track]) {
+        const gap=clearance(x+u*i/32+d*v/len,y+v*i/32-d*u/len);
+        assert.ok(gap>.38,name+' level '+level+' wheel clearance '+gap);
+      }
+    }
+  }
+  for(const p of lamps)assert.ok(clearance(p.east,p.north)<-.58,'lamp on asphalt '+JSON.stringify(p));
+  assert.ok(clearance(629612,5053286)<-1.1,'Birchwood island');
+  assert.ok(clearance(629711,5053354)<-1.1,'Elm island');
+  assert.ok(clearance(629614,5053282)<-4,'no old gravel shoulder through the grass');
+  const shoulder=field.surface(629614-e,n-5053282,0,level);
+  assert.ok(shoulder.matchBakedOnly);
+  for(const rgba of [[169,60,3,255],[169,63,2,255],[168,60,2,255],[169,60,18,255],[255,0,0,255]]) {
+    const bytes=new Uint8ClampedArray(rgba);
+    paintSiteSurface(bytes,0,shoulder,enc.zero,enc.distance,enc.halfWidth);
+    assert.deepEqual([...bytes],rgba);
+  }
+  const shifted=field.surface(629612-e,n-5053286,0,level);
+  // Even at an exact match, retain bridge, highway, gravel, other
+  // width and unrelated or oppositely signed street samples.
+  for(const rgba of [[132,60,18,255],[132,60,1,255],[132,60,3,255],[132,58,2,255],[124,60,2,255]]) {
+    const bytes=new Uint8ClampedArray(rgba);
+    paintSiteSurface(bytes,0,shifted,enc.zero,enc.distance,enc.halfWidth);
+    assert.deepEqual([...bytes],rgba);
+  }
 }
 
 const land = 'data/baked/areas/pointtupper';
@@ -1661,6 +1726,54 @@ if (existsSync(land + '/roads.json')) {
     for (const road of roadLines.filter(r => kit.replacedWalks.has(r.id))) {
       assert.ok(road.halfWidth >= 7.4 && !road.taper);
     }
+    // The two ends of a court loop coincide, but its island is not
+    // symmetric. Verify both input directions and both traffic lanes.
+    const eastIds=new Set([7,8,15,16,36,37,64,179]);
+    const suburb=data.roads.filter(r=>eastIds.has(r.id));
+    assert.equal(suburb.length,eastIds.size);
+    const directions=new Map();
+    for(const reverse of [false,true]) {
+      const input=suburb.map(r=>({...r,pts:reverse ? [...r.pts].reverse() : r.pts}));
+      const fitted=townStreets(input,village,low,origin);
+      const roads=input.slice();fitted.applyToRoads(roads);
+      assert.deepEqual(fitted.buriedServices,eastIds);
+      assert.equal(fitted.lamps.length,22);
+      if(!reverse)for(const level of [7,8]) {
+        await checkCourtPavement(land,load('manifest'),kit.streetFinish,roads,fitted.lamps,level);
+      }
+      for(const patch of fitted.surfaces.filter(s=>s.lift===.06)) {
+        const [e,n]=patch.points.reduce(([u,v],[x,y])=>[u+x/4,v+y/4],[0,0]);
+        const f=kit.streetFinish.surface(e-village[0],village[1]-n);
+        assert.ok(!f || f.half-f.dist<.23,patch.street+' curb across lane at '+patch.station);
+      }
+      assert.equal(fitted.signs.filter(s=>s.road==='Elm Crt' && s.kind==='yield').length,1);
+      const bicycle=fitted.signs.filter(s=>s.road==='Pinecrest Drive' && s.kind==='warning');
+      assert.deepEqual(bicycle.map(s=>[s.symbol,s.plaque]),[['cycle-crossing','CROSSING'],['share-road','NEW']]);
+      for(const [i,road] of roads.entries()) {
+        const pts=road.pts;
+        assert.deepEqual([pts[0],pts.at(-1)],[input[i].pts[0],input[i].pts.at(-1)]);
+        if(reverse)assert.deepEqual([...pts].reverse(),directions.get(road.id));
+        else directions.set(road.id,pts);
+        for(let j=1;j<pts.length;j++){
+          const [x,y]=pts[j-1],[u,v]=pts[j],len=Math.hypot(u-x,v-y);
+          assert.ok(len>.1,'traffic segment collapsed');
+        }
+      }
+    }
+    const changedLoops=suburb.filter(r=>[7,16,37].includes(r.id)).map(r=>{
+      const [e,n]=r.pts[7];
+      return {...r,pts:r.pts.with(7,[e+.26,n])};
+    });
+    const extended=changedLoops.map(({id})=>{
+      const road=suburb.find(r=>r.id===id);
+      const [x,y]=road.pts.at(-1);
+      return {...road,pts:[...road.pts,[x+.42,y]]};
+    });
+    assert.equal(townStreets(extended,village,low,origin).buriedServices.size,0,'reject an additional segment');
+    const stale=townStreets(changedLoops,village,low,origin);
+    assert.equal(stale.buriedServices.size,0,'preserve changed loops');
+    const raw=changedLoops.slice();stale.applyToRoads(raw);
+    assert.deepEqual(raw,changedLoops);
     const oak = roadLines.find(p => p.name === 'Oak Cres' && kit.buriedServices.has(p.id));
     assert.ok(oak && oak.halfWidth > 4, 'Oak Crescent and its split property lights');
     const tam = roadLines.find(p => p.name === 'Tamarac Drive' && kit.buriedServices.has(p.id));
@@ -1727,6 +1840,8 @@ if (existsSync(land + '/roads.json')) {
     }
     assert.equal(kit.surfaces.filter(q=>q.street==='Fire station mast').length,28);
     assert.ok(kit.walls.some(w=>Math.hypot(w.x+village[0]-627927.4,village[1]-w.z-5052803.28)<.01));
+    assert.equal(kit.surfaces.filter(q=>q.street==='Hemlock Drive fixtures').length,low?78:102);
+    assert.equal(kit.surfaces.filter(q=>q.street==='Pinecrest Drive fixtures').length,low?20:40);
     const barrierSides=kit.surfaces.filter(q=>q.street==='Paint Street' && q.station===284 && q.heights?.includes(-.36));
     assert.equal(barrierSides.length, 13*4, 'thirteen blocks separate the grass and the forecourt');
     for (const [i, shape] of kit.surfaces.entries()) {
@@ -1758,6 +1873,10 @@ if (existsSync(land + '/roads.json')) {
           const high=Math.max(...shape.heights);
           if (high>5.07 && high<5.57) assert.ok(span>.04 && span<.37,'letter stroke on the school board');
           else assert.ok([[.153,2.21],[2.94,5.86],[2.65,4.37]].some(([w,h])=>Math.abs(w-span)<1e-5 && high===h));
+        } else if(shape.street==='Hemlock Drive fixtures'){
+          assert.ok(span>.02 && span<1.53 && Math.max(...shape.heights)<=6.82,'flagstaff and hoop');
+        } else if(shape.street==='Pinecrest Drive fixtures'){
+          assert.ok(span>.13 && span<14.17 && Math.max(...shape.heights)<=1.56,'hydrant and privacy fence');
         } else assert.ok(span >= .8);
         continue;
       }
@@ -1797,7 +1916,7 @@ if (existsSync(land + '/roads.json')) {
     const roads = new Roads({ ...data, roads: roadLines }, village, terrain);
     for (const plan of [kit,revised,noSydney,reversed]) {
       const signsInTown = resolveObservedSigns(roads.roads,village,true,plan.withRoadSigns(OBSERVED_ROAD_SIGNS));
-      for (const q of signsInTown.filter(q=>['Embree Street','Hiram Street','Philpott Street','Spruce Street','Industrial Park Road','Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street'].includes(q.entry.road))) {
+      for (const q of signsInTown.filter(q=>['Hemlock Drive','Pinecrest Drive','Cedar Crt','Elm Crt','Birchwood Crt','Embree Street','Hiram Street','Philpott Street','Spruce Street','Industrial Park Road','Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street'].includes(q.entry.road))) {
         const edge=plan.streetFinish.surface(q.x,q.z);
         const gap=edge ? edge.dist-edge.half : Infinity;
         assert.ok(gap >= .23, 'sign inside measured street '+JSON.stringify(q.entry)+' margin '+gap);

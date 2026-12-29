@@ -24,7 +24,7 @@ import { StreetField, edgesAt } from './hawkesbury-road-field';
 import { addSupports, collectSpans, serviceLines, type Span } from './hawkesbury-poles';
 import { recreationGrounds } from './hawkesbury-recreation';
 import { pineRidgeField } from './hawkesbury-ball-field';
-import { stationMast, cornerBoards, roadsideWalls } from './hawkesbury-verges';
+import { estateDetails, stationMast, cornerBoards, roadsideWalls } from './hawkesbury-verges';
 import { pierCrossing } from './hawkesbury-pier';
 import { supplyCourt } from './hawkesbury-court';
 import { sydneyStops } from './hawkesbury-harbour';
@@ -57,7 +57,14 @@ function matchPieces(street: Street, roads: readonly Road[]) {
         || dist(a, r.pts.at(-1)!) < 1 && dist(b, r.pts[0]) < 1));
     if (matches.length !== 1) return;
     const road = matches[0];
-    pieces.push(dist(a, road.pts[0]) < 1 ? road : { ...road, pts: [...road.pts].reverse() });
+    let forward=dist(a,road.pts[0])<1;
+    if(street.loopNext) {
+      const fromStart=dist(street.loopNext,road.pts[1])<.12;
+      const fromEnd=dist(street.loopNext,road.pts.at(-2)!)<.12;
+      if(fromStart===fromEnd)return;
+      forward=fromStart;
+    }
+    pieces.push(forward ? road : { ...road, pts: [...road.pts].reverse() });
   }
   if (street.throughTaper) {
     // Only follow a single chain to the recorded junction. A future survey may
@@ -76,6 +83,7 @@ function matchPieces(street: Street, roads: readonly Road[]) {
     // the crossing street even if the overall length barely changes.
     if (pieces.length!==1) return;
     const pts=pieces[0].pts;
+    if(pts.length!==street.junctionTrace.at(-1)![0]+1)return;
     for(const [i,e,n] of street.junctionTrace) {
       if(!pts[i] || !(Math.hypot(pts[i][0]-e,pts[i][1]-n)<.031))return;
     }
@@ -169,6 +177,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const bend = reevesBend(source,village);
   let granville = false;
   const highwayPosts = new Map<string, Point>();
+  const centres = new Map<number,Point[]>();
   const lanes = new Map<number, NonNullable<Road['throughLanes']>>();
   const turnLanes = new Map<number, NonNullable<Road['turnLanes']>>();
   const shoulders = new Map<number, NonNullable<Road['railEdges']>>();
@@ -252,7 +261,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const profile = street.profile;
     if (profile) {
       const forward = roads.find(r => r.id === pieces[0].id) === pieces[0];
-      field.add(pts, along, profile, forward ? 1 : -1);
+      // The measured edge may lie inside the original six-metre road,
+      // particularly around a grass island or an offset centre line.
+      const refit = street.followEdges && pieces.length === 1 && pieces[0].kind === 2 && pieces[0].halfWidth === 3;
+      field.add(pts, along, refit ? { ...profile, refit: true } : profile, forward ? 1 : -1);
       if (street.name === 'Granville Street') granville = true;
       let from = 0;
       for (const p of pieces) {
@@ -304,6 +316,21 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         : l + (r - l) * (offset + 3) / 6;
       return point(s, right);
     }
+    if (street.followEdges && profile && pieces.length===1) {
+      // The original track can run through the grass island. Use the
+      // measured centre for AI drivers, keeping both ends of the loop
+      // and the Cedar junction on Hemlock connected to the road graph.
+      const points=pts.map((p,i):Point=>{
+        const m=along[i];
+        if(!i || i===pts.length-1)return p;
+        const [left,right]=edgesAt(profile,m);
+        const tie=street.name==='Hemlock Drive' ? Math.max(0,Math.abs(m-306.5)-3) : end;
+        const scale=Math.min(1,m/10,(end-m)/10,tie/8);
+        return point(m,scale*(left+right)/2);
+      });
+      const road=pieces[0];
+      centres.set(road.id,roads.find(r=>r.id===road.id)===road ? points : points.reverse());
+    }
     if (street.name==='Philpott Street') refitted.set('627701.93,5052965.92',at(412.4,-3.93));
     if (street.name === 'MacSween Street') {
       if (pierCrossing(roads, onLine, surfaces, lots, low, village, walls)) {
@@ -342,12 +369,35 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       a = Math.max(a, 0); b = Math.min(end, b);
       if (a >= b) return;
       const left = Math.min(u, v), right = Math.max(u, v);
-      const count = Math.ceil((b - a) / (low ? 4 : 2));
+      // A long chord cuts the inside of the tight return on Elm.
+      const step = low && !street.loopNext ? 4 : 2;
+      const count = Math.ceil((b - a) / step);
       for (let i = 0; i < count; i++) {
         const from = a + (b - a) * i / count, to = a + (b - a) * (i + 1) / count;
         surfaces.push({ street: street.name, baseEnd: end, station: (from + to) / 2,
           colour: 'white', tint: tones[tone], lift,
           points: [project(from, right), project(to, right), project(to, left), project(from, left)] });
+      }
+    }
+    if (street.name==='Pinecrest Drive') {
+      // A bicycle and two chevrons at opposing kerbs, one per direction.
+      for(const dir of [-1,1]) {
+        const m=dir>0 ? 85.37 : 82.4;
+        const map=(x:number,y:number)=>at(m+dir*y,dir*(2.34+x*.71));
+        const mark=(x:number,y:number,u:number,v:number,w:number)=>{
+          const d=w/2/Math.hypot(u-x,v-y),i=(v-y)*d,j=(x-u)*d;
+          surfaces.push({street:street.name,baseEnd:end,station:m,colour:'white',tint:tones.white,lift:.03,
+            points:[map(x+i,y+j),map(u+i,v+j),map(u-i,v-j),map(x-i,y-j)]});
+        };
+        for(const y of [.54,1.02])for(const sign of [-1,1])mark(sign*.65,y,0,y+.46,.119);
+        const count=low?8:14;
+        for(const cx of [-.434,.434])for(let j=0;j<count;j++) {
+          const a=j*Math.PI*2/count,b=(j+1)*Math.PI*2/count;
+          mark(cx+Math.cos(a)*.31,-.76+Math.sin(a)*.43,cx+Math.cos(b)*.31,-.76+Math.sin(b)*.43,.062);
+        }
+        for(const [x,y,u,v] of [[-.434,-.76,-.28,-.13],[-.28,-.13,.28,-.13],[.28,-.13,0,-.76],
+          [0,-.76,-.434,-.76],[0,-.76,-.31,.041],[.434,-.76,.22,.051],[.22,.051,.44,.051],[-.41,.041,-.19,.041]])
+          mark(x,y,u,v,.069);
       }
     }
     if (street.name === 'MacQuarrie Drive Extension' && recreation) {
@@ -435,6 +485,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     roadsideWalls(street, end, point, village, surfaces, walls, low);
+    if(street.name==='Hemlock Drive' || street.name==='Pinecrest Drive')
+      estateDetails(street.name,point,village,surfaces,walls,low);
     if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
       cornerBoards(village, surfaces, walls, low);
     }
@@ -489,7 +541,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (const [m, travel, kind, offset, text, symbol, colour] of approach ? posts.concat(approach.signs) : posts) {
       const a = onLine(m - travel), b = onLine(m + travel);
       const bearing = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360;
-      const plaque=street.name==='Spruce Street' && symbol==='turn-right' ? 'DO NOT\nLITTER' : undefined;
+      const plaque=symbol==='cycle-crossing' ? 'CROSSING' : symbol==='share-road' ? 'NEW' : street.name==='Spruce Street' && symbol==='turn-right' ? 'DO NOT\nLITTER' : undefined;
       signs.push({ road: street.name, at: at(m, travel * offset), bearing, side: 1, kind, exact: true,
         text, symbol, colour, ...(plaque ? {plaque} : {}) });
     }
@@ -549,7 +601,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     for (const [s, side, width, depth, shift, gravel] of street.drives) {
       const edge = 2.85 * side, far = depth * side, w = width / 2;
-      if ('centreline' in street) {
+      if ('centreline' in street || street.tangentDrives) {
         // A court can turn more sharply than the driveway is deep.
         // Use one tangent for the far edge so it cannot fold back
         // across itself. Depth stops short of the first fitted wall.
@@ -980,6 +1032,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       if (lane && lines[i].kind === 4 && lines[i].name === lane.name) {
         lines[i] = { ...lines[i], kind:lane.kind, pts:lane.pts };
       }
+      const centre=centres.get(lines[i].id);
+      if(centre)lines[i]={...lines[i],pts:centre};
       const width = widths.get(lines[i].id);
       if (width) lines[i] = { ...lines[i], halfWidth: width,
         ...(replacedWalks.has(lines[i].id) && lines[i].taper ? { taper: undefined } : {}) };

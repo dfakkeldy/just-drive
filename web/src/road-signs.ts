@@ -50,6 +50,8 @@ export type WarningSymbol =
   | 't-junction'
   | 'merge'
   | 'dead-end'
+  | 'share-road'
+  | 'cycle-crossing'
   | 'deer'
   | 'moose'
   | 'school'
@@ -379,6 +381,37 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
         ctx.arc(cx + dx * r, cy + dy * r, rad * r, 0, Math.PI * 2);
         ctx.fill();
       }
+      break;
+    }
+    case 'cycle-crossing': {
+      ctx.save();
+      ctx.translate(cx,cy);ctx.scale(r/50,r/50);
+      ctx.beginPath();ctx.arc(-1,-31,4.5,0,Math.PI*2);ctx.fill();
+      ctx.lineWidth=5.2;
+      ctx.stroke(new Path2D('M-2 -23 L-4 -11 L-11 0 M-3 -13 L5 -5 L8 0 M-15 -17 L-4 -23 L2 -22 L10 -16'));
+      ctx.lineWidth=2.5;
+      for(const x of [-16,17]) {
+        ctx.beginPath();ctx.arc(x,21,10,0,Math.PI*2);ctx.stroke();
+      }
+      ctx.stroke(new Path2D('M-16 21 L-8 10 H10 L1 21 H-16 M1 21 L-8 7 H-13 M17 21 L10 6 H15'));
+      ctx.restore();
+      break;
+    }
+    case 'share-road': {
+      ctx.save();
+      ctx.translate(cx,cy);ctx.scale(r/50,r/50);
+      ctx.fill(new Path2D('M-35 18 L-33 -6 L-29 -14 H-4 L-1 -7 L2 18 Z'));
+      ctx.fillRect(-34,15,5,7);ctx.fillRect(-5,15,5,7);
+      ctx.fillRect(-41,21,82,1.7);
+      ctx.fillStyle='#eab308';
+      ctx.fill(new Path2D('M-31 -4 L-28 -11 H-6 L-3 -4 V2 H-31 Z'));
+      ctx.fillStyle='#141515';
+      ctx.beginPath();ctx.arc(23,-20,4.4,0,Math.PI*2);ctx.fill();
+      ctx.fill(new Path2D('M17 -14 H29 L31 -1 L27 8 H20 L16 0 Z'));
+      ctx.lineWidth=2.4;
+      ctx.stroke(new Path2D('M17 -12 L12 -1 L15 2 M29 -12 L35 -1 L31 2 M18 0 L22 11 M29 2 L27 12'));
+      ctx.fillRect(22,5,3,15);
+      ctx.restore();
       break;
     }
     case 'fire-truck': {
@@ -821,6 +854,29 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       ctx.fillStyle = '#141515';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      if(entry.text==='CROSSING') {
+        ctx.fillStyle='#eab844';
+        drawRoundRect(ctx,pad+8,pad+8,w-16,h-16,5);
+        ctx.fill();
+        ctx.fillStyle='#151818';
+      }
+      if(entry.text==='NEW') {
+        ctx.save();
+        ctx.translate(cx,cy);
+        ctx.scale(w/100,h/100);
+        for(let i=0;i<16;i++) {
+          ctx.rotate(Math.PI/8);
+          ctx.fillRect(-2.6,24,5.2,22);
+        }
+        ctx.fillStyle='#edbe38';
+        ctx.fillRect(-35,-33,70,66);
+        ctx.lineWidth=1.9;ctx.strokeRect(-35,-33,70,66);
+        ctx.fillStyle='#141515';
+        ctx.font='bold 43px Arial, sans-serif';
+        ctx.fillText('NEW',0,2,61);
+        ctx.restore();
+        break;
+      }
       const lines = (entry.text ?? 'REGULATORY').split('\n');
       const maxChars = Math.max(4, ...lines.map(l => l.length));
       const px = Math.max(12, Math.min(Math.round(sz * 0.19), Math.floor((w - 22) / (maxChars * 0.62))));

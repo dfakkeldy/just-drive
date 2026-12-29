@@ -3,6 +3,7 @@ import { blocks } from './hawkesbury-blocks';
 import { approaches } from './hawkesbury-approaches';
 import { subdivision } from './hawkesbury-subdivision';
 import { laneside } from './hawkesbury-laneside';
+import { eastside } from './hawkesbury-eastside';
 import { neighbourhoods } from './hawkesbury-neighbourhoods';
 import { townCentre } from './hawkesbury-town-centre';
 import { harbour } from './hawkesbury-harbour';
@@ -16,6 +17,12 @@ type Drive = [station: number, side: Side, width: number, depth: number, shift: 
 export type Street = {
   name: string;
   surveyedLength?: number;
+  /** For a closed court the two endpoints coincide. The next point identifies its direction. */
+  loopNext?: Point;
+  /** Follow the local tangent across the back of the driveway on narrow bends. */
+  tangentDrives?: boolean;
+  /** Guide vehicles along the centre of the surveyed pavement between junctions. */
+  followEdges?: boolean;
   /** Original points at a junction, indexed from the survey start. */
   junctionTrace?: [index:number,east:number,north:number][];
   ends: Point[];
@@ -63,7 +70,7 @@ const aprons = (side: Side, depth: number, stations: number[]): Drive[] =>
 
 // Distances follow the survey from the first end. Positive offsets go right.
 // Leave separate openings where the sidewalk turns into a side street.
-export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, ...laneside, {
+export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, ...laneside, ...eastside, {
   name: 'Pine Ridge Drive',
   ends: [[628079.11, 5053209.34], [628186.01, 5053535.44], [628307.31, 5053625.64], [628592.12, 5053819.53]],
   profile: {
