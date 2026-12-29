@@ -1,3 +1,4 @@
+import { serviceTerrace, terraceFront } from './hawkesbury-terrace';
 import type { Building, Facade } from './buildings';
 import type { Parked, Solid } from './parked';
 import type { LotPaint } from './paved';
@@ -35,9 +36,13 @@ const roofs:Roof[]=[
  * survey filling the site takes precedence, irrespective of its IDs. */
 export class TradeBuildings {
   private readonly added=new Map<Building,Addition>();
-  get roofs() { return this.added.keys(); }
+  private yard?: ReturnType<typeof serviceTerrace>;
+  get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
+  get rail() { return this.yard?.railing; }
+  keepRoof(b:Building){return b.id!==this.yard?.old.id;}
   complete(list:Building[],roads:readonly Road[],survey:readonly Building[]) {
     this.added.clear();
+    this.yard=undefined;
     if(!roads.length || !survey.length)return list;
     let id=0;
     const walls=survey.concat(list);
@@ -61,13 +66,16 @@ export class TradeBuildings {
     // dimension of the survey. Keep the four wall positions unchanged.
     const drawing=list.map(b=>matches(b,ambulance) && Math.abs(b.eave-4.11)<.04 ?
       {...b,length:b.width,width:b.length,axisDeg:b.axisDeg+90} : b);
-    return drawing.concat([...this.roofs]);
+    this.yard=serviceTerrace(drawing,roads,survey,id);
+    return drawing.filter(b=>b!==this.yard?.old).concat(this.roofs);
   }
   fronts(list:readonly Building[],low:boolean) {
     const drawn=new Set(list);
     for(const b of this.added.keys())if (!drawn.has(b)) this.added.delete(b);
     const fronts=new Map<Building,Facade>();
     for(const b of list) {
+      const piece=this.yard?.parts.get(b);
+      if(piece){fronts.set(b,terraceFront(b,piece,low));continue;}
       const kind=this.added.get(b);
       const shop=kind ?? shops.find(({fit,eave})=>matches(b,fit) && Math.abs(b.eave-eave)<.04)?.kind;
       if(shop)fronts.set(b,draw(shop,b,low));

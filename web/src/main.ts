@@ -1772,7 +1772,8 @@ const terrainReadyAt = createTerrainReady(terrain);
 scene.add(drone.group);
 // The drone's floor reads the roofs that are drawn: the surveyed boxes less those Mabou's main street replaces, and the
 // hand-built main street's own roofs, measured from its geometry once each place is built. 1884 draws other roofs.
-const roofList = villageSite && buildingList ? buildingList.filter(villageSite.keepRoof) : buildingList;
+const mappedRoofs = villageSite && buildingList ? buildingList.filter(villageSite.keepRoof) : buildingList;
+const roofList=shops && mappedRoofs ? mappedRoofs.filter(b=>shops.keepRoof(b)) : mappedRoofs;
 const boxRoofAt = roofHeights(ERA.modern && roofList ? drawnWithout(mabouSite ? mabouSite.drawn(roofList) : roofList, princeBox, blackstoneBox, brookVillageBoxes?.store ?? null, brookVillageBoxes?.church ?? null, portHoodGasBox) : [], manifest.village, EXAG, SEA_LEVEL);
 // Also include landmarks (churches and spires) and surveyed boxes replaced by non-Mabou hand-built sites (yard, home, church, village, hawkesbury, porch).
 const extraRoofAt = ERA.modern ? (() => {
@@ -1782,6 +1783,7 @@ const extraRoofAt = ERA.modern ? (() => {
       .map(b => ({ ...b, floorGround: undefined }));
   if (hawkesburySite) extra.push(...hawkesburySite.roofBoxes());
   if (shops) extra.push(...shops.roofs);
+  if (shops?.rail) extra.push(shops.rail);
   if (includeHemlock) extra.push({x:hemlock.e,y:hemlock.n,ground:hemlock.g,axisDeg:0,shape:'tank',
     length:hemlock.diameter,width:hemlock.diameter,eave:hemlock.shellHeight,ridge:hemlock.shellHeight+hemlock.roofHeight+.77});
   if (princeSite) extra.push(...princeSite.roofBoxes());
