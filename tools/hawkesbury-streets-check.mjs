@@ -11,6 +11,7 @@ import { mergeGeometries } from '../web/node_modules/three/examples/jsm/utils/Bu
 import { harmonizeSharedBuildings } from '../web/src/shared-buildings.ts';
 import { Buildings, applyBuildingFoundations, readBuildingStyles } from '../web/src/buildings.ts';
 import { BuildingSolids, clearBuildingsForRoads } from '../web/src/building-solids.ts';
+import { TradeBuildings } from '../web/src/hawkesbury-trades.ts';
 import { CrashSites } from '../web/src/areas/crash-sites.ts';
 import { GT_SPEC } from '../web/src/gameplay/gt.ts';
 import { ParkFixtures } from '../web/src/hawkesbury-park-fixtures.ts';
@@ -187,6 +188,55 @@ for (const reverse of [false,true]) {
   console.log('PASS storefront breach, merged mesh, culling, return and repair');
 }
 
+// Keep the warehouse wings on the same rendering and smash path as a
+// standard property. These checks also run without the local land pack.
+{
+  const site=new TradeBuildings(),v=[629359.52,5052533.39];
+  const base={id:2931,kind:'large',x:v[0],y:v[1],length:43.66,width:30.26,axisDeg:142,ground:44.16,eave:7.54,ridge:7.85,roof:'flat'};
+  const road={halfWidth:4,pts:[[629359,5052470],[629400,5052470]]};
+  const complete=(list,roads=[road])=>site.complete(list,roads,list);
+  const [kept,wing]=complete([base]);
+  assert.equal(kept,base);
+  assert.equal(wing.buildingId,base.id);
+  assert.equal(wing.id,2932);
+  assert.equal(wing.width,33.7);
+  assert.equal(wing.length,16.49);
+  for(const test of [[{...base,width:30}],[{...base,ground:40}],[{...base,x:base.x+.31}],
+      [base,{...base,id:2932}],[base,wing],[base,{...wing,buildingId:undefined}]]){
+    assert.deepEqual(complete(test),test);
+  }
+  const crossing={halfWidth:2.1,pts:[[629379,5052470],[629379,5052550]]};
+  assert.deepEqual(complete([base],[crossing]),[base]);
+  for(const low of [true,false]) {
+    const [,b]=complete([base]),list=[b],spans=new Map();
+    const faces=site.fronts(list,low);
+    assert.equal(faces.get(b).panels.filter(p=>p[0] && p[1]===1 && p[6]===null).length,20);
+    assert.equal(faces.get(b).profile,'gable');
+    const angle=b.axisDeg*Math.PI/180, dx=Math.sin(angle), dz=-Math.cos(angle);
+    const village=[b.x,b.y],finish=low?10:undefined;
+    const batch=new Buildings(list,village,1,0,{},undefined,{value:.2},spans,finish,faces);
+    const basePos=batch.mesh.geometry.attributes.position.array.slice();
+    assert.equal(spans.get(b).end,basePos.length/3);
+    const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius, d=b.length/2+nose-.12;
+    const car={x:dx*d,z:dz*d,y:b.ground,heading:angle+Math.PI,vx:-dx*28,vz:-dz*28,
+      speed:28,spec:GT_SPEC,crashDrive:{},onSolidImpact(){}};
+    const grid=new BuildingSolids(list,village);
+    const crash=new CrashSites(batch,list,village,spans,grid,()=>car,()=>{},true);
+    const hits=()=>{
+      const p=new THREE.Vector3(dx*(b.length/2+1.3),b.ground+.51,dz*(b.length/2+1.3));
+      return new THREE.Raycaster(p,new THREE.Vector3(-dx,0,-dz),0,2.05).intersectObject(batch.mesh,true).length;
+    };
+    assert.ok(hits()>1,'cladding and end wall');
+    grid.resolveSolids(car);
+    assert.equal(crash.count,1);
+    assert.equal(hits(),0,'end wall and base cladding open together');
+    crash.reset();
+    assert.deepEqual(batch.mesh.geometry.attributes.position.array,basePos);
+    assert.ok(hits()>1);
+    batch.mesh.geometry.dispose();batch.mesh.material.dispose();
+  }
+}
+
 const field = new StreetField([100, 200]);
 const profile = { edges: [[0, -4, 6], [16, -5, 7], [32, -4, 6]], curbs: [[3, 29]], wear: [[10, 25]] };
 field.add([[100, 200], [100, 216], [100, 232]], [0, 16, 32], profile, 1);
@@ -308,7 +358,40 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const active = applyPropertyLookPack(pack, site.fitRoofs(site.buildings(buildings)), base);
   const styles = {...base, ...active.styles};
   const shared = harmonizeSharedBuildings(active.buildings, styles, roads, new Set(Object.keys(active.styles)));
-  const faces = clearBuildingsForRoads(shared?.buildings ?? active.buildings, village, roads);
+  const complete=site.trades.complete(shared?.buildings ?? active.buildings,roads,buildings);
+  const faces = clearBuildingsForRoads(complete, village, roads);
+  const fronts=site.trades.fronts(faces,false);
+  assert.equal(fronts.size,21);
+  assert.equal([...site.trades.roofs].length,4);
+  assert.equal(new Set(faces.map(b=>b.id)).size,faces.length);
+  assert.equal(fronts.get(faces.find(b=>b.id===180))?.panels.filter(p=>p[0] && p[6]===null).length,17);
+  for(const [b,f] of fronts) {
+    for(const [end,,lo,hi,bot,top] of f.panels){
+      assert.ok(bot<top && top<=b.ridge && lo<hi && Math.max(-lo,hi)<=(end ? b.width : b.length)/2+.012,'shop '+b.id);
+    }
+    for(const [, ,points] of f.strokes) {
+      assert.equal(points.length,4);
+      assert.ok(points.every(p=>p.every(Number.isFinite)));
+    }
+  }
+  for(const low of [true,false]) {
+    const visible=site.trades.fronts(faces,low);
+    const spans=new Map();
+    const batch=new Buildings([...visible.keys()],village,1,0,shared?.styles ?? styles,undefined,{value:.5},spans,low?10:undefined,visible);
+    const dealer=faces.find(b=>b.id===1988);
+    const a=dealer.axisDeg*Math.PI/180,d=dealer.length/2+2;
+    const sx=Math.sin(a),cz=Math.cos(a),side=-7.2;
+    const from=new THREE.Vector3(dealer.x-village[0]-d*sx+side*cz,spans.get(dealer).base+1.5,
+      village[1]-dealer.y+d*cz+side*sx);
+    const enter=new THREE.Raycaster(from,new THREE.Vector3(sx,0,-cz),0,2.1);
+    const first=enter.intersectObject(batch.mesh,false)[0];
+    assert.ok(first && Math.abs(first.distance-1.851)<.002,'door glass in front of the red pylon');
+    assert.equal(spans.size,visible.size);
+    assert.ok(batch.triangles<=(low?3800:5200));
+    assert.ok(batch.mesh.geometry.attributes.position.array.every(Number.isFinite));
+    assert.ok(batch.mesh.geometry.attributes.snowHeight.array.every(Number.isFinite));
+    batch.mesh.geometry.dispose();batch.mesh.material.dispose();
+  }
   const roofs = site.dropRoofs(faces, buildings, active.styles);
   assert.equal(site.dropRoofs(faces, buildings).size, 0, 'no look adjustments when looks are off');
   const props = load('props');
@@ -339,7 +422,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     const fixed = {...original, ground:null};
     assert.equal(site.fitDrop(fixed,roofs), fixed, 'keep hand-built connections');
     for (const scale of [1, 1.5, 3]) {
-      const geometry = new Buildings([b], village, scale, 0, shared?.styles ?? styles).mesh.geometry;
+      const geometry = new Buildings([b], village, scale, 0, shared?.styles ?? styles, undefined, undefined, undefined, undefined, fronts).mesh.geometry;
       const pos = geometry.attributes.position;
       const end = new THREE.Vector3(d.x - village[0], d.ground * scale + d.height, village[1] - d.y);
       let gap = Infinity;
@@ -1138,8 +1221,16 @@ if (existsSync(land + '/roads.json')) {
     const surveyedLots = townStreets(data.roads,village,low,origin,faces);
     const standing=faces.filter(b=>!styled.goneIds.has(b.buildingId??b.id));
     const occupied = townStreets(data.roads,village,low,origin,standing);
-    assert.deepEqual(occupied.bays.map(row=>row.length),[8,10,6,12,13]);
-    assert.deepEqual(surveyedLots.bays.map(row=>row.length),[10,6,12,13]);
+    // Some lot corrections only load with their shops. Check the
+    // planting against the complete ground layer, too.
+    for(const p of occupied.hedges) {
+      const root=[p.x+village[0],village[1]-p.z];
+      assert.ok(!occupied.lots.some(lot=>inCemetery(root,[...lot.ring,lot.ring[0]])),
+        'keep shop parking clear of hedges at '+root);
+    }
+    const shopRows=[38,6,6,8,2,2,2,24];
+    assert.deepEqual(occupied.bays.map(row=>row.length),[8,10,6,...shopRows,12,13]);
+    assert.deepEqual(surveyedLots.bays.map(row=>row.length),[10,6,...shopRows,12,13]);
     assert.deepEqual(kit.bays.map(row=>row.length),[10]);
     const unityRow=standing.find(b=>b.id===144);
     const withoutShed=standing.filter(b=>b!==unityRow);
@@ -1197,6 +1288,32 @@ if (existsSync(land + '/roads.json')) {
         assert.ok(!overlap(footprint,bounds(b)),'storage clears building '+b.id);
       }
       footprints.push(footprint);
+    }
+    const markers=occupied.surfaces.filter(s=>s.street==='Dealer signs');
+    assert.ok(markers.length>60);
+    for (const m of markers) {
+      assert.equal(m.heights.length,m.points.length);
+      assert.ok(m.heights.every(Number.isFinite));
+    }
+    const signFeet=[];
+    for(const [x,y,count] of [[629717.91,5052652.4,1],[629639.88,5052701.75,2],[629691.9,5052636.44,1]]) {
+      const bases=occupied.walls.filter(w=>Math.hypot(w.x+village[0]-x,village[1]-w.z-y)<1.37);
+      assert.equal(bases.length,count);
+      for(const w of bases) signFeet.push(bounds({x:w.x+village[0],y:village[1]-w.z,length:2*w.half,width:2*w.halfWidth,axisDeg:w.heading*180/Math.PI}));
+    }
+    const sales=occupied.bays.slice(3,3+shopRows.length).flat();
+    assert.equal(sales.length,88);
+    const vehicles=[];
+    for(const car of sales) {
+      const [length,width]=[[4.5,1.8],[4.7,1.9],[5.7,2]][car.type];
+      const x=car.x+village[0],y=village[1]-car.z;
+      const footprint=bounds({x,y,length,width,axisDeg:car.heading*180/Math.PI});
+      for(const other of signFeet.concat(vehicles))assert.ok(!overlap(footprint,other),'keep stalls clear of signs and cars');
+      for(const b of built) {
+        if(Math.hypot(x-b.x,y-b.y)>Math.hypot(b.length,b.width)/2+7)continue;
+        assert.ok(!overlap(footprint,bounds(b)),'display rows clear of building '+b.id);
+      }
+      vehicles.push(footprint);
     }
     assert.equal(occupied.surfaces.filter(s=>s.street==='Building Centre').length,249);
     for (const car of occupied.bays.flat()) {

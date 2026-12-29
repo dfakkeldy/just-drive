@@ -298,6 +298,15 @@ const rgb = (hex: string): RGB => {
 /** Measured LiDAR envelopes with stable, inexpensive rural facade details. */
 export type BuildingRange = {first: number; end: number; base:number};
 
+// A measured front can use the same paint, light and damage spans as
+// the underlying building. Coordinates are metres along the wall and
+// metres above its floor. A null colour uses the regular window glass.
+export type Facade = {
+  wall?:string; roof?:string; profile?:Building['roof'];
+  panels:[end:boolean, side:-1|1, lo:number, hi:number, bottom:number, top:number, colour:string|null, lift:number][];
+  strokes:[end:boolean, side:-1|1, corners:[number,number][], colour:string, lift:number][];
+};
+
 export class Buildings {
   readonly mesh: THREE.Mesh;
   readonly triangles: number;
@@ -306,7 +315,7 @@ export class Buildings {
 
   constructor(list: Building[], village: [number, number], exag: number, seaLevel: number, paint: BuildingPaint | FacadeStudy = {},
     details?: { pos: readonly number[]; col: readonly number[]; snowHeight?: readonly number[] | null }, winter?: THREE.IUniform,
-    spans?: Map<Building, BuildingRange>, fullDetailCells?: number) {
+    spans?: Map<Building, BuildingRange>, fullDetailCells?: number, fronts?: ReadonlyMap<Building,Facade>) {
     const { styles = {}, study, low, sunDir } = isFacadeStudy(paint) ? paint : { styles: paint, study: undefined, low: false, sunDir: undefined };
     const pos: number[] = [], col: number[] = [];
     // In an art style each corner also says which part of the house it is (art-tags.ts). A colour is marked by the
@@ -427,16 +436,17 @@ export class Buildings {
         chimney: primary && paint.chimney, silo: primary && paint.silo,
         roofShape: paint.roofShape === 'flat' || b.roof === 'flat' ? 'flat' as const : 'gable' as const,
       } : paint;
-      const wallPaint = style ? rgb(style.wall) : WALLS[b.kind][Math.floor(bHash(0) * WALLS[b.kind].length)];
+      const fitted = fronts?.get(b);
+      const wallPaint = fitted?.wall ? rgb(fitted.wall) : style ? rgb(style.wall) : WALLS[b.kind][Math.floor(bHash(0) * WALLS[b.kind].length)];
       const wall = as(wallPaint, part ? wallRole(wallPaint) : ART_PART.wall);
       const bareEnd = style?.bareEnd ? as(rgb(style.bareEnd.wall), part ? wallRole(rgb(style.bareEnd.wall)) : ART_PART.wall) : wall;
       const endWall = (side: number) => style?.bareEnd?.side === side ? bareEnd : wall;
       const roofPalette = b.kind === 'barn' ? [ROOFS[3], ROOFS[4], ROOFS[5]] : ROOFS;
-      const roof = as(style ? rgb(style.roof) : roofPalette[Math.floor(bHash(0.5) * roofPalette.length)], ART_PART.roof);
+      const roof = as(fitted?.roof ? rgb(fitted.roof) : style ? rgb(style.roof) : roofPalette[Math.floor(bHash(0.5) * roofPalette.length)], ART_PART.roof);
       // Walls and foundation run below the ground line so a slope never shows a gap.
       // Large mapped blocks span wide slopes and coarse parent terrain meshes, so scale depth with exaggeration.
       const foot = foundationDepth(b.shape === 'block' ? 7 * Math.max(1, exag) : 3);
-      const shape = style?.roofShape ?? (b.buildingId !== undefined && b.roof !== 'flat' ? 'gable' : b.roof);
+      const shape = fitted?.profile ?? style?.roofShape ?? (b.buildingId !== undefined && b.roof !== 'flat' ? 'gable' : b.roof);
       const flat = shape === 'flat';
       const shed = shape === 'shed';
       const e = b.eave, r = b.ridge;
@@ -619,6 +629,23 @@ export class Buildings {
             }
           }
         }
+      }
+      if (fitted) {
+        const first=pos.length/3;
+        for (const [end,sign,lo,hi,bot,top,tint,offset] of fitted.panels) {
+          panel(end,sign,lo,hi,bot,top,tint===null ? glass : as(rgb(tint),ART_PART.trim),offset);
+        }
+        for (const [end,sign,corners,tint,offset] of fitted.strokes) {
+          const v=sign*((end ? L : W)+offset);
+          const [a,b,c,d]=corners;
+          const stroke=as(rgb(tint),ART_PART.trim);
+          if (end) quadP(v,a[0],a[1],v,b[0],b[1],v,c[0],c[1],v,d[0],d[1],stroke);
+          else quadP(a[0],v,a[1],b[0],v,b[1],c[0],v,c[1],d[0],v,d[1],stroke);
+        }
+        nearPaint?.(first);
+        spans?.set(b,{first:firstVertex,end:pos.length/3,base});
+        this.clear.push(...clearBoxes(b,village,2.5));
+        continue;
       }
       const home = style?.miniHome;
       if (home && style && b.kind==='house' && !b.shape && b.buildingId===undefined &&

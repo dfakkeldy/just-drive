@@ -819,13 +819,16 @@ const canalBogusGroups = omitCanalBogus
 const finalBuildings = novemberBuildings && AREA.hillside ? sceneryBuildings?.filter(b => !isHillsideBuilding(b)) : sceneryBuildings;
 const christmasNightMix = nightLook ? Math.max(0.55, nightLook.level) : (sun.el < 6 ? 0.55 : 0);
 const rawDrawnOrdinaryBuildings = finalBuildings ? (mabouSite ? mabouSite.drawn(finalBuildings) : finalBuildings) : null;
-const drawnOrdinaryBuildings = rawDrawnOrdinaryBuildings && ERA.modern && (AREA.buildingSolids || smashEligible)
-  ? clearBuildingsForRoads(rawDrawnOrdinaryBuildings, manifest.village, mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id))
-  : rawDrawnOrdinaryBuildings;
+const shops = hawkesburySite && propertyLooks ? hawkesburySite.trades : undefined;
+const ordinaryBuildings = shops && rawDrawnOrdinaryBuildings
+  ? shops.complete(rawDrawnOrdinaryBuildings, roadData.roads, mappedBuildings) : rawDrawnOrdinaryBuildings;
+const drawnOrdinaryBuildings = ordinaryBuildings && ERA.modern && (AREA.buildingSolids || smashEligible)
+  ? clearBuildingsForRoads(ordinaryBuildings, manifest.village, mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id))
+  : ordinaryBuildings;
 const crashSpans = smashEligible ? new Map<import('./buildings').Building, import('./buildings').BuildingRange>() : undefined;
 const buildings = ERA.modern && drawnOrdinaryBuildings ? new Buildings(drawnOrdinaryBuildings,
   manifest.village, EXAG, SEA_LEVEL, buildingStyles, novemberBuildings?.drawing, shared.winterCover, crashSpans,
-  LOW && AREA.id === 'pointtupper' ? 10 : undefined) : null;
+  LOW && AREA.id === 'pointtupper' ? 10 : undefined, shops?.fronts(drawnOrdinaryBuildings,LOW)) : null;
 const solidGoneIds = goneIds.size || !surveyedBuildings ? goneIds : goneBuildingIds(AREA.id, surveyedBuildings);
 const buildingSolids = ERA.modern && (AREA.buildingSolids || smashEligible) && drawnOrdinaryBuildings
   ? new BuildingSolids(filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds), manifest.village) : null;
@@ -1762,6 +1765,7 @@ const extraRoofAt = ERA.modern ? (() => {
     (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !keptIds.has(b.id) && b.id !== princeBox?.id && b.id !== blackstoneBox?.id && b.id !== brookVillageBoxes?.store.id && b.id !== brookVillageBoxes?.church.id && b.id !== portHoodGasBox?.id && !postOfficeReplaced.has(b.id) && !creignishHallReplaced.has(b.id) && !granvilleGreenReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id) && !goneIds.has(b.buildingId ?? b.id))
       .map(b => ({ ...b, floorGround: undefined }));
   if (hawkesburySite) extra.push(...hawkesburySite.roofBoxes());
+  if (shops) extra.push(...shops.roofs);
   if (princeSite) extra.push(...princeSite.roofBoxes());
   if (blackstoneSite) extra.push(...blackstoneSite.roofBoxes());
   if (brookVillageSite) extra.push(...brookVillageSite.roofBoxes());
