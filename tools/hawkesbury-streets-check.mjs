@@ -1,3 +1,5 @@
+import { Vehicle as RecoveryVehicle } from '../web/src/vehicle.ts';
+import { roadStarts, placeAtStart } from '../web/src/start-here.ts';
 import { Paved } from '../web/src/paved.ts';
 import { centreFrame } from '../web/src/hawkesbury-building-centre.ts';
 import { yardFixtures } from '../web/src/hawkesbury-storefront.ts';
@@ -352,6 +354,151 @@ assert.ok(build(pine, true).surfaces.length < forward.surfaces.length);
 // Sample the actual lower door mesh, installed level-eight height triangles
 // and the two-metre paved class cells. The wall footprint alone misses
 // garage doors placed over a basement or around the corner from a drive.
+function checkGranvilleLink(source,roads,kit,terrain,village,origin,low) {
+  const barriers=kit.barriers;
+  assert.ok(barriers);
+  const checkRoute=network=>{
+    const world=network.roads;
+    const byId=id=>world.find(r=>r.id===id);
+    const graph=buildTourGraph(world);
+    const toBridge=graph.edges.filter(e=>e.roadId===55);
+    assert.equal(toBridge.length,2);
+    const driver=new TourPlanner(graph);
+    for (const route of toBridge) {
+      const out=route.id<route.twin;
+      const exits=graph.nodes[route.to].outEdges.filter(i=>i!==route.twin).map(i=>graph.edges[i].roadId);
+      assert.deepEqual(exits,out?[235,235]:[49]);
+      const bridge=byId(out?58:56);
+      assert.ok(bridge.bridge);
+      const lane=new SceneRoad(bridge.pts,0,1);
+      for(let m=1;m<28;m+=.5){
+        const centre={};
+        lane.at(m,0,centre);
+        const p=projectOnEdge(route,centre.x,centre.z,{});
+        const goal=driver.jump(route.id,p.s,1);
+        assert.ok(Math.hypot(goal.x-centre.x,goal.z-centre.z)<.38,'keep each direction on its own deck');
+      }
+    }
+    assert.ok(!graph.edges.some(e=>[50,51,52,53,54,56,57,58].includes(e.roadId)));
+    const side=graph.edges.filter(e=>e.roadId===38);
+    assert.equal(side.length,4,'keep both segments at Tupper Court');
+    const links=side.flatMap(e=>graph.nodes[e.to].outEdges.map(i=>graph.edges[i].roadId));
+    assert.equal(links.filter(id=>id===235).length,2,'one open junction with Reeves');
+    const at=byId(38);
+    const near=Math.min(...at.pts.map(([x,z])=>Math.hypot(x+village[0]-627447.31,village[1]-z-5053513.54)));
+    assert.ok(near>19 && near<22,'leave room at the closed end');
+    assert.equal(byId(38).pts.length,112);
+
+    // Public starts use the traffic direction of each deck. Reversing
+    // its source points must not reverse the allowed direction.
+    for(const [id,angle] of [[55,56],[58,57],[56,237],[51,236],[54,228]]) {
+      const road=byId(id), [x,z]=road.pts[Math.floor(road.pts.length/2)];
+      const choices=roadStarts({e:x+village[0],n:village[1]-z},village,world);
+      assert.ok(choices[0].directed && choices[0].distance<.02);
+      assert.ok(Math.cos(choices[0].heading-angle*Math.PI/180)>.975);
+      const blocked={x:0,z:0,heading:0,placementGuard:p=>{p.heading+=Math.PI;return true;},
+        restart(x,z,heading){
+          const pose={x,z,heading};
+          if(this.placementGuard(pose))Object.assign(this,pose);
+        }};
+      assert.equal(placeAtStart(blocked,choices[0]),false,'a guard cannot reverse a one-way start');
+      assert.equal(blocked.x,0);
+    }
+    for (const id of [50,52,53,57]) {
+      const road=byId(id), [x,z]=road.pts[Math.floor(road.pts.length/2)];
+      assert.deepEqual(roadStarts({e:x+village[0],n:village[1]-z},village,[road]),[]);
+      const candidates=roadStarts({e:x+village[0],n:village[1]-z},village,world);
+      assert.ok(candidates.length && candidates.every(p=>network.nearest(p.x,p.z,.1,r=>r.startDirection!==0)));
+      const car=new RecoveryVehicle({root:new THREE.Group()},terrain,network,0);
+      car.x=x;car.z=z;
+      let targets=0;
+      car.tryDryPlace=(x,z)=>{
+        assert.ok(network.nearest(x,z,.1,r=>r.startDirection===undefined && !r.bridge));
+        return ++targets===2;
+      };
+      car.respawn();
+      assert.equal(targets,2,'nearest and wider fallback both avoid the closed pieces');
+    }
+  };
+  checkRoute(roads);
+  const flip=source.roads.map(r=>[38,49,50,51,52,53,54,55,56,57,58,235].includes(r.id)?{...r,pts:[...r.pts].reverse()}:r);
+  const back=townStreets(flip,village,low,origin);
+  assert.ok(back.barriers);
+  back.applyToRoads(flip);
+  checkRoute(new Roads({...source,roads:flip},village,terrain));
+  for(const id of [38,50,53,56,58,235]){
+    const added=source.roads.find(r=>r.id===id);
+    for(const changed of [source.roads.filter(r=>r!==added),[...source.roads,{...added,id:9977}]]){
+      assert.equal(townStreets(changed,village,low,origin).barriers,undefined,'missing or ambiguous approach '+id);
+    }
+  }
+
+  const changed=(id,update)=>source.roads.map(r=>r.id===id?{...r,...update(r)}:r);
+  const at=id=>source.roads.find(r=>r.id===id);
+  for(const list of [
+    [...source.roads,{...at(50),id:9977,pts:[[627482.1,5053380.33],[627498.19,5053395.24]]}],
+    changed(58,r=>({deckSection:{axis:r.pts.map(([x,y],i)=>[x+2.8*Math.sin(i*Math.PI/7),y-4.2*Math.sin(i*Math.PI/7)])}})),
+    changed(53,r=>({pts:r.pts.map(([x,y],i)=>[x+(i===11?1:0),y])})),
+    changed(38,r=>({openRange:[5,r.pts.length]})),
+  ]) {
+    const stale=townStreets(list,village,low,origin);
+    assert.equal(stale.barriers,undefined);
+    const copy=list.slice();stale.applyToRoads(copy);
+    assert.ok(copy.every(r=>!r.tourRoute && r.startDirection===undefined));
+  }
+  const x=627429.36, y=5053504.61;
+  const shed={x,y,length:3,width:3};
+  assert.equal(townStreets(source.roads,village,low,origin,[shed]).barriers,undefined);
+  const lane={id:9014,kind:4,halfWidth:1.5,name:null,pts:[[x-14,y],[x,y]]};
+  assert.equal(townStreets([...source.roads,lane],village,low,origin).barriers,undefined);
+  const deck={builtDeckHeight:(x,z)=>5+.017*x+.006*z};
+  const look={x:627446-village[0],z:village[1]-5053430};
+  barriers.update(look,{heightAt:()=>null},{builtDeckHeight:()=>null},0);
+  assert.equal(barriers.group.visible,false);
+  barriers.update(look,terrain,deck,0);
+  assert.equal(barriers.group.visible,true);
+  assert.equal(barriers.lenses.visible,true);
+  assert.equal(barriers.lenses.count,3);
+  barriers.group.updateMatrixWorld(true);
+  const bar=barriers.bar.geometry.attributes.position;
+  assert.equal(bar.count,26);
+  for(let i=0;i<bar.count;i++) {
+    const h=bar.getY(i)-deck.builtDeckHeight(bar.getX(i),bar.getZ(i));
+    assert.ok(h>.0319 && h<.0321);
+    assert.ok(barriers.bar.geometry.attributes.normal.getY(i)>.99);
+  }
+  const scene=new PortHawkesburySite(village);
+  scene.streetWalls=kit.walls;
+  const model=new PortHawkesbury(scene,{exag:1,seaLevel:0},low,[],[],[]);
+  assert.equal(barriers.posts.length,15);
+  for(const [i,p] of barriers.posts.entries()) {
+    assert.ok(kit.walls.includes(p));
+    const [x,z]=[p.x,p.z], normal=new THREE.Vector3(Math.cos(p.heading),0,Math.sin(p.heading));
+    const along=new THREE.Vector3(Math.sin(p.heading),0,-Math.cos(p.heading));
+    if(i<14)for (const m of [-.82,0,.82]){
+      const start=new THREE.Vector3(x,3.44,z).addScaledVector(along,m*p.half).addScaledVector(normal,1.1);
+      const ray=new THREE.Raycaster(start,normal.clone().negate(),0,1.24);
+      assert.ok(ray.intersectObject(barriers.group,true).length,'concrete at the contact '+i+' '+m);
+    }
+    for (const side of [-1,1]) {
+      const start=new THREE.Vector3(x,3,z).addScaledVector(normal,side*(CAR_SPEC.halfLength+p.halfWidth-.31));
+      const car={x:start.x,z:start.z,y:3,heading:p.heading-side*Math.PI/2,speed:4,
+        vx:-4*side*normal.x,vz:-4*side*normal.z};
+      model.resolveSolids(car);
+      assert.ok(Math.hypot(car.x-start.x,car.z-start.z)>.27,'approach blocked at '+i+' from '+side);
+    }
+  }
+  const original=barriers.batches.map(r=>r.mesh);
+  barriers.update(look,terrain,deck,510);
+  assert.ok(!barriers.lenses.visible);
+  assert.ok(barriers.batches.every((r,i)=>r.mesh===original[i]));
+  barriers.update(look,{heightAt:()=>4},deck,955);
+  assert.ok(barriers.batches.every((r,i)=>r.mesh!==original[i]));
+  barriers.update({x:0,z:0},terrain,deck,0);
+  assert.ok(!barriers.group.visible);
+}
+
+
 async function checkIslandDoors(land,load,village,roads,walls,styles,place) {
   const manifest=load('manifest'),{origin}=manifest;
   const kit=townStreets(roads,village,false,origin,walls,{styles,houses:place.waterfront});
@@ -1748,7 +1895,12 @@ if (existsSync(land + '/roads.json')) {
     for (const plan of [kit,revised]) assert.equal(junctionStops(plan),2);
     for (const plan of [noSydney,reversed]) {
       assert.equal(junctionStops(plan),0,'no paint for an unmatched approach');
-      assert.equal(plan.signs.filter(s=>s.road==='Granville Street'&&s.kind==='stop').length,signs.length-1);
+      const remaining=plan.signs.filter(s=>s.road==='Granville Street'&&s.kind==='stop');
+      // Only a raw pair of bridge approaches activates the north stop.
+      // Compare each case to its own land with the Sydney arm present.
+      const before=plan===noSydney ? revised.signs.filter(s=>s.road==='Granville Street'&&s.kind==='stop') : signs;
+      assert.equal(remaining.length,before.length-1);
+      assert.deepEqual(remaining,before.filter(s=>Math.hypot(s.at[0]-628175.98,s.at[1]-5052130.08)>24));
       assert.deepEqual(plan.withRoadSigns([prior])[0].at,[628118.92,5052133.44]);
     }
     const absent = townStreets(roadLines.filter(r=>r.name!=='Granville Street'),village,low,origin);
@@ -2101,6 +2253,7 @@ if (existsSync(land + '/roads.json')) {
       c.dispose();
     }
     const roads = new Roads({ ...data, roads: roadLines }, village, terrain);
+    checkGranvilleLink(data,roads,kit,terrain,village,origin,low);
     for (const plan of [kit,revised,noSydney,reversed]) {
       const signsInTown = resolveObservedSigns(roads.roads,village,true,plan.withRoadSigns(OBSERVED_ROAD_SIGNS));
       for (const q of signsInTown.filter(q=>['Embree Island Road','Tupper Crt','Macmaster Road','Hemlock Drive','Pinecrest Drive','Cedar Crt','Elm Crt','Birchwood Crt','Embree Street','Hiram Street','Philpott Street','Spruce Street','Industrial Park Road','Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street'].includes(q.entry.road))) {

@@ -609,8 +609,10 @@ export class Vehicle {
       if (this.inside(crumb.x, crumb.z, 30) && this.tryDryPlace(crumb.x, crumb.z, this.inward(crumb.x, crumb.z, crumb.heading), crumb.y)) return;
       this.trail.pop();
     }
-    // No trail yet: the nearest public road that is well inside the map.
-    const hit = this.roads.nearest(this.x, this.z, 900, (r) => r.kind <= 3 && !r.bridge) ?? null;
+    // Recovery can turn the car around to point it back into the map.
+    // Use an open two-way road when there is no recorded trail.
+    const recoveryRoad = (r: Road) => r.kind <= 3 && !r.bridge && r.startDirection === undefined;
+    const hit = this.roads.nearest(this.x, this.z, 900, recoveryRoad) ?? null;
     if (hit && this.inside(hit.x, hit.z, 60) && this.tryDryPlace(hit.x, hit.z, this.inward(hit.x, hit.z, hit.heading), this.fallbackReference(hit))) return;
     if (this.lastGood && this.tryDryPlace(this.lastGood.x, this.lastGood.z, this.inward(this.lastGood.x, this.lastGood.z, this.lastGood.heading), this.lastGood.y)) return;
     if (this.#hasSafe) {
@@ -622,12 +624,12 @@ export class Vehicle {
       const mx = safeClampMargin(b[0], b[2], 300), mz = safeClampMargin(b[1], b[3], 300);
       const cx = THREE.MathUtils.clamp(this.x, b[0] + mx, b[2] - mx), cz = THREE.MathUtils.clamp(this.z, b[1] + mz, b[3] - mz);
       for (const radius of [2000, 8000]) {
-        const near = this.roads.nearest(cx, cz, radius, (r) => r.kind <= 3 && !r.bridge);
+        const near = this.roads.nearest(cx, cz, radius, recoveryRoad);
         if (near && this.tryDryPlace(near.x, near.z, this.inward(near.x, near.z, near.heading), this.fallbackReference(near))) return;
       }
     }
-    const wide = this.roads.nearest(this.x, this.z, 8000, (r) => r.kind <= 3 && !r.bridge)
-      ?? this.roads.nearest(this.x, this.z, 8000, (r) => r.kind <= 5 && !r.bridge);
+    const wide = this.roads.nearest(this.x, this.z, 8000, recoveryRoad)
+      ?? this.roads.nearest(this.x, this.z, 8000, (r) => r.kind <= 5 && !r.bridge && r.startDirection === undefined);
     if (wide && this.tryDryPlace(wide.x, wide.z, this.inward(wide.x, wide.z, wide.heading), this.fallbackReference(wide))) return;
     if (wide) {
       const wideLand = this.terrain.heightAt(wide.x, wide.z);

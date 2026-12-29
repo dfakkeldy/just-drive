@@ -7,7 +7,7 @@ import {
 } from './mp/choice';
 
 export interface MapPoint { e: number; n: number }
-export interface RoadStart { x: number; z: number; heading: number; distance: number }
+export interface RoadStart { directed?: true; x: number; z: number; heading: number; distance: number }
 interface StartVehicle {
   x: number; z: number; heading: number;
   placementGuard: ((pose: { x: number; z: number; heading: number }) => boolean) | null;
@@ -15,7 +15,8 @@ interface StartVehicle {
   restart(x: number, z: number, heading: number): void;
 }
 const sameStartPose = (a: { x: number; z: number; heading: number }, b: RoadStart) =>
-  Math.hypot(a.x - b.x, a.z - b.z) < 1e-6 && Math.abs(Math.sin(a.heading - b.heading)) < 1e-6;
+  Math.hypot(a.x - b.x, a.z - b.z) < 1e-6 && Math.abs(Math.sin(a.heading - b.heading)) < 1e-6
+    && (!b.directed || Math.cos(a.heading - b.heading) > 0);
 /** Keep a refused trial at the old pose. Guards may reverse along the road, but
  * cannot move this candidate elsewhere. Read both the real guard and final pose;
  * a void/no-op restart must never be mistaken for a successful placement. */
@@ -28,7 +29,7 @@ export function placeAtStart(vehicle: StartVehicle, start: RoadStart): boolean {
   finally { vehicle.placementGuard = guard; if ('skipDeckWait' in vehicle) vehicle.skipDeckWait = prevSkip; }
   return accepted && sameStartPose(vehicle, start);
 }
-type PublicRoad = { kind: number; pts: readonly (readonly [number, number])[] };
+type PublicRoad = { startDirection?: -1 | 0 | 1; kind: number; pts: readonly (readonly [number, number])[] };
 
 /** Pipeline Area.mid boxes (EPSG:2961), derived from origin and mid_tiles.
  * start-here-check compares every box with pipeline/areas.py. Overlap keeps the loaded area.
@@ -104,6 +105,7 @@ export function roadStarts(point: MapPoint, village: readonly [number, number], 
     if (starts.length > limit) starts.pop();
   };
   for (const road of roads) {
+    if (road.startDirection === 0) continue;
     if (![1, 2, 3].includes(road.kind)) continue;
     for (let i = 1; i < road.pts.length; i++) {
       const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i];
@@ -139,7 +141,10 @@ export function roadStarts(point: MapPoint, village: readonly [number, number], 
         for (const sample of [nearest, lo, hi, nearest - 12 / length, nearest + 12 / length, nearest - 24 / length, nearest + 24 / length]) {
           const safe = Math.max(lo, Math.min(hi, sample));
           const x = ax + safe * dx, z = az + safe * dz, distance = Math.hypot(x - px, z - pz);
-          if (buildings.every(([w, s, e, n]) => x < w || x > e || z < s || z > n)) retain({ x, z, heading: Math.atan2(dx, -dz), distance });
+          if (buildings.every(([w, s, e, n]) => x < w || x > e || z < s || z > n)) {
+            const heading = road.startDirection === -1 ? Math.atan2(-dx, dz) : Math.atan2(dx, -dz);
+            retain(road.startDirection ? { x, z, heading, distance, directed: true } : { x, z, heading, distance });
+          }
         }
       }
     }
