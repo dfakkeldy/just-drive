@@ -649,6 +649,15 @@ const setbacks = [
   // Fit the single-storey roof directly below it to the street side.
   { x:629698.85, y:5053280.23, l:10.9, w:8.12, bearing:56, kind:'house',
     e:629690.14, n:5053279.18, az:96.84, length:14.12, width:8.7, corner:3, bottom:56.84 },
+  // Davis. Line the garage fronts up with the two driveways.
+  { x:626539.12, y:5054656.2, l:22.45, w:17.01, bearing:157, kind:'barn',
+    e:626535.88, n:5054653.28, az:165.52, length:16.61, width:9.86, corner:0, bottom:29.82 },
+  { x:626553.81, y:5054621.59, l:19.36, w:13.06, bearing:161, kind:'house',
+    e:626552.06, n:5054621.07, az:161.07, length:16.64, width:11.44, corner:0, bottom:28.33 },
+  // Hilltop. The original rectangle included the brush along the
+  // ditch. The short gambrel faces the street with its gable end.
+  { x:626483.28, y:5054624.46, l:20.67, w:12.09, bearing:9, kind:'house',
+    e:626482.43, n:5054619.97, az:337.4, length:8.34, width:6.42, corner:3, bottom:21.6, floor:22.39 },
   macleanPair,
   // A tree canopy and a narrow lower wing pulled these boxes away
   // from the long ridges, toward the drive and the lane.

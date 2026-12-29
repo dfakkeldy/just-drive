@@ -11,7 +11,9 @@ export type Profile = {
   trackBed?: boolean;
   plain?: boolean;
   plainFrom?: number;
-  refit?: boolean;
+  /** Kind of the original residential segment. Gravel and asphalt
+   * have different widths in the installed distance field. */
+  refit?: 2 | 3;
 };
 type Segment = {
   x: number; z: number; dx: number; dz: number; len: number;
@@ -147,7 +149,8 @@ export class StreetField implements Site {
     const curb = this.drawCurbs && found.profile.curbs.some(([a, b]) => a <= m && m <= b);
     const wornAsphalt = found.profile.wear.some(([a, b]) => a <= m && m <= b);
     return { kind: found.profile.highway ? 1 : 2, half, dist, signedDist, replaceRoad: true,
-      matchBakedOnly: outside, bakedStreetDistance: refit ? Math.sign(found.direction * offset) * Math.sqrt(best) : undefined,
+      matchBakedOnly: outside, bakedStreetKind: found.profile.refit,
+      bakedStreetDistance: refit ? Math.sign(found.direction * offset) * Math.sqrt(best) : undefined,
       plainPaint: found.profile.plain || m >= (found.profile.plainFrom ?? Infinity), curb, wornAsphalt };
   }
 }

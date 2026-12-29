@@ -208,7 +208,8 @@ export interface SiteSurface {
   /** A town curb ends the asphalt without a gravel shoulder. Only affects the drawn road. */
   curb?: boolean;
   wornAsphalt?: boolean;
-  /** Signed distance to the former six-metre residential street, before shifting its centre. */
+  /** Original residential segment, before moving and resurfacing it. */
+  bakedStreetKind?: 2 | 3;
   bakedStreetDistance?: number;
   /** Beyond the new edge and shoulder, touch only samples of the old street. */
   matchBakedOnly?: boolean;
@@ -326,10 +327,11 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
       if ((flags & 16) || (existing === 1 && f.kind !== 1)) return;
       if (f.matchBakedOnly || (existing && existing <= 4 && f.dist >= f.half - .4 &&
           Math.abs(road[k] - zero) * dScale < road[k + 1] * wScale)) {
-        // Retire only our old asphalt and shoulder. Other widths, flags or signed
+        // Retire only our old road and shoulder. Other widths, flags or signed
         // distances indicate a connecting street or a previous site edit.
         const distance = f.bakedStreetDistance;
-        if (distance === undefined || flags !== 2 || road[k + 1] !== Math.round(3 / wScale) ||
+        const original = f.bakedStreetKind, half = original === 3 ? 2.6 : 3;
+        if (distance === undefined || flags !== original || road[k + 1] !== Math.round(half / wScale) ||
             Math.abs((road[k] - zero) * dScale - distance) > dScale * .501) return;
       }
     }

@@ -131,12 +131,40 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     for(let i=0;i<4;i++)panel(corners[i],corners[(i+1)%4],-.21,h,c);
     solids.push({x:e-village[0],z:village[1]-n,heading:0,half:r,halfWidth:r});
   }
-  if(street==='Pinecrest Drive'){
-    const hydrant=point(147.75,7.09);
+  function hoopAt(m:number,offset:number) {
+    // A portable net facing the street, short of the driveway.
+    const hoop=(u:number,z=0)=>point(m+u,offset-Math.sign(offset)*z);
+    post(hoop(0),.067,3.36,iron);
+    panel(hoop(-.66,.12),hoop(.66,.12),2.77,3.68,[.63,.58,.48]);
+    for(const side of [-1,1])panel(hoop(side*.244-.012,.14),hoop(side*.244+.012,.14),3.047,3.339,iron);
+    for(const y of [3.046,3.339])panel(hoop(-.252,.14),hoop(.252,.14),y,y+.021,iron);
+    const count=low?6:12;
+    for(let i=0;i<count;i++){
+      const rim=(j:number)=>hoop(.231*Math.sin(j*2*Math.PI/count),.344+.231*Math.cos(j*2*Math.PI/count));
+      const a=rim(i),b=rim(i+1);
+      panel(a,b,2.97,3.016,red);
+      if(!low && i%2===0)panel(a,[a[0]+.016,a[1]+.015],2.62,2.97,white);
+    }
+  }
+  function hydrantAt(m:number,offset:number) {
+    const hydrant=point(m,offset);
     post(hydrant,.135,.73,red);
     const valve=(x:number):Point=>[hydrant[0]+x,hydrant[1]];
     panel(valve(-.21),valve(.21),.53,.66,silver);
     panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
+  }
+  if (street==='Hillcrest Drive') return hydrantAt(14.4,-12.91);
+  if (street==='Hilltop Drive') {
+    hydrantAt(303.51,12.02);
+    return hydrantAt(503.3,4.11);
+  }
+  if (street==='MacKenzie Crt') {
+    hydrantAt(259.4,-8.41);
+    return hoopAt(77.91,8.02);
+  }
+  if (street==='Davis Drive') return hydrantAt(163.47,-9.33);
+  if(street==='Pinecrest Drive'){
+    hydrantAt(147.75,7.09);
     // Black privacy mesh across the side lot and along the drive.
     const corner=point(145.47,-5.42);
     for(const b of [point(145.31,-19.57),point(154.2,-5.55)]) {
@@ -173,17 +201,5 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
   flag(.02,1.5,5.53,.12,blue,.018,-.958);
   flag(.69,.83,5.15,.21,[.86,.58,.073],.033);
 
-  // A portable net facing the street, short of the driveway.
-  const hoop=(u:number,z=0)=>point(201.83+u,-6.67+z);
-  post(hoop(0),.067,3.36,iron);
-  panel(hoop(-.66,.12),hoop(.66,.12),2.77,3.68,[.63,.58,.48]);
-  for(const side of [-1,1])panel(hoop(side*.244-.012,.14),hoop(side*.244+.012,.14),3.047,3.339,iron);
-  for(const y of [3.046,3.339])panel(hoop(-.252,.14),hoop(.252,.14),y,y+.021,iron);
-  const count=low?6:12;
-  for(let i=0;i<count;i++){
-    const rim=(j:number)=>hoop(.231*Math.sin(j*2*Math.PI/count),.344+.231*Math.cos(j*2*Math.PI/count));
-    const a=rim(i),b=rim(i+1);
-    panel(a,b,2.97,3.016,red);
-    if(!low && i%2===0)panel(a,[a[0]+.016,a[1]+.015],2.62,2.97,white);
-  }
+  hoopAt(201.83,-6.67);
 }

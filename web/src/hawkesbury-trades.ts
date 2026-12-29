@@ -77,8 +77,9 @@ export class TradeBuildings {
 }
 
 type Shop = 'warehouse'|'offices'|'collision'|'showroom'|'storage'|'depot'|'annex'|'serviceCentre'|'seaboard'|'cornerShop'|
-  'bungalow'|'garage'|'glass'|'supply'|'loading'|'honda'|'ambulance';
+  'bungalow'|'garage'|'glass'|'supply'|'loading'|'honda'|'ambulance'|'hilltopBarn';
 const shops:{kind:Shop;fit:Fit;eave:number}[]=[
+  {kind:'hilltopBarn',fit:[626482.43,5054619.97,337.4,8.34,6.42],eave:2.61},
   {kind:'warehouse',fit:[629275.75,5052433.75,45,32.82,12.31],eave:3.85},
   {kind:'offices',fit:[629348.74,5052401.1,47,62.42,21.21],eave:6.56},
   {kind:'collision',fit:[629408.16,5052430.87,139,63.23,18.74],eave:5.47},
@@ -145,6 +146,23 @@ function draw(shop:Shop|Addition,b:Building,low:boolean) {
   }
   const front=face(true,-1),back=face(true,1),left=face(false,-1),right=face(false,1);
   switch(shop) {
+    case 'hilltopBarn': {
+      // The gable faces the road. A narrow white door below the loft,
+      // a single light over the drive, and a pale extension at the back.
+      const cream='#f2e9d7';
+      back.plate(.67,.02,1.23,2.02,cream);
+      back.window(0,4.79,.63,.83,1,1,cream);
+      left.window(.92,1.03,.92,.72,2,1,cream);
+      right.plate(0,0,2*right.h,e,'#b5b5ad');
+      for(const wall of [front,back])for(const edge of [-1,1])
+        wall.plate(edge*(wall.h-.046),0,.092,e,cream,.045);
+      if (!low) {
+        back.plate(.67,.02,.022,2.02,'#86766a',.052);
+        back.plate(1.1,.87,.061,.16,coal,.064);
+        for (const edge of [-1,1]) back.plate(.67+edge*.38,1.68,.31,.036,'#b4a691',.054);
+      }
+      break;
+    }
     case 'service': {
       f.wall='#e4e5e1';f.roof='#aeb5b9';f.profile='gable';
       back.plate(0,-.82,33.7,1.63,'#bebcb4');
