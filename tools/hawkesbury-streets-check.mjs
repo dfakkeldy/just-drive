@@ -1556,6 +1556,8 @@ if (existsSync(land + '/roads.json')) {
     const kit = townStreets(data.roads, village, low, origin);
     await checkUpperRoads(kit,data,load,village,low,origin);
     assert.ok(kit.driveways.length>1200);
+    assert.deepEqual(kit.lots.filter(q=>q.driveway).map(q=>q.ring.map(([e,n])=>[e-village[0],village[1]-n])),
+      kit.driveways,'every fitted drive must be drawn with its surveyed edges');
     for(const [a,b,c,d] of kit.driveways) {
       // Access runs must not cross themselves at an inside bend.
       const side=([x,z],[u,v],[i,j])=>(u-x)*(j-z)-(v-z)*(i-x);

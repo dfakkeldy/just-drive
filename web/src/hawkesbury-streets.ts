@@ -132,7 +132,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   // Props use local metres with south positive, while Lots use northings.
   const driveways: Point[][]=[];
   function driveway(lot: LotPaint) {
-    lots.push(lot);
+    lots.push({...lot,driveway:true});
     driveways.push(lot.ring.map(([e,n])=>[e-village[0],village[1]-n]));
   }
   const lots: LotPaint[] = [], sites: Site[] = [], surfaces: PaintShape[] = [], signs: ObservedRoadSign[] = [];
