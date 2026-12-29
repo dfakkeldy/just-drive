@@ -427,6 +427,12 @@
       "roads": [
         "Spruce Street"
       ]
+    },
+    "unity-drive": {
+      "label": "Unity Drive",
+      "roads": [
+        "Unity Drive"
+      ]
     }
   },
   "overrides": {
@@ -2220,14 +2226,31 @@
       "group": "industrial-park-road",
       "road": "Industrial Park Road",
       "at": [
-        629000.1,
-        5052140.3
+        629000.11,
+        5052140.28
       ],
-      "wall": "#cbb892",
-      "roof": "#454b50",
-      "trim": "#f3efe6",
-      "door": "#ababa5",
-      "roofMaterial": "shingle"
+      "kind": "house",
+      "wall": "#d8d1c2",
+      "trim": "#f5f4f0",
+      "roof": "#737877",
+      "door": "#eaeaea",
+      "roofShape": "flat",
+      "roofMaterial": "shingle",
+      "eave": 2.84,
+      "ridge": 3.03,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 2,
+        "door": -0.11
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
     },
     "243": {
       "group": "industrial-park-road",
@@ -2245,13 +2268,31 @@
       "group": "industrial-park-road",
       "road": "Industrial Park Road",
       "at": [
-        629023.8,
-        5052163.5
+        629023.75,
+        5052163.48
       ],
-      "wall": "#5d6d7e",
-      "roof": "#3c4248",
-      "trim": "#f4f6f8",
-      "roofMaterial": "shingle"
+      "kind": "house",
+      "wall": "#626d7b",
+      "trim": "#f5f4f0",
+      "roof": "#41474d",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.09
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
     },
     "378": {
       "group": "industrial-park-road",
@@ -6802,15 +6843,22 @@
       ],
       "kind": "house",
       "wall": "#bcc1c3",
+      "trim": "#f5f4f0",
       "roof": "#54585c",
-      "trim": "#e4e4de",
+      "door": "#eaeaea",
+      "roofShape": "gable",
       "roofMaterial": "shingle",
+      "eave": 2.91,
+      "ridge": 3.69,
       "storeys": 1,
-      "eave": 2.6,
-      "ridge": 3.8,
       "skirting": true,
+      "shutters": false,
       "entrance": "none",
-      "satelliteDish": false
+      "miniHome": {
+        "end": 1,
+        "panes": 3,
+        "door": -0.18
+      }
     },
     "329": {
       "group": "highway-4",
@@ -20887,6 +20935,2562 @@
         "side": 1
       },
       "entrance": "small steps"
+    },
+    "377": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629031.37,
+        5052099.63
+      ],
+      "kind": "house",
+      "wall": "#b2aca1",
+      "trim": "#f5f4f0",
+      "roof": "#936057",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.16
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "383": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629104.15,
+        5052066.02
+      ],
+      "kind": "house",
+      "wall": "#e9e7e0",
+      "trim": "#f5f4f0",
+      "roof": "#696966",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": 0.18
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "279": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629149.51,
+        5052035.94
+      ],
+      "kind": "house",
+      "wall": "#e6e3dc",
+      "trim": "#f5f4f0",
+      "roof": "#535152",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "deck",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.12
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "409": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629231.57,
+        5052002.81
+      ],
+      "kind": "house",
+      "wall": "#b8b9bd",
+      "trim": "#f5f4f0",
+      "roof": "#58595c",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": -0.26
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "287": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629243.14,
+        5051998.18
+      ],
+      "kind": "house",
+      "wall": "#f0eddf",
+      "trim": "#f5f4f0",
+      "roof": "#81574e",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": -0.33
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "323": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629251.98,
+        5051990.68
+      ],
+      "kind": "house",
+      "wall": "#999c9e",
+      "trim": "#f5f4f0",
+      "roof": "#58585a",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.41
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "406": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629262.98,
+        5051983.56
+      ],
+      "kind": "house",
+      "wall": "#cbc8bc",
+      "trim": "#f5f4f0",
+      "roof": "#737474",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.32
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "286": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629275.0,
+        5051973.42
+      ],
+      "kind": "house",
+      "wall": "#e4e1cb",
+      "trim": "#f5f4f0",
+      "roof": "#474c4f",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": -0.29
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "308": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629303.36,
+        5051939.55
+      ],
+      "kind": "house",
+      "wall": "#bbb5aa",
+      "trim": "#f5f4f0",
+      "roof": "#686964",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.11
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "218": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629316.45,
+        5051949.0
+      ],
+      "kind": "house",
+      "wall": "#e6e7e6",
+      "trim": "#f5f4f0",
+      "roof": "#57585b",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.32
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "296": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629321.24,
+        5051959.45
+      ],
+      "kind": "house",
+      "wall": "#c1b4a4",
+      "trim": "#f5f4f0",
+      "roof": "#615b55",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.26
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "401": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629326.9,
+        5051967.79
+      ],
+      "kind": "house",
+      "wall": "#99979c",
+      "trim": "#f5f4f0",
+      "roof": "#5e5b58",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "deck",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.42
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "375": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629284.04,
+        5051988.4
+      ],
+      "kind": "house",
+      "wall": "#d3b25e",
+      "trim": "#f5f4f0",
+      "roof": "#484e54",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": 0.11
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "251": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629291.62,
+        5052002.74
+      ],
+      "kind": "house",
+      "wall": "#dbdbd9",
+      "trim": "#f5f4f0",
+      "roof": "#686d73",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": 0.4
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "369": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629319.0,
+        5052032.73
+      ],
+      "kind": "house",
+      "wall": "#aeb4ae",
+      "trim": "#f5f4f0",
+      "roof": "#59585a",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": -0.19
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "338": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629274.48,
+        5052011.36
+      ],
+      "kind": "house",
+      "wall": "#d4d4d2",
+      "trim": "#f5f4f0",
+      "roof": "#68696c",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 0,
+        "door": 0.19
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "421": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629272.43,
+        5052023.1
+      ],
+      "kind": "house",
+      "wall": "#d9d9da",
+      "trim": "#f5f4f0",
+      "roof": "#545555",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 0,
+        "door": 0.21
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "297": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629259.53,
+        5052029.82
+      ],
+      "kind": "house",
+      "wall": "#eeece8",
+      "trim": "#f5f4f0",
+      "roof": "#595a5e",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 3,
+        "door": 0.28
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "238": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629249.05,
+        5052050.06
+      ],
+      "kind": "house",
+      "wall": "#e8e9ec",
+      "trim": "#f5f4f0",
+      "roof": "#535860",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": 0.31
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "347": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629241.35,
+        5052058.85
+      ],
+      "kind": "house",
+      "wall": "#616266",
+      "trim": "#f5f4f0",
+      "roof": "#4d525a",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "deck",
+      "miniHome": {
+        "end": 1,
+        "panes": 0,
+        "door": 0.34
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "208": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629232.48,
+        5052071.4
+      ],
+      "kind": "house",
+      "wall": "#929a9e",
+      "trim": "#f5f4f0",
+      "roof": "#54595f",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "deck",
+      "miniHome": {
+        "end": 1,
+        "panes": 0,
+        "door": 0.36
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "304": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629209.42,
+        5052084.01
+      ],
+      "kind": "house",
+      "wall": "#787f7f",
+      "trim": "#f5f4f0",
+      "roof": "#4c5051",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 3,
+        "door": 0.31
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "412": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629205.46,
+        5052092.88
+      ],
+      "kind": "house",
+      "wall": "#d6d3ca",
+      "trim": "#f5f4f0",
+      "roof": "#67686a",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "deck",
+      "miniHome": {
+        "end": 1,
+        "panes": 0,
+        "door": 0.41
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "361": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629153.84,
+        5052129.21
+      ],
+      "kind": "house",
+      "wall": "#838783",
+      "trim": "#f5f4f0",
+      "roof": "#505657",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": -0.17
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "276": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629133.85,
+        5052128.45
+      ],
+      "gone": true
+    },
+    "320": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        629123.13,
+        5052134.62
+      ],
+      "kind": "house",
+      "wall": "#d7d5cc",
+      "trim": "#f5f4f0",
+      "roof": "#525253",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 3,
+        "door": 0.28
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "354": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629133.86,
+        5052171.67
+      ],
+      "kind": "house",
+      "wall": "#d6d7d6",
+      "trim": "#f5f4f0",
+      "roof": "#6b6e72",
+      "door": "#eaeaea",
+      "roofShape": "flat",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.34,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": 0.25
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "223": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629040.52,
+        5052119.19
+      ],
+      "kind": "house",
+      "wall": "#a7a9a1",
+      "trim": "#f5f4f0",
+      "roof": "#5e5a55",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "deck",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.16
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "305": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629052.5,
+        5052129.97
+      ],
+      "kind": "house",
+      "wall": "#afa995",
+      "trim": "#f5f4f0",
+      "roof": "#656361",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.28
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "271": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629056.66,
+        5052138.31
+      ],
+      "gone": true
+    },
+    "414": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629061.68,
+        5052145.92
+      ],
+      "kind": "house",
+      "wall": "#a7a6a0",
+      "trim": "#f5f4f0",
+      "roof": "#55585d",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "deck",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.23
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "268": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629068.27,
+        5052214.6
+      ],
+      "kind": "house",
+      "wall": "#636871",
+      "trim": "#f5f4f0",
+      "roof": "#454951",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": -0.2
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "259": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629124.91,
+        5052210.88
+      ],
+      "kind": "house",
+      "wall": "#cacdcc",
+      "trim": "#f5f4f0",
+      "roof": "#606469",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": 0.1
+      }
+    },
+    "216": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629134.04,
+        5052181.03
+      ],
+      "kind": "house",
+      "wall": "#ece9df",
+      "trim": "#f5f4f0",
+      "roof": "#505454",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.28
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "263": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629119.36,
+        5052058.52
+      ],
+      "kind": "house",
+      "wall": "#e5ded0",
+      "trim": "#f5f4f0",
+      "roof": "#63676c",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": 0.22
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "395": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629160.73,
+        5052047.8
+      ],
+      "kind": "house",
+      "wall": "#d7d8d8",
+      "trim": "#f5f4f0",
+      "roof": "#676d6f",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "deck",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": -0.16
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "348": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629121.88,
+        5052075.71
+      ],
+      "kind": "house",
+      "wall": "#ced2d2",
+      "trim": "#f5f4f0",
+      "roof": "#737878",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": 0.33
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "312": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629163.4,
+        5052061.63
+      ],
+      "kind": "house",
+      "wall": "#d5d9dc",
+      "trim": "#f5f4f0",
+      "roof": "#5f6267",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": -0.28,
+        "skirt": "#575966"
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "209": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629136.72,
+        5052085.48
+      ],
+      "kind": "house",
+      "wall": "#ced2d5",
+      "trim": "#f5f4f0",
+      "roof": "#747573",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": -0.16
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "230": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629166.55,
+        5052072.36
+      ],
+      "kind": "house",
+      "wall": "#dbd8d8",
+      "trim": "#f5f4f0",
+      "roof": "#585b61",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": -0.11,
+        "skirt": "#7f4542"
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "309": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629131.78,
+        5052102.79
+      ],
+      "kind": "house",
+      "wall": "#cdd1d1",
+      "trim": "#f5f4f0",
+      "roof": "#626368",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 3,
+        "door": 0.09
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "353": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629176.35,
+        5052081.23
+      ],
+      "kind": "house",
+      "wall": "#d7d8d6",
+      "trim": "#f5f4f0",
+      "roof": "#555a5e",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.36,
+        "skirt": "#534945"
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "390": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629139.25,
+        5052109.79
+      ],
+      "kind": "house",
+      "wall": "#ebe6dd",
+      "trim": "#f5f4f0",
+      "roof": "#55585b",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 2,
+        "door": 0.29
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "269": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629185.31,
+        5052089.59
+      ],
+      "kind": "house",
+      "wall": "#e0e1dc",
+      "trim": "#f5f4f0",
+      "roof": "#797873",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": 0.32
+      }
+    },
+    "283": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629324.46,
+        5052020.5
+      ],
+      "kind": "house",
+      "wall": "#d0c7b8",
+      "trim": "#f5f4f0",
+      "roof": "#73655b",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": 0.43
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "262": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629332.45,
+        5051981.73
+      ],
+      "kind": "house",
+      "wall": "#c8c4cb",
+      "trim": "#f5f4f0",
+      "roof": "#75675e",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "deck",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": 0.1
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "426": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629331.29,
+        5052009.32
+      ],
+      "kind": "house",
+      "wall": "#aebaba",
+      "trim": "#f5f4f0",
+      "roof": "#6c7574",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 0,
+        "door": -0.17
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "346": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629364.14,
+        5051984.41
+      ],
+      "kind": "house",
+      "wall": "#6f7879",
+      "trim": "#f5f4f0",
+      "roof": "#575955",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.2
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "315": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629345.06,
+        5052027.53
+      ],
+      "kind": "house",
+      "wall": "#e6e6e3",
+      "trim": "#f5f4f0",
+      "roof": "#695f55",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 2,
+        "door": 0.28
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "224": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629375.37,
+        5051990.32
+      ],
+      "kind": "house",
+      "wall": "#bcb6ab",
+      "trim": "#f5f4f0",
+      "roof": "#626561",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": 0.14
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "307": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629385.12,
+        5051997.26
+      ],
+      "kind": "house",
+      "wall": "#b5ac9a",
+      "trim": "#f5f4f0",
+      "roof": "#635e58",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": -0.3
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "232": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629353.77,
+        5052037.89
+      ],
+      "kind": "house",
+      "wall": "#d9dbd5",
+      "trim": "#f5f4f0",
+      "roof": "#535859",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 2,
+        "door": 0.2
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "416": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629395.4,
+        5052003.89
+      ],
+      "kind": "house",
+      "wall": "#d7d0b7",
+      "trim": "#f5f4f0",
+      "roof": "#766f60",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.35
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "357": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629367.82,
+        5052049.67
+      ],
+      "kind": "house",
+      "wall": "#e4e5df",
+      "trim": "#f5f4f0",
+      "roof": "#60554a",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 3,
+        "door": 0.39
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "272": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629406.21,
+        5052010.28
+      ],
+      "kind": "house",
+      "wall": "#777f82",
+      "trim": "#f5f4f0",
+      "roof": "#4d5356",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": -0.36
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "317": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629374.77,
+        5052060.15
+      ],
+      "kind": "house",
+      "wall": "#d9ddda",
+      "trim": "#f5f4f0",
+      "roof": "#816254",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": 0.12
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "358": {
+      "group": "unity-drive",
+      "road": "Unity Drive",
+      "at": [
+        629415.75,
+        5052018.75
+      ],
+      "kind": "house",
+      "wall": "#d7cebb",
+      "trim": "#f5f4f0",
+      "roof": "#565c61",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": -0.19
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "316": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629182.74,
+        5052022.71
+      ],
+      "kind": "house",
+      "wall": "#ece8dc",
+      "trim": "#f5f4f0",
+      "roof": "#757575",
+      "door": "#eaeaea",
+      "roofShape": "flat",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.32,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.16
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "240": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629217.69,
+        5052008.54
+      ],
+      "kind": "house",
+      "wall": "#56565c",
+      "trim": "#f5f4f0",
+      "roof": "#54545a",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": -0.38
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "365": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629206.13,
+        5052015.06
+      ],
+      "kind": "house",
+      "wall": "#989899",
+      "trim": "#f5f4f0",
+      "roof": "#58595c",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "deck",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.23
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "217": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629170.99,
+        5052032.44
+      ],
+      "kind": "house",
+      "wall": "#dddedc",
+      "trim": "#f5f4f0",
+      "roof": "#68696c",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.08
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "399": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629188.74,
+        5052047.88
+      ],
+      "kind": "house",
+      "wall": "#f0ece1",
+      "trim": "#f5f4f0",
+      "roof": "#676664",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": 0.25
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "325": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629222.98,
+        5052031.4
+      ],
+      "kind": "house",
+      "wall": "#e0dbce",
+      "trim": "#f5f4f0",
+      "roof": "#626666",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.31,
+        "skirt": "#727170"
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "260": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629194.17,
+        5052059.08
+      ],
+      "kind": "house",
+      "wall": "#e5e7df",
+      "trim": "#f5f4f0",
+      "roof": "#5b5553",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 0,
+        "door": -0.18
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "370": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629196.37,
+        5052066.78
+      ],
+      "kind": "house",
+      "wall": "#e5e2d9",
+      "trim": "#f5f4f0",
+      "roof": "#636965",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 0,
+        "door": 0.1
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "382": {
+      "group": "reeves-street",
+      "road": "Reeves Street",
+      "at": [
+        629229.72,
+        5052041.59
+      ],
+      "kind": "house",
+      "wall": "#d6d0bc",
+      "trim": "#f5f4f0",
+      "roof": "#5b5558",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.21,
+        "skirt": "#564f47"
+      }
+    },
+    "255": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629060.79,
+        5052085.32
+      ],
+      "kind": "house",
+      "wall": "#e6e4df",
+      "trim": "#f5f4f0",
+      "roof": "#4f545b",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "deck",
+      "miniHome": {
+        "end": 1,
+        "panes": 3,
+        "door": 0.13,
+        "skirt": "#384c77"
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "298": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629084.24,
+        5052071.36
+      ],
+      "kind": "house",
+      "wall": "#dbd9d4",
+      "trim": "#f5f4f0",
+      "roof": "#5c5e60",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": -0.36
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "340": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629066.71,
+        5052094.55
+      ],
+      "kind": "house",
+      "wall": "#c2c0b6",
+      "trim": "#f5f4f0",
+      "roof": "#525459",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": 0.34
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "265": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629101.16,
+        5052090.63
+      ],
+      "kind": "house",
+      "wall": "#eae9e4",
+      "trim": "#f5f4f0",
+      "roof": "#626665",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": -0.28
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "245": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629301.44,
+        5052050.45
+      ],
+      "kind": "house",
+      "wall": "#d8d9db",
+      "trim": "#f5f4f0",
+      "roof": "#5f615f",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": 0.11
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "341": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629288.17,
+        5052077.93
+      ],
+      "kind": "house",
+      "wall": "#d2cebf",
+      "trim": "#f5f4f0",
+      "roof": "#766952",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": 0.11
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "331": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629310.82,
+        5052057.85
+      ],
+      "kind": "house",
+      "wall": "#cfcecc",
+      "trim": "#f5f4f0",
+      "roof": "#5e6a7b",
+      "door": "#eaeaea",
+      "roofShape": "flat",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.38,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 3,
+        "door": -0.28
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "256": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629300.29,
+        5052086.26
+      ],
+      "kind": "house",
+      "wall": "#b2b8bd",
+      "trim": "#f5f4f0",
+      "roof": "#424954",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.2
+      }
+    },
+    "413": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629328.96,
+        5052064.12
+      ],
+      "kind": "house",
+      "wall": "#e1e0db",
+      "trim": "#f5f4f0",
+      "roof": "#686866",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": 0.26
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "420": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629249.69,
+        5052115.64
+      ],
+      "kind": "house",
+      "wall": "#e9e8dc",
+      "trim": "#f5f4f0",
+      "roof": "#50545b",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": 0.18
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "373": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629269.58,
+        5052092.83
+      ],
+      "kind": "house",
+      "wall": "#d1d0c8",
+      "trim": "#f5f4f0",
+      "roof": "#6e7068",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.17
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "250": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629279.53,
+        5052101.38
+      ],
+      "kind": "house",
+      "wall": "#e1e1d9",
+      "trim": "#f5f4f0",
+      "roof": "#6d6c6c",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": -0.33
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "336": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629288.01,
+        5052112.12
+      ],
+      "kind": "house",
+      "wall": "#e2e1d9",
+      "trim": "#f5f4f0",
+      "roof": "#606467",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 2,
+        "door": -0.3
+      }
+    },
+    "306": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629206.75,
+        5052142.03
+      ],
+      "kind": "house",
+      "wall": "#e5e2d7",
+      "trim": "#f5f4f0",
+      "roof": "#536360",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": true,
+      "entrance": "small steps",
+      "miniHome": {
+        "end": 1,
+        "panes": 2,
+        "door": 0.11,
+        "skirt": "#803f39"
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "207": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629213.63,
+        5052153.75
+      ],
+      "kind": "house",
+      "wall": "#d3d0ca",
+      "trim": "#f5f4f0",
+      "roof": "#56585e",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 2,
+        "door": 0.33
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "345": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629223.8,
+        5052152.72
+      ],
+      "kind": "house",
+      "wall": "#d3d1c8",
+      "trim": "#f5f4f0",
+      "roof": "#545b5d",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 1,
+        "door": -0.43
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "270": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629159.03,
+        5052164.49
+      ],
+      "wall": "#e6e7e6",
+      "roof": "#595859",
+      "trim": "#f5f4f0",
+      "kind": "shed",
+      "eave": 2.18,
+      "ridge": 2.53,
+      "roofShape": "gable",
+      "entrance": "none"
+    },
+    "389": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629184.26,
+        5052153.45
+      ],
+      "kind": "house",
+      "wall": "#343641",
+      "trim": "#f5f4f0",
+      "roof": "#555960",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": -1,
+        "panes": 0,
+        "door": -0.11
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "388": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629167.75,
+        5052176.14
+      ],
+      "kind": "house",
+      "wall": "#e0e4e3",
+      "trim": "#f5f4f0",
+      "roof": "#4f5253",
+      "door": "#eaeaea",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 3.16,
+      "ridge": 3.94,
+      "storeys": 1,
+      "skirting": true,
+      "shutters": false,
+      "entrance": "none",
+      "miniHome": {
+        "end": 1,
+        "panes": 1,
+        "door": 0.13
+      },
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "295": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629259.5,
+        5052124.5
+      ],
+      "gone": true
+    },
+    "2227": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629219.78,
+        5052071.61
+      ],
+      "kind": "shed",
+      "wall": "#9b958a",
+      "roof": "#534e46",
+      "roofShape": "gable",
+      "eave": 2.31,
+      "ridge": 2.78,
+      "entrance": "none"
+    },
+    "249": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629194.11,
+        5052163.44
+      ],
+      "gone": true
+    },
+    "2880": {
+      "group": "highway-4",
+      "road": "Highway 4",
+      "at": [
+        629235.29,
+        5052116.68
+      ],
+      "gone": true
+    },
+    "261": {
+      "group": "paint-street",
+      "road": "Paint Street",
+      "at": [
+        629238.86,
+        5052135.6
+      ],
+      "gone": true
+    },
+    "400": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629099.42,
+        5052143.76
+      ],
+      "gone": true
+    },
+    "344": {
+      "group": "industrial-park-road",
+      "road": "Industrial Park Road",
+      "at": [
+        629033.19,
+        5052114.0
+      ],
+      "kind": "shed",
+      "wall": "#b09f86",
+      "trim": "#e5ddd2",
+      "roof": "#63584f",
+      "eave": 2.37,
+      "ridge": 2.59,
+      "roofShape": "shed"
     }
   }
 }

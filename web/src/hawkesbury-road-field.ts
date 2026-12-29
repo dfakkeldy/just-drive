@@ -41,7 +41,7 @@ export class StreetField implements Site {
   constructor(private village: readonly [number, number]) {}
 
   add(pts: Point[], distances: number[], profile: Profile, direction: number) {
-    const extent = Math.max(...profile.edges.flatMap(([, l, r]) => [-l, r])) + 2;
+    const extent = Math.max(...profile.edges.flatMap(([, l, r]) => [-l, r])) + 5;
     for (let k = 1; k < pts.length; k++) {
       const x = pts[k - 1][0] - this.village[0], z = this.village[1] - pts[k - 1][1];
       const u = pts[k][0] - this.village[0], v = this.village[1] - pts[k][1];
@@ -94,7 +94,12 @@ export class StreetField implements Site {
       .replace('0.32, 0.62, vnoise(p * 0.25)', '0.38, 0.67, vnoise(p * 0.41)')
       .replace('asphalt * 0.43, crack', 'asphalt * 0.66, crack')
       .replace(kind, kind + '\n  bool curb = rkind == 14.0 || rkind == 15.0;\n  if (curb) rkind = 16.0 - rkind;')
-      .replace(shoulder, '    if (curb) shoulder = 0.0;\n' + shoulder);
+      .replace(shoulder, '    if (curb) shoulder = 0.0;\n' +
+        // The older residential streets meet a narrow strip of dark
+        // aggregate. Keep the highway shoulder and gravel lanes intact.
+        '    if (rkind == 2.0 && rflags >= 128.0) {\n' +
+        '      shoulder *= 1.0 - smoothstep(rhalf + 0.16, rhalf + 0.76 + aa, rdist);\n' +
+        '      gravel *= vec3(0.40, 0.45, 0.49);\n    }\n' + shoulder);
     if (this.infield) {
       // Compact grey-brown fines on the playing surface. Keep the loose
       // sand in other parts of the map and the underlying tyre contact.
@@ -105,7 +110,7 @@ export class StreetField implements Site {
     }
   }
 
-  surface(x: number, z: number): SiteSurface | null {
+  surface(x: number, z: number, _height?: number, level?: number): SiteSurface | null {
     const near = this.cells.get(cell(Math.floor(x / 16), Math.floor(z / 16)));
     if (!near) return null;
     let best = Infinity, found: Segment | undefined, m = 0, offset = 0;
@@ -124,7 +129,12 @@ export class StreetField implements Site {
     if (!found) return null;
     const [l, r] = edgesAt(found.profile, m);
     const signedDist = found.direction * (offset - (l + r) / 2), dist = Math.abs(signedDist), half = (r - l) / 2;
-    if (dist > half + 1.5 || best > (Math.max(-l, r) + 1.5) ** 2) return null;
+    // The shader draws a 1.9 m gravel shoulder. Provide all four
+    // neighbouring samples out to its far edge, even on a diagonal.
+    // Leave wheel, tree and junction queries at the measured distances.
+    const border = level === undefined || found.profile.trackBed || found.profile.highway
+      ? 1.5 : level === 8 ? 3.4 : 4.8;
+    if (dist > half + border || best > (Math.max(-l, r) + border) ** 2) return null;
     // The road texture below the rail overpass can still carry the
     // original road. Keep its driving and display bytes on the railway.
     if (found.profile.trackBed) return { kind:3, half, dist, signedDist, replaceRoad:true };
