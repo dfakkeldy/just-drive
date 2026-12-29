@@ -1,4 +1,6 @@
-import { fitCourts } from './hawkesbury-court-roads';
+import { ParkFixtures } from './hawkesbury-park-fixtures';
+import { stockyard, type Stockyard } from './hawkesbury-stockyard';
+import { fitCourts, openSite } from './hawkesbury-court-roads';
 import { courts } from './hawkesbury-courts';
 import type { PlantedTree } from './trees';
 import type { Road } from './roads';
@@ -173,6 +175,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const replacedApproaches = new Set<string>();
   const walls: Solid[] = [];
   const bays: Parked[][] = [];
+  let stock: Stockyard|undefined;
+  let play: ParkFixtures|undefined;
   const clearRoots = new Set<number>();
   const field = new StreetField(village);
   if (roads.some(r => r.name === 'Reynolds Street' && r.pts.length > 1 &&
@@ -710,6 +714,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       bars.push({ road: street.name, east, north, dx: (b[0] - a[0]) / len,
         dz: (a[1] - b[1]) / len, halfWidth: (right - left) / 2 });
     }
+    if (street.name==='Queen Street Extension' && 'centreline' in street) {
+      stock=stockyard(roads,buildings,village,lots,surfaces,lamps,walls,bays,clearTree);
+    }
     if (street.name === 'Kennedy Street' && Math.abs(end-450.1)<1) {
       courthouseLots(buildings, lots, surfaces, walls, lamps, village, bays);
     }
@@ -845,6 +852,21 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       for (let i = 0; i < 6; i++) band(s - 0.27 + i * 0.1, s - 0.22 + i * 0.1, 2.56 * side, 2.95 * side, 'slot', 0.021);
     }
   }
+  if (community && active.some(({street})=>street.name==='Gillis Cres')) {
+    const other=roads.filter(r=>!community.has(r.id));
+    if (openSite(other,buildings,629093,5052190,0,12,11) &&
+        openSite(other,buildings,629102,5052149,0,2,2)) {
+      play=new ParkFixtures(village,low,true);
+      play.gillis();
+      // Wood chips, the bench pad and gravel at the bin on Trainor.
+      lots.push({surface:2,ring:[[629082.3,5052185.46],[629100.94,5052178.44],
+        [629102.94,5052186.68],[629084.52,5052193.09]]});
+      lots.push({surface:1,ring:[[629094.26,5052196.6],[629096.49,5052195.73],
+        [629097.69,5052199.42],[629095.58,5052200.13]]});
+      lots.push({surface:2,ring:[[629103.84,5052154.47],[629099.59,5052150.09],
+        [629103.17,5052147.34],[629107.13,5052152.61]]});
+    }
+  }
   if (bend) walkOpenings.push({road:bend.reeves.id,centre:[628731.95,5052483.44],radius:7.3});
   if (Number.isFinite(field.box[0])) sites.push(field);
   // The two approaches and deck must agree. Skip the change on another
@@ -961,7 +983,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const result=extend(poles,moves,skip);
     return overpasses ? overpasses.wire(result,moves,skip) : result;
   };
-  return { recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  return { stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!highwayPole?.(e,n,road),
     bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };

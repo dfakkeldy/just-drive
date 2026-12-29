@@ -923,6 +923,8 @@ if (townStreets && hawkesburySite) {
   hawkesburySite.streetWalls = townStreets.walls;
   hawkesburySite.park = townStreets.recreation?.fixtures;
   hawkesburySite.bays = townStreets.bays;
+  hawkesburySite.stock = townStreets.stock;
+  hawkesburySite.play = townStreets.play;
 }
 // Open designated pavement (NSTDB lots): on by default in an area whose bake lists it.
 // paved=0 turns it off; paved=1 forces a load (work-bake previews). Absent data means no request. A missing chunk shows Retry; a bad index warns.
@@ -1405,11 +1407,14 @@ const lights = townStreets ? StreetLanterns.clusters(townStreets.lamps, manifest
 if (mainLamps) lights.unshift(mainLamps);
 for (const cluster of lights) scene.add(cluster.group);
 const parkFixtures = townStreets?.recreation?.fixtures;
+const playArea = townStreets?.play;
 if (parkFixtures) scene.add(parkFixtures.group);
-const streetLanterns = lights.length || parkFixtures ? {
+if (playArea) scene.add(playArea.group);
+const streetLanterns = lights.length || parkFixtures || playArea ? {
   update(position: THREE.Vector3) {
     for (const cluster of lights) cluster.update(position);
     parkFixtures?.update(position, terrain);
+    playArea?.update(position, terrain);
   },
 } : null;
 // Night lamps: the town street lamps the props already draw, and invented yard lamps far from every house and box.

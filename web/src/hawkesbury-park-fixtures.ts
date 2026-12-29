@@ -71,8 +71,8 @@ export class ParkFixtures {
   private sections: {probes: Point[]; pieces: Builder[]; solids: Solid[]; heights: number[]}[]=[];
   private next=0;
   private meshFence?: THREE.Mesh;
-  constructor(private village: readonly [number,number], private low:boolean) {
-    this.group.name='Community Park';
+  constructor(private village: readonly [number,number], private low:boolean, private island=false) {
+    this.group.name=island?'Gillis Crescent':'Community Park';
     this.group.visible=false;
   }
   /** A fence line or a piece of equipment loads with its own contact boxes.
@@ -83,8 +83,9 @@ export class ParkFixtures {
     this.probes=[];this.pieces=[];this.solids=[];
   }
   resolveSolids(car: Pushable) {
-    if(Math.abs(car.x+this.village[0]-628710)<211 && Math.abs(this.village[1]-car.z-5052919)<143)
-      pushOut(car,this.contacts);
+    const e=car.x+this.village[0], n=this.village[1]-car.z;
+    if(this.island ? Math.hypot(e-629095,n-5052190)<62 :
+      Math.abs(e-628710)<211 && Math.abs(n-5052919)<143) pushOut(car,this.contacts);
   }
   private solid(a:Point,b:Point,thickness=.072) {
     const [e,n]=lerp(a,b,.5);
@@ -132,7 +133,12 @@ export class ParkFixtures {
       const floor=at(base,0).y, p=at(end,0);p.y=floor+3.44;
       shape.pole(at(base,-.1),at(base,3.67),.094,dark,6);
       shape.pole(at(base,3.52),p,.079,dark,6);
-      shape.box(p,1.82,1.04,.105,bearing,white);
+      if(this.island) {
+        shape.box(at(base,.096),.72,.216,1.07,.28,0x292a30);
+        shape.box(p,1.23,.71,.093,bearing,blue);
+        shape.box(p,1.07,.54,.104,bearing,white);
+        shape.box(p,.99,.45,.12,bearing,0x304058);
+      } else shape.box(p,1.82,1.04,.105,bearing,white);
       const centre=at(lerp(base,end,1.17),0);centre.y=floor+3.05;
       const edge=(t:number)=>new V(centre.x+.23*Math.cos(t),centre.y,centre.z+.23*Math.sin(t));
       for(let i=0;i<10;i++)shape.pole(edge(i*Math.PI/5),edge((i+1)*Math.PI/5),.022,0xcb5938,4);
@@ -321,6 +327,107 @@ export class ParkFixtures {
     });
     this.solid(f(3,1),f(3,4.2),.53);
   }
+  /** Gillis Crescent. Keep the loose ball and net on the grass side of
+   * the edge. The toddler slide faces the bench across the island. */
+  gillis() {
+    const p=(x:number,n:number):Point=>[629000+x,5052100+n];
+    const sky=0x568cda, red=0xc84737, timber=0x675444;
+    const first=p(92.57,86.56),last=p(85.79,89.1);
+    const origin=p(98.69,82.67);
+    const slide=(x:number,z:number)=>p(98.69+x*.978+z*.208,82.67-x*.208+z*.978);
+    const start=p(95.82,82.92),end=p(96.87,86.38);
+    this.probes.push(origin,first,last,start,end,slide(0,2.92));
+    this.solid(slide(0,-1.1),slide(0,2.98),.54);
+    this.solid(start,end,.57);
+    for(const t of [0,.5,1]) {
+      const post=lerp(first,last,t);
+      this.solid(post,post,.105);
+    }
+    this.solid(p(102.36,86.55),p(102.36,86.55),.07);
+    this.pieces.push((at,s)=>{
+      const sides=this.low?4:6;
+      const pole=(a:Point,b:Point,h:number,k:number,r:number,c:number)=>s.pole(at(a,h),at(b,k),r,c,sides);
+      for(const x of [-.48,.48]) {
+        pole(slide(x,-.44),slide(x,-.44),-.23,2.64,.051,red);
+        pole(slide(x,.4),slide(x,.4),-.23,2.64,.051,sky);
+        pole(slide(x,-.44),slide(x,.4),2.64,2.64,.049,red);
+      }
+      s.box(at(origin,1.37),1.06,.13,.97,-.21,sky);
+      for(let i=1;i<=4;i++) {
+        const z=-1.11+.158*i;
+        s.box(at(slide(0,z),.285*i),.87,.073,.2,-.21,silver);
+      }
+      for(const x of [-.447,.447])pole(slide(x,-1.2),slide(x,-.41),-.13,1.64,.043,silver);
+      const path=[[.4,1.42],[.81,1.34],[2.25,.52],[2.67,.34],[3,.34]];
+      for(let i=1;i<path.length;i++) {
+        const [a,y]=path[i-1],[b,h]=path[i];
+        s.slope(at(slide(0,(a+b)/2),(y+h)/2),.77,Math.hypot(b-a,y-h)+.037,-.21,Math.atan2(h-y,b-a),sky);
+        for(const x of [-.383,.383])pole(slide(x,a),slide(x,b),y+.09,h+.09,.087,0x83a9eb);
+      }
+      // The blue climbing rails are low in the middle.
+      const rail=(i:number,side:number):Point=>{
+        const [x,z]=lerp(start,end,i/12);
+        return [x+side*.48,z-side*.146];
+      };
+      const level=(i:number)=>i===0||i===12?-.16:1.16+.38*Math.cos(i*Math.PI/6);
+      for(let i=0;i<=12;i++){
+        for(const side of [-1,1])if(i)pole(rail(i-1,side),rail(i,side),level(i-1),level(i),.042,sky);
+        if(i>0&&i<12)pole(rail(i,-1),rail(i,1),level(i),level(i),.044,sky);
+      }
+      pole(first,last,2.83,2.83,.068,red);
+      for(const t of [0,.5,1])pole(lerp(first,last,t),lerp(first,last,t),-.23,2.83,.064,red);
+      for(const t of [.13,.37,.63,.87]){
+        const middle=lerp(first,last,t);
+        s.box(at(middle,.614),.59,.092,.23,.358,dark);
+        for(const d of [-.035,.035]) {
+          const chain=lerp(first,last,t+d);
+          pole(chain,chain,.63,2.8,.018,silver);
+        }
+      }
+      const sign=p(102.36,86.55);
+      pole(sign,sign,-.23,1.55,.066,dark);
+      s.box(at(sign,1.282),.71,.67,.079,-1.31,blue);
+      for(const h of [1.074,1.26,1.36])s.box(at(sign,h),.5,.056,.09,-1.31,white);
+    });
+
+    this.finishSection();
+    const seat=p(95.93,98.03);
+    this.probes.push(seat);
+    this.solid(p(95.52,97.06),p(96.34,99.0),.36);
+    this.pieces.push((at,s)=>{
+      s.box(at(seat,.48),2.09,.102,.54,1.17,timber);
+      s.box(at(p(95.69,98.13),.82),2.09,.324,.104,1.17,timber);
+      for(const a of [-1,1]){
+        const post=p(95.68+a*.29,98.13+a*.697);
+        s.pole(at(post,-.157),at(post,.95),.064,dark,5);
+      }
+    });
+
+    this.finishSection();
+    const base=p(98.22,100.08),net=p(96.84,100.9),far=p(97.75,99.64);
+
+    this.solid(net,far,.14);
+    this.probes.push(base,net,far);
+    this.pieces.push((at,s)=>{
+      const a=at(net,0),b=at(far,0);
+      s.mesh(a,b,1.17);
+      s.pole(a,at(net,1.19),.038,red,4);
+      s.pole(b,at(far,1.19),.038,red,4);
+      s.pole(at(net,1.19),at(far,1.19),.041,red,4);
+      s.ball(at(p(96.54,100.59),.138),.139,0xbb694e);
+
+    });
+    this.hoop(base,p(98.38,100.56));
+    this.finishSection();
+    const bin=p(102.07,49.31);
+    this.probes.push(bin);
+    this.solid(p(101.16,49.68),p(102.98,48.94),.82);
+    this.pieces.push((at,s)=>{
+      s.box(at(bin,.86),1.91,1.91,1.65,-.386,0xb9c63a);
+      s.slope(at(bin,1.95),1.94,1.72,-.386,.198,dark);
+      s.box(at(p(102.39,50.07),1.16),.56,.54,.091,-.386,0x404132);
+    });
+  }
   private rebuild(terrain:Ground) {
     const batch=new ParkBatch();
     this.contacts=[];
@@ -358,7 +465,8 @@ export class ParkFixtures {
     this.group.add(opaque,fence);
   }
   update(camera:THREE.Vector3,terrain:Ground,now=performance.now()) {
-    const d2=(camera.x+this.village[0]-628710)**2+(this.village[1]-camera.z-5052903)**2;
+    const e=this.island?629095:628710, n=this.island?5052190:5052903;
+    const d2=(camera.x+this.village[0]-e)**2+(this.village[1]-camera.z-n)**2;
     if(d2>(this.low?385:558)**2) {this.group.visible=false;this.next=0;return;}
     if(now>=this.next) {
       this.next=now+500;

@@ -16,6 +16,8 @@ const POSES=[
  {group:'eastNorth',at:[629880,5052955],look:62},
  {group:'eastSouth',at:[630040,5052880],look:228},
  {group:'garage',at:[628160,5052134],look:67},
+ {group:'plaza',name:'building-centre',at:[629115.5,5052026.4],look:208},
+ {group:'plaza',name:'gillis',at:[629111,5052186],look:268},
  {group:'garage',name:'garage-west',at:[628200.6,5052172.5],look:128},
 ];
 const GROUPS=['reeves','plaza','eastNorth','eastSouth','garage'];
@@ -50,6 +52,16 @@ for(const url of urls){
    // Let the finest land and the trees settle round the new place.
    for(let i=0;i<120;i++){await sleep(500);if(await page.read(`document.title.startsWith('settled')`))break;}
    await sleep(2500);
+   if(!before && pose.name==='building-centre') {
+    const yard=await page.read(`(()=>{const h=mmm.hawkesbury;
+      return {trailers:h.site.stock?.filter(b=>b.kind==='trailer').length,faces:h.facings.has(119),blocks:h.centreWalls?.length};})()`);
+    assert.deepEqual(yard,{trailers:4,faces:true,blocks:2});
+   }
+   if(!before && pose.name==='gillis') {
+    const island=await page.read(`(()=>{const h=mmm.hawkesbury.site.play;
+      return {shown:h?.group.visible,parts:h?.group.children.length,triangles:h?.group.children.reduce((n,m)=>n+m.geometry.attributes.position.count/3,0)};})()`);
+    assert.ok(island.shown && island.parts===2 && island.triangles>550 && island.triangles<1600,JSON.stringify(island));
+   }
    for(const view of ['chase','seat']){
     const now=await page.read(`(()=>{const v=document.title;return v})()`);void now;
     await shot(page,`${name}-${pose.name??pose.group}-${view}.png`);
@@ -74,7 +86,7 @@ for(const url of urls){
    for(const [g,s] of Object.entries(state.groups))assert.ok(s.meshes>=1&&s.meshes<=5,`${g}: one mesh per pattern (${s.meshes})`);
    assert.ok(state.triangles<=c.triangles,`${level} triangles ${state.triangles} > ${c.triangles}`);
    assert.ok(state.meshes<=c.meshes,`${level} meshes ${state.meshes}`);
-   assert.equal(state.attached,53,'each street front still belongs to its wall after all lots join');
+   assert.equal(state.attached,55,'each street front still belongs to its wall after all lots join');
    assert.equal(state.counted,state.merged,'the shared meshes and lot decals must include every fixed wall once');
    assert.equal(state.counted,state.triangles);assert.equal(state.keepers,0,'the shader keepers go once their materials are in use');
    // Built groups share their cluster's meshes: two clusters, each at most one mesh per pattern, the paint and the vehicles.
