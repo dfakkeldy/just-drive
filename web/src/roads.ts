@@ -33,6 +33,7 @@ export interface Road {
   tourRoute?: false | { pts: [number, number][]; throughLanes?: import('./through-lanes').ThroughLanes };
   throughLanes?: import('./through-lanes').ThroughLanes;
   turnLanes?: import('./through-lanes').ThroughLanes;
+  sideJunctions?: readonly import('./through-lanes').SideJunction[];
   /** Metres from the centre for a barrier outside a walk, by side of the surveyed line. */
   railOffset?: Partial<Record<-1 | 1, number>>;
   /** Pavement edges on a road whose width changes within the same map line. */

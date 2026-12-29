@@ -2,6 +2,10 @@
  * right, measured separately in the two directions of travel. */
 export type ThroughLanes = readonly (readonly [metres: number, forward: number, reverse: number])[];
 
+// A side road can join a through road well away from either end.
+// Only the turn at this station uses the optional approach lane.
+export type SideJunction = { station: number; roads: readonly string[]; approach?: ThroughLanes };
+
 export function laneAt(lanes: ThroughLanes, m: number, reverse: boolean) {
   if (lanes.length<2 || m<lanes[0][0] || m>lanes[lanes.length-1][0]) return;
   let lo=0, hi=lanes.length-1;

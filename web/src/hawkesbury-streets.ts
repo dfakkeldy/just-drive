@@ -12,6 +12,7 @@ import observed from './observed-signals.json';
 import { industrialOverpasses } from './hawkesbury-overpasses';
 import { ShoreBarriers } from './hawkesbury-closures';
 import { granvilleLink } from './hawkesbury-inlet';
+import { northMarkings, northLanes, northJunctions } from './hawkesbury-reeves-north';
 import { reevesLights } from './hawkesbury-reeves-lights';
 import { trunkFour, oneOhFour, exitRamp, industrialApproach, throughLanes } from './hawkesbury-highway';
 import { civicEntrance } from './hawkesbury-civic';
@@ -187,6 +188,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const highwayPosts = new Map<string, Point>();
   const centres = new Map<number,Point[]>();
   const resurfaced = new Set<number>();
+  const junctions = new Map<number, NonNullable<Road['sideJunctions']>>();
   const lanes = new Map<number, NonNullable<Road['throughLanes']>>();
   const turnLanes = new Map<number, NonNullable<Road['turnLanes']>>();
   const shoulders = new Map<number, NonNullable<Road['railEdges']>>();
@@ -268,6 +270,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (street.replacesWalks) for (const piece of pieces) replacedWalks.add(piece.id);
     if (street.throughTaper) replacedApproaches.add(street.name);
     const profile = street.profile;
+    const north = street.name === 'Reeves Street' && street.ends[0][0] === 626490.4;
     if (profile) {
       const forward = roads.find(r => r.id === pieces[0].id) === pieces[0];
       // The measured edge may lie inside the original six-metre road,
@@ -584,6 +587,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (const piece of pieces) {
       const length = piece.pts.slice(1).reduce((d, p, i) => d + dist(p, piece.pts[i]), 0);
       const forward = roads.find(r => r.id === piece.id) === piece;
+      if (north) {
+        lanes.set(piece.id, northLanes(length, forward));
+        junctions.set(piece.id, northJunctions(length, forward));
+      }
       for (const [a, b, side, offset] of street.rails ?? []) {
         const from = Math.max(0, a - start), to = Math.min(length, b - start);
         if (to <= from) continue;
@@ -722,15 +729,22 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (const [a, b, line] of street.lanes ?? []) {
       for (let m = a; m < b; m += 9) band(m, Math.min(m + 3, b), line - .06, line + .06, 'white', 0, point);
     }
-    const arrow = (m: number, offset: number, travel: Side, turn: Side | 0) => {
+    const arrow = (m: number, offset: number, travel: Side, turn: Side | 0, through = false) => {
       const patch = (vertices: Point[]) => surfaces.push({ street: street.name, station: m, baseEnd: end,
         colour: 'white' as const, tint: tones.white, points: vertices.map(([s, x]) => point(m + s * travel, offset + x * travel)) });
-      patch([[-2.25, .14], [turn ? .1 : 1, .14], [turn ? .1 : 1, -.14], [-2.25, -.14]]);
-      if (!turn) { patch([[.81, .61], [2.22, 0], [.81, -.61]]); return; }
+      const tip = turn && !through ? .04 : 1;
+      patch([[-2.25, .14], [tip, .14], [tip, -.14], [-2.25, -.14]]);
+      if (!turn || through) patch([[.81, .61], [2.22, 0], [.81, -.61]]);
+      if (!turn) return;
       const bend = (vertices: Point[]) => patch(turn === 1 ? vertices : vertices.map(([s, x]): Point => [s, -x]).reverse());
-      bend([[-.05, .14], [.37, .38], [.59, .81], [.89, .81]]);
-      bend([[-.05, .14], [.89, .81], [.52, .08], [.05, -.14]]);
-      bend([[.15, .66], [.71, 1.52], [1.31, .66]]);
+      // Each bend is a strip of convex quads. The two edges must not
+      // cross when the arrow is mirrored or joined to a straight shaft.
+      const outer: Point = through ? [.5,.14] : [.43,.02];
+      if (through) bend([[-.12,.14], [.28,.24], outer]);
+      else bend([[.04,.14], [.28,.24], outer, [.04,-.14]]);
+      bend([[.28,.24], [.49,.44], [.73,.3], outer]);
+      bend([[.49,.44], [.56,.66], [.84,.66], [.73,.3]]);
+      bend([[.19,.66], [.71,1.35], [1.23,.66]]);
     };
     for (const [m, offset, travel] of street.leftTurns ?? []) arrow(m, offset, travel, -1);
     if (street.name === 'Reeves Street' && street.throughTaper) {
@@ -766,7 +780,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
       band(864.4, 864.86, -1, 7.5, 'white', 0, point);
     }
-    if (street.name === 'Reeves Street' && street.ends[0][0] === 626490.4) {
+    if (north) {
+      northMarkings(point, band, arrow);
       // These lines belong to Granville. Their old end posts are in the
       // outside lanes once Reeves is restored to four lanes.
       sidePoles.push([[627497.178, 5053386.262], point(1518, 12.2)],
@@ -987,7 +1002,13 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const crossing = roads.filter(r => r.name === 'Reeves Street' && r.bridge && r.kind === 1
     && r.pts.length >= 2 && approachEnds.every(end => Math.min(dist(end, r.pts[0]), dist(end, r.pts.at(-1)!)) < 1));
   if (crossing.length === 1 && approachEnds.every(end => roads.some(r => widths.has(r.id)
-    && (dist(end, r.pts[0]) < 1 || dist(end, r.pts.at(-1)!) < 1)))) widths.set(crossing[0].id, 7.55);
+    && (dist(end, r.pts[0]) < 1 || dist(end, r.pts.at(-1)!) < 1)))) {
+    const deck = crossing[0];
+    widths.set(deck.id, 7.55);
+    const length = deck.pts.slice(1).reduce((d,p,i)=>d+dist(p,deck.pts[i]),0);
+    lanes.set(deck.id, [[0,1.65,1.65],[length,1.65,1.65]]);
+    junctions.set(deck.id, [{station:0,roads:['Reeves Street']},{station:length,roads:['Reeves Street']}]);
+  }
   const link = granville && widths.has(crossing[0]?.id)
     ? granvilleLink(roads,village,field,surfaces,signs,walls,sidePoles,buildings) : undefined;
   const barriers = link ? new ShoreBarriers(village,low,walls,link.bar) : undefined;
@@ -1079,6 +1100,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         ...(replacedWalks.has(lines[i].id) && lines[i].taper ? { taper: undefined } : {}) };
       const railEdges = shoulders.get(lines[i].id);
       if (railEdges) lines[i] = { ...lines[i], railEdges, throughLanes:lanes.get(lines[i].id), turnLanes:turnLanes.get(lines[i].id) };
+      else if (lanes.has(lines[i].id)) lines[i] = { ...lines[i], throughLanes:lanes.get(lines[i].id),
+        sideJunctions:junctions.get(lines[i].id) };
       if (overpasses) lines[i] = overpasses.fit(lines[i]);
       if (link && lines[i].id===link.closed) lines[i] = {...lines[i],openRange:link.access};
       const route = link?.drivers.get(lines[i].id);
