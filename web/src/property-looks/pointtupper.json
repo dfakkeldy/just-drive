@@ -457,8 +457,14 @@
       "wall": "#923c39",
       "roof": "#454b4e",
       "trim": "#d6d3c7",
-      "door": "#787a76",
-      "kind": "large"
+      "door": "#f1eee8",
+      "kind": "large",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "metalCladding": true,
+      "eave": 3.85,
+      "ridge": 5.35,
+      "windowColumns": 4
     },
     "59": {
       "group": "old-victoria-road",
@@ -3802,18 +3808,22 @@
         629827.8,
         5052538.8
       ],
-      "wall": "#c0b69c",
-      "roof": "#484b4e",
+      "wall": "#aaa8a5",
+      "roof": "#525962",
       "trim": "#f0efe8",
       "entrance": "none",
       "kind": "shed",
-      "door": "#f0efea",
+      "door": "#e8e9e6",
       "rollUpDoor": true,
       "rollUpDoors": 2,
       "front": {
-        "end": true,
+        "end": false,
         "side": 1
-      }
+      },
+      "roofShape": "gable",
+      "eave": 4.11,
+      "ridge": 5.99,
+      "doorWindows": true
     },
     "719": {
       "group": "white-birch-drive",
@@ -7959,12 +7969,16 @@
         5052533.39
       ],
       "kind": "large",
-      "wall": "#f0efea",
-      "roof": "#54585c",
+      "wall": "#e1e3e4",
+      "roof": "#8d949c",
       "trim": "#f0eee7",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "entrance": "none",
-      "satelliteDish": false
+      "satelliteDish": false,
+      "eave": 7.54,
+      "ridge": 7.85,
+      "roofShape": "flat",
+      "windowColumns": 4
     },
     "1982": {
       "group": "highway-4",
@@ -8030,13 +8044,16 @@
         5052683.53
       ],
       "kind": "large",
-      "wall": "#9a9ea1",
+      "wall": "#b2b4b6",
       "roof": "#54585c",
-      "trim": "#a13a33",
-      "roofMaterial": "shingle",
+      "trim": "#8e3e34",
+      "roofMaterial": "metal",
       "entrance": "none",
       "satelliteDish": false,
-      "roofShape": "gable"
+      "roofShape": "flat",
+      "eave": 3.65,
+      "ridge": 3.97,
+      "metalCladding": true
     },
     "1980": {
       "group": "macinnis-road",
@@ -8046,13 +8063,17 @@
         5052694.3
       ],
       "kind": "large",
-      "wall": "#e9dfc2",
-      "roof": "#54585c",
-      "trim": "#6f4d39",
-      "roofMaterial": "shingle",
+      "wall": "#e2dfda",
+      "roof": "#b7b4aa",
+      "trim": "#933b30",
+      "roofMaterial": "metal",
       "entrance": "none",
       "satelliteDish": false,
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "eave": 6.33,
+      "ridge": 8.77,
+      "windowColumns": 3,
+      "metalCladding": true
     },
     "1979": {
       "group": "macinnis-road",
@@ -8062,15 +8083,17 @@
         5052721.25
       ],
       "kind": "large",
-      "wall": "#c6c9cb",
-      "roof": "#54585c",
+      "wall": "#b4b7bc",
+      "roof": "#575c61",
       "trim": "#54585c",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
       "roofShape": "hip",
       "dormer": false,
-      "eave": 4.9
+      "eave": 5.15,
+      "ridge": 7.13,
+      "windowColumns": 3
     },
     "1476": {
       "group": "macmaster-road",
@@ -8182,13 +8205,18 @@
         5052567.28
       ],
       "kind": "large",
-      "wall": "#a9a9a6",
-      "roof": "#54585c",
-      "trim": "#f0efea",
+      "wall": "#b8a992",
+      "roof": "#626365",
+      "trim": "#e8e7e1",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
-      "roofShape": "gable"
+      "roofShape": "gable",
+      "door": "#efeeeb",
+      "eave": 3.11,
+      "ridge": 4.85,
+      "windowColumns": 2,
+      "metalCladding": true
     },
     "145": {
       "group": "macintosh-ave",
@@ -8198,15 +8226,17 @@
         5052613.72
       ],
       "kind": "large",
-      "wall": "#d6cb9f",
+      "wall": "#e1d8bf",
       "roof": "#54585c",
       "trim": "#6f4d39",
-      "roofMaterial": "shingle",
+      "roofMaterial": "metal",
       "entrance": "none",
       "satelliteDish": false,
-      "roofShape": "flat",
-      "eave": 5.9,
-      "ridge": 6.1
+      "roofShape": "gable",
+      "eave": 6.63,
+      "ridge": 7.28,
+      "windowColumns": 2,
+      "metalCladding": true
     },
     "109": {
       "group": "macintosh-ave",
@@ -8216,13 +8246,16 @@
         5052651.51
       ],
       "kind": "large",
-      "wall": "#d2c79d",
+      "wall": "#d1b695",
       "roof": "#54585c",
-      "trim": "#f0eee7",
+      "trim": "#a86959",
       "roofMaterial": "shingle",
       "entrance": "none",
       "satelliteDish": false,
-      "roofShape": "flat"
+      "roofShape": "flat",
+      "eave": 4.8,
+      "ridge": 4.99,
+      "windowColumns": 3
     },
     "132": {
       "group": "macintosh-ave",
@@ -8232,12 +8265,17 @@
         5052632.22
       ],
       "kind": "large",
-      "wall": "#b3a585",
+      "wall": "#bdb192",
       "roof": "#54585c",
       "trim": "#f0efea",
       "roofMaterial": "shingle",
       "entrance": "none",
-      "satelliteDish": false
+      "satelliteDish": false,
+      "roofShape": "gable",
+      "eave": 5.33,
+      "ridge": 6.18,
+      "windowColumns": 3,
+      "metalCladding": true
     },
     "859": {
       "group": "pinecrest-drive",
@@ -23491,6 +23529,137 @@
       "eave": 2.37,
       "ridge": 2.59,
       "roofShape": "shed"
+    },
+    "123": {
+      "group": "macintosh-ave",
+      "road": "MacIntosh Ave",
+      "at": [
+        629408.16,
+        5052430.87
+      ],
+      "kind": "large",
+      "wall": "#ecebe8",
+      "roof": "#646d76",
+      "trim": "#ecebe9",
+      "door": "#f3f0ea",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "metalCladding": true,
+      "eave": 5.47,
+      "ridge": 8.1,
+      "satelliteDish": false,
+      "entrance": "none"
+    },
+    "1986": {
+      "group": "macintosh-ave",
+      "road": "MacIntosh Ave",
+      "at": [
+        629563.53,
+        5052554.14
+      ],
+      "kind": "large",
+      "wall": "#c7c9cb",
+      "roof": "#606672",
+      "trim": "#82312b",
+      "door": "#444449",
+      "roofShape": "flat",
+      "roofMaterial": "metal",
+      "metalCladding": true,
+      "eave": 6.9,
+      "ridge": 7.14,
+      "windowColumns": 3,
+      "satelliteDish": false,
+      "entrance": "none"
+    },
+    "3": {
+      "group": "macintosh-ave",
+      "road": "MacIntosh Ave",
+      "at": [
+        629602.03,
+        5052566.95
+      ],
+      "kind": "large",
+      "wall": "#8c9092",
+      "roof": "#606771",
+      "trim": "#434648",
+      "door": "#4c505b",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "metalCladding": true,
+      "eave": 4.24,
+      "ridge": 7.06,
+      "windowColumns": 3,
+      "satelliteDish": false,
+      "entrance": "none"
+    },
+    "2962": {
+      "group": "macintosh-ave",
+      "road": "MacIntosh Ave",
+      "at": [
+        629635.23,
+        5052579.36
+      ],
+      "gone": true
+    },
+    "1987": {
+      "group": "macintosh-ave",
+      "road": "MacIntosh Ave",
+      "at": [
+        629655.34,
+        5052593.81
+      ],
+      "kind": "large",
+      "wall": "#b6b7b5",
+      "roof": "#666b70",
+      "trim": "#edece8",
+      "door": "#9a958e",
+      "roofShape": "gable",
+      "roofMaterial": "shingle",
+      "eave": 2.98,
+      "ridge": 4.78,
+      "windowColumns": 6,
+      "satelliteDish": false,
+      "entrance": "none"
+    },
+    "9": {
+      "group": "macinnis-road",
+      "road": "MacInnis Road",
+      "at": [
+        629699.63,
+        5052608.64
+      ],
+      "kind": "large",
+      "wall": "#8c6954",
+      "roof": "#985c42",
+      "trim": "#c7c9c6",
+      "door": "#d9d5ca",
+      "roofShape": "gable",
+      "roofMaterial": "metal",
+      "metalCladding": true,
+      "windowColumns": 2,
+      "satelliteDish": false,
+      "entrance": "none"
+    },
+    "1988": {
+      "group": "macinnis-road",
+      "road": "MacInnis Road",
+      "at": [
+        629763.17,
+        5052642.5
+      ],
+      "kind": "large",
+      "wall": "#eeeeeb",
+      "roof": "#697079",
+      "trim": "#c24d44",
+      "door": "#656d78",
+      "roofShape": "flat",
+      "roofMaterial": "metal",
+      "metalCladding": true,
+      "eave": 8.44,
+      "ridge": 8.64,
+      "windowColumns": 3,
+      "satelliteDish": false,
+      "entrance": "none"
     }
   }
 }

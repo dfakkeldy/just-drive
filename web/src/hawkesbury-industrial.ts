@@ -83,13 +83,27 @@ export function paintFronts(k: Kit, walls: readonly Building[], exag: number, se
       continue;
     }
     if (i===3) {
-      // Two long runs of glass wrap the southern corner of the white block.
+      // The two bands wrap the Paint corner and run all the way
+      // across the white part of the side facing Unity Drive.
+      const outer=(from:number,to:number,y:number,h:number,depth:number,tint:number)=>{
+        const x=l/2+depth;
+        k.facet([v(x,y,-from),v(x,y,-to),v(x,y+h,-to),v(x,y+h,-from)],tint,null,v(0,0,-1));
+      };
+      outer(0,33.66,0,b.eave,.105,0xe1e2e1);
+      outer(33.66,w,0,b.eave,.105,0x454956);
       for (const y of [1.18,4.88]) {
         panel(20.2,y,20.1,1.23,.136,glass);
-        const x=l/2+.12;
-        k.facet([v(x,y,-7),v(x,y,.14),v(x,y+1.23,.14),v(x,y+1.23,-7)],glass);
-        if(!k.low)for(let j=0;j<10;j++)panel(10.23+j*2,y,.102,1.23,.178,white);
+        outer(-.136,33.66,y,1.23,.151,glass);
+        if(!k.low) {
+          for(let j=0;j<10;j++)panel(10.23+j*2,y,.102,1.23,.178,white);
+          for(let j=0;j<16;j++)outer(j*2.108,j*2.108+.09,y,1.23,.188,0xa9acb1);
+        }
       }
+      for(const j of [35.21,38.89,44.51,50.3]){
+        outer(j,j+.91,4.81,1.62,.145,0x2f333d);
+        outer(j,j+.93,.32,2.41,.154,0x303743);
+      }
+      outer(0,w,b.eave-.28,.21,.13,steel);
       panel(8.8,.07,1.11,2.26,.111,0xbabfc2);
       panel(8.8,.16,.97,2.09,.151,white);
       continue;
