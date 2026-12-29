@@ -291,6 +291,13 @@ function checkStrait(merge){
       }
     }
     if(area==='pointtupper'||area==='cansocauseway'){
+      const town=merged.lines.filter(l=>l.source==='UTTR50:sha256:a2985e44d3528a98');
+      assert.equal(town.length,1);
+      assert.equal(town[0].towers.length,12);
+      assert.equal(town[0].spans.length,11);
+      assert.deepEqual(town[0].pts.at(-1),[626225.31,5055125.22]);
+      assert.ok(!merged.lines.some(l=>l.towers.some(t=>Math.hypot(t.e-626836.61,t.n-5054032.14)<1)),
+        'no steel tower on a wooden pole at Hillcrest');
       const l8004=merged.lines.filter(l=>l.source==='osm:w77466754');
       const l7005=merged.lines.filter(l=>l.source==='osm:w185892575');
       const causewayDouble=merged.lines.find(l=>l.source==='osm:w185892766');
