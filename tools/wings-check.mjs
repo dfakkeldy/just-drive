@@ -32,7 +32,7 @@ assert.ok(sites.every((b) => b.buildingId === undefined || b.buildingId === b.id
 // The porch house and the house on D.R.'s Lane find their surveyed boxes in the full list and take them out of the drawing.
 {
   const main = fs.readFileSync(`${process.env.MMM_ROOT}/web/src/main.ts`, 'utf8');
-  const uses = main.split('\n').filter((line) => /\b(?:buildingList|roofList)\b/.test(line));
+  const uses = main.split('\n').filter((line) => /\b(?:buildingList|mappedRoofs|roofList)\b/.test(line));
   const allowed = [/^const buildingList\b/, /new Buildings\(buildingList,/, /buildingSites\(buildingList \?\? \[\]\)/, /new Animals\(roads, terrain, buildingList,/, /createTestPark\(terrain, yardSite, LOW, buildingList \?\? \[\]\)/,
     // The 1884 scene clears trees under every roof: one record per building and the further blocks of a large one, never a wing.
     /new HistoryScene\(terrain, roads, streams, roofSites\(buildingList \?\? \[\]\), ground\)/,
@@ -44,8 +44,6 @@ assert.ok(sites.every((b) => b.buildingId === undefined || b.buildingId === b.id
     /^const portHoodGasBox = .*\? PortHoodGasSite\.find\(buildingList\) : null;$/,
     // The camera drone keeps over every drawn roof: each wing and block has its own height, and none of them is counted.
     // The boxes Mabou's main street, Prince Street, Blackstone Road, Brook Village and Port Hood gas station replace are left out; their own roofs come from mabouMain.roofAt, princeSite.roofBoxes, blackstoneSite.roofBoxes, brookVillageSite.roofBoxes and portHoodGasSite.roofBoxes.
-    // The Judique yard groups and the relocated workshop supply measured roofs. Keep both uses of the full list explicit.
-    /^const roofList = villageSite && buildingList \? buildingList\.filter\(villageSite\.keepRoof\) : buildingList;$/,
     /^const boxRoofAt = roofHeights\(ERA\.modern && roofList \? drawnWithout\(mabouSite \? mabouSite\.drawn\(roofList\) : roofList, princeBox, blackstoneBox, brookVillageBoxes\?\.store \?\? null, brookVillageBoxes\?\.church \?\? null, portHoodGasBox\) : \[\], manifest\.village, EXAG, SEA_LEVEL\);$/,
     // The drawing: less the porch house, the house on D.R.'s Lane, the Prince Street house, the Blackstone Road house, Brook Village, the Port Hood gas station and the places Mabou's main street models (all stay properties).
     /^const drawnBuildings = buildingList \? drawnWithout\(buildingList, porchBox, drLaneBox, princeBox, blackstoneBox, brookVillageBoxes\?\.store \?\? null, brookVillageBoxes\?\.church \?\? null, portHoodGasBox\) : buildingList;$/,
@@ -61,7 +59,14 @@ assert.ok(sites.every((b) => b.buildingId === undefined || b.buildingId === b.id
   assert.match(main, /YardDogSite\.create\(\{[^}]*houses: properties\.filter\(/, 'the yard dog counts houses from the properties, not from the list with wings');
   assert.match(main, /chooseLotProps\(\{\s*houses: properties\.filter\(/, 'lot props choose houses from the property list');
   assert.match(main, /addedLookMailboxes\(\{[^}]*activeProperties: properties,/, 'runtime look mailboxes choose candidate houses from the property list');
-  const stray = uses.filter((line) => !allowed.some((re) => re.test(line.trim())));
+  // Filter the Judique yard roofs first. The measured terrace
+  // replaces a single workshop in the remaining drone height list.
+  const roofSteps = uses.filter(line => /\bmappedRoofs\b/.test(line));
+  assert.deepEqual(roofSteps.map(line => line.trim()), [
+    'const mappedRoofs = villageSite && buildingList ? buildingList.filter(villageSite.keepRoof) : buildingList;',
+    'const roofList=shops && mappedRoofs ? mappedRoofs.filter(b=>shops.keepRoof(b)) : mappedRoofs;',
+  ], 'only the two roof filters use the intermediate list');
+  const stray = uses.filter(line => !roofSteps.includes(line) && !allowed.some(re => re.test(line.trim())));
   assert.deepEqual(stray, [], 'unexpected use of the list with wings in main.ts');
   const ruts = fs.readFileSync(`${process.env.MMM_ROOT}/web/src/ruts.ts`, 'utf8');
   assert.ok(/for \(const b of buildingSites\(buildings\)\)/.test(ruts), 'lawn ruts index one property per building');
