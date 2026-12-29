@@ -49,6 +49,60 @@ export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHous
       k.box(b-a, .12-base,d-c,(a+b)/2,(base+.12)/2,(c+d)/2,0x817e76);
       k.box(b-a,h-.12,d-c,(a+b)/2,(h+.12)/2,(c+d)/2,colour);
     };
+    if (house.style==='spruce' || house.style==='aspen' || house.style==='garden') {
+      const shed=house.style==='garden', bungalow=house.style==='spruce';
+      const w=body[1], d=body[3], eave=shed?2.38:bungalow?3.22:3.64;
+      const peak=shed?3.55:bungalow?5.98:6.44;
+      const siding=shed?0x646361:bungalow?0xa3a394:0x555a5a;
+      const shingle=bungalow?0x535759:0x42474c;
+      wall(body,eave,siding);
+      for (const x of [-w,w]) {
+        k.facet([v(x,eave,-d),v(x,eave,d),v(x,peak,0)],siding);
+      }
+      k.roof({a0:-w,a1:w,w:d,eave,rise:peak-eave,alongX:true,
+        over:.28,color:shingle,tex:null,fascia:sash});
+      if (shed) {
+        panel(.2,.08,d+.04,3.42,2.12,white);
+        if(!k.low)panel(.2,.08,d+.07,.07,2.12,slate);
+        continue;
+      }
+      const gable=(x:number,z:number,half:number,y:number,rise:number)=>{
+        k.facet([v(x-half,y,z),v(x+half,y,z),v(x,y+rise,z)],siding);
+        k.roof({a0:1.78,a1:z,w:half,c:x,eave:y,rise,alongX:false,over:.25,
+          color:shingle,tex:null,fascia:sash});
+      };
+      if (bungalow) {
+        // Recessed entry beneath a second gable. Raised steps follow
+        // the front lawn while the back foundation faces downhill.
+        const z=wing[3];
+        gable(0,z,3.64,3.07,2.52);
+        door(.15,d,0x4b5151);
+        k.box(7.32,.23-base,1.76,0,(base+.23)/2,d+.88,stoneGrey);
+        for(const side of [-1,1]){
+          window(5.54*side,.96,d,1.83,1.49);
+          window(1.93*side,1.03,d,1.21,1.39);
+          k.box(.2,2.98,.2,side*3.41,1.69,z-.13,sash);
+          k.box(.17,2.98,.17,side*1.08,1.69,z-.13,sash);
+          k.box(2.19,.095,.12,side*2.25,1.1,z-.11,sash);
+          if(!k.low)for(let j=0;j<9;j++)k.box(.047,.83,.057,side*(1.32+j*.228),.65,z-.11,sash);
+        }
+        for(let j=0;j<3;j++){
+          const step=.16-j*.118;
+          k.box(2.56,step-base,.41,.11,(base+step)/2,z+.21+j*.4,stoneGrey);
+        }
+        if(!k.low)sideWindows(w,[-2.34,1.54],[1.52],true);
+      } else {
+        const x=(wing[0]+wing[1])/2;
+        wall(wing,3.42,siding);
+        gable(x,wing[3],2.705,3.42,1.92);
+        panel(x,.09,wing[3]+.035,4.47,2.69,0xcfcfc9);
+        for(const u of [-4.31,2.88,6.62,9.81])window(u,1.08,d,1.42,1.66);
+        door(-.9,d,0x4d5150);
+        gable(-.9,d+.15,3.3,3.64,2.24);
+        if(!k.low)sideWindows(w,[-3.22,1.95],[1.81],true);
+      }
+      continue;
+    }
     if (house.style === 'office') {
       // Service Canada on Sydney Road. A low stone skirt runs under
       // six tall windows and a projecting entrance with a metal hip.

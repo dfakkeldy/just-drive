@@ -1,6 +1,7 @@
 import type { ObservedRoadSign } from './road-signs';
 import { blocks } from './hawkesbury-blocks';
 import { approaches } from './hawkesbury-approaches';
+import { subdivision } from './hawkesbury-subdivision';
 import { neighbourhoods } from './hawkesbury-neighbourhoods';
 import { townCentre } from './hawkesbury-town-centre';
 import { harbour } from './hawkesbury-harbour';
@@ -13,6 +14,7 @@ type Path = 'asphalt' | 'concrete' | 'brick' | 'curb' | 'trail' | 'boulevard';
 type Drive = [station: number, side: Side, width: number, depth: number, shift: number, gravel?: boolean];
 export type Street = {
   name: string;
+  surveyedLength?: number;
   ends: Point[];
   correction?: string;
   pavement?: 'lane-paint';
@@ -23,6 +25,7 @@ export type Street = {
   lanterns?: [station: number, offset: number][];
   centre?: [from: number, to: number, startOffset: number, endOffset: number, single?: boolean][];
   fences?: [from: number, to: number, side: Side, setback: number][];
+  hedges?: [from:number,to:number,side:Side,setback:number,height:number][];
   masonry?: [from: number, to: number, side: Side, setback: number, height: number][];
   poles?: [fromE: number, fromN: number, station: number, right: number][];
   openings?: [from: number, to: number, left: number, right: number][];
@@ -57,7 +60,7 @@ const aprons = (side: Side, depth: number, stations: number[]): Drive[] =>
 
 // Distances follow the survey from the first end. Positive offsets go right.
 // Leave separate openings where the sidewalk turns into a side street.
-export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, {
+export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, {
   name: 'Pine Ridge Drive',
   ends: [[628079.11, 5053209.34], [628186.01, 5053535.44], [628307.31, 5053625.64], [628592.12, 5053819.53]],
   profile: {

@@ -474,6 +474,16 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
 // Keep the survey centre for styling and mail. The drawing, solid,
 // service corner and vegetation clearance follow the measured roof.
 const setbacks = [
+  // At the top of Embree the old rear box covers the drive and
+  // overlaps the bungalow. Keep the actual separate garage beyond it.
+  { x:627955.79, y:5052720.45, l:27.2, w:11.43, bearing:124, kind:'large',
+    e:627949.02, n:5052724.2, az:55, length:10.86, width:9.82, corner:3, bottom:44.67, floor:45.5 },
+  { x:627957.33, y:5052707.74, l:18.73, w:11.52, bearing:138, kind:'shed',
+    e:627956.41, n:5052706.68, az:144, length:14.58, width:10.86, corner:0, bottom:44.32, floor:44.99 },
+  // The four fire doors sit behind the apron. The outline in the old
+  // building layer extends over both side passages.
+  { x:627922.27, y:5052784.03, l:31.75, w:22.51, bearing:146, kind:'large',
+    e:627921.54, n:5052784.57, az:145.53, length:28.16, width:20.45, corner:1, bottom:45.24, floor:45.54 },
   { x:628131.5, y:5052531, l:10, w:9, bearing:0, kind:'shed',
     e:628130.74, n:5052530.17, az:113.3, length:7.44, width:5.48, corner:1, bottom:34.55, floor:35.31 },
   { x:628158.29, y:5052542.15, l:22.19, w:14.51, bearing:121, kind:'shed',
@@ -531,7 +541,7 @@ export class PortHawkesburySite {
    * infill meshes. A newer surveyed building can replace any one of them. */
   roofBoxes() {
     const tops = { bay: 7.21, gable: 8.35, store: 9.39, hill: 8.23, birch: 5.42,
-      tower: 10.06, flats: 12.34, office: 6.71, pier: 3.795, utility: 3.66 };
+      tower: 10.06, flats: 12.34, office: 6.71, spruce: 5.98, aspen: 6.44, garden: 3.55, pier: 3.795, utility: 3.66 };
     return this.waterfront.flatMap(h => h.rects.map(([left,right,back,front]) => {
       const [x, y] = toMap(h, (left + right) / 2, (back + front) / 2);
       const ridge = tops[h.style];

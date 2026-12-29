@@ -69,6 +69,8 @@ export interface ObservedRoadSign {
   readonly side: -1 | 1;
   readonly kind: RoadSignKind;
   readonly text?: string;
+  /** Small white supplementary plate sharing the main sign's post. */
+  readonly plaque?: string;
   /** Use the surveyed panel position and bearing instead of the road shoulder. */
   readonly exact?: true;
   readonly size?: readonly [number, number];
@@ -298,6 +300,11 @@ const TILE_PX = 160;
 // These painters fill the whole tile, whatever the size of the panel, so one tile serves every size.
 const ONE_SHAPE = new Set(['stop', 'yield', 'speed', 'warning']);
 
+function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
+  const height=.34, bottomY=sign.bottomY-height-.075;
+  return {...sign,width:.63,height,bottomY,entry:{...sign.entry,kind:'regulatory',size:[.63,height],
+    symbol:undefined,text:sign.entry.plaque,plaque:undefined}};
+}
 function signKey(e: ObservedRoadSign): string {
   const size = ONE_SHAPE.has(e.kind) ? '' : e.size ?? '';
   return `${e.kind}|${e.symbol ?? ''}|${e.text ?? ''}|${size}|${e.colour ?? ''}`;
@@ -1054,7 +1061,7 @@ export class RoadSigns {
 
     const keyIndex = new Map<string, number>();
     const uniqueEntries: ObservedRoadSign[] = [];
-    for (const p of this.placed) {
+    for (const sign of this.placed) for (const p of sign.entry.plaque ? [sign,lowerPlate(sign)] : [sign]) {
       const k = signKey(p.entry);
       if (!keyIndex.has(k)) {
         keyIndex.set(k, uniqueEntries.length);
@@ -1166,7 +1173,7 @@ export class RoadSigns {
 
     // A lower island board uses the post of the split warning above it.
     const splitPosts = new Set(cell.signs.filter(s => s.entry.symbol === 'split').map(s => `${s.x},${s.z}`));
-    for (const sign of cell.signs) {
+    for (const post of cell.signs) for(const sign of post.entry.plaque ? [post,lowerPlate(post)] : [post]) {
       const start = positions.length / 3;
       const topY = sign.bottomY + sign.height;
       const top = shapedTop(sign.entry.kind, sign.width * 0.475, sign.height * 0.475);
@@ -1174,7 +1181,7 @@ export class RoadSigns {
       const lowTop = top ? sign.bottomY + sign.height * 0.5 + top[top.length >> 1][1] - 0.04 : topY;
       const postH = Math.min(topY - 0.08, lowTop) + POST_FOOT;
       const postMidY = -POST_FOOT + postH * 0.5;
-      const shared = sign.entry.kind === 'island-board' && splitPosts.has(`${sign.x},${sign.z}`);
+      const shared = post!==sign || sign.entry.kind === 'island-board' && splitPosts.has(`${sign.x},${sign.z}`);
       const postXs = shared ? [] : sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];
       for (const px of postXs) {
         pushBox(sign.x, 0, sign.z, sign.yaw, px, postMidY, -POST_D * 0.5 - BACK_THICK, POST_W, postH, POST_D, 0.42, 0.44, 0.45);
@@ -1235,7 +1242,9 @@ export class RoadSigns {
       indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
       const end = positions.length / 3;
 
-      records.push({ sign, start, end, baseY: 0, grounded: false });
+      // Adjacent panels on a shared post move and reground as one object.
+      if (sign === post) records.push({ sign:post, start, end, baseY: 0, grounded: false });
+      else records[records.length-1] = { ...records[records.length-1], end };
     }
 
     const geometry = new THREE.BufferGeometry();
