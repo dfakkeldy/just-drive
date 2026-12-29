@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { vehicleShape, pushOut, PARKED_COLOURS, type Solid } from './parked';
 import { Mesher } from './yard-kit';
 import { artTag } from './art-tags';
+import { laneAt, turnHeading } from './through-lanes';
 import { SceneRoad } from './road-scene-rules';
 import { signalGap, type SignalHook } from './traffic-signal-rules';
 import type { Road, Roads } from './roads';
@@ -113,6 +114,64 @@ export function deckRanges(pts: readonly Pt[], cumulative: readonly number[], pi
   return out;
 }
 
+// Chain construction can drop one common vertex where two roads
+// meet. Match the remaining endpoint and its neighbour so a two-point
+// highway and a reversed land line also get the correct travel direction.
+function followLanes(path: SceneRoad, pieces: ReadonlySet<Road>) {
+  const gap=(a: Pt,b: Pt)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  for (const road of pieces) {
+    const lanes=road.throughLanes, pts=road.pts, last=pts.length-1;
+    if (!lanes || last<1) continue;
+    const start=path.points.indexOf(pts[0]), finish=path.points.indexOf(pts[last]);
+    if (start<0 && finish<0) continue;
+    const anchor=start>=0 ? start : finish, direction=start>=0 ? 1 : -1;
+    const other=start>=0 ? pts[1] : pts[last-1];
+    const left=path.points[anchor-1], right=path.points[anchor+1];
+    const step=left===other ? -1 : right===other ? 1 :
+      !right || left && gap(left,other)<gap(right,other) ? -1 : 1;
+    const reverse=step*direction<0;
+    const first=start>=0 ? start : finish+(reverse ? last : -last);
+    const final=first+(reverse ? -last : last);
+    if (!path.points[first] || !path.points[final] || gap(path.points[first],pts[0])>=JOIN ||
+        gap(path.points[final],pts[last])>=JOIN) continue;
+    // The first and last source segments can change length when their
+    // endpoint is replaced at a join. Keep every retained survey point
+    // at its original station. Ease the discrepancy into the join only.
+    const sign=reverse ? -1 : 1;
+    const origin=path.cumulative[first], end=path.cumulative[final], prior=path.laneShift;
+    const firstRun=sign*(path.cumulative[first+sign]-origin);
+    const lastRun=sign*(end-path.cumulative[final-sign]);
+    const head=start<0 ? gap(pts[0],pts[1])-firstRun : 0;
+    const tail=finish<0 ? gap(pts[last],pts[last-1])-lastRun : 0;
+    const blend=(metres:number,run:number)=>run>0 ? Math.min(1,metres/Math.min(6,run)) : 1;
+    // A highway chain can turn at the junction where the tour continues
+    // straight. Select the inside lane only for the turning connection.
+    const turns = road.turnLanes;
+    let turn: typeof turns;
+    if (turns?.length) {
+      // A reversed map line carries both the lane offsets and the
+      // connection at its far end, even when the common vertex was lost.
+      const k=turns[0][0]===0 ? first : final;
+      if (k>0 && k<path.points.length-1) {
+        const prev=path.points[k-1], p=path.points[k], next=path.points[k+1];
+        const from=Math.atan2(p[0]-prev[0],prev[1]-p[1]), to=Math.atan2(next[0]-p[0],p[1]-next[1]);
+        if (Math.cos(to-from)<.7) {
+          turn=turns;
+          const start=path.cumulative[k], fallback=path.laneHeading;
+          path.laneHeading=m=>Math.abs(m-start)<6 ? turnHeading(from,to,m-start) : fallback?.(m);
+        }
+      }
+    }
+    path.laneShift = m => {
+      const along=sign*(m-origin), left=sign*(end-m);
+      if (along<0 || left<0) return prior?.(m);
+      const station=along+head*blend(along,firstRun)+tail*(1-blend(left,lastRun));
+      const side=(turn && laneAt(turn,station,reverse)) ?? laneAt(lanes,station,reverse);
+      return side===undefined ? prior?.(m) : side-LANE;
+    };
+  }
+}
+
 /** Where other roads end on a chain's middle (side roads join a highway between its piece ends), sorted along it. */
 function junctionsOn(path: SceneRoad, own: Set<Road>, roads: readonly Road[], reach: number): Junction[] {
   const pts = path.points, length = path.cumulative[path.cumulative.length - 1], out: Junction[] = [];
@@ -200,6 +259,8 @@ export class AmbientTraffic {
       const length = forward.cumulative[forward.cumulative.length - 1];
       if (length <= 100) continue;
       const reverse = new SceneRoad([...chain.pts].reverse(), 0, 1);
+      followLanes(forward,chain.pieces);
+      followLanes(reverse,chain.pieces);
       const ahead = junctionsOn(forward, chain.pieces, roads.roads, chain.halfWidth + 4);
       this.paths.push(forward, reverse);
       this.partner.set(forward, reverse); this.partner.set(reverse, forward);
@@ -371,7 +432,11 @@ export class AmbientTraffic {
         const p = this.probe; c.path.at(c.along + Math.max(0, ahead), 0, p);
         const across = (player.x - p.x) * Math.cos(p.heading) + (player.z - p.z) * Math.sin(p.heading);   // right of the centre line
         // No pass for a player less than EASE - LANE (0.95 m) right of the centre line.
-        const passSide = Math.min(LANE, across - EASE), canPass = passSide >= -LANE, clear = this.oncomingClear(c, ahead + ZONE);
+        const passSide = Math.min(LANE, across - EASE), clear = this.oncomingClear(c, ahead + ZONE);
+        // The ordinary pass borrows the other lane. It must not cut
+        // through a painted divider or a reserved turning lane.
+        const canPass = passSide >= -LANE && c.path.laneShift?.(c.along) === undefined &&
+          c.path.laneShift?.(c.along+ZONE) === undefined;
         // Finish the pass only if the car cannot drop back: unable to stop (8 m/s², at the closing speed) 2 m short of the
         // player's tail, clear across or beside, and (unless the player is still) 8 m past within FINISH seconds.
         const unstoppable = ahead < TAIL || closing > .5 && Math.abs(across - c.side) >= APART && ahead - TAIL - 2 < closing * closing / 16;

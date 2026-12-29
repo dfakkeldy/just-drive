@@ -3,6 +3,7 @@
  * calm legal speed and braking profiles, lane steering, stuck detection and camera choreography.
  * No DOM and no three.js, so Node checks and mutation suites can exercise every rule directly.
  */
+import { laneAt, turnHeading, type ThroughLanes } from './through-lanes';
 import { followSpeed } from './boss-rules';
 import { insidePlayable, type Bounds } from './playable-bounds';
 
@@ -33,6 +34,8 @@ export function readTour(params: URLSearchParams): TourConfig | null {
 }
 
 export interface TourRoad {
+  readonly throughLanes?: ThroughLanes;
+  readonly turnLanes?: ThroughLanes;
   readonly id: number; readonly name: string | null; readonly kind: number; readonly halfWidth: number;
   readonly bridge?: boolean; readonly washboard?: boolean; readonly pts: readonly (readonly [number, number])[];
 }
@@ -43,6 +46,10 @@ export interface TourGraphOptions {
 }
 export interface TourNode { readonly id: number; readonly x: number; readonly z: number; readonly outEdges: number[]; }
 export interface TourEdge {
+  readonly throughLane?: (s: number) => number | undefined;
+  readonly turnLane?: (s: number) => number | undefined;
+  /** Only the designated source endpoint is a turn connection. */
+  readonly turnAt?: 'start' | 'end';
   readonly id: number; twin: number; readonly from: number; readonly to: number;
   readonly roadId: number; readonly roadName: string | null; readonly kind: number; readonly halfWidth: number;
   readonly bridge: boolean; readonly washboard: boolean; readonly pts: readonly (readonly [number, number])[];
@@ -96,21 +103,28 @@ export function buildTourGraph(
 ): TourGraph {
   const minW = options.minHalfWidth ?? 2.2, margin = options.boundsMargin ?? BOUNDS_MARGIN;
   const isNight = options.isNight ?? false, preferLights = options.preferLights ?? true, decIds = options.decoratedIds, scIds = options.showcaseIds;
-  const pieces: { road: TourRoad; pts: [number, number][]; cum: number[]; len: number; box: [number, number, number, number]; splits: number[] }[] = [];
-  const pushRun = (road: TourRoad, pts: [number, number][]) => {
+  const pieces: { road: TourRoad; start: number; pts: [number, number][]; cum: number[]; len: number; box: [number, number, number, number]; splits: number[] }[] = [];
+  const pushRun = (road: TourRoad, pts: [number, number][], start = 0) => {
     if (pts.length < 2) return;
     const cum = cumLen(pts), len = cum[cum.length - 1];
-    if (len >= MIN_EDGE_LEN) pieces.push({ road, pts, cum, len, box: bbox(pts), splits: [0, len] });
+    if (len >= MIN_EDGE_LEN) pieces.push({ road, pts, start, cum, len, box: bbox(pts), splits: [0, len] });
   };
   for (const r of roads) {
     if (r.kind < 1 || r.kind > 3 || r.halfWidth < minW || r.pts.length < 2 || ONE_WAY.test(r.name ?? '')) continue;
     if (!bounds) { pushRun(r, r.pts.map(([x, z]) => [x, z])); continue; }
     let cur: [number, number][] = [];
-    for (const [x, z] of r.pts) {
-      if (insidePlayable(x, z, bounds, boundsExtension, margin)) cur.push([x, z]);
-      else { pushRun(r, cur); cur = []; }
+    // Preserve the original station of each clipped run. A boundary
+    // may exclude the beginning of a road or split it several times.
+    let start=0, along=0;
+    for (let i=0; i<r.pts.length; i++) {
+      const [x,z]=r.pts[i];
+      if (r.throughLanes && i) along += Math.hypot(x-r.pts[i-1][0],z-r.pts[i-1][1]);
+      if (insidePlayable(x, z, bounds, boundsExtension, margin)) {
+        if (!cur.length) start=along;
+        cur.push([x,z]);
+      } else { pushRun(r,cur,start); cur=[]; }
     }
-    pushRun(r, cur);
+    pushRun(r,cur,start);
   }
   const tmpP: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   for (let pi = 0; pi < pieces.length; pi++) for (const [ex, ez] of [pieces[pi].pts[0], pieces[pi].pts[pieces[pi].pts.length - 1]]) {
@@ -175,8 +189,17 @@ export function buildTourGraph(
       if (u === v && len < 60) continue;
       const rPts = [...fPts].reverse(), rCum = cumLen(rPts), info = scoreArc(fPts, fCum, len);
       const id0 = edges.length, id1 = id0 + 1;
+      const lanes=p.road.throughLanes, turns=p.road.turnLanes;
+      // A side street can cut the turn guide in two. Do not promote
+      // that interior split or a clipping boundary to a new junction.
+      const atStart=!!turns?.length && turns[0][0]===0;
+      const anchor=turns?.length ? (atStart ? turns[0][0] : turns[turns.length-1][0]) : -1;
+      const anchored=anchor>=0 && Math.abs(p.start+(atStart ? s0 : s1)-anchor)<.01;
       const mk = (id: number, twin: number, from: number, to: number, pts: [number, number][], cum: number[], hs: -1 | 0 | 1, rev: boolean): TourEdge => ({
         id, twin, from, to, roadId: p.road.id, roadName: p.road.name, kind: p.road.kind, halfWidth: p.road.halfWidth,
+        turnAt: anchored ? (atStart!==rev ? 'start' : 'end') : undefined,
+        turnLane: turns ? s=>laneAt(turns,p.start+(rev ? s1-s : s0+s),rev) : undefined,
+        throughLane: lanes ? s=>laneAt(lanes,p.start+(rev ? s1-s : s0+s),rev) : undefined,
         bridge: !!p.road.bridge, washboard: !!p.road.washboard, pts, cum, length: len,
         startHeading: hdg(pts[0][0], pts[0][1], pts[1][0], pts[1][1]),
         endHeading: hdg(pts[pts.length - 2][0], pts[pts.length - 2][1], pts[pts.length - 1][0], pts[pts.length - 1][1]),
@@ -224,6 +247,28 @@ export const projectOnEdge = (edge: TourEdge, x: number, z: number, out: EdgePro
 export const tourLaneOffset = (roadHalfWidth: number, carHalfWidth: number): number =>
   Math.min(Math.max(roadHalfWidth * 0.48, carHalfWidth + 0.12), Math.max(0.35, roadHalfWidth - carHalfWidth - 0.15));
 
+function corner(a: TourEdge | undefined, b: TourEdge | undefined) {
+  return !!a && !!b && a.to===b.from && a.roadId!==b.roadId &&
+    (a.turnAt==='end' || b.turnAt==='start') &&
+    Math.cos(a.endHeading-b.startHeading)<.7;
+}
+
+function sampleLane(edge: TourEdge, s: number, carW: number, out: Pose2D,
+    previous?: TourEdge, next?: TourEdge, followingTurn=false) {
+  const enters=corner(previous,edge), leaves=corner(edge,next);
+  const inner=followingTurn || (enters && edge.turnAt==='start') || (leaves && edge.turnAt==='end')
+    ? edge.turnLane?.(s) : undefined;
+  const offset=inner ?? edge.throughLane?.(s) ?? tourLaneOffset(edge.halfWidth,carW);
+  const curve = enters && s<6 ? turnHeading(previous!.endHeading,edge.startHeading,s)
+    : leaves && s>edge.length-6 ? turnHeading(edge.endHeading,next!.startHeading,s-edge.length) : undefined;
+  if (curve===undefined) return sampleEdge(edge,s,offset,out);
+  const [x,z]=ptAt(edge.pts,edge.cum,s);
+  out.x=x+Math.cos(curve)*offset;
+  out.z=z+Math.sin(curve)*offset;
+  out.heading=curve;
+  return out;
+}
+
 export function tourEdgeCruise(edge: TourEdge, isNight: boolean, preferLights: boolean): number {
   let speed = edge.washboard ? 6.2 : edge.kind === 1 ? 14.5 : edge.kind === 2 ? 11.5 : 8.8;
   const density = edge.houseCount / Math.max(edge.length / 100, 0.6);
@@ -243,6 +288,8 @@ export interface TourDriveCommand { throttle: number; steer: number; handbrake: 
 
 export class TourPlanner {
   currentEdge = -1;
+  private previousEdge = -1;
+  private followingTurn = false;
   nextEdge = -1;
   along = 0;
   private edgeStart = 0;
@@ -319,8 +366,7 @@ export class TourPlanner {
 
   private jump(id: number, s: number, carW: number): Pose2D {
     this.setEdge(id, s);
-    const e = this.graph.edges[id];
-    return sampleEdge(e, s, tourLaneOffset(e.halfWidth, carW), { x: 0, z: 0, heading: 0 });
+    return this.sampleChain(s, carW, { x: 0, z: 0, heading: 0 });
   }
 
   private bestLoopEdge(minLen: number, skip: number, nearX?: number, nearZ?: number): number {
@@ -371,6 +417,10 @@ export class TourPlanner {
   }
 
   setEdge(edgeId: number, along = 0): void {
+    this.previousEdge = this.nextEdge===edgeId ? this.currentEdge : -1;
+    const previous=this.graph.edges[this.previousEdge], target=this.graph.edges[edgeId];
+    this.followingTurn = target?.turnAt==='start' && corner(previous,target) ||
+      this.followingTurn && this.continues(previous,target);
     this.currentEdge = edgeId; this.along = this.edgeStart = along;
     for (let i = 0; i < this.familiarity.length; i++) this.familiarity[i] *= 0.94;
     if (edgeId >= 0 && edgeId < this.familiarity.length) {
@@ -430,7 +480,7 @@ export class TourPlanner {
       return this.jump(best, Math.min(18, es[best].length * 0.25), carW);
     }
     const cur = es[this.currentEdge], s = this.along + 18;
-    if (s < cur.length - 12 && !cur.bridge) { this.along = s; return sampleEdge(cur, s, tourLaneOffset(cur.halfWidth, carW), { x: 0, z: 0, heading: 0 }); }
+    if (s < cur.length - 12 && !cur.bridge) { this.along = s; return this.sampleChain(s, carW, { x: 0, z: 0, heading: 0 }); }
     const n = this.nextEdge >= 0 ? this.nextEdge : cur.twin;
     return this.jump(n, Math.min(14, es[n].length * 0.25), carW);
   }
@@ -441,11 +491,16 @@ export class TourPlanner {
     return this.jump(cur.twin, clamp(cur.length - this.along, Math.min(6, twin.length * 0.15), Math.max(0, twin.length * 0.45)), carW);
   }
 
+  private continues(a: TourEdge | undefined,b: TourEdge | undefined) {
+    return !!a && !!b && a.to===b.from && a.roadId===b.roadId && a.twin!==b.id &&
+      b.turnLane?.(0)!==undefined;
+  }
+
   private sampleChain(s: number, carW: number, out: Pose2D): Pose2D {
     const cur = this.graph.edges[this.currentEdge];
-    if (s <= cur.length || this.nextEdge < 0) return sampleEdge(cur, s, tourLaneOffset(cur.halfWidth, carW), out);
     const n = this.graph.edges[this.nextEdge];
-    return sampleEdge(n, s - cur.length, tourLaneOffset(n.halfWidth, carW), out);
+    if (s <= cur.length || !n) return sampleLane(cur,s,carW,out,this.graph.edges[this.previousEdge],n,this.followingTurn);
+    return sampleLane(n,s-cur.length,carW,out,cur,undefined,this.followingTurn && this.continues(cur,n));
   }
 
   currentProjection(x: number, z: number): EdgeProjection | null {

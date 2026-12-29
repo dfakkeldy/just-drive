@@ -57,6 +57,10 @@ export function touchesPlayer(s: Rectangle, p: Pose, margin = 0, spec: VehicleSp
 /** A baked road polyline; samples write into a caller-owned pose, with no frame allocations. */
 export class SceneRoad {
   readonly cumulative: number[] = [0];
+  /** Shift both the driver's lane and the reference used to see a stopped
+   * vehicle ahead. Keep path metres, deck ranges and junctions unchanged. */
+  laneShift?: (metres: number) => number | undefined;
+  laneHeading?: (metres: number) => number | undefined;
   constructor(readonly points: readonly (readonly [number, number])[], readonly centre: number, readonly direction = -1) {
     for (let i = 1; i < points.length; i++) this.cumulative.push(this.cumulative[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
   }
@@ -77,6 +81,15 @@ export class SceneRoad {
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (this.cumulative[mid + 1] < s) lo = mid + 1; else hi = mid; }
     const a = this.points[lo], b = this.points[lo + 1], d = this.cumulative[lo + 1] - this.cumulative[lo], t = (s - this.cumulative[lo]) / (d || 1);
     const fx = (b[0] - a[0]) / (d || 1) * this.direction, fz = (b[1] - a[1]) / (d || 1) * this.direction;
+    const shift = this.laneShift?.(s);
+    if (shift !== undefined) side += shift;
+    const heading = this.laneHeading?.(s);
+    if (heading !== undefined) {
+      out.x = a[0] + (b[0]-a[0])*t + Math.cos(heading)*side;
+      out.z = a[1] + (b[1]-a[1])*t + Math.sin(heading)*side;
+      out.heading = heading;
+      return;
+    }
     out.x = a[0] + (b[0] - a[0]) * t - fz * side; out.z = a[1] + (b[1] - a[1]) * t + fx * side;
     out.heading = Math.atan2(fx, -fz);
   }

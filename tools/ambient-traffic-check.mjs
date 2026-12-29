@@ -433,7 +433,7 @@ if (process.argv.includes('--mutations')) {
     ['steer back toward a player while beside them', 'else if (ahead < TAIL + 1 && c.side < LANE - .05) side = Math.min(LANE, c.side);', ''],
     ['far car left standing (not hidden)', 'else { if (seen || far < NEAR) this.place(c); else c.mesh.visible = false; continue; }', 'else { if (seen || far < NEAR) this.place(c); continue; }'],
     ['view test at the stale height (no drift slack)', 'DRIFT * Math.abs(c.along - c.placedAt)', '0'],
-    ['pass round a player on the centre line', 'const passSide = Math.min(LANE, across - EASE), canPass = passSide >= -LANE,', 'const passSide = Math.max(-3, Math.min(LANE, across - EASE)), canPass = true,'],
+    ['pass round a player on the centre line', 'const passSide = Math.min(LANE, across - EASE)', 'const passSide = Math.max(-LANE, Math.min(LANE, across - EASE))'],
     ['no give-way', 'target = Math.min(target, Math.sqrt(6 * Math.max(0, a - 10))); giving = j;', 'giving = j;'],
     ['give-way not recorded (no patience)', 'giving = j; }', '}'],
     ['give way for ever', '(c.waited += dt) > PATIENCE', '(c.waited += dt) > 1e9'],
