@@ -11,6 +11,8 @@ mkdirSync(out, { recursive: true });
 
 // Raycast target [east, north, heightAboveGround] for views where a water tower or tank must be unobstructed.
 const TARGETS = {
+  'hemlock-day': [629486.01,5052831.08,23.4],
+  'hemlock-phone': [629486.01,5052831.08,23.4],
   'pitt-day': [628035.4, 5052689.2, 13.0],
   'pitt-night': [628035.4, 5052689.2, 13.0],
   'pitt-phone': [628035.4, 5052689.2, 13.0],
@@ -140,6 +142,10 @@ for (const url of urls) {
       assert.equal(info.hasWtProg, true, `${name}: expected compiled WebGLProgram on water towers material`);
       assert.equal(info.hasBldgProg, true, `${name}: expected compiled WebGLProgram on buildings material`);
       assert.equal(info.sharesBuildingsProgram, true, `${name}: water towers must share the compiled buildings MeshLambertMaterial WebGLProgram`);
+    }
+    if(info.area==='pointtupper'){
+      const tank=await c.read('mmm.waterTowers?.specs.some(t=>t.id==="ph-hemlock")');
+      assert.ok(tank,name+': standpipe present on the original land');
     }
     assert.equal(info.bogusMasts, 0, `${name}: bogus water-tower masts must be absent from tall`);
     vis = await checkVisible(c, name);

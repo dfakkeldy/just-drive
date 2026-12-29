@@ -60,6 +60,7 @@ import { rideFeatures } from './ride-features';
 import { legacyVehicle, type RideInput } from './ride';
 import { Landmarks } from './landmarks';
 import { WaterTowers } from './water-towers';
+import { hemlock, hemlockSite } from './water-towers-hemlock';
 import { Roads } from './roads';
 import { detailSetting } from './detail';
 import { offlinePlay } from './offline-play';
@@ -724,6 +725,7 @@ const depotSite = depotFeature ? new depotFeature.DepotSite(manifest.village) : 
 const futureRules = futureRulesChunk ? await futureRulesChunk!.take().catch(partFailed) : null;
 const { FUTURE_PH, futureFilterBuildings, futurePortHastingsPlaces, futureRoadOverrides } = futureRules ?? {} as typeof import('./port-hastings-future-rules');
 let mappedBuildings: Building[] = [];
+let includeHemlock = false;
 let littleMabouArt: ReturnType<typeof littleMabouBuildingArt> | undefined;
 // Mabou's main street (the grocery, the post office building and its memorial lawn, the hall, the gas station, the junction
 // group, the pub, the bank branch, lamp posts, sidewalk, string lights): built by hand from the dash cam brief. The boxes
@@ -732,6 +734,15 @@ const mabouSite = ERA.modern && AREA.mabouMain && params.get('mabou') !== '0' ? 
 const surveyedBuildings: Building[] | null = buildingsRead ? await buildingsRead.take().then(async (source: string) => {
   const data: { buildings: Building[] } = JSON.parse(source);
   await applyBuildingFoundations(data.buildings, source, await foundationsRead?.take());
+  // Replace the false house before choosing properties, mail and
+  // collision boxes. Keep the raw survey for the foundation checksum.
+  if (ERA.modern && AREA.id==='pointtupper' && params.get('waterTowers')!=='0') {
+    const old=hemlockSite(data.buildings);
+    if(old) {
+      data.buildings=data.buildings.filter(b=>b!==old);
+      includeHemlock=true;
+    }
+  }
   mappedBuildings = data.buildings;
   // Little Mabou Road's two homes (Port Hood pack only); the area's other sites still run on the result.
   if (ERA.modern && AREA.id === 'porthood') littleMabouArt = littleMabouBuildingArt(data.buildings);
@@ -1017,7 +1028,7 @@ if (futureInterchange) {
 }
 if (import.meta.env.DEV) expose({ causewaySite, canalLockSite, causewayBoulders, causewayFixtures, troyTrailheadSite, troyTrailhead }, false);
 const waterTowers = ERA.modern && params.get('waterTowers') !== '0'
-  ? WaterTowers.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL, LOW) : null;
+  ? WaterTowers.forArea(AREA.id, manifest.village, EXAG, SEA_LEVEL, LOW, includeHemlock) : null;
 if (waterTowers) {
   scene.add(waterTowers.group);
   if (import.meta.env.DEV) expose({ waterTowers }, false);
@@ -1766,6 +1777,8 @@ const extraRoofAt = ERA.modern ? (() => {
       .map(b => ({ ...b, floorGround: undefined }));
   if (hawkesburySite) extra.push(...hawkesburySite.roofBoxes());
   if (shops) extra.push(...shops.roofs);
+  if (includeHemlock) extra.push({x:hemlock.e,y:hemlock.n,ground:hemlock.g,axisDeg:0,shape:'tank',
+    length:hemlock.diameter,width:hemlock.diameter,eave:hemlock.shellHeight,ridge:hemlock.shellHeight+hemlock.roofHeight+.77});
   if (princeSite) extra.push(...princeSite.roofBoxes());
   if (blackstoneSite) extra.push(...blackstoneSite.roofBoxes());
   if (brookVillageSite) extra.push(...brookVillageSite.roofBoxes());

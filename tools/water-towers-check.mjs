@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
+import { hemlock, hemlockSite, standpipeDetail } from '../web/src/water-towers-hemlock.ts';
 import { WATER_TOWERS } from '../web/src/water-towers-data.ts';
 import {
   WaterTowers, buildWaterTowers, foundationSkirt, waterTowerCanopyExcludes, waterTowerGround, waterTowersForArea,
@@ -411,10 +412,89 @@ function checkStraitDeduplication(merge) {
   }
 }
 
+// Unlike the listed freestanding towers, this one can replace only
+// the single footprint at Hemlock. Test the switch without installed data.
+function checkHemlock() {
+  const base={id:197,x:629491.04,y:5052831.8,axisDeg:3,length:12.83,width:12.77,
+    eave:3,ridge:5,ground:54.77,kind:'house',roof:'gable',source:'osm',confidence:.25};
+  assert.equal(hemlockSite([base]),base);
+  assert.equal(hemlockSite([{...base,id:711}]).id,711);
+  for(const edit of [{x:base.x-10},{ground:56},{length:13.5},{source:'lidar'},{kind:'barn'},
+      {eave:4},{confidence:1},{axisDeg:5},{buildingId:197},{shape:'tank'}])
+    assert.equal(hemlockSite([{...base,...edit}]),undefined);
+  assert.equal(hemlockSite([base,{...base,id:42}]),undefined);
+  assert.equal(hemlockSite([base,{...base,id:963,x:hemlock.e-7,kind:'shed'}]),undefined);
+  assert.equal(hemlockSite([base,{...base,id:104,buildingId:197,x:hemlock.e-80}]),undefined);
+  const v=manifests.pointtupper.village, [e,n]=v;
+  if(hasLand) {
+    const match=hemlockSite(buildingsByArea.pointtupper);
+    assert.equal(match?.id,197);
+    const land=lands.pointtupper;
+    assert.ok(Math.abs(land.ground(hemlock.e-e,n-hemlock.n,true)-hemlock.g)<.25);
+    for(const rd of land.roads.roads)for(let i=1;i<rd.pts.length;i++)
+      assert.ok(pointSeg(hemlock.e-e,n-hemlock.n,rd.pts[i-1],rd.pts[i])-rd.halfWidth-hemlock.diameter/2>5);
+    for(const b of buildingsByArea.pointtupper)if(b!==match){
+      assert.ok(!inPoly(hemlock.e,hemlock.n,b.footprint));
+      for(let i=0;i<b.footprint.length;i++)assert.ok(
+        pointSeg(hemlock.e,hemlock.n,b.footprint[i],b.footprint[(i+1)%b.footprint.length])-hemlock.diameter/2>3);
+    }
+  }
+  for(const low of [true,false]) {
+    // All letters and ladder rails must clear every facet, including
+    // the interior of the two triangles where a stroke crosses a seam.
+    const segments=low?12:20,step=Math.PI*2/segments;
+    let strokes=0;
+    standpipeDetail(segments,low,(a,b,c,d,tint)=>{
+      if(tint===0x492f2d)strokes++;
+      for(const [p,q,r] of [[a,b,c],[a,c,d]])for(let i=0;i<=20;i++)for(let j=0;j<=20-i;j++){
+        const at=k=>(i*p[k]+j*q[k]+(20-i-j)*r[k])/20;
+        const x=at(0),z=at(2),angle=Math.atan2(z,x);
+        const normal=(Math.floor(angle/step)+.5)*step;
+        const wall=7.3*Math.cos(step/2)/Math.cos(angle-normal);
+        assert.ok(Math.hypot(x,z)>wall+.004,'paint through the shell');
+      }
+    });
+    assert.ok(strokes>=48,'both lines of lettering');
+    const wt=WaterTowers.forArea('pointtupper',v,1.5,SEA,low,true);
+    assert.equal(wt.specs.at(-1),hemlock);
+    assert.equal(wt.specs.length,27);
+    const tris=wt.group.children[0].geometry.attributes.position.count/3;
+    assert.ok(tris<=(low?4000:11500));
+    const tank=wt.circles.at(-1);
+    assert.equal(tank.radius,7.45);
+    assert.ok(wt.excludesCanopy(hemlock.e,hemlock.n));
+    assert.equal(waterTowerCanopyExcludes(hemlock.e,hemlock.n,'pointtupper'),false,'keep the default grid unchanged');
+    const car={x:tank.x+2,z:tank.z,vx:0,vz:0,heading:0};
+    wt.resolveSolids(car);
+    assert.ok(Math.hypot(car.x-tank.x,car.z-tank.z)>tank.radius);
+    wt.dispose();
+    const other=WaterTowers.forArea('cansocauseway',v,1.5,SEA,low,true);
+    assert.equal(other.specs.length,1);other.dispose();
+    for(const exag of [1,1.5,3]){
+      const {geometry}=buildWaterTowers([hemlock],v,exag,SEA,low);
+      const {position,color,normal}=geometry.attributes;
+      for(const r of [position,color,normal])assert.ok(r.array.every(Number.isFinite));
+      const levels=new Set(),floor=waterTowerGround(hemlock.g,exag,SEA);
+      for(let i=0;i<position.count;i++)if(color.getX(i)>.3 && Math.abs(Math.hypot(position.getX(i)-tank.x,position.getZ(i)-tank.z)-7.3)<.003)
+        levels.add(Math.round((position.getY(i)-floor)*100));
+      assert.deepEqual([...levels].sort((a,b)=>a-b),[33,491,715,1161,1381,1833,2049,2469,2694,3152]);
+      geometry.computeBoundingBox();
+      assert.ok(Math.abs(geometry.boundingBox.max.y-floor-34.04)<.005);
+      geometry.dispose();
+    }
+    console.log('PASS Hemlock and all Point Tupper tanks',low?'LOW':'desktop',tris);
+  }
+}
+checkHemlock();
+
 function checkMainWiring() {
   const main = readFileSync(`${root}web/src/main.ts`, 'utf8');
-  assert.match(main, /ERA\.modern && params\.get\('waterTowers'\) !== '0'\s*\?\s*WaterTowers\.forArea\(AREA\.id, manifest\.village, EXAG, SEA_LEVEL, LOW\)/,
+  assert.match(main, /ERA\.modern && params\.get\('waterTowers'\) !== '0'\s*\?\s*WaterTowers\.forArea\(AREA\.id, manifest\.village, EXAG, SEA_LEVEL, LOW, includeHemlock\)/,
     'main constructs WaterTowers in modern era with waterTowers=0 test gate');
+  const transfer=main.indexOf('data.buildings=data.buildings.filter(b=>b!==old)');
+  assert.ok(main.includes('const old=hemlockSite(data.buildings)') && transfer>=0 &&
+    transfer<main.indexOf('mappedBuildings = data.buildings;'));
+  assert.ok(main.includes("if (includeHemlock) extra.push({x:hemlock.e,y:hemlock.n"));
   const wtIdx = main.indexOf('const waterTowers =');
   const treeIdx = main.indexOf('const trees =');
   assert.ok(wtIdx > 0 && treeIdx > wtIdx, 'waterTowers constructed before Trees so individual trees are excluded');
