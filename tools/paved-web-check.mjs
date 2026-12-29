@@ -429,6 +429,74 @@ try{
   assert.deepEqual(localIndex.tiles,['0_0.r8']);
  }finally{globalThis.fetch=previous;painted.texture.dispose();}
 }
+// A gravel drive across a tile seam, then a paved apron laid over it.
+// The mask used for vegetation and tyres still tests the exact centre.
+{
+ const origin=[100,1000], spec={...index,origin,tiles:['0_0.r8']};
+ const lot=(surface,x0,y0,x1,y1,driveway=true)=>({surface,driveway,
+  ring:[[100+x0,1000-y0],[100+x1,1000-y0],[100+x1,1000-y1],[100+x0,1000-y1]]});
+ const paint=[lot(2,248.5,3,266,14.5),lot(1,253.5,4.5,259.5,8.5),
+              lot(1,261,6.5,264.5,9.5),lot(0,249,9,252,12,false)];
+ const layer=new Paved(spec,'samples',origin,undefined,paint);
+ const store=globalThis.fetch;
+ const bytes=new Uint8Array(16384);bytes.fill(1);
+ try{
+  globalThis.fetch=async ()=>new Response(bytes);
+  const tree=await layer.treeMask('0_0');
+  assert.equal(tree[2*128+124],2);
+  for(const x of [255,2240,255]){
+   layer.update(x,1);await flush();
+   if(x!==255)continue;
+   const pixel=(a,b)=>{
+    const c=(a>>1)-128*layer.left,r=(b>>1)-128*layer.top,i=2*(r*640+c);
+    return [layer.texture.image.data[i],layer.texture.image.data[i+1]];
+   };
+   assert.deepEqual(pixel(249,5),[64,191],'gravel over baked pavement');
+   assert.deepEqual(pixel(253,5),[48,207],'ordered coverage at corner');
+   assert.deepEqual(pixel(255,5),[191,64],'left of tile boundary');
+   assert.deepEqual(pixel(257,5),[191,64],'right of tile boundary');
+   assert.deepEqual(pixel(251,11),[0,0],'later grass cut');
+   for(const [a,b,expected] of [[249,5,2],[253,5,2],[255,5,1],[257,5,1],[251,11,0],[257,15,0],[267,5,0]]){
+    assert.equal(layer.lotClassAt(a,b),expected,'preserve centre class');
+    const mask=await layer.treeMask((a>>8)+'_0');
+    assert.equal(mask[(b>>1)*128+((a>>1)&127)],expected);
+   }
+  }
+  // A later tile read can supply a different ground class. Retain the
+  // uncovered corner from that load even after a separate tree request.
+  layer.update(2240,1);
+  bytes.fill(2);
+  assert.equal((await layer.treeMask('0_0'))[0],2);
+  bytes.fill(0);
+  layer.update(255,1);await flush();
+  const k=2*((2-128*layer.top)*640+124-128*layer.left);
+  assert.deepEqual([...layer.pixels.slice(k,k+2)],[0,191],'underlying grass after eviction');
+  assert.equal(layer.lotClassAt(249,5),2);
+  layer.update(2240,1);bytes.fill(2);
+  layer.update(255,1);await flush();
+  assert.deepEqual([...layer.pixels.slice(k,k+2)],[0,255],'underlying gravel after eviction');
+  // A diagonal straddling two rows and a point just inside the line.
+  const ring=[[120,980],[128,976],[126,972],[118,976]];
+  const up=new Paved({...spec,tiles:[]},'up',origin,undefined,[{surface:1,driveway:true,ring}]);
+  const down=new Paved({...spec,tiles:[]},'down',origin,undefined,[{surface:1,driveway:true,ring:[...ring].reverse()}]);
+  up.update(0,0);down.update(0,0);
+  assert.ok(up.pixels.some(v=>v>0&&v<255),'diagonal needs partial coverage');
+  assert.deepEqual(up.pixels,down.pixels,'orientation');
+  const again=new Paved({...spec,tiles:[]},'join',origin,undefined,[lot(1,10,0,15,8),lot(1,15,0,20,8)]);
+  again.update(0,0);
+  assert.equal(again.pixels[2*(640*257+263)],255,'adjacent matching drives meet');
+  const tip=new Paved({...spec,tiles:[]},'tip',origin,undefined,[lot(1,250,2,256.5,14)]);
+  assert.equal(tip.lotClassAt(259,5),0,'outside class grid');
+  assert.equal(await tip.treeMask('1_0'),null,'a subcell does not add a tree tile');
+  tip.update(255,5);
+  const offset=2*((2-128*tip.top)*640+128-128*tip.left);
+  assert.equal(tip.pixels[offset],64,'draw the overhanging half metre');
+  assert.equal(tip.lotClassAt(257,5),0);
+  tip.update(1800,5);
+  assert.equal(tip.lotClassAt(257,5),0,'no pending load after eviction');
+  for(const p of [up,down,again,tip])p.texture.dispose();
+ }finally { globalThis.fetch=store;layer.texture.dispose(); }
+}
 console.log('PASS paved web: default-on gate with paved=0 way out, committed shader pin, actual water guard, asymmetric RG atlas/world orientation with a gravel channel, 1 m laid edges, stall rows, mown verge, car fade and retry');
 if(process.argv.includes('--mutations')){
  const results={};for(const [name,[,,,diagnostic]] of Object.entries(changes)){

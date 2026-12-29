@@ -1,6 +1,6 @@
 /** Optional class-only NSTDB designated-area layer. No class request or texture on the default path.
  * Classes: 0 unknown, 1 hard paved (asphalt), 2 owner-observed gravel lot. The atlas is RG8: red is asphalt, green
- * is gravel, each expanded to 0/255 so the hardware filter gives a continuous 2 m edge. Owner stall rows (painted
+ * is gravel, with fractional coverage along surveyed drives. Owner stall rows (painted
  * lines on an asphalt lot) come in the index, in EPSG:2961 metres; the nearest few go to the ground shader as uniforms. */
 import * as THREE from 'three';
 import { readFile } from './store';
@@ -16,31 +16,82 @@ export function classTile(buffer:ArrayBuffer):Uint8Array {
   return data;
 }
 /** Local lot corrections in map metres, in drawing order. Zero reopens a patch of grass. */
-export type LotPaint = { surface: 0 | 1 | 2; ring: [number, number][] };
+export type LotPaint = { surface: 0 | 1 | 2; ring: [number, number][]; driveway?: true };
 
-/** Sample the same two-metre cell centres as the baked layer. A drive can cross a tile boundary. */
-function lotEdits([west, north]: [number, number], lots: readonly LotPaint[]) {
+// Keep the installed two-metre grid for driving, planting and cache keys.
+// For narrow drives only, sample the sixteen subcells into the same RG8
+// texture. Paint in order, so two halves of the same apron have no seam.
+type Cover = { hard:number; gravel:number; base:number };
+type EdgeTiles = Map<string, Map<number,Cover>>;
+
+function inside(ring: LotPaint['ring'], e: number, n: number) {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[j];
+    if ((ay > n) !== (by > n) && e < ax + (n - ay) * (bx - ax) / (by - ay)) hit = !hit;
+  }
+  return hit;
+}
+// Intersect the polygon with four half-metre scan lines per row.
+// For each pair of crossings fill the sample centres in [left,right).
+function masks(ring:LotPaint['ring'],west:number,north:number, cells:Uint16Array, cuts:number[]) {
+  cells.fill(0);
+  for(let row=0;row<4;row++){
+    const y=north-row*.5-.25;
+    cuts.length=0;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const [a,u]=ring[j],[b,v]=ring[i];
+      if((v>y)!==(u>y))cuts.push(Math.ceil((a+(y-u)*(b-a)/(v-u)-west)*2-.5));
+    }
+    if(cuts.length>1)cuts.sort((a,b)=>a-b);
+    for(let i=1;i<cuts.length;i+=2){
+      const from=Math.max(0,cuts[i-1]),to=Math.min(cuts[i],cells.length*4);
+      for(let k=from;k<to;k++)cells[k>>2]|=1<<(4*row+(k&3));
+    }
+  }
+}
+
+function count(bits:number) {
+  let n=0;
+  for (let b=bits&65535;b;b&=b-1)n++;
+  return n;
+}
+
+function lotEdits([west, north]: [number, number], lots: readonly LotPaint[], edges: EdgeTiles) {
   const tiles = new Map<string, Map<number, number>>();
-  for (const { surface, ring } of lots) {
+  for (const { surface, ring, driveway } of lots) {
     const cols = ring.map(([x]) => Math.floor((x - west) / 2));
     const rows = ring.map(([, y]) => Math.floor((north - y) / 2));
     const x0 = Math.max(0, Math.min(...cols)), x1 = Math.max(...cols);
     const y0 = Math.max(0, Math.min(...rows)), y1 = Math.max(...rows);
-    for (let row = y0; row <= y1; row++) for (let col = x0; col <= x1; col++) {
-      const e = west + col * 2 + 1, n = north - row * 2 - 1;
-      let inside = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const [ax, ay] = ring[i], [bx, by] = ring[j];
-        if ((ay > n) !== (by > n) && e < ax + (n - ay) * (bx - ax) / (by - ay)) inside = !inside;
+    const cells=driveway && surface && x1>=x0 ? new Uint16Array(x1-x0+1) : undefined;
+    const cuts:number[]=[];
+    for (let row = y0; row <= y1; row++) {
+      if(cells)masks(ring,west+2*x0,north-2*row,cells,cuts);
+      for (let col = x0; col <= x1; col++) {
+        const e = west + col * 2 + 1, n = north - row * 2 - 1;
+        const hit=inside(ring,e,n);
+        const stamp=cells?.[col-x0]??0;
+        if (!hit && !stamp) continue;
+        const key = `${Math.floor(col / SIDE)}_${Math.floor(row / SIDE)}.r8`;
+        const cell=(row % SIDE) * SIDE + col % SIDE;
+        if (!tiles.has(key)) tiles.set(key, new Map());
+        const tile=tiles.get(key)!;
+        if (stamp && (stamp!==65535 || !hit)) {
+          if (!edges.has(key))edges.set(key,new Map());
+          const samples=edges.get(key)!;
+          const c=samples.get(cell) ?? {hard:0,gravel:0,base:tile.get(cell)??-1};
+          c.hard=(c.hard&~stamp)|(surface===1 ? stamp : 0);
+          c.gravel=(c.gravel&~stamp)|(surface===2 ? stamp : 0);
+          samples.set(cell,c);
+        } else if (hit)edges.get(key)?.delete(cell);
+        if (hit)tile.set(cell,surface);
       }
-      if (!inside) continue;
-      const key = `${Math.floor(col / SIDE)}_${Math.floor(row / SIDE)}.r8`;
-      if (!tiles.has(key)) tiles.set(key, new Map());
-      tiles.get(key)!.set((row % SIDE) * SIDE + col % SIDE, surface);
     }
   }
   return tiles;
 }
+
 export class Paved {
   /** The live car, including while a free camera pauses vehicle physics. */
   car: {x:number;z:number} | null = null;
@@ -65,6 +116,8 @@ export class Paved {
   private readonly carPosition=new THREE.Vector2();
   private nextRetry=Infinity;
   private readonly names:Set<string>;
+  private readonly edges: EdgeTiles=new Map();
+  private readonly backing=new WeakMap<Uint8Array,Uint8Array>();
   private readonly edits: ReturnType<typeof lotEdits>;
   private readonly local = new Map<string, Uint8Array>();
   private readonly entries=new Map<string,Entry>();
@@ -75,11 +128,13 @@ export class Paved {
        index.origin.length!==2||!index.origin.every(Number.isFinite)||![...index.tiles,...(index.railTiles??[])].every(n=>/^\d+_\d+\.r8$/.test(n))||
        !(index.stalls??[]).every(r=>r.length===6&&r.every(Number.isFinite)&&r[4]>0&&r[5]>0))throw Error('Invalid paved index');
     this.vx=village[0];this.vy=village[1];this.names=new Set(index.tiles);
-    this.edits = lotEdits(index.origin, lots);
+    this.edits = lotEdits(index.origin, lots, this.edges);
     // A surveyed drive may be the first feature on this tile. It needs no fetch.
     for (const name of this.edits.keys()) if (!this.names.has(name)) {
       this.local.set(name, this.correct(new Uint8Array(SIDE * SIDE), name));
-      this.names.add(name);
+      // A tip may shade a neighbouring tile without any centre hits.
+      // Draw that sliver while leaving the class and tree index unchanged.
+      if(this.edits.get(name)!.size)this.names.add(name);
     }
     this.stalls=(index.stalls??[]).map(([e0,n0,e1,n1,depth,spacing])=>{
       const len=Math.hypot(e1-e0,n1-n0);
@@ -92,6 +147,15 @@ export class Paved {
       pavedStallA:{value:this.stallA},pavedStallB:{value:this.stallB},pavedStallCount:this.stallCount};
   }
   private correct(data: Uint8Array, name: string): Uint8Array {
+    // Keep the uncovered class with these bytes. A separate tree read
+    // or a reload after eviction must never change another tile's edges.
+    const samples=this.edges.get(name);
+    if(samples?.size){
+      const saved=new Uint8Array(samples.size);
+      let k=0;
+      samples.forEach(({base},cell)=>{ saved[k++]=base<0 ? data[cell] : base; });
+      this.backing.set(data,saved);
+    }
     this.edits.get(name)?.forEach((surface, cell) => { data[cell] = surface; });
     return data;
   }
@@ -111,7 +175,7 @@ export class Paved {
       if (px >= 0 && px < PIXELS && py >= 0 && py < PIXELS) {
         if (this.pendingTiles[(py >> 7) * ACROSS + (px >> 7)]) return -1;
         const k = (py * PIXELS + px) * 2;
-        return this.pixels[k] ? 1 : this.pixels[k + 1] ? 2 : 0;
+        return this.pixels[k]>=128 ? 1 : this.pixels[k + 1]>=128 ? 2 : 0;
       }
     }
     const i = Math.floor((x + this.vx - this.index.origin[0]) / SIZE);
@@ -145,7 +209,7 @@ export class Paved {
     for(const [key,e] of this.entries)if(e.i<left||e.i>=left+ACROSS||e.j<top||e.j>=top+ACROSS)this.entries.delete(key);
     for(let j=top;j<top+ACROSS;j++)for(let i=left;i<left+ACROSS;i++){
       const name=`${i}_${j}.r8`;
-      if(!this.names.has(name))continue;
+      if(!this.names.has(name) && !this.local.has(name))continue;
       let e=this.entries.get(name);
       if(!e){e={i,j,name,data:this.local.get(name)??null,loading:false,failed:false,attempts:0,retryAt:0};this.entries.set(name,e);}
       if(e.data)this.copy(e);
@@ -167,6 +231,22 @@ export class Paved {
       const v=e.data![r*SIDE+c],k=((row+r)*PIXELS+col+c)*2;
       this.pixels[k]=v===1?255:0;this.pixels[k+1]=v===2?255:0;
     }
+    const saved=this.backing.get(e.data!);
+    if(!saved)return;
+    let slot=0;
+    this.edges.get(e.name)!.forEach(({hard,gravel},cell)=>{
+      const base=saved[slot++];
+      const other=65535^(hard|gravel), kind=e.data![cell];
+      // Keep the centre class at half coverage, even at a narrow tip.
+      const byte=(bits:number,id:number)=>{
+        const a=Math.round(255*count(bits|(base===id ? other : 0))/16);
+        return kind===id ? Math.max(a,128) : Math.min(a,127);
+      };
+      const k=((row+(cell>>7))*PIXELS+col+(cell&127))*2;
+      const r=byte(hard,1),g=byte(gravel,2);
+      this.pixels[k]=Math.min(r,(kind===0 ? 127 : 255)-g);
+      this.pixels[k+1]=g;
+    });
   }
   private pump():void {
     for(const e of this.entries.values()){
