@@ -1,3 +1,5 @@
+import { fitCourts } from './hawkesbury-court-roads';
+import { courts } from './hawkesbury-courts';
 import type { PlantedTree } from './trees';
 import type { Road } from './roads';
 import type { Building } from './buildings';
@@ -161,8 +163,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const atPier = new Map<string, Point>();
   const refitted = new Map<string, Point>();
   const hasSydney = !!corner || !!matchPieces(sydney,source);
-  const roads = corner || bend ? source.map(r => r === corner?.road ? corner.updated :
-    r === bend?.road ? bend.updated : r) : source;
+  const community = fitCourts(source, courts);
+  const roads = corner || bend || community ? source.map(r => r === corner?.road ? corner.updated :
+    r === bend?.road ? bend.updated : community?.get(r.id) ?? r) : source;
   if (bend) sites.push(bend.clearing);
   if (corner) sites.push(corner.clearing);
   const replacedWalks = new Set<number>();
@@ -201,7 +204,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     clearRoots.add(-1 - (i * 1024 + j));
   }
   const active: { street: Street; pieces: Road[] }[] = [];
-  for (const street of hasSydney ? [...streets, sydney] : streets) {
+  const profiles = community ? [...streets, ...courts] : streets;
+  for (const street of hasSydney ? [...profiles, sydney] : profiles) {
     const pieces = matchPieces(street, roads);
     if (pieces) active.push({ street, pieces });
   }
@@ -529,9 +533,21 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     for (const [s, side, width, depth, shift, gravel] of street.drives) {
       const edge = 2.85 * side, far = depth * side, w = width / 2;
-      lots.push({ surface: gravel ? 2 : 1, ring: [
-        at(s - w - 1, edge), at(s + w + 1, edge), point(s + w + shift, far), point(s - w + shift, far),
-      ] });
+      if ('centreline' in street) {
+        // A court can turn more sharply than the driveway is deep.
+        // Use one tangent for the far edge so it cannot fold back
+        // across itself. Depth stops short of the first fitted wall.
+        const a=onLine(s-2), b=onLine(s+2), p=point(s,far), length=dist(a,b);
+        if (length<.01) continue;
+        const endPoint=(v:number):Point=>[p[0]+v*(b[0]-a[0])/length,p[1]+v*(b[1]-a[1])/length];
+        lots.push({surface:gravel ? 2 : 1, ring:[
+          at(Math.max(0,s-w-1),edge),at(Math.min(end,s+w+1),edge),endPoint(shift+w),endPoint(shift-w),
+        ]});
+      } else {
+        lots.push({ surface: gravel ? 2 : 1, ring: [
+          at(s - w - 1, edge), at(s + w + 1, edge), point(s + w + shift, far), point(s - w + shift, far),
+        ] });
+      }
     }
     if (street.name === 'Granville Street') {
       // The front bays run along the building. The access aisle joins
@@ -914,6 +930,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (let i = 0; i < lines.length; i++) {
       if (bend && lines[i].id === bend.road.id) lines[i] = { ...lines[i], pts:bend.updated.pts };
       if (corner && lines[i].id === corner.road.id) lines[i] = { ...lines[i], pts:corner.updated.pts };
+      const lane = community?.get(lines[i].id);
+      if (lane && lines[i].kind === 4 && lines[i].name === lane.name) {
+        lines[i] = { ...lines[i], kind:lane.kind, pts:lane.pts };
+      }
       const width = widths.get(lines[i].id);
       if (width) lines[i] = { ...lines[i], halfWidth: width,
         ...(replacedWalks.has(lines[i].id) && lines[i].taper ? { taper: undefined } : {}) };

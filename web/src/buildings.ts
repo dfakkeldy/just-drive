@@ -91,6 +91,9 @@ export interface BuildingStyle {
   windowColumns?: number;
   boardAndBatten?: boolean;
   metalCladding?: boolean;
+  /** The side entrance and the narrow gable of a single-storey manufactured home.
+   * End is along the ridge. The door position is a fraction of the half-length. */
+  miniHome?: { end: -1 | 1; panes: 0 | 1 | 2 | 3; door: number; skirt?: string };
   bareEnd?: { side: -1 | 1; wall: string };
   barnDoors?: number;
   solarSide?: -1 | 1;
@@ -118,6 +121,12 @@ const isStyle = (s: unknown): s is BuildingStyle => {
   if (s.door !== undefined && !isPaint(s.door)) return false;
   if (![s.rollUpDoor, s.boardAndBatten, s.steppedShed, s.windowWall, s.doorWindows, s.storefront].every((value) => value === undefined || typeof value === 'boolean')) return false;
   if (s.metalCladding !== undefined && typeof s.metalCladding !== 'boolean') return false;
+  if (s.miniHome !== undefined) {
+    const h=s.miniHome;
+    if (!isRecord(h) || (h.end!==-1 && h.end!==1) || typeof h.panes!=='number' ||
+        ![0,1,2,3].includes(h.panes) || typeof h.door!=='number' || !(Math.abs(h.door)<=.57) ||
+        (h.skirt!==undefined && !isPaint(h.skirt))) return false;
+  }
   if (s.bareEnd !== undefined && (!isRecord(s.bareEnd) || !isPaint(s.bareEnd.wall) ||
       (s.bareEnd.side !== -1 && s.bareEnd.side !== 1))) return false;
   if (s.rollUpDoors !== undefined && (s.rollUpDoor !== true || typeof s.rollUpDoors !== 'number' || ![2, 3, 4, 5].includes(s.rollUpDoors))) return false;
@@ -610,6 +619,97 @@ export class Buildings {
             }
           }
         }
+      }
+      const home = style?.miniHome;
+      if (home && style && b.kind==='house' && !b.shape && b.buildingId===undefined &&
+          !storefront && L>=5 && W>=1.65 && e>=2.8 && (flat || shape==='gable')) {
+        // The long wall carries the door. The gable facing the road can
+        // have a picture window, a pair, a single pane or no window.
+        const skirt=home.skirt ? rgb(home.skirt) : foundation;
+        const side=style.front?.side ?? (bHash(2)>.5 ? 1 : -1);
+        for (const face of [-1,1]) {
+          panel(true,face,-W,W,foot,.64,skirt,.016);
+          panel(false,face,-L,L,foot,.64,skirt,.016);
+        }
+        const sash=(end:boolean,face:number,u:number,width:number,height=1.08)=>{
+          const middle=e-1.09, x=width/2, y=height/2;
+          const first=pos.length/3;
+          panel(end,face,u-x-.087,u+x+.087,middle-y-.087,middle+y+.087,trim,.037);
+          nearPaint?.(first);
+          panel(end,face,u-x,u+x,middle-y,middle+y,glass,.059);
+          const detail=pos.length/3;
+          if(width>1.54)for(const dir of [-1,1]) {
+            const edge=u+dir*width*.176;
+            panel(end,face,edge-.034,edge+.034,middle-y,middle+y,trim,.078);
+          } else panel(end,face,u-x,u+x,middle-.027,middle+.027,trim,.078);
+          if(end && style.shutters)for(const dir of [-1,1]){
+            const edge=u+dir*(x+.194);
+            panel(end,face,edge-.102,edge+.102,middle-y-.056,middle+y+.056,roof,.041);
+          }
+          nearPaint?.(detail);
+        };
+        if (home.panes===2) {
+          for(const dir of [-1,1])sash(true,home.end,dir*.62,1);
+        } else if (home.panes) sash(true,home.end,0,home.panes===3?2.28:1.07,1.26);
+        const step=home.door*L;
+        opening(false,side,step,.61,.92,1.94,true);
+        for (const u of [-.77,-.34,.3,.72]) {
+          if (Math.abs(u*L-step) > 1.69) sash(false,side,u*L,1.1);
+        }
+        for (const u of [-.72,.11,.64]) sash(false,-side,u*L,.87,.78);
+        const first=pos.length/3;
+        for(const dir of [-1,1]){
+          panel(false,dir,-L,L,e-.101,e+.025,trim,.096);
+          if (!flat) {
+            const u=dir*(L+over+.018);
+            for(const v of [-W,W])quadP(u,v,e-.13,u,v,e,u,0,r,u,0,r-.13,trim);
+          }
+        }
+        // Thin clapboard lips and white corner strips break up the broad
+        // side wall. Keep the windows in front of the siding.
+        const lip=sameRole([wall[0]*.72,wall[1]*.72,wall[2]*.72],wall);
+        for(let y=.86;y<e-.05;y+=.238){
+          panel(true,home.end,-W,W,y,y+.025,lip,.015);
+          panel(false,side,-L,L,y,y+.025,lip,.015);
+        }
+        for(const u of [-1,1]){
+          panel(true,home.end,u*W-.068,u*W+.068,.63,e,trim,.032);
+          panel(false,side,u*L-.068,u*L+.068,.63,e,trim,.032);
+        }
+        if(!flat && r-e>.45){
+          const y=e+.19;
+          panel(true,home.end,-.212,.212,y-.13,y+.13,trim,.026);
+          for(const dy of [-.058,.035])panel(true,home.end,-.155,.155,y+dy,y+dy+.042,lip,.048);
+        }
+        panel(false,side,step-.325,step+.325,1.71,2.31,glass,.073);
+        // Close off each tread down to the foundation on sloping sites.
+        if (style.entrance==='small steps' || style.entrance==='deck'){
+          const timber: RGB=[.34,.24,.16], deck=style.entrance==='deck';
+          const tread=(u:number,width:number,start:number,end:number,top:number)=>{
+            const a=side*(W+start),b=side*(W+end);
+            box(u-width/2,u+width/2,Math.min(a,b),Math.max(a,b),foot,top,timber);
+          };
+          const depth=deck ? 1.56 : .85;
+          tread(step,deck?3.3:1.46,.012,depth,.6);
+          tread(step,1.39,depth,depth+.31,.4);
+          tread(step,1.39,depth+.31,depth+.62,.2);
+          if(deck){
+            const railEnd=side*(W+depth);
+            for(const d of [-1,1]){
+              const u=step+d*1.62, v=side*(W+.02);
+              panel(false,side,step+d*.74-.044,step+d*.74+.044,.59,1.56,timber,depth);
+              panel(false,side,u-.045,u+.045,.59,1.56,timber,depth);
+              for (const h of [.83,1.45]){
+                panel(false,side,Math.min(u,step+d*.73),Math.max(u,step+d*.73),h,h+.095,timber,depth);
+                quadP(u,v,h,u,railEnd,h,u,railEnd,h+.095,u,v,h+.095,timber);
+              }
+            }
+          }
+        }
+        nearPaint?.(first);
+        spans?.set(b,{first:firstVertex,end:pos.length/3,base});
+        this.clear.push(...clearBoxes(b,village,2.5));
+        continue;
       }
       const cornerStart = pos.length / 3;
       for (const side of [-1, 1]) {

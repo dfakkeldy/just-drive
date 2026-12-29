@@ -161,6 +161,22 @@ const DEFAULT_STYLE = {
   assert.ok(distant.every((v,i)=>!i||v>distant[i-1]));
   assert.deepEqual(visible(0), close);
   streamed.mesh.geometry.dispose(); streamed.mesh.material.dispose();
+  const miniHome = {end:1,panes:3,door:-.34,skirt:'#edeae3'};
+  const cottage = { ...DEFAULT_STYLE, miniHome, skirting:true, storeys:1, roofShape:'gable',
+    entrance:'deck', front:{end:false,side:-1} };
+  for (const part of [{end:0},{panes:-1},{panes:1.5},{panes:4},{door:NaN},{door:.8},{skirt:'tan'}])
+    assert.throws(()=>readBuildingStyles({version:1,styles:{'1':{...cottage,miniHome:{...miniHome,...part}}}}));
+  const trailerSite={...baseHouse,eave:3.16,ridge:3.87,width:4.42,length:18};
+  const range=new Map();
+  const yardHome=new Buildings([trailerSite],village,1,0,{'1':cottage},undefined,undefined,range);
+  const blankEnd=new Buildings([trailerSite],village,1,0,{'1':{...cottage,miniHome:{...miniHome,panes:0}}});
+  assert.ok(yardHome.triangles>blankEnd.triangles,'fitted picture window faces the gable');
+  assert.deepEqual(range.get(trailerSite),{first:0,end:yardHome.mesh.geometry.attributes.position.count,base:10});
+  assert.equal(yardHome.clear.length,1);
+  for(const b of [yardHome,blankEnd]){
+    assert.ok(b.mesh.geometry.attributes.position.array.every(Number.isFinite));
+    b.mesh.geometry.dispose();b.mesh.material.dispose();
+  }
   const withShed = new Buildings([baseHouse], village, 1, 0, { '1': { ...DEFAULT_STYLE, roofShape: 'shed' } });
   assert.notEqual(withShed.triangles, plain.triangles, 'shed roofShape changes geometry');
   const shedShadow = new Buildings([baseHouse], village, 1, 0,
@@ -1230,7 +1246,7 @@ const ALLOWED_OVERRIDE_KEYS = new Set([
   'group', 'road', 'at', 'kind', 'eave', 'ridge', 'gone',
   'wall', 'roof', 'trim', 'roofMaterial', 'entrance', 'chimney', 'dormer', 'shutters',
   'satelliteDish', 'skirting', 'silo', 'door', 'rollUpDoor', 'rollUpDoors', 'windowColumns', 'boardAndBatten', 'metalCladding',
-  'bareEnd', 'barnDoors', 'solarSide', 'steppedShed', 'windowWall', 'doorWindows',
+  'miniHome', 'bareEnd', 'barnDoors', 'solarSide', 'steppedShed', 'windowWall', 'doorWindows',
   'roofShape', 'front', 'siloPosition', 'storeys', 'dormers', 'attachedGarage', 'storefront',
 ]);
 const ALLOWED_GONE_KEYS = new Set(['group', 'road', 'at', 'gone']);
@@ -1258,6 +1274,12 @@ function validatePack(pack) {
     if (ov.bareEnd !== undefined) assertAllowedKeys(ov.bareEnd, ALLOWED_BARE_END_KEYS, `override ${id}.bareEnd`);
     if (ov.front !== undefined) assertAllowedKeys(ov.front, ALLOWED_FRONT_KEYS, `override ${id}.front`);
     if (ov.attachedGarage !== undefined) assertAllowedKeys(ov.attachedGarage, ALLOWED_GARAGE_KEYS, `override ${id}.attachedGarage`);
+    if (ov.miniHome !== undefined){
+      assertAllowedKeys(ov.miniHome,new Set(['end','panes','door','skirt']),`override ${id}.miniHome`);
+      assert.equal(ov.kind,'house');
+      assert.equal(ov.storeys,1);
+      assert.ok(ov.skirting && ['gable','flat'].includes(ov.roofShape));
+    }
     if (ov.siloPosition !== undefined) assertAllowedKeys(ov.siloPosition, ALLOWED_SILO_POSITION_KEYS, `override ${id}.siloPosition`);
     assert.match(id, /^\d+$/, `numeric building id ${id}`);
     assert.ok(ov.group in pack.groups, `unknown group ${ov.group} for building ${id}`);

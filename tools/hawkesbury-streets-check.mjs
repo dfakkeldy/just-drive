@@ -12,7 +12,10 @@ import { CrashSites } from '../web/src/areas/crash-sites.ts';
 import { GT_SPEC } from '../web/src/gameplay/gt.ts';
 import { ParkFixtures } from '../web/src/hawkesbury-park-fixtures.ts';
 import { Decals, PortHawkesbury } from '../web/src/port-hawkesbury.ts';
-import { streets as surveyStreets } from '../web/src/hawkesbury-survey.ts';
+import { streets as regularStreets } from '../web/src/hawkesbury-survey.ts';
+import { courts } from '../web/src/hawkesbury-courts.ts';
+import { fitCourts } from '../web/src/hawkesbury-court-roads.ts';
+const surveyStreets=[...regularStreets,...courts];
 import { hiramFronts } from '../web/src/hawkesbury-shopfronts.ts';
 import { townStreets } from '../web/src/hawkesbury-streets.ts';
 import { edgesAt, StreetField } from '../web/src/hawkesbury-road-field.ts';
@@ -230,6 +233,33 @@ for (const source of [TERRAIN_FRAG, pavedGroundShader(TERRAIN_FRAG)]) {
   const start = mat.fragmentShader.indexOf('if (curb) rkind');
   assert.ok(start < mat.fragmentShader.indexOf('float paved = step(rkind'));
 }
+// Fine road tiles need a whole shoulder's worth of extra samples to
+// avoid stopping the gravel at the nearest texel. Tree queries stay tight.
+assert.equal(field.surface(10,-16),null);
+assert.equal(field.surface(10,-16,0,8)?.kind,2);
+assert.equal(field.surface(11,-16,0,8),null);
+assert.equal(field.surface(11,-16,0,7)?.kind,2);
+assert.equal(field.surface(12,-16,0,7),null);
+
+// A partial rebake must leave a loop intact. Exercise the matching
+// contract even in clean-clone CI without installed road data.
+{
+  const original=[[80,80],[100,85],[121,91]];
+  const centreline=[[80,80],[99,85],[122,92]];
+  const template={name:'Test row',original,originalLength:Math.hypot(20,5)+Math.hypot(21,6),centreline};
+  const raw={id:10,name:'Test row',pts:original,halfWidth:1.5,kind:4,bridge:false};
+  const fit=fitCourts([raw],[template]);
+  assert.deepEqual(fit.get(10),{...raw,kind:2,pts:centreline});
+  assert.deepEqual(fitCourts([{...raw,pts:[...original].reverse()}],[template]).get(10).pts,
+    [...centreline].reverse());
+  assert.equal(raw.kind,4);
+  assert.equal(fitCourts([raw,raw],[template]),undefined);
+  assert.equal(fitCourts([raw],[template,{...template,name:'Missing'}]),undefined);
+  assert.equal(fitCourts([raw,{...raw,name:'Other'}],[template]),undefined);
+  for(const patch of [{kind:2},{bridge:true},{halfWidth:2},{pts:[original[0],original[2]]},
+     {pts:[original[0],[100,75],original[2]]},{pts:[original[0],[88,92],original[1],original[2]]}])
+    assert.equal(fitCourts([{...raw,...patch}],[template]),undefined);
+}
 const first = [628079.11, 5053209.34], last = [628592.12, 5053819.53];
 const a = [628186.01, 5053535.44], b = [628307.31, 5053625.64];
 const pine = [[first, [628140, 5053331], [628125, 5053489], a], [a, [628242,5053589], b],
@@ -284,7 +314,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const connections = aimDrops(props.serviceDrops).map(d=>site.fitDrop(d,roofs));
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
-  assert.equal(routed.size,28);
+  assert.equal(routed.size,39);
   assert.deepEqual(kit.serviceLines(fitted,supports,fixes,faces,()=>false),fitted);
   assert.deepEqual(kit.serviceLines(connections,supports,fixes,faces,()=>true),connections);
   const changed = connections.map(d=>({...d,groundX:d.groundX+10}));
@@ -718,6 +748,65 @@ if (existsSync(land + '/roads.json')) {
     const supported = checkSupports(kit,load,village,terrain,low,data);
     checkFrontages(kit,village,supported,
       clearBuildingsForRoads(fitted.filter(b=>!styled.goneIds.has(b.id)), village, data.roads), place.solids);
+    // Check the whole drive, not only the opening onto the street.
+    // The street layout emits Queen's walkway before the 105 aprons.
+    const rows=data.roads.filter(r=>courts.some(c=>c.name===r.name));
+    const access=townStreets(rows,village,low,origin).lots;
+    const expected=courts.reduce((n,c)=>n+c.drives.length,0);
+    assert.equal(expected,105);
+    assert.equal(access.length,expected+7);
+    const built=clearBuildingsForRoads(fitted.filter(b=>!styled.goneIds.has(b.id)),village,data.roads);
+    const bounds=b=>{
+      const a=b.axisDeg*Math.PI/180, u=Math.sin(a), v=Math.cos(a);
+      return [[1,1],[1,-1],[-1,-1],[-1,1]].map(([i,j])=>[
+        b.x+(i*u*b.length+j*v*b.width)/2,b.y+(i*v*b.length-j*u*b.width)/2]);
+    };
+    const overlap=(a,b)=>[a,b].every(ring=>ring.every(([x,y],j)=>{
+      const [e,n]=ring[(j+1)%ring.length];
+      const project=([u,v])=>(u-x)*(n-y)-(v-y)*(e-x);
+      const p=a.map(project), q=b.map(project);
+      return Math.max(...p)>=Math.min(...q) && Math.max(...q)>=Math.min(...p);
+    }));
+    for(const {ring} of access.slice(7)) {
+      assert.equal(ring.length,4);
+      const corners=ring.map(([x,y],i)=>{
+        const [e,n]=ring[(i+1)%4], [u,v]=ring[(i+2)%4];
+        return Math.sign((e-x)*(v-y)-(n-y)*(u-x));
+      });
+      assert.ok(corners[0] && corners.every(c=>c===corners[0]),'unfolded driveway');
+      for(const b of built) {
+        if(Math.abs(ring[0][0]-b.x)>95+b.length || Math.abs(ring[0][1]-b.y)>95+b.width)continue;
+        assert.ok(!overlap(ring,bounds(b)),'keep the drive clear of building '+b.id);
+      }
+    }
+    // The rendered landings project beyond the wall, sometimes on
+    // the side of the home that runs parallel to the whole driveway.
+    const dressed=applyPropertyLookPack(pack,fitted);
+    const mini=Object.entries(dressed.styles).filter(([,v])=>v.miniHome);
+    assert.equal(mini.length,85);
+    let entrances=0;
+    for(const [id,style] of mini) {
+      const b=dressed.buildings.find(b=>b.id===Number(id));
+      assert.ok(b && !b.shape && b.buildingId===undefined && b.length>=10 && b.width>=3.3,
+        'fitted mini-home panels match the surveyed shell of '+id);
+      if(style.entrance!=='small steps' && style.entrance!=='deck')continue;
+      const mesh=new Buildings([b],village,1,0,dressed.styles).mesh;
+      const p=mesh.geometry.attributes.position;
+      const y=b.floorGround??b.ground;
+      let tops=0;
+      for(let i=0;i<p.count;i+=3) {
+        const h=p.getY(i)-y;
+        if(![.2,.4,.6].some(t=>Math.abs(h-t)<1e-4) ||
+           p.getY(i+1)!==p.getY(i) || p.getY(i+2)!==p.getY(i))continue;
+        const tri=[i,i+1,i+2].map(n=>[village[0]+p.getX(n),village[1]-p.getZ(n)]);
+        for(const {ring} of access.slice(7))assert.ok(!overlap(ring,tri),'drive runs into steps at '+id);
+        tops++;
+      }
+      assert.equal(tops,6,'three tread surfaces at '+id);
+      mesh.geometry.dispose(); mesh.material.dispose();
+      entrances++;
+    }
+    assert.equal(entrances,22);
     const spots = place.waterfront;
     assert.equal(spots.length, 13);
     const spruce=spots.filter(h=>['spruce','aspen','garden'].includes(h.style));
@@ -991,6 +1080,33 @@ if (existsSync(land + '/roads.json')) {
     assert.equal(moved.parts.size, 0);
     const roadLines = [...data.roads];
     kit.applyToRoads(roadLines);
+    assert.equal(courts.length,11);
+    for(const court of courts){
+      const road=roadLines.find(r=>r.name===court.name);
+      const prior=data.roads.find(r=>r.id===road.id);
+      assert.equal(prior.kind,4);
+      assert.equal(road.kind,2);
+      assert.deepEqual(road.pts,court.centreline);
+      assert.ok(road.halfWidth>2.5 && road.halfWidth<4.3,court.name+' width');
+      for(let j=1;j<road.pts.length-1;j++){
+        const [e,n]=road.pts[j];
+        const patch=kit.streetFinish.surface(e-village[0],village[1]-n);
+        assert.ok(patch?.kind===2 && patch.dist<.75 && patch.half>2.5,court.name+' contact '+j);
+      }
+    }
+    const missed=data.roads.filter(r=>r.name!=='Gillis Cres');
+    const missing=townStreets(missed,village,low,origin);
+    const oldLines=[...missed];missing.applyToRoads(oldLines);
+    assert.ok(!missing.signs.some(s=>courts.some(c=>c.name===s.road)));
+    assert.ok(oldLines.filter(r=>courts.some(c=>c.name===r.name)).every(r=>r.kind===4));
+    const surveyed=roadLines.filter(r=>courts.some(c=>c.name===r.name));
+    const extension=surveyed.find(r=>r.name==='Queen Street Extension');
+    assert.deepEqual(surveyed.find(r=>r.name==='Trainor Drive').pts[0],extension.pts.at(-1));
+    for (const lane of surveyed) {
+      const nodes=surveyed.filter(r=>r!==lane).flatMap(r=>r.pts);
+      assert.ok([lane.pts[0],lane.pts.at(-1)].some(p=>nodes.some(q=>p[0]===q[0]&&p[1]===q[1])),
+        lane.name+' joins a lane at a common vertex');
+    }
     const carry=roadLines.filter(r=>r.deckSection);
     assert.deepEqual(carry.map(r=>r.id).sort(),[106,107]);
     const crossings=new Roads({...data,roads:roadLines},village,{...terrain,manifest:load('manifest'),exag:1,seaLevel:0,

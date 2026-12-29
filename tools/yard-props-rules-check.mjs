@@ -38,6 +38,12 @@ const yards = first.filter(p => ['whirligig', 'buoys', 'traps', 'well', 'woodpil
 const community = yards.map(p => ({ x: p.x + 1.5, z: p.z }));
 const input = { buildings, mailboxes: [...mailboxes, ...community], place, excluded, ...roads };
 const props = placeYard(input);
+const shared = placeYard({...input,buildings:input.buildings.map(b=>({...b,openYard:b.kind==='house'}))});
+const houseIds=new Set(input.buildings.filter(b=>b.kind==='house').map(b=>b.id));
+const binsOnly=shared.filter(p=>houseIds.has(p.owner));
+assert.ok(binsOnly.length>0 && binsOnly.every(p=>p.kind==='garbageBin'||p.kind==='recyclingBin'),
+  'shared drives retain bin day without adding a fence or rural ornaments');
+assert.ok(shared.every((p,i)=>p.id===i),'keep dense yard IDs');
 assert.ok(yards.every(y => !props.some(p => p.kind === y.kind && Math.hypot(p.x - y.x, p.z - y.z) < .01)), 'a box in the yard moves the prop away');
 
 // The same land gives the same yards, for every player, in any order of the building list.

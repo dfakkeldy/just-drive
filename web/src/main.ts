@@ -1877,7 +1877,8 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
     return h && { dist: h.dist, x: h.x, z: h.z, heading: h.heading, halfWidth: h.road.halfWidth };
   };
   const yardList = placeYard({
-    buildings: properties.map(b => ({ id: b.id, x: b.x - VX, z: VZ - b.y, kind: b.kind, axis: b.axisDeg * Math.PI / 180, length: b.length, width: b.width })),
+    buildings: properties.map(b => ({ id: b.id, x: b.x - VX, z: VZ - b.y, kind: b.kind,
+      openYard: !!propertyLooks?.styles[b.id]?.miniHome, axis: b.axisDeg * Math.PI / 180, length: b.length, width: b.width })),
     mailboxes: [...props?.activeMail ?? [], ...props?.sites ?? []],
     publicRoad: near(k => k >= 1 && k <= 3), anyRoad: near(() => true), place: scorePlaceAt,
     // Hand-built sites and landmarks stay clear; ordinary buildings are kept clear by the oriented rule instead

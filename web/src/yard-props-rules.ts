@@ -48,6 +48,8 @@ export const SIZE: Readonly<Record<YardKind, { half: number; halfWidth: number; 
 export const SECTION: Readonly<Record<'railFence' | 'picketFence', number>> = Object.freeze({ railFence: 3, picketFence: 2.4 });
 
 export interface YardBuilding {
+  /** A mapped community with shared drives and its own fitted fences. */
+  openYard?: boolean;
   id: number; x: number; z: number; kind: 'house' | 'barn' | 'shed' | 'large';
   /** Compass bearing of the long axis, radians (the game's heading: along = (sin, -cos)). */
   axis: number; length: number; width: number;
@@ -220,7 +222,7 @@ export function placeYard(input: PlaceInput): YardProp[] {
     const [rx, rz] = along(f.road.heading);
     const front = f.road.dist - f.road.halfWidth - f.depth;   // lawn between the house and the road edge
     // A fence run along the road, 6.5 m in from its edge, on one side of the lane or both.
-    if (roll(1) < .35 && front > YARD_SETBACK + 4) {
+    if (!b.openYard && roll(1) < .35 && front > YARD_SETBACK + 4) {
       const kind: YardKind = roll(2) < .6 ? 'railFence' : 'picketFence', step = SECTION[kind];
       const lineX = f.road.x - fx * (f.road.halfWidth + 6.5), lineZ = f.road.z - fz * (f.road.halfWidth + 6.5);
       // Where the lane crosses the fence line, measured along the road.
@@ -239,12 +241,12 @@ export function placeYard(input: PlaceInput): YardProp[] {
       }
     }
     // A clothesline behind the house, across the line to the road.
-    if (roll(10) < .3) {
+    if (!b.openYard && roll(10) < .3) {
       const d = f.depth + 5 + roll(11) * 3, x = b.x - fx * d, z = b.z - fz * d;
       add('clothesline', x, z, f.road.heading + (roll(12) - .5) * .4, b.id);
     }
     // One lawn ornament in the front yard.
-    if (roll(20) < .55) {
+    if (!b.openYard && roll(20) < .55) {
       const kinds: YardKind[] = ['whirligig', 'buoys', 'traps', 'well'];
       const kind = kinds[Math.floor(roll(21) * kinds.length)];
       // Two tries: a spot in the front lawn, then one beside the house.
@@ -255,7 +257,7 @@ export function placeYard(input: PlaceInput): YardProp[] {
       }
     }
     // A woodpile at one side of the house.
-    if (roll(30) < .35) {
+    if (!b.openYard && roll(30) < .35) {
       const side = roll(31) < .5 ? -1 : 1, d = f.depth + 2.5, t = (roll(32) - .5) * 4;
       add('woodpile', b.x + rx * side * d + fx * t, b.z + rz * side * d + fz * t, Math.atan2(fx, -fz), b.id);
     }
