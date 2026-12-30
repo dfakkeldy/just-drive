@@ -1,7 +1,7 @@
 import type { Building, Facade } from './buildings';
 import type { Road } from './roads';
 import { protectFront } from './hawkesbury-clapboard';
-import { openSite } from './hawkesbury-court-roads';
+import { siteChecks } from './hawkesbury-court-roads';
 import { fitsCrandall, grants } from './hawkesbury-crandall';
 import { matchedStreet } from './hawkesbury-match';
 import { houseElevation } from './hawkesbury-gables';
@@ -250,7 +250,8 @@ function walkDown(b:Building,k:Face,roads:readonly Road[],others:readonly Buildi
   // circle. The full matched circle protects the bottom two steps.
   const court=matchedStreet(grants,roads)?.pieces[0];
   if(!court)return;
-  const otherRoads=roads.filter(r=>r.id!==court.id),frame={e:b.x,n:b.y,az:b.axisDeg};
+  const available=siteChecks(roads.filter(r=>r.id!==court.id));
+  const frame={e:b.x,n:b.y,az:b.axisDeg};
   const pads:Pad[]=[];
   const sheets:NonNullable<Facade['sheets']>=[];
   for(let i=1;i<curve.length;i++){
@@ -261,7 +262,7 @@ function walkDown(b:Building,k:Face,roads:readonly Road[],others:readonly Buildi
     const [east,north]=frameToMap(frame,-(a+x)/2,-k.depth-(z+d)/2);
     const heading=b.axisDeg*Math.PI/180-Math.atan2(dx,dz);
     const half=across+.006,halfWidth=len/2+along+.006;
-    if(!openSite(otherRoads,others,east,north,heading,half,halfWidth))return;
+    if(!available(others,east,north,heading,half,halfWidth))return;
     pads.push({owner:b.id,east,north,heading,half,halfWidth});
     const pieces=Math.ceil((r-h)*scale/.204);
     for(let j=0;j<pieces;j++){
@@ -285,6 +286,7 @@ function walkDown(b:Building,k:Face,roads:readonly Road[],others:readonly Buildi
 export function grantsPorches(list:readonly Building[],fronts:Map<Building,Facade>,low:boolean,scale:number,roads:readonly Road[]){
   const steps:Pad[]=[],path:Pad[]=[],cover:Cover=[],unfenced=new Set<number>();
   if(!fitsCrandall(roads,list))return {steps,cover,unfenced};
+  const available=siteChecks(roads);
   const nearby=list.filter(b=>b.x>628037 && b.x<628096 && b.y>5053092 && b.y<5053162);
   for(const p of plans){
     const row=nearby.filter(b=>matches(b,p));
@@ -302,7 +304,7 @@ export function grantsPorches(list:readonly Building[],fronts:Map<Building,Facad
     };
     const others=list.filter(h=>h!==b);
     const clear=({east,north,heading,half,halfWidth}:Pad)=>
-      openSite(roads,others,east,north,heading,half,halfWidth);
+      available(others,east,north,heading,half,halfWidth);
     // Leave the new siding, drip edges and sloping garage lips
     // off a replacement building or a road crossing the lot.
     const apron=p.bays?.length ? .76 : .34;

@@ -3,7 +3,7 @@ import { Kit, mergeKit, v } from './site-kit';
 import type { Point } from './hawkesbury-survey';
 import type { Road } from './roads';
 import type { Building } from './buildings';
-import { openSite } from './hawkesbury-court-roads';
+import { siteChecks } from './hawkesbury-court-roads';
 import type { Solid } from './parked';
 import { lettering } from './hawkesbury-letters';
 
@@ -36,7 +36,8 @@ const closed: Marker[] = [
 // Check each footprint as well as the road mouths. The three small
 // blocks south of the no-entry sign extend well beyond the main row.
 export function clearForBlocks(roads: readonly Road[], buildings: readonly Building[]) {
-  return closed.every(([e,n,az,length])=>openSite(roads,buildings,e,n,az*a,length/2,.42));
+  const available=siteChecks(roads);
+  return closed.every(([e,n,az,length])=>available(buildings,e,n,az*a,length/2,.42));
 }
 
 function section(k: Kit, length: number, x: number, base: number) {

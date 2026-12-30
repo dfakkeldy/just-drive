@@ -4,7 +4,7 @@ import type { Solid } from './parked';
 import type { Road } from './roads';
 import type { Point } from './hawkesbury-survey';
 import { frameToMap } from './site-kit';
-import { openSite } from './hawkesbury-court-roads';
+import { siteChecks } from './hawkesbury-court-roads';
 type Colour=NonNullable<PaintShape['tint']>;
 type Projection=(s:number,right:number)=>Point;
 const grain:Colour=[.194,.147,.094],dark:Colour=[.064,.054,.044];
@@ -77,10 +77,11 @@ const arrangements=[
 ];
 export function planters(roads:readonly Road[],buildings:readonly Building[],village:readonly number[],
     paint:PaintShape[],walls:Solid[],low:boolean){
+  const available=siteChecks(roads);
   for(const [e,n,az,station] of arrangements){
     const heading=az*Math.PI/180,marker=station===108.68;
     const half=marker ? .11 : .676,halfWidth=marker ? .524 : .348;
-    if(!openSite(roads,buildings,e,n,heading,half,halfWidth))continue;
+    if(!available(buildings,e,n,heading,half,halfWidth))continue;
     const root:Point=[e,n],at=(u:number,v:number)=>frameToMap({e,n,az},u,v);
     walls.push({x:e-village[0],z:village[1]-n,heading,half,halfWidth});
     const body=(u:number,v:number,w:number,d:number,lo:number,hi:number,c:Colour)=>{

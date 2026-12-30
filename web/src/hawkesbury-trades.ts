@@ -25,7 +25,7 @@ import type { PaintShape } from './road-paint-rules';
 import type { Point } from './hawkesbury-survey';
 import type { Road } from './roads';
 import { frameToMap } from './site-kit';
-import { openSite } from './hawkesbury-court-roads';
+import { openSite, siteChecks } from './hawkesbury-court-roads';
 import { lettering } from './hawkesbury-letters';
 
 type Fit = [east:number,north:number,bearing:number,length:number,width:number];
@@ -601,6 +601,7 @@ export function clearStall(walls:readonly Building[],east:number,north:number,an
 export function tradeYards(street:string,roads:readonly Road[],walls:readonly Building[],village:readonly [number,number],
     lots:LotPaint[],paint:PaintShape[],bays:Parked[][],solids:Solid[],clear:(e:number,n:number)=>void) {
   const palette=[0x30343d,0xbebfbb,0x253042,0xe6e2dc,0xa7aaa9,0x334e87,0x843937,0x373a3c];
+  const available=siteChecks(roads);
   const avenueSide=street==='MacIntosh Ave';
   if(!avenueSide){
     dealerSigns(roads,walls,village,paint,solids,clear);
@@ -642,7 +643,7 @@ export function tradeYards(street:string,roads:readonly Road[],walls:readonly Bu
       for(const j of occupied){
         const [east,north]=at(j,0);
         const heading=(az+turn+(j%4===1?-90:90))*Math.PI/180;
-        if(!openSite(roads,[],east,north,heading,3.05,1.28) || !clearStall(walls,east,north,heading))continue;
+        if(!available([],east,north,heading,3.05,1.28) || !clearStall(walls,east,north,heading))continue;
         const type=(j+cars.length)%5===2 ? 2 : j%3===1 ? 1 : 0;
         cars.push({x:east-village[0],z:village[1]-north,heading,colour:palette[(j+cars.length)%palette.length],type});
         clear(east,north);

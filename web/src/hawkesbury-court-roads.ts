@@ -34,6 +34,32 @@ export function fitCourts(source: readonly Road[], streets: readonly Court[]) {
   return selected;
 }
 
+const clearance=(road:Road)=>(road.halfWidth||3)+.65;
+
+/** Survey a batch of placements against the same road lines. Measure
+ * each line once per layout, including interior bends. This skips only
+ * roads whose whole box is outside the normal segment search window.
+ * Keep the lookup local to the pass that received these points. */
+export function siteChecks(roads:readonly Road[]){
+  const lines=roads.map(road=>{
+    let west=Infinity,east=-Infinity,south=Infinity,north=-Infinity;
+    for(const p of road.pts){
+      west=Math.min(west,p[0]);east=Math.max(east,p[0]);
+      south=Math.min(south,p[1]);north=Math.max(north,p[1]);
+    }
+    return {road,west,east,south,north};
+  });
+  return (walls:readonly Building[],e:number,n:number,bearing:number,half:number,depth:number)=>{
+    const radius=Math.hypot(half,depth),near:Road[]=[];
+    for(const line of lines){
+      const reach=radius+clearance(line.road);
+      if(line.east<e-reach || line.west>e+reach || line.north<n-reach || line.south>n+reach)continue;
+      near.push(line.road);
+    }
+    return openSite(near,walls,e,n,bearing,half,depth);
+  };
+}
+
 /** Omit the decorations when a later survey puts a building or a road
  * across an open site. Only sample segments close to the site. */
 export function openSite(roads:readonly Road[], walls:readonly Building[], e:number, n:number,
@@ -51,7 +77,7 @@ export function openSite(roads:readonly Road[], walls:readonly Building[], e:num
   }
   const r=Math.hypot(half,depth);
   for(const road of roads) {
-    const margin=(road.halfWidth||3)+.65, reach=r+margin;
+    const margin=clearance(road), reach=r+margin;
     const west=e-reach,east=e+reach,south=n-reach,north=n+reach;
     for(let i=1;i<road.pts.length;i++){
       const a=road.pts[i-1],b=road.pts[i];

@@ -6,7 +6,7 @@ import { drawPartsDisplay } from '../web/src/hawkesbury-motorvan.ts';
 import { pushOut } from '../web/src/parked.ts';
 import { YardProps } from '../web/src/yard-props.ts';
 import { gardenTrees } from '../web/src/hawkesbury-gardens.ts';
-import { openSite } from '../web/src/hawkesbury-court-roads.ts';
+import { openSite, siteChecks } from '../web/src/hawkesbury-court-roads.ts';
 import { drawFleet,haulageYard } from '../web/src/hawkesbury-haulage.ts';
 import { schoolParking } from '../web/src/hawkesbury-dropoff.ts';
 import { busWalk } from '../web/src/hawkesbury-buswalk.ts';
@@ -1258,6 +1258,30 @@ function checkPlantingEdges(){
   assert.equal(openSite([], [wall], ...at(0,0),Math.PI/4,7,7),false);
   wall.x++;
   assert.equal(openSite([], [wall], ...at(0,0),Math.PI/4,7,7),true);
+  // Keep the full site test as a reference. The middle of a road can
+  // approach the building even when neither end is near the lot.
+  const traces=[
+    {pts:[at(-26,28),at(-5,8),at(13,3),at(50,61)],halfWidth:1.6},
+    {pts:[at(-15,-34),at(64,-19)],halfWidth:0},
+    {pts:[at(9,-125),at(9,122)],halfWidth:3.05},
+    {pts:[at(67,4),at(72,52)],halfWidth:10.5},
+    {pts:[at(45,52),at(45,52)],halfWidth:2},
+  ];
+  for(const rows of [traces,traces.map(t=>({...t,pts:[...t.pts].reverse()}))]){
+    const fits=siteChecks(rows);
+    for(let i=0;i<192;i++){
+      const args=[i%3?[wall]:[],...at(-33+(i*17)%119,-37+(i*31)%90),.512*i,1+i%6,.34+i%7];
+      assert.equal(fits(...args),openSite(rows,...args));
+    }
+    const edge=siteChecks([rows[3]]);
+    assert.equal(edge([], ...at(56,4),0,.15,.15),false);
+    assert.equal(edge([], ...at(55.6,4),0,.15,.15),true);
+  }
+  // Rebuild bounds when the same list moves a road onto the site.
+  const revised=[{pts:[at(-12,70),at(12,70)],halfWidth:1}];
+  assert.ok(siteChecks(revised)([],...at(0,0),0,1,1));
+  for(const p of revised[0].pts)p[1]=village[1];
+  assert.ok(!siteChecks(revised)([],...at(0,0),0,1,1));
   const moving={halfWidth:1,pts:[at(-70,20),at(0,30),at(70,20)]};
   assert.deepEqual(ids([moving],[]),[0,1,2,3,4,5,6]);
   moving.pts[1]=at(0,0);
