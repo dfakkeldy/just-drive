@@ -1203,7 +1203,8 @@ function checkMotorWindows(faces,village,low){
 function checkTownCentre(roads,faces,village,origin,kit) {
   const build=(walls,lines=roads)=>{
     const lots=[],paint=[],bays=[],lamps=[],mown=[];
-    townCentreLot(lines,259,walls,village,origin,lots,paint,bays,lamps,(x,y)=>mown.push([x,y]));
+    townCentreLot(lines,259,walls,village,origin,lots,paint,bays,lamps,(x,y)=>mown.push([x,y]),
+      lot=>lots.push({...lot,driveway:true}));
     return {lots,paint,bays,lamps,mown};
   };
   const mall=faces.find(b=>b.id===39);
@@ -1213,6 +1214,12 @@ function checkTownCentre(roads,faces,village,origin,kit) {
   assert.equal(lots.length,4);
   assert.ok(paint.length>240 && paint.length<360 && mown.length>1000);
   assert.deepEqual(kit.surfaces.filter(p=>p.street==='Town Centre'),paint);
+  assert.deepEqual(lots.map(q=>[q.surface,!!q.driveway]),[[1,true],[1,true],[0,false],[0,false]]);
+  const local=lot=>lot.ring.map(([e,n])=>[e-village[0],village[1]-n]);
+  assert.deepEqual(kit.lots.filter(q=>q.driveway).map(local),kit.driveways);
+  for(const lot of lots.slice(0,2))assert.ok(kit.driveways.some(ring=>
+    ring.length===lot.ring.length && local(lot).every(([x,z],i)=>ring[i][0]===x && ring[i][1]===z)),
+    'yard props must clear both Town Centre entrances');
   for(const row of bays)assert.ok(kit.bays.some(p=>p[0].x===row[0].x && p[0].z===row[0].z));
   const land='data/baked/areas/pointtupper/paved/',tiles=new Map();
   const index=JSON.parse(readFileSync(land+'index.json'));
@@ -6053,6 +6060,7 @@ if (existsSync(land + '/roads.json')) {
         const once=spans();
         layer.applyToRoads(copy);
         assert.deepEqual(spans(),once,'refresh keeps one rail per turn');
+        if(!once.length)assert.deepEqual(copy.map(r=>r.startDirection),lines.map(r=>r.startDirection));
         return once.length;
       };
       assert.equal(build(raw),2);
@@ -6063,6 +6071,16 @@ if (existsSync(land + '/roads.json')) {
         assert.equal(build(replace({pts:r.pts.map(([e,n],i)=>i===4?[e+.14,n]:[e,n])})),0);
         assert.equal(build(replace({halfWidth:4})),0);
         assert.equal(build([...raw,{...r,id:9987}]),0);
+        const back=[...r.pts].reverse();
+        assert.equal(build([{...r,id:9987,pts:back},...raw]),0,'opposite start on a duplicate line');
+        assert.equal(build([...raw,{...r,id:9987,pts:back}]),0);
+        assert.equal(build(replace({pts:back})),0);
+        for(const startDirection of [-1,0])assert.equal(build(replace({startDirection})),0);
+        assert.equal(build(replace({startDirection:1})),r.id===238 ? 0 : 2);
+        assert.equal(build(replace({openRange:[1,r.pts.length-1]})),0);
+        assert.equal(build(replace({railway:true})),0);
+        assert.equal(build(replace({tags:{railway:'rail'}})),0);
+        assert.equal(build(replace({railway:'no'})),2);
       }
     }
     {
@@ -6157,6 +6175,17 @@ if (existsSync(land + '/roads.json')) {
         assert.equal(fits(pieces.filter(p=>p!==moved)),undefined,'missing approach '+moved.id);
         if(moved.id<1530)continue;
         assert.equal(fits([...pieces,{...moved,id:6101}]),undefined,'ambiguous approach');
+        const replace=patch=>pieces.map(p=>p===moved?{...p,...patch}:p);
+        for(const patch of [{openRange:[0,moved===wide?110:1]},{startDirection:0},{startDirection:1},
+            {startDirection:-1},{railway:true},{tags:{railway:'rail'}}]){
+          const list=replace(patch), layer=townStreets(list,village,low,origin);
+          assert.equal(layer.replacedEnd,undefined);
+          assert.equal(layer.streetFinish.walkClear,undefined);
+          assert.ok(!layer.surfaces.some(s=>s.street==='Reeves approach'));
+          layer.applyToRoads(list);
+          assert.equal(list.find(r=>r.id===wide.id).railEdges,undefined,'no guardrail past a closed section');
+        }
+        assert.deepEqual(fits(replace({tags:{railway:'false'}})),kit.replacedEnd);
         const changed=pieces.map(p=>p!==moved ? p : {...p,pts:p.pts.map(([x,z],i)=>
           i===p.pts.length-1?[x+.12,z]:[x,z])});
         assert.equal(fits(changed),undefined,'moved join');

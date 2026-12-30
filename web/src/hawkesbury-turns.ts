@@ -6,6 +6,7 @@ import type { Road } from './roads';
 import type { PlantedTree } from './trees';
 import { frameToMap } from './site-kit';
 import { RAIL } from './guardrail-rules';
+import { railwayRoad } from './railway-road';
 
 // The road lines meet inside the junction. The two right turns swing
 // well outside those lines before joining their respective through lanes.
@@ -30,11 +31,18 @@ const trunkTurn:Point[] = [
   [629009.87,5052284.75],
 ];
 
-function match(roads:readonly Road[], trace:Point[]) {
-  const all=roads.filter(r=>r.name==='Reeves Street' && r.pts.length===trace.length &&
-    r.pts.every(([x,y],i)=>Math.hypot(x-trace[i][0],y-trace[i][1])<.025));
+function match(roads:readonly Road[], trace:Point[], turn=false) {
+  // A duplicate in reverse can offer a second, opposite start. The
+  // rail and paint stations also require the entire line to be open.
+  const follows=(r:Road,reverse=false)=>r.pts.every(([x,y],i)=>{
+    const [e,n]=trace[reverse ? trace.length-1-i : i];
+    return Math.hypot(x-e,y-n)<.025;
+  });
+  const all=roads.filter(r=>r.pts.length===trace.length && (follows(r) || follows(r,true)));
   const r=all[0];
-  if(all.length!==1 || r.bridge || r.kind!==1 || r.halfWidth!==3.6 || r.pavement ||
+  if(all.length!==1 || r.name!=='Reeves Street' || !follows(r) || r.openRange || railwayRoad(r) ||
+      (r.startDirection!==undefined && !(turn && r.startDirection===1)) ||
+      r.bridge || r.kind!==1 || r.halfWidth!==3.6 || r.pavement ||
       r.taper || r.correction || r.guardrailRuns?.length || r.railOffset || r.railEdges ||
       roads.some(other=>other!==r && other.id===r.id))return;
   return r;
@@ -179,6 +187,7 @@ function approachMarks(out:PaintShape[]) {
 export function reevesApproach(roads:readonly Road[], entry:Road,field:StreetField,paint:PaintShape[],
     lots:import('./paved').LotPaint[],clear:(e:number,n:number)=>void) {
   const family=(r:Road)=>r.name==='Reeves Street' && !r.bridge && r.kind===1 &&
+    !r.openRange && r.startDirection===undefined && !railwayRoad(r) &&
     r.correction==='width:Reeves Street' && r.pavement==='lane-paint';
   const tail=entry.pts.slice(-endStreet.length);
   if(!family(entry)||entry.halfWidth!==7.55||entry.taper||entry.pts.length!==123 ||
@@ -320,7 +329,7 @@ export function reevesBanks(out:PlantedTree[],village:readonly [number,number]) 
  * Leave the IDs and endpoints intact for navigation and collisions. */
 export function reevesTurns(roads:readonly Road[],field:StreetField,paint:PaintShape[],
     signs:ObservedRoadSign[],moves:[number,Point,Point][]) {
-  const west=match(roads,industrialTurn), east=match(roads,trunkTurn);
+  const west=match(roads,industrialTurn,true), east=match(roads,trunkTurn,true);
   if(!west || !east || !match(roads,through))return;
   surface(field,west,[[.02,-4.8,12.47],[4,-4.7,10.21],[8,-4.44,7.94],[12,-4.2,5.86],
     [16,-5.45,4.22],[20,-5.22,3.4],[24,-4.22,3.34],[28,-4.68,3.56],[32,-5.2,4.24],

@@ -14,7 +14,7 @@ import { clearStall } from './hawkesbury-trades';
 // follow the curb, while the row under the sign follows the shops.
 export function townCentreLot(roads:readonly Road[],sydneyId:number,buildings:readonly Building[],village:readonly [number,number],
     origin:readonly number[],lots:LotPaint[],paint:PaintShape[],bays:Parked[][],lamps:Lamp[],
-    mow:(e:number,n:number)=>void){
+    mow:(e:number,n:number)=>void,driveway:(lot:LotPaint)=>void){
   const blocks=buildings.filter(b=>Math.hypot(b.x-628706.53,b.y-5052416.54)<.05);
   if(blocks.length!==1 || !roads.length)return;
   const [mall]=blocks;
@@ -36,7 +36,9 @@ export function townCentreLot(roads:readonly Road[],sydneyId:number,buildings:re
   // Retain the large paved lot. Cut in just the two drives and the
   // thin grass wedges at the pavement edge and the wooden pole.
   const apron=(surface:0|1,ring:Point[])=>{
-    lots.push({surface,ring:ring.map(p=>at(...p)),driveway:true});
+    const lot={surface,ring:ring.map(p=>at(...p))};
+    if(surface)driveway(lot);
+    else lots.push(lot);
   };
   apron(1,[[6.04,21.9],[16.74,22.08],[18.38,32.03],[6.77,29.19]]);
   apron(1,[[-28.61,19.5],[-19.72,15.75],[-15.94,23.39],[-25.44,21.97]]);

@@ -1270,7 +1270,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
   if(townEnd && pair)townCentreLot(roads,pair.match.pieces[0].id,buildings,village,origin,lots,surfaces,bays,lamps,
-    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);},driveway);
   if(campus)busWalk(campus[0],campus[1],roads,buildings,village,origin,low,surfaces,garden,walls,lamps,
     (e,n,mow)=>{if(mow)lawnAt(e,n,true);clearTree(e,n);});
   if(campus)schoolPoles=schoolParking(campus[0],campus[1],roads,buildings,village,origin,low,lots,surfaces,bays,signs,garden,
