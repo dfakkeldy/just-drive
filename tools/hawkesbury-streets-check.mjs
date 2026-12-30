@@ -2174,6 +2174,32 @@ if (existsSync(land + '/roads.json')) {
       const centre=[628756.04,5052586.02];
       const lampsHere=kit.lamps.filter(q=>q.kind==='capped');
       assert.equal(lampsHere.length,3);
+      // A jump over a short cap must clear it. The taller wooden
+      // shaft still takes the same hit near the top and falls uphill.
+      for(const light of [lampsHere[0],kit.lamps.find(l=>l.kind==='timber' && l.circuit)]){
+        for(const night of [false,true]){
+          const base=6,terrain={heightAt:(_x,z)=>base+(z-anchor)*.11};
+          const anchor=village[1]-light.north;
+          const [group]=StreetLanterns.clusters([light],village,terrain,night,low);
+          const pole=group.lamps[0];
+          group.update(pole);
+          let hits=0;
+          const damage=new RoadsideDamage(terrain,null,null,null,[group],{smash:()=>hits++});
+          const car={x:pole.x,z:pole.z-2.37,y:base+light.height+.36,heading:0,
+            vx:0,vz:16,speed:16,spec:CAR_SPEC};
+          damage.step(1/60,car);
+          assert.equal(hits,0,'clear the '+light.height+' m post');
+          car.y=base+light.height-.04;
+          damage.step(1/60,car);
+          assert.equal(hits,1,'strike the '+light.height+' m post');
+          const fall=group.fallen.get(0).tilt;
+          assert.ok(Math.abs(fall.duration-(.27+light.height*.044))<.0001);
+          assert.ok(Math.abs(fall.rest-(Math.PI/2-.11-.1/light.height))<.0001);
+          damage.reset();
+          assert.equal(group.fallen.size,0);
+          group.dispose();
+        }
+      }
       assert.equal(lampsHere.filter(p=>Math.hypot(p.east-centre[0],p.north-centre[1])<1).length,1);
       assert.ok(!kit.buriedServices.has(273) && kit.buriedServices.has(274));
       assert.ok(kit.excludesPole(628785.126,5052605.23,273));

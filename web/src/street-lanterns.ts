@@ -207,7 +207,7 @@ function pedestrianLights(body: Batch, low: boolean) {
 
 export class StreetLanterns {
   readonly group = new THREE.Group();
-  readonly lamps: { x: number; z: number; y: number | null }[] = [];
+  readonly lamps: { x: number; z: number; y: number | null; postHeight?: number }[] = [];
   // Each cable range is separate from the poles that can be tipped.
   // It shares the opaque vertex buffer, including at night.
   private readonly leads: {a:number; b?:number; anchor?:[number,number];
@@ -301,7 +301,9 @@ export class StreetLanterns {
     const sides = low ? 4 : 8;
     data.forEach((lamp, i) => {
       const x = lamp.east - village[0], z = village[1] - lamp.north;
-      this.lamps.push({ x, z, y: null });
+      // The low capped posts and timber standards have measured shaft heights.
+      const postHeight=lamp.kind==='capped' || lamp.kind==='timber' ? lamp.height : undefined;
+      this.lamps.push({ x, z, y: null, postHeight });
       if (lamp.kind === 'straight' || lamp.kind === 'twin') streetLight(body, glass, lamp.height, lamp.kind === 'twin');
       else if (lamp.kind === 'capped') capped(body, glass, lamp.height, sides);
       else if (lamp.kind === 'timber') timber(body, glass, lamp.height, sides);
