@@ -4945,12 +4945,12 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
     return surface.halfWidth-surface.roadDist;
   }
   if(survey)return survey(clearance,(x,z)=>Terrain.prototype.surfaceAt.call(query,x-e,n-z));
-  for(const {pts,halfWidth,name} of roads) {
+  for(const {pts,halfWidth,name,id} of roads) {
     const lane=tourLaneOffset(halfWidth,CAR_SPEC.halfWidth),track=CAR_SPEC.track/2;
     for(let j=1;j<pts.length;j++) {
       const [x,y]=pts[j-1],u=pts[j][0]-x,v=pts[j][1]-y,len=Math.hypot(u,v);
       for(let i=0;i<=32;i++)for(const d of [0,lane-track,lane+track,track-lane,-lane-track]) {
-        const meetsHighway=(name==='Paint Street' && (j<=5 || j>=pts.length-5)) ||
+        const meetsHighway=(id===323 && name===null && j<=3) || (name==='Paint Street' && (j<=5 || j>=pts.length-5)) ||
           (name==='Embree Island Road' && (j<=4 || j>=pts.length-4)) ||
           ((name==='Macmaster Road' || name==='Hillcrest Drive') && j<=4);
         const gap=clearance(x+u*i/32+d*v/len,y+v*i/32-d*u/len,meetsHighway);
@@ -4968,7 +4968,7 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
     return;
   }
   if(roads.length===1 && roads[0].name==='Paint Street')return;
-  if(roads.length===6 && roads.every(r=>r.name===null && r.kind===4)){
+  if(roads.length===7 && roads.every(r=>r.name===null && r.kind===4)){
     // Pave the full track, including the transition into the shopping centre.
     assert.ok(clearance(629753.7,5052703.5)>.7,'asphalt across the join into the parking aisle');
     assert.ok(clearance(629755.05,5052703.66)>.7,'left tyre at the end of the lane');
@@ -5902,14 +5902,14 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
   await checkResidential(kit,data,load,village,low,origin);
   await checkHenry(kit,data,load,village,low,origin);
   await checkSydneyApproach(kit,data,load,village,low,origin);
-  const accessIds=[386,758,356,676,281,716];
+  const accessIds=[386,758,356,676,281,716,323];
   const access=data.roads.filter(r=>accessIds.includes(r.id));
-  assert.ok(access.length===6 && access.every(r=>r.kind===4 && r.halfWidth===1.5));
+  assert.ok(access.length===7 && access.every(r=>r.kind===4 && r.halfWidth===1.5));
   const original=JSON.stringify(access);
   const drawn=access.slice();
   kit.applyToRoads(drawn);
   assert.equal(JSON.stringify(access),original,'keep original access traces for the land pass');
-  const planned=new Map([[386,3.22],[758,2.14],[356,3.42],[676,2.91],[281,3.1],[716,3.65]]);
+  const planned=new Map([[386,3.22],[758,2.14],[356,3.42],[676,2.91],[281,3.1],[716,3.65],[323,3.24]]);
   for(const r of drawn){
     const before=access.find(p=>p.id===r.id);
     assert.equal(r.halfWidth,planned.get(r.id));
@@ -5936,11 +5936,34 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
     assert.ok(workshop.pts.every(([x,y])=>Math.hypot(x-e,y-n)>19));
   }
   const complete=fit(data.roads);
-  assert.equal(complete.pieces.size,6);
-  assert.equal(complete.lamps.length,5);
-  assert.equal(complete.signs.length,3);
-  assert.deepEqual(complete.signs.map(q=>q.unnamedRoad).sort(),[281,356,716]);
-  assert.equal(complete.paint.length,60);
+  assert.equal(complete.pieces.size,7);
+  assert.equal(complete.lamps.length,6);
+  assert.equal(complete.signs.length,4);
+  assert.deepEqual(complete.signs.map(q=>q.unnamedRoad).sort(),[281,323,356,716]);
+  assert.equal(complete.paint.length,80);
+  const institute=complete.signs.find(q=>q.unnamedRoad===323);
+  assert.ok(institute.exact && institute.kind==='guide' && institute.colour==='blue');
+  assert.equal(institute.text,'NSCC\nStrait Area Campus\nNautical Institute');
+  const [x,y]=institute.at;
+  assert.ok(Math.hypot(x-627083.11,y-5053765.95)<.04 && Math.abs(institute.bearing-113)<1);
+  assert.ok(kit.lawnAt(x,y),'keep the sign visible on the open bank');
+  assert.equal(kit.hedges.filter(s=>Math.hypot(s.x+village[0]-x,village[1]-s.z-y)<3.5).length,9);
+  const light=complete.lamps.find(l=>l.road===293.4);
+  const edge=kit.streetFinish.surface(light.east-village[0],village[1]-light.north);
+  assert.ok(!edge || edge.dist>edge.half+1.5,'lamp inside the verge');
+  assert.equal(complete.paint.filter(p=>p.street==='Access road 323').length,20);
+  // The near junction still matches when a survey point down Reeves moves.
+  // Do not detach the access from the original, narrower highway.
+  const changedTrunk=data.roads.map(r=>r.id!==235?r:{...r,
+    pts:r.pts.map(([e,n],i)=>[e+(i===249?.075:0),n])});
+  const staleCampus=townStreets(changedTrunk,village,low,origin),staleLines=changedTrunk.slice();
+  staleCampus.applyToRoads(staleLines);
+  assert.equal(staleLines.find(r=>r.id===235).halfWidth,3.6);
+  assert.deepEqual(staleLines.find(r=>r.id===323),access.find(r=>r.id===323));
+  assert.ok(!staleCampus.signs.some(s=>s.unnamedRoad===323));
+  assert.ok(!staleCampus.lamps.some(s=>s.road===293.4));
+  assert.ok(!staleCampus.surfaces.some(s=>s.street==='Access road 323'));
+  assert.ok(!staleCampus.hedges.some(s=>Math.hypot(s.x+village[0]-x,village[1]-s.z-y)<3.5));
   const plazaStop=complete.signs.find(q=>q.unnamedRoad===716);
   assert.ok(plazaStop.exact && plazaStop.bearing>229 && plazaStop.bearing<232);
   const [e,n]=plazaStop.at;
@@ -5950,11 +5973,11 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
   assert.equal(bar.length,1);
   assert.ok(bar[0].points.every(([x,y])=>(x-629697.61)*.639-(y-5052652.64)*.77<-.5),
     'stop line on the outbound half only');
-  assert.equal(new Set(complete.paint.map(p=>p.street)).size,4,'a separate paint group for each lane');
+  assert.equal(new Set(complete.paint.map(p=>p.street)).size,5,'a separate paint group for each lane');
   const nonRail=fit(data.roads.map(r=>({...r,railway:'no'})));
-  assert.equal(nonRail.pieces.size,6);
+  assert.equal(nonRail.pieces.size,7);
   const flipped=fit(data.roads.map(r=>({...r,pts:[...r.pts].reverse()})));
-  assert.equal(flipped.pieces.size,6);
+  assert.equal(flipped.pieces.size,7);
   for(const r of drawn)assert.deepEqual([...flipped.pieces.get(r.id).pts].reverse(),r.pts);
   for(const key of ['paint','signs','lamps','lots'])assert.deepEqual(flipped[key],complete[key]);
   for(const item of access){
@@ -5971,13 +5994,18 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
     }
     assert.ok(!fit(data.roads.concat([{...item,name:'other'}])).pieces.has(item.id));
   }
-  for(const [id,omit] of [[129,[386,758]],[130,[386,758]],[132,[386,758]],[261,[356,676]],[174,[281]],[124,[716]]]){
+  for(const [id,omit] of [[129,[386,758]],[130,[386,758]],[132,[386,758]],[261,[356,676]],[174,[281]],[124,[716]],[235,[323]],[38,[323]]]){
     const source=data.roads.find(p=>p.id===id);
     for(const altered of [data.roads.filter(p=>p.id!==id),data.roads.concat([{...source,id:9009,bridge:true}]),
         ...[{correction:'width:access'},{openRange:[0,12]},{railway:true},{tags:{railway:'rail'}}].map(patch=>
           data.roads.map(p=>p===source?{...p,...patch}:p))]){
       const stale=fit(altered);
       for(const key of omit)assert.ok(!stale.pieces.has(key));
+      if(omit.includes(323)){
+        assert.ok(!stale.signs.some(p=>p.unnamedRoad===323));
+        assert.ok(!stale.lamps.some(p=>p.road===293.4));
+        assert.ok(!stale.paint.some(p=>p.street==='Access road 323'));
+      }
     }
   }
   const lined=data.roads.slice();kit.applyToRoads(lined);
@@ -6166,9 +6194,10 @@ if (existsSync(land + '/roads.json')) {
         assert.equal(cells(list).size,0,'ignore an unverified verge');
       }
     }
-    // Around Waye Court, mowing a lawn and clearing a tree are independent.
+    // A verge can be mown independently of retaining or clearing tree roots.
     // The planted trees follow the retained survey records in each tile.
     for (const [e,n,mown,clear] of [
+      [627083.11,5053765.95,true,true], // Keep the entrance sign clear.
       [628688.25,5052529.125,false,false],[628708.25,5052529.125,false,true],
       [628742.25,5052579.125,true,true],[628756.25,5052533.125,true,false],
     ]) {

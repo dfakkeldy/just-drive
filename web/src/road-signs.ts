@@ -152,6 +152,11 @@ export function signDimensions(entry: ObservedRoadSign): { width: number; height
   const twoPost = millTurn(entry) ? false : defaults.twoPost || (entry.size !== undefined && width >= 1.35);
   const bottomY=entry.bottom ?? defaults.bottomY;
   const dims={width,height,bottomY,twoPost};
+  if(campusBoard(entry)){
+    const post=width/2+.073,head=bottomY+height;
+    return {...dims,assembledHeight:head,
+      frame:{post,head,beam:0,foot:.08,half:.09,halfWidth:post+.08}};
+  }
   if(entry.parkBoard){
     const frame=timberFrame(entry.parkBoard,width,bottomY,height);
     return {...dims,frame,assembledHeight:frame.head};
@@ -370,8 +375,14 @@ function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
 // Street names sit across the post above the stop. Give each blade a
 // face in both directions. All four faces share the stop's ground and tilt.
 const BLADE_STEP=.266, BLADE_HEIGHT=.24, BLADE_GAP=.04;
+function campusBoard(e:ObservedRoadSign) {
+  return e.kind==='guide' && e.colour==='blue' && e.text==='NSCC\nStrait Area Campus\nNautical Institute';
+}
+function twoSided(entry:ObservedRoadSign) {
+  return entry.parkBoard==='baseball' || campusBoard(entry);
+}
 function panelsOnPost(sign:PlacedRoadSign) {
-  if(sign.entry.parkBoard==='baseball')return [sign,{...sign,yaw:sign.yaw+Math.PI}];
+  if(twoSided(sign.entry))return [sign,{...sign,yaw:sign.yaw+Math.PI}];
   const panels=sign.entry.plaque ? [sign,lowerPlate(sign)] : [sign];
   const names=sign.entry.streetBlades;
   if(!names && !sign.entry.backNoExit)return panels;
@@ -827,6 +838,25 @@ function paintPanel(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, pad:
       label(text, h * 0.54, 17);
       break;
     case 'guide': {
+      if(campusBoard(entry)){
+        const navy='#203e77';
+        panel(navy);
+        ctx.fillStyle=white;
+        label('nscc',h*.115,18,25,39);
+        label('Strait Area Campus',h*.244,7.8,44,81);
+        ctx.fillRect(0,h*.33,100,h*.46);
+        ctx.fillStyle='#202737';
+        ctx.fillRect(10,h*.395,80,h*.33);
+        // The centre display changes. Retain the two light rows and colour blocks.
+        ctx.fillStyle='#924449';
+        ctx.fillRect(14,h*.42,8,h*.275);
+        ctx.fillStyle='#afc4d6';
+        ctx.fillRect(19,h*.475,41,h*.05);
+        ctx.fillRect(19,h*.564,35,h*.05);
+        ctx.fillStyle=white;
+        label('Nautical Institute',h*.895,8,50,86);
+        break;
+      }
       // The two-column industrial park board beside the turn.
       ctx.fillStyle = blue;
       ctx.fillRect(0,0,100,h);
@@ -1171,7 +1201,7 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       }
       // Green blades use the original guide layout.
     case 'guide': {
-      if(entry.colour==='blue' && entry.text==='Point Tupper\nHeavy Industrial Park'){
+      if(campusBoard(entry) || (entry.colour==='blue' && entry.text==='Point Tupper\nHeavy Industrial Park')){
         paintPanel(ctx,entry,pad,w);
         break;
       }
@@ -1473,7 +1503,13 @@ export class RoadSigns {
       const postMidY = -POST_FOOT + postH * 0.5;
       const shared = post.poleIndex!==undefined || post!==plate || sign.entry.kind === 'island-board' && splitPosts.has(`${sign.x},${sign.z}`);
       const frame=sign.frame;
-      if(frame && !shared){
+      if(frame && !shared && campusBoard(sign.entry)){
+        // Mount the panel between two steel uprights. Neither post crosses the back face.
+        for(const x of [-frame.post,frame.post]){
+          pushBox(sign.x,0,sign.z,sign.yaw,x,(frame.head-POST_FOOT)/2,0,
+            frame.foot*2,frame.head+POST_FOOT,frame.half*2,.32,.36,.4);
+        }
+      }else if(frame && !shared){
         const timber=(x:number,y:number,w:number,h:number,d:number)=>
           pushBox(sign.x,0,sign.z,sign.yaw,x,y,0,w,h,d,.357,.269,.167);
         for(const x of [-frame.post,frame.post]){
@@ -1514,7 +1550,7 @@ export class RoadSigns {
       } else if (sign.entry.size && sign.entry.kind !== 'rail-crossbuck') {
         // The two faces of the field board replace the metal back.
         const x = hw * 0.95, y = hh * 0.95;
-        if(sign.entry.parkBoard!=='baseball')
+        if(!twoSided(sign.entry))
           pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-x, y], [x, y], [x, -y], [-x, -y]], bz);
       } else if (sign.entry.kind === 'rail-crossbuck') {
         const a = hw * 0.78, t = hw * 0.14;

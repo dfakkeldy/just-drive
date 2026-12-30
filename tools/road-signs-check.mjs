@@ -587,6 +587,30 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
       assert.ok(hasCol(warning,'yellow'));
       assert.deepEqual(warning.texts.map(p=>p.text),['DANGEROUS','INTERSECTION']);
     }
+    for(const low of [true,false]){
+      const rec=makeRec();
+      globalThis.document={createElement:rec.createElement};
+      const entry={road:'Reeves Street',at:[1008,2000],bearing:0,side:-1,kind:'guide',exact:true,
+        size:[4.03,3.94],bottom:2.12,colour:'blue',text:'NSCC\nStrait Area Campus\nNautical Institute'};
+      const sign=new RoadSigns({roads:[baseRoad],bridgeRevision:0},mockTerrain,[1000,2000],low,true,[entry]);
+      sign.update(new THREE.Vector3(0,20,0));
+      assert.equal(sign.placed.length,1);
+      assert.equal(sign.placed[0].twoPost,true);
+      const ops=rec.canvases[0].ops;
+      assert.deepEqual(ops.filter(o=>o.kind==='text').map(o=>o.text),
+        ['nscc','Strait Area Campus','Nautical Institute']);
+      const {normal,position,uv}=sign.group.children[0].geometry.attributes;
+      const owner=sign.placed[0],last=position.count-4;
+      const foot=Array.from({length:last-4},(_,i)=>Math.abs(position.getX(i)-owner.x));
+      assert.ok(Math.min(...foot)>owner.width/2-.01,'neither post obscures the rear display');
+      assert.ok(Math.abs(Math.max(...foot)-owner.frame.halfWidth)<.001,'post and collision footprint agree');
+      for(const j of [last-4,last]){
+        assert.equal(normal.getZ(j),j===last ? -1 : 1);
+        assert.ok(uv.getX(j)<uv.getX(j+1));
+        assert.ok((position.getX(j+1)-position.getX(j))*normal.getZ(j)>4);
+      }
+      sign.dispose();
+    }
     const blueBoard=probe({kind:'guide',size:[3.18,1.61],colour:'blue',text:'Point Tupper\nHeavy Industrial Park'});
     for(const name of ['Point','Tupper','Heavy','Industrial','Park'])
       assert.ok(blueBoard.texts.some(t=>t.text===name),'industrial park board '+name);
