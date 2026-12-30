@@ -163,6 +163,25 @@ function streetLight(body: Batch, glass: Batch, height: number, twin: boolean) {
   }
 }
 
+// Two banks of paired floodlights on timber poles. The fixtures and
+// the lit lenses turn and fall together with the original street batches.
+function diamondLight(body:Batch,glass:Batch,height:number,low:boolean){
+  const wood=0x86715c;
+  body.add(new THREE.CylinderGeometry(.104,.166,height+.29,low?5:8)
+    .translate(0,(height-.29)/2,0),wood);
+  for(const lift of [-.98,-.16]){
+    const y=height+lift;
+    body.add(new THREE.BoxGeometry(.136,.104,1.68).translate(.084,y,0),METAL);
+    for(const side of [-1,1]){
+      const z=side*.536;
+      body.add(new THREE.CylinderGeometry(.291,.211,.43,low?5:8)
+        .rotateZ(-1.96).translate(.248,y+.088,z),BLACK);
+      glass.add(new THREE.CircleGeometry(.252,low?5:8)
+        .rotateY(Math.PI/2).rotateZ(-.39).translate(.456,y+.002,z),LENS);
+    }
+  }
+}
+
 function floodlight(body: Batch, glass: Batch, height: number, low: boolean) {
   body.add(new THREE.CylinderGeometry(.10, .20, height, low ? 4 : 6).translate(0, height / 2, 0), METAL);
   body.add(new THREE.BoxGeometry(.2, .16, 2.9).translate(0, height - .15, 0), METAL);
@@ -310,7 +329,7 @@ export class StreetLanterns {
     data.forEach((lamp, i) => {
       const x = lamp.east - village[0], z = village[1] - lamp.north;
       // The low capped posts and timber standards have measured shaft heights.
-      const postHeight=lamp.kind==='capped' || lamp.kind==='timber' ? lamp.height : undefined;
+      const postHeight=lamp.kind==='capped' || lamp.kind==='timber' || lamp.kind==='diamond' ? lamp.height : undefined;
       this.lamps.push({ x, z, y: null, postHeight });
       if (lamp.kind === 'straight' || lamp.kind === 'twin') streetLight(body, glass, lamp.height, lamp.kind === 'twin');
       else if (lamp.kind === 'capped') capped(body, glass, lamp.height, sides);
@@ -318,6 +337,7 @@ export class StreetLanterns {
       else if (lamp.kind === 'plain-lantern') lantern(body, glass, lamp.height, null, sides);
       else if (lamp.kind === 'crossing') pedestrianLights(body, low);
       else if (lamp.kind === 'pennants') pennants(body, lamp.height, low);
+      else if (lamp.kind === 'diamond') diamondLight(body,glass,lamp.height,low);
       else if (lamp.kind === 'field') floodlight(body, glass, lamp.height, low);
       else if (lamp.kind === 'curved') curved(body, glass, lamp.height, sides);
       else lantern(body, glass, lamp.height, BANNERS[i % 4], sides);

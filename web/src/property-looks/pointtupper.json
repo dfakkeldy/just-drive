@@ -727,7 +727,9 @@
       "roof": "#5e6062",
       "trim": "#e8e7e2",
       "roofMaterial": "shingle",
-      "chimney": false
+      "roofShape": "hip",
+      "entrance": "small steps",
+      "chimney": true
     },
     "1148": {
       "group": "granville-street",

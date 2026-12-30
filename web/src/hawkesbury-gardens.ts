@@ -23,6 +23,11 @@ export function gardenTrees(places:readonly PlantedTree[],village:readonly [numb
     return {west,east,south,north};
   }
   const lines=roads.map(r=>({pts:r.pts,limit:r.halfWidth+.72,box:bounds(r.pts)}));
+  // Some turns use a separate path for the tour vehicle.
+  for(const r of roads)if(r.tourRoute && r.tourRoute.pts!==r.pts){
+    const {pts}=r.tourRoute;
+    lines.push({pts,limit:r.halfWidth+.72,box:bounds(pts)});
+  }
   const paving=lots.filter(l=>l.surface && l.ring.length).map(({ring})=>({ring,box:bounds(ring)}));
   return places.filter(tree=>{
     const east=tree.x+village[0],north=village[1]-tree.z;

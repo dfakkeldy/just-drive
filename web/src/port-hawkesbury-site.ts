@@ -950,6 +950,7 @@ export class PortHawkesburySite {
   fleet?: Fleet;
   partsDisplay?: PartsDisplay;
   play?: { resolveSolids(car:Pushable):void };
+  diamond?: { resolveSolids(car:Pushable):void };
   waterfront: ReturnType<typeof waterfrontHouses> = [];
   court?: ReturnType<typeof apartmentCourt>;
   private relocated = new Map<number, { building: Building; point: P2 }>();
