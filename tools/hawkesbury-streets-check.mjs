@@ -1149,6 +1149,49 @@ function checkPlantingEdges(){
 }
 checkPlantingEdges();
 
+function checkMotorWindows(faces,village,low){
+  const garage=faces.find(b=>b.id===28);
+  assert.equal(garage.eave,4.49);
+  assert.equal(garage.ridge,7.09);
+  for(const scale of [1,1.5,3]){
+    const k=new Kit(low,village,()=>assert.fail('shop front uses the wall floor'),true,low);
+    const ids=[];
+    assert.equal(paintFronts(k,[garage],scale,0,b=>ids.push(b.id)),1);
+    assert.deepEqual(ids,[28]);
+    const batch=k.parts.get(null),g=mergeGeometries(batch);
+    const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true}));
+    const pos=g.getAttribute('position'),tint=g.getAttribute('color');
+    const triangle=g.getIndex()?.count/3 || pos.count/3;
+    assert.ok(triangle<(low ? 205 : 330));
+    const az=garage.axisDeg*Math.PI/180,c=Math.cos(az),s=Math.sin(az);
+    const base=garage.floorGround*scale;
+    const clearance=roofHeights([garage],village,scale,0);
+    for(let i=0;i<pos.count;i++){
+      const e=pos.getX(i)+village[0]-garage.x,n=village[1]-pos.getZ(i)-garage.y;
+      const offset=Math.abs(e*c-n*s),dist=e*s+n*c;
+      const roof=garage.ridge-(garage.ridge-garage.eave)*offset/(garage.width/2);
+      assert.ok(offset<garage.width/2+.01 && Math.abs(dist-garage.length/2)<1,'stay inside the front wall and canopy');
+      assert.ok(clearance(pos.getX(i),pos.getZ(i))>=pos.getY(i),'the canopy stays under the drone roof');
+      assert.ok(pos.getY(i)<base+roof+.005,'all the lettering fits under the gable');
+    }
+    const ray=new THREE.Raycaster();
+    function colour(u,y){
+      const [e,n]=yardPoint({e:garage.x,n:garage.y,az:garage.axisDeg},garage.length/2+1.81,-u);
+      ray.set(new THREE.Vector3(e-village[0],base+y,village[1]-n),new THREE.Vector3(-s,0,c));
+      const first=ray.intersectObject(mesh,false)[0];
+      assert.ok(first,'front panel at '+[u,y]);
+      return new THREE.Color().fromBufferAttribute(tint,first.face.a).getHex();
+    }
+    for(const x of [-5.44,-.58,3.11,3.99,4.64])assert.equal(colour(x,1.17),0x46555d);
+    assert.equal(colour(-3.26,.67),0xe5e3d9);
+    assert.equal(colour(.5,1.47),0xab373a);
+    assert.equal(colour(1.36,4.28),0x37364b);
+    assert.equal(colour(-2.408,4.73),0xe5e3d9,'white stroke above the canopy');
+    for(const item of batch)item.dispose();
+    g.dispose();mesh.material.dispose();
+  }
+}
+
 function checkHaulage(roads,faces,village,origin,low,kit){
   const create=(list=roads,blocks=faces)=>{
     const lots=[],bars=[],bays=[],lights=[],lawn=[];
@@ -1256,6 +1299,7 @@ function checkShopYard(roads,walls,village,origin,low,shop,store) {
   assert.deepEqual(kit.surfaces.filter(s=>s.street==='Auto parts stalls'),plan.paint);
   assert.deepEqual(kit.bays.at(-1),plan.rows[0]);
   checkHaulage(roads,walls,village,origin,low,kit);
+  checkMotorWindows(walls,village,low);
   const bay=plan.lots[0].ring;
   const paved=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
     side:128,tiles:[]},'',village,()=>0,plan.lots);
@@ -1603,6 +1647,8 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
       assert.equal(wall.panels.filter(p=>p[6]===null).length,3,'two windows and the entrance');
       assert.ok(wall.panels.filter(p=>p[6]===null).every(p=>p[0] && p[1]===1),'the side is blind');
       assert.ok(wall.strokes.length>10 && fronts.get(store).panels.length>=20);
+      assert.ok(wall.strokes.some(([end,side,ps,colour])=>end && side===1 && colour==='#ecb542' &&
+        inCemetery([2.306,3.3165],ps.concat([ps[0]]))),'gold parts lettering above the shop');
       const pos=(a,b)=>yardPoint({e:shop.x,n:shop.y,az:shop.axisDeg},a,b);
       const roof=roofHeights(site.trades.porchRoofs,village,scale,0);
       const [e,n]=pos(9.02,12.11);

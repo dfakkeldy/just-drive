@@ -1,3 +1,4 @@
+import { lettering } from './hawkesbury-letters';
 import type { Building } from './buildings';
 import type { Kit } from './port-hawkesbury';
 import { frameToMap, v } from './site-kit';
@@ -63,12 +64,53 @@ export function paintFronts(k: Kit, walls: readonly Building[], exag: number, se
       continue;
     }
     if (i===5) {
-      panel(0,0,w,b.eave-.07,.119,0xa03e3b);
-      panel(0,2.75,w-.3,.29,.148,white);
-      k.box(w-.18,.13,.87,0,2.98,.42,steel,{rx:.25});
-      for(const x of [-5.28,-2.78,3.27,5.49])window(x,1.73,.83,1.23);
-      panel(-.7,0,1.48,2.33,.166,white);
-      panel(-.7,.21,1.3,2.02,.21,glass);
+      const red=0xab373a,trim=0xe3e1d9;
+      panel(0,-.54*exag,w,b.eave+.54*exag-.06,.119,red);
+      for(const side of [-1,1])panel((w/2-.068)*side,-.48*exag,.131,b.eave+.48*exag,.147,trim);
+
+      // Two tall sashes flank the white door. The broad window
+      // in the other half of the wall has three lights.
+      function sash(x:number,width:number,columns:number){
+        const bottom=.541,height=1.75;
+        panel(x,bottom-.084,width+.172,height+.168,.164,trim);
+        panel(x,bottom,width,height,.185,glass);
+        panel(x,bottom+.879,width,.068,.207,white);
+        for(let i=1;i<columns;i++)panel(x-width/2+width*i/columns,bottom,.068,height,.207,white);
+        if(!k.low){
+          for(let i=0;i<columns;i++)panel(x-width/2+width*(i+.5)/columns,bottom,.028,height,.213,0xb7bdbd);
+          for(const y of [.393,1.339])panel(x,bottom+y,width,.035,.213,0xb7bdbd);
+        }
+      }
+      sash(-5.19,1.142,1);
+      sash(-.88,1.222,1);
+      sash(3.817,2.337,3);
+      panel(-3.092,-.44*exag,1.418,2.497+.44*exag,.161,dark);
+      panel(-3.092,-.418*exag,1.299,2.386+.418*exag,.188,white);
+      panel(-3.092,1.027,.784,1.154,.209,glass);
+      if(!k.low){
+        for(const x of [-3.237,-2.951])panel(x,1.027,.039,1.154,.233,trim);
+        for(const y of [1.384,1.787])panel(-3.092,y,.79,.047,.234,trim);
+        panel(-3.587,.946,.093,.154,.229,steel);
+      }
+
+      const canopy=Math.min(3.62,b.eave-.085);
+      k.box(w-.12,.145,.995,0,canopy-.244,.506,0x434b51,{rx:.51});
+      panel(0,canopy-.589,w-.065,.142,.982,trim);
+      if(!k.low)for(let i=0;i<4;i++){
+        const z=.217+.184*i;
+        k.box(w-.11,.024,.032,0,canopy+.092-.559*(z-.071),z,0x62696d);
+      }
+      if(b.eave>=4.38 && b.ridge>=6.94){
+        // A dark board above the canopy with white shop lettering.
+        panel(.052,3.846,5.78,1.468,.165,0x593f49);
+        panel(.052,3.902,5.67,1.344,.18,0x37364b);
+        lettering('MAC MOTORS',4.92,.544,.081,ps=>{
+          k.facet(ps.map(([x,y])=>v(.052+x,4.452+y,.206)),white);
+        });
+        if(!k.low)lettering('SERVICE',2.162,.238,.039,ps=>{
+          k.facet(ps.map(([x,y])=>v(.328+x,4.064+y,.21)),0xbac0c8);
+        });
+      }
       continue;
     }
     if (i===6) {
