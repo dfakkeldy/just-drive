@@ -244,6 +244,12 @@ const routes: [id: number, terminal: Point, from: Point, to: Point, corner?: Poi
   [1264, [627387.53, 5053142.60], [627382.70, 5053161.87], [627413.02, 5053113.61], [1, -1]],
   [1293, [627714.12, 5052898.03], [627736.42, 5052879.02], [627697.14, 5052932.08]],
   [1305, [627762.59, 5052987.13], [627803.96, 5053017.50], [627743.13, 5052986.50]],
+  // Use the near gable on MacQuarrie instead of passing through
+  // the neighbour's upper floor. Two leads come across from Langley.
+  [1364,[627964.81,5053252.81],[628019.42,5053271.46],[627910.22,5053266.54],[-1,-1],.48],
+  [1371,[627942.70,5053329.24],[627969.83,5053308.67],[627979.26,5053333.23],[1,-1],.48],
+  [1373,[627982.74,5053355.17],[627979.26,5053333.23],[627979.26,5053333.23],[-1,1],.48],
+  [1379,[628042.00,5053268.29],[628053.23,5053224.04],[628019.42,5053271.46],[-1,1],.48],
   [1400, [628079.47, 5053153.51], [628127.33, 5053178.81], [628038.21, 5053173.11], [-1, 1]],
   [1408, [628119.80, 5053203.50], [628092.26, 5053212.45], [628127.33, 5053178.81], [1, 1]],
   [1484, [627761.25, 5053565.04], [627730.42, 5053536.48], [627730.42, 5053536.48], [1, 1]],
@@ -304,14 +310,22 @@ export function serviceLines(drops: readonly Connection[], poles: readonly Mappe
   if (!drops.length || !buildings.length || !moves.length) return drops;
   const moved = new Map(moves.map(m => [m.index, m.to]));
   const near = (x: number, y: number, point: Point) => Math.abs(x-point[0]) < .02 && Math.abs(y-point[1]) < .02;
+  // A surveyed support can replace its old sidewalk position.
+  // Accept one or the other. Two candidates are ambiguous.
   const find = (at: Point) => {
+    const other:Point|undefined=near(628092.26,5053212.45,at) ? [628090.16,5053209.57] :
+      near(628127.33,5053178.81,at) ? [628125.78,5053180.88] :
+      near(628057.33,5053217.48,at) ? [628053.23,5053224.04] : undefined;
+    let resolved=at;
     const matched = poles.filter((p,i) => {
       const q = moved.get(i);
-      return q ? near(q[0], q[1], at) : near(p.x, p.y, at);
+      const x=q?.[0]??p.x,y=q?.[1]??p.y;
+      if (other && near(x,y,other)) { resolved=other; return true; }
+      return near(x,y,at);
     });
     if (matched.length !== 1) return;
     const p = matched[0];
-    if (!skip(p.x, p.y, p.road) && !skip(at[0], at[1], p.road)) return p;
+    if (!skip(p.x, p.y, p.road) && !skip(resolved[0], resolved[1], p.road)) return p;
   };
   return drops.map(d => {
     if (d.ground === null) return d;

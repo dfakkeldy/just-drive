@@ -18,6 +18,7 @@ import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbu
 import { apronPanels } from './hawkesbury-concrete';
 import { gardenTrees } from './hawkesbury-gardens';
 import { wayeCourt, wayeDetails } from './hawkesbury-waye';
+import { pineRidge } from './hawkesbury-pine';
 import { matchPieces, matchedStreet } from './hawkesbury-match';
 import { garageSill } from './hawkesbury-hillside';
 import { wilsonEntrances } from './hawkesbury-access';
@@ -273,6 +274,15 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if(match && street===nova && !fitsNova(roads,match.pieces[0],buildings))continue;
     if(match)active.push(match);
   }
+  const ridge=active.find(a=>a.street.name==='Pine Ridge Drive');
+  const mac=active.find(a=>a.street.name==='MacQuarrie Drive');
+  const pine=pineRidge(roads,ridge,mac);
+  const replacedLines=new Set<string>();
+  if(pine && ridge && mac){
+    mac.street=pine.mac;
+    ridge.street=pine.street;
+    replacedLines.add(pine.street.name);
+  }
   // The two halves share the same join. Draw both walks together,
   // preserving both native roads if the return moves.
   const harbour=active.filter(a=>waterStreet.includes(a.street));
@@ -355,7 +365,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const shift=street.name==='Paint Street' && profile && pieces.length===1
       ? paintPath(roads,pieces[0],along,profile) : undefined;
     if(shift)centres.set(pieces[0].id,shift);
-    const sealed=street.name==='Hillcrest Drive' || street.name==='Hilltop Drive' || street.name==='MacKenzie Crt';
+    const sealed=street===pine?.street || street.name==='Hillcrest Drive' || street.name==='Hilltop Drive' || street.name==='MacKenzie Crt';
     const western=street===west?.street;
     const north = street===town?.street;
     if (profile) {
@@ -374,6 +384,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
           first+=p.pts.length-1;
           if (p.kind===3) resurfaced.add(p.id);
         }
+        if(finish>end)field.add([pts.at(-1)!,onLine(finish)],[end,finish],profile,forward?1:-1);
       } else {
         const refit = street.followEdges && pieces[0].kind === 2 && pieces[0].halfWidth === 3;
         if(shift){
@@ -414,7 +425,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (street.name === 'MacQuarrie Drive Extension' && pieces[1].kind === 3)
       sites.push(pavedSection(pieces[1],village));
     if (street.name === 'Pine Ridge Drive') {
-      if (pieces[1].kind === 3) sites.push(pavedSection(pieces[1], village));
+      if (!pine && pieces[1].kind === 3) sites.push(pavedSection(pieces[1], village));
       // The overhead line ends at the upper subdivision. On the last
       // section, ground cabinets and stand-alone streetlights take over.
       buriedServices.add(pieces[2].id);
@@ -712,7 +723,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     const approach = hasSydney && street.name === 'Granville Street' ? sydneyStops : undefined;
-    const posts = street.signs ?? [];
+    const posts = pine?.crandallRoad===pieces[0].id ? [] : street.signs ?? [];
     for (const [m, travel, kind, offset, text, symbol, colour] of approach ? posts.concat(approach.signs) : posts) {
       const a = onLine(m - travel), b = onLine(m + travel);
       const bearing = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360;
@@ -769,7 +780,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       if (surface === 'curb') continue;
       const material = surface === 'trail' ? 'asphalt' : surface === 'boulevard' ? 'concrete' : surface;
       const inside = surface === 'trail' ? 4.75 * side : surface === 'boulevard' ? (3.28 + (street.vergeWidth ?? 1.32)) * side : lip;
-      const outside = inside + (material === 'asphalt' ? 2.17 : 1.6) * side;
+      const outside = inside + (street===pine?.street ? (material==='asphalt' ? 2.94 : 2.24)
+        : material === 'asphalt' ? 2.17 : 1.6) * side;
       band(a, b, inside, outside, material, 0.05);
       if (!low && material === 'concrete') {
         for (let m = a + 1.8; m < b - 0.1; m += 1.8) band(m, m + 0.024, inside, outside, 'joint', 0.057);
@@ -787,7 +799,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     for (const [s, side, width, depth, shift, gravel, tangent] of street.drives) {
       if(north && entrances && (s===249 || s===284))continue;
-      const edge = 2.85 * side, far = depth * side, w = width / 2;
+      // The first driveway on Crandall Road still meets its original
+      // garage. Only its apron reaches across the old gravel alignment.
+      const edge = pine?.crandallRoad===pieces[0].id && s===36.51 ? 2.16 : 2.85 * side;
+      const far = depth * side, w = width / 2;
       if (tangent || 'centreline' in street || street.tangentDrives) {
         // A court can turn more sharply than the driveway is deep.
         // Use one tangent for the far edge so it cannot fold back
@@ -1030,7 +1045,12 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
           halfWidth: .185, heading: Math.atan2(b[0] - a[0], b[1] - a[1]) });
       }
     }
-    if (street.name === 'Pine Ridge Drive') {
+    if(pine && street===pine.street){
+      pine.install(point,village,field,sites,centres,signs,band,anchoredMoves,spans,lots);
+    } else if(pine && street===pine.mac){
+      band(177.92,178.44,.79,6.15,'white',0,point);
+      band(199.76,200.26,-4.59,.25,'white',0,point);
+    } else if (street.name === 'Pine Ridge Drive') {
       for (const m of [562, 565.2]) band(m - .09, m + .09, -3, 3, 'white');
       for (const m of [555.2, 571.8]) band(m - .82, m + .82, 3.35, 4.01, 'tactile', .071);
     }
@@ -1418,5 +1438,5 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) ||
       (harbour.length===2 && openVerge(e,n,road,harbour[0].pieces[0].id)) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),
-    bays, replacedWalks, walkOpenings, replacedApproaches, replacedEnd:arrival?.paint, lawnAt, walls };
+    bays, replacedWalks, walkOpenings, replacedApproaches, replacedLines, replacedEnd:arrival?.paint, lawnAt, walls };
 }

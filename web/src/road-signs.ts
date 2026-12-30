@@ -78,7 +78,9 @@ export interface ObservedRoadSign {
   readonly text?: string;
   /** Supplementary plate sharing the main sign's post. */
   readonly plaque?: string;
-  /** A warning fixed to a wood utility pole at the recorded point. */
+  /** A stop at a corner can use the cross street's utility pole. */
+  readonly poleRoad?: number;
+  /** A panel fixed to a wood utility pole at the recorded point. */
   readonly onPole?: true;
   /** A cream No Exit board on the far side of the stop post. */
   readonly backNoExit?: true;
@@ -333,7 +335,7 @@ function millTurn(e:ObservedRoadSign):boolean {
 }
 
 function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
-  if(sign.entry.kind==='stop' && (sign.entry.plaque==='4-WAY' || sign.entry.plaque==='4 WAY')){
+  if(sign.entry.kind==='stop' && (sign.entry.plaque==='4-WAY' || sign.entry.plaque==='4 WAY' || sign.entry.plaque==='2-WAY')){
     const width=sign.entry.plaque==='4 WAY' ? .54 : .39;
     const height=width*.55;
     return {...sign,width,height,bottomY:sign.bottomY-height-.022,
@@ -1009,7 +1011,7 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
     }
     case 'regulatory': {
       drawRoundRect(ctx, pad, pad, w, h, 8);
-      ctx.fillStyle = entry.text==='NO\nEXIT' ? '#f3e6c2' : '#f3f4ef';
+      ctx.fillStyle = entry.colour==='yellow' ? '#eab308' : entry.text==='NO\nEXIT' ? '#f3e6c2' : '#f3f4ef';
       ctx.fill();
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#141515';
@@ -1018,7 +1020,7 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       ctx.fillStyle = '#141515';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      if(entry.colour==='red' && (entry.text==='4-WAY' || entry.text==='4 WAY')){
+      if(entry.colour==='red' && (entry.text==='4-WAY' || entry.text==='4 WAY' || entry.text==='2-WAY')){
         ctx.fillStyle='#b52522';
         drawRoundRect(ctx,pad+3,pad+3,w-6,h-6,6);
         ctx.fill();
@@ -1287,8 +1289,8 @@ export class RoadSigns {
     const placed=resolveObservedSigns(roads.roads,village,modern && !terrain.cartRoads,entries);
     this.placed=placed.flatMap(sign=>{
       if(!sign.entry.onPole)return [sign];
-      const post=props?.signPole(sign.roadId,sign.x,sign.z);
-      if(!post)return [];
+      const post=props?.signPole(sign.entry.poleRoad??sign.roadId,sign.x,sign.z);
+      if(!post)return sign.entry.kind==='stop' ? [sign] : [];
       return [{...sign,x:post.x,z:post.z,poleIndex:post.index}];
     });
 

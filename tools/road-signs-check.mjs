@@ -560,21 +560,26 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
         .map(o=>o.text),['NO','EXIT']);
       blades.dispose();
     }
-    {
+    for(const plate of ['4-WAY','4 WAY','2-WAY']){
       const rec=makeRec();
       globalThis.document={createElement:rec.createElement};
       const signs=new RoadSigns({roads:[baseRoad],bridgeRevision:0},mockTerrain,[1000,2000],false,true,[
         {road:'Reeves Street',at:[1008,2000],bearing:0,side:1,kind:'stop',exact:true,
-          plaque:'4-WAY',streetBlades:[['CRANDALL DR',55]]}]);
+          plaque:plate,streetBlades:[['CRANDALL DR',55]]}]);
       signs.update(new THREE.Vector3(0,20,0));
       const ops=rec.canvases[0].ops;
       assert.equal(signs.placed.length,1);
-      assert.deepEqual(ops.filter(p=>p.kind==='text').map(p=>p.text),['STOP','4-WAY','CRANDALL DR']);
-      const label=ops.find(p=>p.text==='4-WAY');
+      assert.deepEqual(ops.filter(p=>p.kind==='text').map(p=>p.text),['STOP',plate,'CRANDALL DR']);
+      const label=ops.find(p=>p.text===plate);
       const cx=(label.box[0]+label.box[2])/2,cy=(label.box[1]+label.box[3])/2;
       assert.ok(COL.white(label.rgb) && ops.some(p=>p.rgb && COL.red(p.rgb) &&
         p.box[0]<cx && p.box[2]>cx && p.box[1]<cy && p.box[3]>cy));
       signs.dispose();
+    }
+    {
+      const panel=probe({kind:'regulatory',size:[.49,.56],colour:'yellow',text:'NO\nEXIT'});
+      assert.deepEqual(panel.texts.map(p=>p.text),['NO','EXIT']);
+      assert.ok(hasCol(panel,'yellow'));
     }
     {
       const warning=probe({kind:'warning',text:'DANGEROUS\nINTERSECTION'});
