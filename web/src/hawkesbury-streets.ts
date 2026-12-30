@@ -34,7 +34,7 @@ import { industrialOverpasses } from './hawkesbury-overpasses';
 import { ShoreBarriers } from './hawkesbury-closures';
 import { granvilleLink } from './hawkesbury-inlet';
 import { northMarkings, northLanes, northJunctions } from './hawkesbury-reeves-north';
-import { reevesTurns, reevesApproach } from './hawkesbury-turns';
+import { reevesTurns, reevesApproach, reevesBanks } from './hawkesbury-turns';
 import { reevesLights } from './hawkesbury-reeves-lights';
 import { trunkFour, westernTrunk, westernLanes, oneOhFour, exitRamp, industrialApproach, throughLanes } from './hawkesbury-highway';
 import { civicEntrance } from './hawkesbury-civic';
@@ -1127,6 +1127,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     s.pieces[0]===reeves) ? reevesApproach(roads,reeves,field,surfaces,lots,clearTree) : undefined;
   if (trunkLights) {
     surfaces.push(...trunkPaint);
+    if(arrival)reevesBanks(garden,village);
     signals.set('reeves-trunk4',trunkLights);
     // Low grass on both splitter islands. Remove the procedural trees
     // growing in front of the lights and between the two crossing ramps.

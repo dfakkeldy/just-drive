@@ -2647,15 +2647,36 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     assert.equal(fine(null,[plant],[],{...base,sidewalks:{vegetationAt:()=>true}}),0);
     assert.equal(fine(mask,[{...plant,kind:4,yard:undefined}]),1,'keep existing hedge placement');
   }
+  // The roadside banks survive even when the shop street is absent.
+  // Count the home gardens separately in both versions of that test.
+  const {reevesBanks}=await import('../web/src/hawkesbury-turns.ts');
+  const planned=[];
+  reevesBanks(planned,village);
+  const positions=new Set(planned.map(p=>[p.x,p.z].join(',')));
+  const bank=p=>positions.has([p.x,p.z].join(','));
+  function gardens(area){
+    const all=area.planting.slice(area.hedges.length);
+    const roots=all.filter(bank);
+    assert.equal(roots.length,441);
+    assert.equal(new Set(roots.map(p=>[p.x,p.z].join(','))).size,positions.size);
+    return all.filter(p=>!bank(p));
+  }
+  for(const low of [true,false]){
+    const fitted=townStreets(roads,village,low,load('manifest').origin,faces,
+      {styles:shared?.styles??styles,houses:site.waterfront});
+    const visible=fitted.planting.filter(bank);
+    assert.equal(visible.length,422,'keep the banks outside buildings and drives');
+    for(const p of visible)assert.ok(!fitted.streetFinish.excludesTree(p.x+village[0],village[1]-p.z));
+  }
   const ryans=dataForGardens();
   function dataForGardens(){
     const roadsHere=roads.filter(r=>r.name==='Ryans Road');
     const area=townStreets(roadsHere,village,false,load('manifest').origin,faces);
     assert.equal(area.planting.length-area.hedges.length,10);
     const withoutShop=townStreets(roads.filter(r=>r.id!==281),village,false,load('manifest').origin);
-    const rest=withoutShop.planting.slice(withoutShop.hedges.length);
+    const rest=gardens(withoutShop);
     assert.equal(rest.length,20);
-    const full=kit.planting.slice(kit.hedges.length);
+    const full=gardens(kit);
     assert.equal(full.length,rest.length+162);
     assert.ok(rest.every(p=>full.some(q=>p.x===q.x && p.z===q.z)),'keep all other garden trees');
     const trees=area.planting.slice(area.hedges.length);
@@ -6116,6 +6137,44 @@ if (existsSync(land + '/roads.json')) {
         const changed=pieces.map(p=>p!==moved ? p : {...p,pts:p.pts.map(([x,z],i)=>
           i===p.pts.length-1?[x+.12,z]:[x,z])});
         assert.equal(fits(changed),undefined,'moved join');
+      }
+    }
+    {
+      const {reevesBanks}=await import('../web/src/hawkesbury-turns.ts');
+      const planned=[];
+      reevesBanks(planned,village);
+      const ids=new Set(planned.map(p=>[p.x,p.z].join(',')));
+      const local=q=>ids.has([q.x,q.z].join(','));
+      const bank=kit.planting.filter(local);
+      assert.ok(bank.length>410 && bank.length<=445,'two inside bends and the downhill tree line');
+      assert.ok(bank.filter(p=>p.kind===4).length>196 && bank.filter(p=>p.kind===0).length>85);
+      assert.ok(bank.filter(p=>p.height>9.5).length>=18,'tall canopy beyond the alders');
+      const bare=townStreets(data.roads.filter(r=>r.id!==238),village,low,origin);
+      assert.ok(!bare.planting.some(local),'no brush if a turn has moved');
+      const drive=load('props'),ground=()=>30;
+      const props=new Props(drive,village,terrain,undefined,kit.movePoles(drive.poles));
+      const anchors=props.poleSites.filter(p=>Math.hypot(p.x+village[0]-629035.91,village[1]-p.z-5052262.14)<175);
+      // Match the load order of the measured steel and the town additions.
+      const {applyObservedGuardrails}=await import('../web/src/observed-guardrails.ts');
+      const lines=applyObservedGuardrails(data.roads,true);
+      kit.applyToRoads(lines);
+      const net=new Roads({...data,roads:lines},village,terrain);
+      const access=railAccess(net,ground,village,true,props.railObstacles);
+      const spans=net.roads.filter(r=>[91,105,1530,237,239].includes(r.id)).flatMap(r=>
+        planRails(r,ground,access,r.id===105?560:r.id===1530?840:0,r.id===91?110:roadLength(r)));
+      assert.ok(spans.length>180);
+      for(const [i,p] of bank.entries()){
+        assert.ok(p.yard && !kit.streetFinish.excludesTree(p.x+village[0],village[1]-p.z));
+        for(let j=0;j<i;j++){
+          const q=bank[j];
+          assert.ok(Math.hypot(p.x-q.x,p.z-q.z)>(p.kind===4||q.kind===4?1.249:1.849),'space between trunks');
+        }
+        for(const q of anchors)assert.ok(Math.hypot(p.x-q.x,p.z-q.z)>p.radius+.27,'space for the pole');
+        for(const {a,b} of spans){
+          const dx=b.x-a.x,dz=b.z-a.z,x=p.x-a.x,z=p.z-a.z;
+          const t=Math.min(1,Math.max(0,(dx*x+dz*z)/(dx*dx+dz*dz)));
+          assert.ok(Math.hypot(x-t*dx,z-t*dz)>p.radius+.21,'space behind the rail');
+        }
       }
     }
     const trunk = signals.stops.filter(s=>s.junction.id==='reeves-trunk4');

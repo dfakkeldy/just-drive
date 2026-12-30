@@ -3,6 +3,7 @@ import type { Point } from './hawkesbury-survey';
 import type { PaintShape } from './road-paint-rules';
 import type { ObservedRoadSign } from './road-signs';
 import type { Road } from './roads';
+import type { PlantedTree } from './trees';
 import { frameToMap } from './site-kit';
 import { RAIL } from './guardrail-rules';
 
@@ -230,6 +231,88 @@ export function reevesApproach(roads:readonly Road[], entry:Road,field:StreetFie
       m<923 ? 11.96+(m-908)*1.67/15 : m<954 ? 13.63+(m-923)*.92/31 : 14.55,
   };
   return {id:entry.id,paint:{street:entry.name!,baseEnd},shoulder};
+}
+
+// The raised road is lined with alders. On the two inside bends most
+// of the broad crowns sit behind the shorter brush. The water side
+// has a few taller spruce and gaps under the lines above the shops.
+export function reevesBanks(out:PlantedTree[],village:readonly [number,number]) {
+  let seed=73452;
+  const first=out.length;
+  const random=()=>(seed=seed*16807%2147483647)/2147483647;
+  const poles:Point[]=[[-16.11,-35.63],[-31.69,-13.42],[-22.76,-17.28],[13.72,-46.21],
+    [13.74,-29.88],[48.77,-13.89],[-64.82,14.79],[-34.37,15.14],
+    [17.63,15.73],[39.59,20.57],[77,20.75],[11.81,-107.65],[10.51,-120.23]];
+  const plant=(u:number,v:number,height:number,radius:number,kind:number)=>{
+    const [e,n]=map(u,v);
+    const colours=kind===4 ? [0x5d8339,0x68833f,0x6d8b3d] : kind===0 ?
+      [0x365944,0x385f43,0x36564b] : [0x56773b,0x628643,0x53763a];
+    const colour=colours[Math.floor(3*random())],tone=Math.floor(256*random());
+    // Keep the short rows from meeting twice on the inside of a bend.
+    for(let i=first;i<out.length;i++){
+      const t=out[i],dx=t.x-(e-village[0]),dz=t.z-(village[1]-n);
+      const spacing=kind===4 || t.kind===4 ? 1.25 : 1.85;
+      if(dx*dx+dz*dz < spacing*spacing)return;
+    }
+    if(poles.some(([x,y])=>Math.hypot(u-x,v-y)<radius+.32))return;
+    // Low strips under the feeders and the two drops to the houses.
+    // Keep the taller spruce uphill, away from the sag in the lines.
+    if(v>12 && u>17 && v<25.5){
+      if(u<30 && v<17.55)height=Math.min(height,2.45);
+      else if(u>26)height=Math.min(height,u<45 && v<21 ? 2.96 : 4.46);
+    }
+    if(v< -97 && v> -114 && u>13)height=Math.min(height,6.21);
+    if(v> -30 && v< -17 && u< -19 && u> -29)height=Math.min(height,6.23);
+    if(v> -31 && v< -14 && u>21 && u<44)height=Math.min(height,7.18);
+    if(v> -42 && v< -15 && u>47 && u<61)height=Math.min(height,5.54);
+    out.push({x:e-village[0],z:village[1]-n,height,radius,kind,colour,seed:tone,yard:true});
+  };
+  // Each row starts at the surveyed inside edge. Positive depth is
+  // away from the road. Keep the front of the guide and both islands open.
+  const bank=(points:Point[],south=false)=>{
+    for(let i=1;i<points.length;i++){
+      const [u,v]=points[i-1],du=points[i][0]-u,dv=points[i][1]-v;
+      const length=Math.hypot(du,dv),count=Math.ceil(length/2.55);
+      for(let j=0;j<count;j++){
+        const t=(j+.17+.42*random())/count;
+        const x=u+du*t,y=v+dv*t;
+        const depth=.32+random()*.74;
+        const front=x+dv*depth/length,edge=y-du*depth/length;
+        if(!south || x< -11 || x>1.9)plant(front,edge,2.92+random()*1.96,1.62+.61*random(),4);
+        if(j%2===0){
+          const d=3.05+random()*1.68;
+          const a=x+dv*d/length,b=y-du*d/length;
+          const fir=random()<.39;
+          const high=south ? 5.17+1.76*random() : 6.1+random()*2.96;
+          plant(a,b,high,fir ? 2.04 : 2.66+random()*.77,fir ? 0 : random()>.58 ? 2 : 1);
+        }
+        if(j%2===1 && (!south || Math.abs(x)>12)){
+          const d=7.87+random()*2.14;
+          const a=x+dv*d/length,b=y-du*d/length;
+          const high=south ? 5.71+random()*2.08 : 7.1+random()*4.04;
+          const fir=random()<.45;
+          plant(a,b,high,fir ? 2.21 : 2.85+random()*.58,fir ? 0 : 1);
+        }
+      }
+    }
+  };
+  bank([[-82.5,-13.31],[-58,-13.84],[-41.25,-13.81],[-30,-14.27],[-25.8,-16.91],
+    [-21.19,-20.42],[-18.23,-26.71],[-17.44,-38.61],[-16.8,-58.13],[-17.62,-84.2],
+    [-17.17,-109.32],[-16.17,-125.52],[-14.55,-138.78]]);
+  bank([[12.51,-136.53],[12.76,-108],[13.25,-79],[13.46,-56.82],[14.6,-42],
+    [16.93,-30.62],[18.74,-23.07],[23.07,-18.81],[30.72,-15.12],[43.91,-14.63],
+    [64.12,-14.56],[94.26,-14.08]]);
+  bank([[88,15.18],[64,14.55],[41.5,14.62],[25.16,14.71],[11.37,14.63],
+    [-2.6,15.96],[-18.85,14.59],[-45.7,14.44],[-88.76,14.66]],true);
+  // The gaps between the short outer rows show taller canopies on
+  // the two bends. Keep the separate short opening at the guide.
+  for(const [x,y,h,r] of [
+    [27,-31.8,10.9,3.42],[32.8,-34.91,11.54,3.18],[38.52,-35.12,11.63,3.43],
+    [45,-31.73,9.66,3.5],[48.2,-27.3,10.24,3.69],[32.4,-39.1,10.8,3.37],
+    [-31.2,-29.27,10.73,3.42],[-32.61,-24.8,10.89,3.64],[-37.48,-25.31,10.35,3.75],
+    [-36.02,-31.14,11.85,3.5],[-25.92,-36.84,10.34,3.16],
+    [10.67,25.62,8.72,2.82],[15.86,24.3,9.07,3.28],[-12.25,21.78,8.47,2.82],
+  ])plant(x,y,h,r,0);
 }
 
 /** Run only with both signal approaches and all three Reeves legs.
