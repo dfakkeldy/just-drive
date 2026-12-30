@@ -1,3 +1,4 @@
+import { bungalowFronts } from './hawkesbury-bungalows';
 import { hillsideParts, hillsideFronts } from './hawkesbury-hillside';
 import { serviceTerrace, terraceFront } from './hawkesbury-terrace';
 import type { Building, Facade } from './buildings';
@@ -80,6 +81,7 @@ export class TradeBuildings {
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
     hillsideFronts(list,this.additions,fronts,low,exag);
+    bungalowFronts(list,fronts,low,exag);
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {

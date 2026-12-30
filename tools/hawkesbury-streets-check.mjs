@@ -763,7 +763,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,37);
+    assert.equal(fronts.size,52,'shops, hillside and fifteen Harold Street houses');
     const door=fronts.get(deck).panels.find(p=>p[3]-p[2]>3.34 && p[3]-p[2]<3.36 && p[6]==='#f7f5ed');
     assert.ok(door && Math.abs(deck.ground*scale+door[4]-17.66*scale)<.001,'garage door stays down at the lower drive');
     const porch=fronts.get(houses.find(b=>b.id===437));
@@ -820,6 +820,60 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const complete=site.trades.complete(shared?.buildings ?? active.buildings,roads,buildings);
   const faces = clearBuildingsForRoads(complete, village, roads);
   await checkIslandDoors(land,load,village,roads,faces,shared?.styles ?? styles,site);
+  const homes=[608,609,610,613,614,615,616,637,638,643,644,650,651,652,653]
+    .map(id=>faces.find(b=>b.id===id));
+  assert.ok(homes.every(b=>b?.kind==='house' && !b.shape));
+  const corner=homes.at(-1);
+  const drives=kit.lots.filter(p=>p.driveway);
+  assert.ok(drives.some(p=>p.surface===2 && p.ring.some(([x,y])=>Math.hypot(x-628878,y-5052747.2)<.1)));
+  for(const a of drives)assert.ok(!inCemetery([corner.x,corner.y],[...a.ring,a.ring[0]]));
+  for(const low of [true,false])for(const grade of [1,1.5,3]){
+    const fronts=site.trades.fronts(faces,low,grade);
+    const top=fronts.get(corner);
+    assert.ok(top.blocks.some(([a,b,d,e])=>e>corner.width/2+1.7 && b-a>4),'deck faces Harold');
+    assert.ok(fronts.get(homes[4]).panels.some(p=>p[6]==='#e4cf9b' && p[0]===false));
+    assert.equal(fronts.get(homes[5]).panels.filter(p=>p[6]===null && !p[0] && p[4]<.55 && p[5]<1.15).length,4);
+    const hip=homes.find(b=>b.id===613);
+    const chimney=fronts.get(hip).blocks.find(b=>b[6]==='#874936');
+    const shellSpans=new Map();
+    const shell=new Buildings([hip],village,grade,0,shared?.styles??styles,undefined,undefined,
+      shellSpans,undefined,new Map([[hip,{panels:[],strokes:[]}]]));
+    shell.mesh.material.side=THREE.DoubleSide;
+    const bottom=shellSpans.get(hip).base;
+    const az=hip.axisDeg*Math.PI/180;
+    for(const u of chimney.slice(0,2))for(const v of chimney.slice(2,4)){
+      const p=new THREE.Vector3(hip.x-village[0]+u*Math.sin(az)+v*Math.cos(az),bottom+chimney[5],
+        village[1]-hip.y-u*Math.cos(az)+v*Math.sin(az));
+      const ray=new THREE.Raycaster(p,new THREE.Vector3(0,-1,0),0,chimney[5]-chimney[4]);
+      const hit=ray.intersectObject(shell.mesh,false)[0];
+      assert.ok(hit && hit.point.y>bottom+hip.eave,'chimney must meet the hip at all four corners');
+    }
+    shell.mesh.geometry.dispose();
+    shell.mesh.material.dispose();
+    for(const b of homes){
+      const front=fronts.get(b);
+      assert.ok(front && front.panels.some(p=>p[6]===null && !p[0]));
+      for(const [end,,a,c,d,e] of front.panels){
+        const half=(end?b.width:b.length)/2;
+        assert.ok(a<c && d<e && Math.max(-a,c)<=half+.001 && e<=b.eave+.001,'window or trim outside wall '+b.id);
+      }
+      for(const [u,v,x,y,h,t] of front.blocks){
+        assert.ok(u<v && x<y && h<t && t<=b.ridge+1);
+        if(h<0)assert.ok(h<=-.79*grade,'support reaches below lower corner');
+      }
+    }
+    const spans=new Map();
+    const batch=new Buildings(homes,village,grade,0,shared?.styles??styles,undefined,{value:.5},spans,low?10:undefined,fronts);
+    assert.equal(spans.size,15);
+    assert.ok(batch.triangles<(low?2950:4030));
+    assert.ok(batch.mesh.geometry.attributes.position.array.every(Number.isFinite));
+    assert.ok(batch.mesh.geometry.attributes.snowHeight.array.every(Number.isFinite));
+    batch.mesh.geometry.dispose();
+    batch.mesh.material.dispose();
+  }
+  const stale=homes.map(h=>({...h,eave:h.eave+.19}));
+  const generic=site.trades.fronts(faces.concat(stale),false);
+  assert.ok(stale.every(b=>!generic.has(b)),'changed walls use the regular finish');
   const fronts=site.trades.shopFronts(faces,false);
   assert.equal(fronts.size,30);
   checkHillside(site,faces,roads,village,buildings,shared?.styles ?? styles,load('manifest').origin);

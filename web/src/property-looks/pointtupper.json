@@ -18249,7 +18249,13 @@
       "trim": "#f6f6f3",
       "roofShape": "gable",
       "roofMaterial": "metal",
-      "chimney": true
+      "chimney": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "deck",
+      "windowColumns": 3
     },
     "618": {
       "group": "summit-drive",
@@ -27486,7 +27492,8 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "643": {
       "group": "harold-street",
@@ -27558,7 +27565,8 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "646": {
       "group": "harold-street",
@@ -27582,7 +27590,8 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "647": {
       "group": "harold-street",
@@ -27606,7 +27615,8 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "648": {
       "group": "harold-street",
@@ -27630,7 +27640,8 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "door": "#9fa6ac"
     },
     "649": {
       "group": "harold-street",
@@ -27655,7 +27666,8 @@
       "front": {
         "end": false,
         "side": 1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "650": {
       "group": "harold-street",
@@ -27752,7 +27764,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "601": {
       "group": "harold-street",
@@ -27777,7 +27790,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "602": {
       "group": "harold-street",
@@ -27802,7 +27816,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "603": {
       "group": "harold-street",
@@ -27827,7 +27842,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "604": {
       "group": "harold-street",
@@ -27851,7 +27867,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#9fa6ac"
     },
     "605": {
       "group": "harold-street",
@@ -27876,7 +27893,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "606": {
       "group": "harold-street",
@@ -27901,7 +27919,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "607": {
       "group": "harold-street",
@@ -27926,7 +27945,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "608": {
       "group": "harold-street",
@@ -28022,7 +28042,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#d8d4c8"
     },
     "612": {
       "group": "harold-street",
@@ -28046,7 +28067,8 @@
       "front": {
         "end": false,
         "side": -1
-      }
+      },
+      "door": "#9fa6ac"
     },
     "613": {
       "group": "harold-street",
