@@ -1,3 +1,4 @@
+import { townName } from './hawkesbury-townname';
 import type { Building } from './buildings';
 import type { Solid } from './parked';
 import type { GroupName, P2, PortHawkesburySite } from './port-hawkesbury-site';
@@ -359,10 +360,12 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
         panel(x-0.63, x+0.63, 4.13, 5.29, 0.2, 0x414951);
       }
     });
-    function arcade(a: number, end: number, bays: number, outer: number, doors: number[]) {
+    function arcade(a: number, end: number, bays: number, outer: number, doors: number[], endWall = false) {
+      const fascia = endWall ? 0x6887b2 : slate;
+      const column = endWall ? 0x905847 : slate;
       const pitch = (end-a)/bays;
       horizontal(a, end, 0, 2.86, 2.84, slate);
-      panel(a, end, 2.84, 3.47, 2.86, slate);
+      panel(a, end, 2.84, 3.47, 2.86, fascia);
       endFace(outer, 0, 2.86, 2.84, 3.47, slate);
       k.facet([v(a,3.47,2.86), v(end,3.47,2.86), v(end,3.8,0), v(a,3.8,0)], 0xd5d9d7);
       k.facet([v(outer,3.47,2.86), v(outer,3.8,0), v(outer,3.47,0)], slate);
@@ -373,7 +376,7 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
       }
       for (let i = 0; i <= bays; i++) {
         const x = a+i*pitch, post = Math.min(end-0.24,Math.max(a+0.24,x));
-        k.grounded(post-0.13, post+0.13, 2.39, 2.65, 2.84, slate);
+        k.grounded(post-0.13, post+0.13, 2.39, 2.65, 2.84, column);
         solid(post, 2.52, 0.15, 0.15);
         if (i === bays) break;
         const l = x+0.46, r = x+pitch-0.46;
@@ -407,9 +410,9 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     panel(-side, side, 3.6, h, 0.155, cream);
     panel(-side, side, h, top, 0.155, cream);
     k.span(-side, side, top-0.15, top+0.06, -0.08, 0.245, white);
-    // The baked rake projects 31 cm. Stand the blank sign clear of it.
-    sign(0, 6.08, 24, 2.54, 0.37);
-    arcade(-side, side, 5, side, [2]);
+    // The baked rake projects 31 cm. Keep the sign above the shop awning.
+    if (top > 7.46) townName(k);
+    arcade(-side, side, 5, side, [2], true);
   }
 
   function glassBranch() {

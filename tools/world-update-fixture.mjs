@@ -28,7 +28,7 @@ export function frameSource(source, dev = true) {
     const names = new Set(['expose', 'live', 'scenePaused', 'syncRoadScenePause', 'updateWorld', 'drawEnding', 'drawHeldWorld', 'outdoorReady', 'frame']);
     // The hand-built places list (built once at boot) feeds the before-camera updates and the frame's waiting test.
     // Its rows hold the home and porch wrappers; spy() gives the rows' helpers from place.ts and what the boot built.
-    const vars = new Set(['shadowFocus', 'hudState', 'placeRows', 'places', 'handBuilt', 'placesWaiting']);
+    const vars = new Set(['shadowFocus', 'hudState', 'placeRows', 'places', 'handBuilt', 'townView', 'placesWaiting']);
     const setupStart = source.indexOf('type WorldSegment ='), setupEnd = source.indexOf('const shadowFocus =');
     return transformSync(ast.statements.filter(n =>
       setupStart >= 0 && n.getStart(ast) >= setupStart && n.end <= setupEnd ||
@@ -171,7 +171,7 @@ export function expectedDrive({ started = true, hidden = false, fly = false, abs
     world('yard', dt, '@vehicle', '@camera.position'), world('yardDog', dt, '@vehicle'), world('home', '@camera.position', '@vehicle'),
     world('porch', '@camera.position', '@vehicle'), call('porchDog', dt, '@vehicle', 1.05), world('church', '@camera.position', 1050, '@vehicle', dt), world('village', '@camera.position', 1050, '@vehicle', dt), world('hawkesbury', '@camera.position', 1050, '@vehicle', dt), world('mabouMain', '@camera.position', 1050, '@vehicle', dt), quiet('maryville'), quiet('drLane'), quiet('depot'), world('stockpiles', '@camera.position'), world('cemeteries', '@camera.position', '@vehicle'),
     call('camera.matrix'), call('sky', '@camera.position'), call('shared.time', 1.05), call('beacon', dt ? 2.2 : .15),
-    world('terrain', '@camera', paused), ...wharfLines(spied), paintLine(spied), quiet('puddles'), quiet('prince'), quiet('blackstone'), quiet('brookVillage'), quiet('portHoodGas'), world('coast', '@camera.position'), world('lotProps', '@camera', '@vehicle'), world('airport', '@camera.position'), world('quarry', '@camera.position', '@vehicle'),
+    world('terrain', '@camera', paused, '@undefined'), ...wharfLines(spied), paintLine(spied), quiet('puddles'), quiet('prince'), quiet('blackstone'), quiet('brookVillage'), quiet('portHoodGas'), world('coast', '@camera.position'), world('lotProps', '@camera', '@vehicle'), world('airport', '@camera.position'), world('quarry', '@camera.position', '@vehicle'),
     world('trees', '@terrain.drawnFine', '@camera.position'), world('culvertMouths', '@camera.position'), world('roadSigns', '@camera.position'), world('landmarks', '@camera'),
     call('placesUI', '@vehicle', playing), call('journey', .05, playing), call('relief', dt, playing ? 6 : 0, '@vehicle', playing),
     call('miniMap.show', playing), call('refreshMap'), call('miniMap', .05, 3, 5, .7, '@mapStops', '@mapMarks', '@mapCars', null), call('radio', playing, false),
@@ -186,7 +186,7 @@ export function expectedDrive({ started = true, hidden = false, fly = false, abs
 export function expectedEnding({ absent = false, spied = false } = {}) {
   return [
     call('quality', .05, true), call('roadScene.pause', true), call('endings', .05), call('pad.show', false), call('radio', false, true),
-    call('camera.matrix'), call('sky', '@camera.position'), world('terrain', '@camera', true), ...wharfLines(spied), world('trees', '@terrain.drawnFine', '@camera.position'), paintLine(spied), quiet('puddles'), quiet('blackstone'), quiet('brookVillage'), quiet('portHoodGas'),
+    call('camera.matrix'), call('sky', '@camera.position'), world('terrain', '@camera', true, '@undefined'), ...wharfLines(spied), world('trees', '@terrain.drawnFine', '@camera.position'), paintLine(spied), quiet('puddles'), quiet('blackstone'), quiet('brookVillage'), quiet('portHoodGas'),
     world('coast', '@camera.position'), world('lotProps', '@camera', '@vehicle'), world('airport', '@camera.position'), world('quarry', '@camera.position', '@vehicle'), world('landmarks', '@camera'), world('roads', '@camera.position'),
     canalLine(spied), world('props', '@camera', 0), world('sidewalks'), world('fishing', 0, '@camera.position'), call('clipping', !absent), world('mirror', '@camera'),
     call('render', '@scene', '@camera'), call('water.settle'), call('water.afterRender', '@camera'), call('raf', '@function'),
@@ -323,6 +323,27 @@ export function verify(source, { drive = expectedDrive, ending = expectedEnding 
       c.harbour={visible:distance>=850,geometry:{boundingSphere:{center}}};
     });
     assert.equal(result.context.harbour.visible,distance<850,'harbour distance from the camera');
+  }
+  // Run the actual camera selection and readiness functions. The
+  // stationary town view must wait for this camera's visitor spaces.
+  for (const dev of [false,true]) for (const mode of ['drive','fly']) {
+    for(const drone of [false,true]) for(const loading of [false,true]) {
+      const expected=mode==='fly' && !drone;
+      const probes=[];
+      const result=spy(source,false,dev,false,ctx=>{
+        ctx.AREA.hawkesbury=true;
+        ctx.mode=mode;
+        ctx.sunShadows=null;
+        ctx.droneVehicle=false;
+        ctx.drone={active:drone,state:{x:35,z:66,yaw:.5},readout:()=>''};
+        ctx.hawkesbury.waitingForView=p=>{probes.push(p);return loading;};
+      });
+      const camera=result.context.camera.position;
+      assert.equal(result.args.terrain[0][2],expected?camera:undefined,'town paving focus');
+      assert.equal(probes.length,expected?1:0,'only a town camera requests the visitor spaces');
+      if(expected)assert.equal(probes[0],camera);
+      assert.equal(result.args['page.ready'].at(-1)[0],!(expected&&loading),'wait for town parking');
+    }
   }
   hotLoop(source);
   verifyOptionalEnding(source);

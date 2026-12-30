@@ -950,6 +950,8 @@ if (townStreets && hawkesburySite) {
   hawkesburySite.park = townStreets.recreation?.fixtures;
   hawkesburySite.bays = townStreets.bays;
   hawkesburySite.stock = townStreets.stock;
+  hawkesburySite.fleet = townStreets.fleet;
+  hawkesburySite.partsDisplay = townStreets.partsDisplay;
   hawkesburySite.play = townStreets.play;
 }
 // Open designated pavement (NSTDB lots): on by default in an area whose bake lists it.
@@ -1541,7 +1543,12 @@ const places = placeSlots(placeRows, builtPlaces);
 const handBuilt = Object.values(places);
 for (const { place } of handBuilt) if (place) scene.add(place.group);
 // The frame asks this; an index loop makes no array iterator.
+// A fixed scenery view can be a long way from the parked car. Keep
+// drive and live drone missions centred on the vehicle as before.
+const townView = () => AREA.hawkesbury && mode === 'fly' && !drone.active ? camera.position : undefined;
 const placesWaiting = (): boolean => {
+  const view = townView();
+  if (view && hawkesbury?.waitingForView(view)) return true;
   for (let i = 0; i < handBuilt.length; i++) if (handBuilt[i].place?.waiting) return true;
   return Boolean(neighbourTerrain?.pending || crossingCurtain?.active);
 };
@@ -3828,7 +3835,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   ...(granvilleGreen ? [{ name: 'granvilleGreen', segment: 'before-camera' as const, ending: false, update: (_dt: number, _realDt: number, now: number) => granvilleGreen.update(camera.position, now) }] : []),
   { name: 'stockpiles', segment: 'before-camera', ending: false, update: () => stockpiles?.update(camera.position) },
   { name: 'cemeteries', segment: 'before-camera', ending: false, update: () => cemeteries?.update(camera.position, vehicle) },
-  { name: 'terrain', segment: 'landscape', ending: true, update: () => { updateNeighbourTerrain(); if (crossingCurtain?.active) terrain.warmArrival(vehicle.x, vehicle.z, vehicle.heading); terrain.update(camera, scenePaused() || !!crossingCurtain?.active); } },
+  { name: 'terrain', segment: 'landscape', ending: true, update: () => { updateNeighbourTerrain(); if (crossingCurtain?.active) terrain.warmArrival(vehicle.x, vehicle.z, vehicle.heading); terrain.update(camera, scenePaused() || !!crossingCurtain?.active, townView()); } },
   { name: 'wharves', segment: 'landscape', ending: true, update: () => {
     wharves?.update(camera.position);
     if(harbour)harbour.visible=harbour.geometry.boundingSphere!.center.distanceToSquared(camera.position)<850*850;

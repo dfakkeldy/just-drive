@@ -1,7 +1,8 @@
 import type { Building } from './buildings';
 import type { Road } from './roads';
 import type { Point } from './hawkesbury-survey';
-import type { Parked } from './parked';
+import { partsDisplay } from './hawkesbury-motorvan';
+import type { Parked,Solid } from './parked';
 import type { PlantedTree } from './trees';
 import type { PaintShape } from './road-paint-rules';
 import type { LotPaint } from './paved';
@@ -17,7 +18,7 @@ export type ShopLane=(station:number,right:number)=>Point;
 // The lamps are on the other side with a wide mown strip behind them.
 export function shopGrounds(side:ShopLane,roads:readonly Road[],walls:readonly Building[],village:readonly [number,number],
   origin:readonly number[],lots:LotPaint[],paint:PaintShape[],rows:Parked[][],plants:PlantedTree[],
-  clear:(e:number,n:number)=>void){
+  clear:(e:number,n:number)=>void,solids:Solid[]){
   const patch=(m:number,x:number,h:number,r:number,kind:number,seed:number)=>{
     const [e,n]=side(m,x);
     const colour=kind===0 ? 0x466d46 : kind===4 ? seed%2 ? 0x789041 : 0x7b944e : 0x688547;
@@ -27,10 +28,15 @@ export function shopGrounds(side:ShopLane,roads:readonly Road[],walls:readonly B
   // along the fence where the parked trucks are visible.
   for(let i=0;i<41;i++){
     const m=3.98+i*2.14+.263*Math.sin(i*4.61);
-    patch(m,7.44+.47*Math.sin(i*5.71),3.07+.69*Math.cos(i*2.03),2.048,4,19*i+12);
+    const opening=m>54.14;
+    patch(m,7.44+.47*Math.sin(i*5.71),opening ? 1.69+.35*Math.cos(i*2.03) : 3.07+.69*Math.cos(i*2.03),
+      opening?1.68:2.048,4,19*i+12);
     if(i<25 || (i<39 && i%3!==2)){
       const fir=i>23 || i%6===1;
-      patch(m+.46,10.82+.818*Math.cos(i),i<22 ? 6.12+2.01*Math.sin(i*3.63) : 5.15,
+      // The taller evergreens stand on the road side of the
+      // gravel edge. Leave the backs of the tankers visible.
+      const offset=m>66 ? 8.67+.27*Math.cos(i) : 10.82+.818*Math.cos(i);
+      patch(m+.46,offset,i<22 ? 6.12+2.01*Math.sin(i*3.63) : 5.15,
         fir ? 1.96 : 2.77,fir ? 0 : 1,i*41+19);
     }
     if(i<20){
@@ -74,16 +80,16 @@ export function shopGrounds(side:ShopLane,roads:readonly Road[],walls:readonly B
   for(let i=0;i<=6;i++){
     const u=17.57+i*2.94;
     stripe(u,14.21,u+2.42,9.3,.112,'white');
-    if(i<2 || i===6)continue;
+    if(i!==0)continue;
     const [e,n]=at(u+2.68,11.755);
-    const heading=i===4 ? angle+Math.PI : angle;
+    const heading=angle+Math.PI;
     if(!clearStall(walls,e,n,heading) || !openSite(roads,[],e,n,heading,3.05,1.28))continue;
-    bays.push({x:e-village[0],z:village[1]-n,heading,colour:[0x424647,0x303a47,0xe3dfdc,0x626b73][i-2],
-      type:i===4 || i===2 ? 1 : 0});
+    bays.push({x:e-village[0],z:village[1]-n,heading,colour:0xe8e8e5,type:0});
   }
   if(bays.length)rows.push(bays);
   for(let j=0;j<5;j++){
     const v=-6.55+3.04*j;
     stripe(16.86,v,16.86,v+1.91,.21,'yellow');
   }
+  return partsDisplay(frame,roads,walls,village,solids);
 }

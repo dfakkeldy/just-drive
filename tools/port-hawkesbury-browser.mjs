@@ -52,6 +52,19 @@ for(const url of urls){
    // Let the finest land and the trees settle round the new place.
    for(let i=0;i<120;i++){await sleep(500);if(await page.read(`document.title.startsWith('settled')`))break;}
    await sleep(2500);
+   if(!before && (pose.name==='garage-west' || pose.name==='building-centre')) {
+    const yard=await page.read(`(()=>{
+     const h=mmm.hawkesbury,g=h.yardVehicles,c=h.clusters.get('east'),m=c.vehicles;
+     return {near:c.near.split(' ').includes('yard'),triangles:g.attributes.position.count/3,
+       drawn:m.visible?(m.geometry.attributes.position?.count||0)/3:0,shadow:m.castShadow&&m.receiveShadow};
+    })()`);
+    const near=pose.name==='building-centre';
+    assert.equal(yard.near,near,'only draw the yard in reach of Paint Street');
+    assert.equal(yard.shadow,near);
+    assert.ok(yard.triangles>3000 && yard.triangles<=(level==='low'?3500:9300),'parked truck budget');
+    if(near)assert.ok(yard.drawn>=yard.triangles);
+    else assert.equal(yard.drawn,0);
+   }
    if(!before && pose.name==='building-centre') {
     const yard=await page.read(`(()=>{const h=mmm.hawkesbury;
       return {trailers:h.site.stock?.filter(b=>b.kind==='trailer').length,faces:h.facings.has(119),blocks:h.centreWalls?.length};})()`);
@@ -118,6 +131,32 @@ for(const url of urls){
     finally{Object.assign(v,saved);}return tested;})()`);
    assert.ok(contacts>=15,`contacts ${contacts}`);
    console.log(name,JSON.stringify({...state,contacts}));
+   // Cold view on Sydney with the vehicle still down by Granville.
+   // This exposed an empty shop wall and grass across the paved lot.
+   const fixed=new URL(url);
+   fixed.searchParams.set('at','628196,5052170,27');
+   fixed.searchParams.set('cam','628645,5052463,2.5,156,-3,76');
+   fixed.searchParams.set('camground','1');
+   await page.navigate(fixed.href);
+   const view=await page.read(`(()=>{
+    const {terrain,camera,hawkesbury}=mmm;
+    const p=terrain.paved,eye=camera.position,centre=p.uniforms.pavedCar.value;
+    const [e,n]=terrain.manifest.village;
+    return [hawkesbury.built.has('plaza'),!hawkesbury.waitingForView(eye),
+      Math.hypot(eye.x-p.car.x,eye.z-p.car.z)>480,Math.hypot(eye.x-centre.x,eye.z-centre.y)<.05,
+      p.lotClassAt(628657-e,n-5052448)];
+   })()`);
+   assert.deepEqual(view,[true,true,true,true,1],level+' fixed camera keeps the lot and shop together');
+   fixed.searchParams.set('at','628657,5052448,27');
+   fixed.searchParams.set('cam','629880,5052955,2.5,62,-3,76');
+   await page.navigate(fixed.href);
+   const contact=await page.read(`(()=>{
+    const {terrain,camera,vehicle}=mmm;
+    const p=terrain.paved,eye=camera.position,centre=p.uniforms.pavedCar.value;
+    return [Math.hypot(eye.x-vehicle.x,eye.z-vehicle.z)>1200,Math.hypot(eye.x-centre.x,eye.z-centre.y)<.05,
+      p.lotClassAt(vehicle.x,vehicle.z),!!terrain.surfaceAt(vehicle.x,vehicle.z)?.lotAsphalt];
+   })()`);
+   assert.deepEqual(contact,[true,true,1,true],level+' parked car keeps asphalt contact outside the camera texture');
   }
   assert.deepEqual(page.errors,[]);
  } finally {await page.close();}

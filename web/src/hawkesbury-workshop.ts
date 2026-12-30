@@ -75,8 +75,10 @@ export function partsFronts(list:readonly Building[],parts:ReturnType<typeof par
   lettering('NAPA',1.71,.444,.067,ps=>{
     f.strokes.push([true,1,ps.map(([x,y])=>[3.71-x,3.053+y]),'#22488a',.174]);
   });
-  panel(-.287,4.49,3.011,3.632,gold,.078);
-  panel(-1.52,1.955,3.052,3.591,white,.119);
+  panel(-.287,4.49,3.011,3.632,blue,.078);
+  lettering('AUTO PARTS',4.196,.419,.067,ps=>{
+    f.strokes.push([true,1,ps.map(([x,y])=>[.287-x,3.107+y]),gold,.148]);
+  });
   for(const s of [-1,1] as const){
     const h=houseElevation(shop,s,false,low,exag);
     h.box(0,shop.length+.54,.247,.34,2.68,2.808,white);

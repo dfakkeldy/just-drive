@@ -1,4 +1,6 @@
 import { plazaParking } from './hawkesbury-lotrows';
+import type { PartsDisplay } from './hawkesbury-motorvan';
+import type { Fleet } from './hawkesbury-haulage';
 import type { Stockyard } from './hawkesbury-stockyard';
 import { fitBuildingCentre } from './hawkesbury-building-centre';
 import type { Building } from './buildings';
@@ -850,6 +852,8 @@ export class PortHawkesburySite {
   park?: { resolveSolids(car: Pushable): void };
   bays: Parked[][] = [];
   stock?: Stockyard;
+  fleet?: Fleet;
+  partsDisplay?: PartsDisplay;
   play?: { resolveSolids(car:Pushable):void };
   waterfront: ReturnType<typeof waterfrontHouses> = [];
   court?: ReturnType<typeof apartmentCourt>;

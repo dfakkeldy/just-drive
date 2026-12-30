@@ -121,6 +121,8 @@ export class Paved {
   private readonly edits: ReturnType<typeof lotEdits>;
   private readonly local = new Map<string, Uint8Array>();
   private readonly entries=new Map<string,Entry>();
+  private contactI=Infinity;
+  private contactJ=Infinity;
   private left=NaN;private top=NaN;private active=0;private waiting=0;
   private readonly vx:number;private readonly vy:number;
   constructor(private readonly index:Index,private readonly base:string,village:readonly [number,number],private readonly now:()=>number=()=>performance.now(),lots: readonly LotPaint[] = []) {
@@ -180,7 +182,16 @@ export class Paved {
     }
     const i = Math.floor((x + this.vx - this.index.origin[0]) / SIZE);
     const j = Math.floor((this.index.origin[1] - this.vy + z) / SIZE);
-    return this.names.has(`${i}_${j}.r8`) ? -1 : 0;
+    const name=`${i}_${j}.r8`;
+    // A free view may be in another part of town. Vehicle contact
+    // still reads the corrected cell at the parked car's tyres.
+    const tile=this.entries.get(name)?.data;
+    if(tile){
+      const col=Math.floor((x+this.vx-this.index.origin[0])/this.index.resolution)-i*SIDE;
+      const row=Math.floor((this.index.origin[1]-this.vy + z)/this.index.resolution)-j*SIDE;
+      return tile[row*SIDE+col];
+    }
+    return this.names.has(name) ? -1 : 0;
   }
   /** World-space origin and cell size (metres) of the lot grid, available before and after update(). */
   lotGrid(): { ox: number; oz: number; step: number } {
@@ -194,24 +205,45 @@ export class Paved {
   private countWaiting():void {
     this.waiting=0;for(const e of this.entries.values())if(!e.data&&!e.failed)this.waiting++;
   }
-  /** Called each frame, but allocates/queues only after crossing a 256 m cell. */
-  update(x:number,z:number):void {
+  private visible(i:number,j:number) {
+    return i>=this.left && i<this.left+ACROSS && j>=this.top && j<this.top+ACROSS;
+  }
+  private tile(i:number,j:number) {
+    const name=`${i}_${j}.r8`;
+    if(!this.names.has(name) && !this.local.has(name))return;
+    let e=this.entries.get(name);
+    if(!e){
+      e={i,j,name,data:this.local.get(name)??null,loading:false,failed:false,attempts:0,retryAt:0};
+      this.entries.set(name,e);
+    }
+    return e;
+  }
+  /** Rebuild only when either window crosses a 256 m boundary. */
+  update(x:number,z:number,keepContact=false):void {
     this.carPosition.set(x,z);
     if(this.nextRetry<=this.now()){this.nextRetry=Infinity;this.pump();}
     const left=Math.floor((x+this.vx-this.index.origin[0])/SIZE)-RADIUS;
     const top=Math.floor((this.index.origin[1]-this.vy+z)/SIZE)-RADIUS;
-    if(left===this.left&&top===this.top)return;
+    const car=keepContact ? this.car : null;
+    const ci=car ? Math.floor((car.x+this.vx-this.index.origin[0])/SIZE) : Infinity;
+    const cj=car ? Math.floor((this.index.origin[1]-this.vy+car.z)/SIZE) : Infinity;
+    if(left===this.left && top===this.top && ci===this.contactI && cj===this.contactJ)return;
+    this.contactI=ci;
+    this.contactJ=cj;
     this.left=left;this.top=top;
     this.rect.set(this.index.origin[0]+left*SIZE-this.vx,this.vy-this.index.origin[1]+top*SIZE,SIZE*ACROSS,SIZE*ACROSS);
     this.pixels.fill(0);
     this.pendingTiles.fill(0);
     this.pickStalls(x,z);
-    for(const [key,e] of this.entries)if(e.i<left||e.i>=left+ACROSS||e.j<top||e.j>=top+ACROSS)this.entries.delete(key);
+    for(const [key,e] of this.entries){
+      if(!this.visible(e.i,e.j) && (Math.abs(e.i-ci)>1 || Math.abs(e.j-cj)>1))this.entries.delete(key);
+    }
+    // The car can straddle a tile corner. Keep its tile and neighbours
+    // on the CPU, including for a cold start far from the camera.
+    if(car)for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)this.tile(ci+i,cj+j);
     for(let j=top;j<top+ACROSS;j++)for(let i=left;i<left+ACROSS;i++){
-      const name=`${i}_${j}.r8`;
-      if(!this.names.has(name) && !this.local.has(name))continue;
-      let e=this.entries.get(name);
-      if(!e){e={i,j,name,data:this.local.get(name)??null,loading:false,failed:false,attempts:0,retryAt:0};this.entries.set(name,e);}
+      const e=this.tile(i,j);
+      if(!e)continue;
       if(e.data)this.copy(e);
       else this.pendingTiles[(j-top)*ACROSS+(i-left)]=1;
     }
@@ -257,7 +289,9 @@ export class Paved {
       e.loading=true;this.active++;this.countWaiting();
       void readFile(this.base,`paved/${e.name}`).then(blob=>blob.arrayBuffer()).then(buffer=>{
         if(this.entries.get(e.name)!==e)return;
-        e.data=this.correct(classTile(buffer),e.name);this.copy(e);
+        e.data=this.correct(classTile(buffer),e.name);
+        if(!this.visible(e.i,e.j))return;
+        this.copy(e);
         this.pendingTiles[(e.j-this.top)*ACROSS+(e.i-this.left)]=0;
         this.texture.needsUpdate=true;
       }).catch(error=>{if(this.entries.get(e.name)!==e)return;e.failed=true;e.loading=false;e.attempts++;e.retryAt=this.now()+Math.min(30000,1000*2**(e.attempts-1));this.nextRetry=Math.min(this.nextRetry,e.retryAt);console.warn('Paved tile unavailable; will retry',e.name,error);}).finally(()=>{this.active--;this.countWaiting();this.pump();});

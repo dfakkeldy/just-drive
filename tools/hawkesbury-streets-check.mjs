@@ -1,5 +1,11 @@
+import { bakeParked } from '../web/src/parked.ts';
+import { ensureSnowHeight } from '../web/src/weather-surfaces.ts';
+import { sydneyApron, westSydneyMatch } from '../web/src/hawkesbury-sydneywest.ts';
+import { drawPartsDisplay } from '../web/src/hawkesbury-motorvan.ts';
+import { pushOut } from '../web/src/parked.ts';
 import { gardenTrees } from '../web/src/hawkesbury-gardens.ts';
 import { openSite } from '../web/src/hawkesbury-court-roads.ts';
+import { drawFleet,haulageYard } from '../web/src/hawkesbury-haulage.ts';
 import { schoolParking } from '../web/src/hawkesbury-dropoff.ts';
 import { busWalk } from '../web/src/hawkesbury-buswalk.ts';
 import { schoolDrive } from '../web/src/hawkesbury-tamarac.ts';
@@ -1148,20 +1154,217 @@ function checkPlantingEdges(){
 }
 checkPlantingEdges();
 
+function checkMotorWindows(faces,village,low){
+  const garage=faces.find(b=>b.id===28);
+  assert.equal(garage.eave,4.49);
+  assert.equal(garage.ridge,7.09);
+  for(const scale of [1,1.5,3]){
+    const k=new Kit(low,village,()=>assert.fail('shop front uses the wall floor'),true,low);
+    const ids=[];
+    assert.equal(paintFronts(k,[garage],scale,0,b=>ids.push(b.id)),1);
+    assert.deepEqual(ids,[28]);
+    const batch=k.parts.get(null),g=mergeGeometries(batch);
+    const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true}));
+    const pos=g.getAttribute('position'),tint=g.getAttribute('color');
+    const triangle=g.getIndex()?.count/3 || pos.count/3;
+    assert.ok(triangle<(low ? 205 : 330));
+    const az=garage.axisDeg*Math.PI/180,c=Math.cos(az),s=Math.sin(az);
+    const base=garage.floorGround*scale;
+    const clearance=roofHeights([garage],village,scale,0);
+    for(let i=0;i<pos.count;i++){
+      const e=pos.getX(i)+village[0]-garage.x,n=village[1]-pos.getZ(i)-garage.y;
+      const offset=Math.abs(e*c-n*s),dist=e*s+n*c;
+      const roof=garage.ridge-(garage.ridge-garage.eave)*offset/(garage.width/2);
+      assert.ok(offset<garage.width/2+.01 && Math.abs(dist-garage.length/2)<1,'stay inside the front wall and canopy');
+      assert.ok(clearance(pos.getX(i),pos.getZ(i))>=pos.getY(i),'the canopy stays under the drone roof');
+      assert.ok(pos.getY(i)<base+roof+.005,'all the lettering fits under the gable');
+    }
+    const ray=new THREE.Raycaster();
+    function colour(u,y){
+      const [e,n]=yardPoint({e:garage.x,n:garage.y,az:garage.axisDeg},garage.length/2+1.81,-u);
+      ray.set(new THREE.Vector3(e-village[0],base+y,village[1]-n),new THREE.Vector3(-s,0,c));
+      const first=ray.intersectObject(mesh,false)[0];
+      assert.ok(first,'front panel at '+[u,y]);
+      return new THREE.Color().fromBufferAttribute(tint,first.face.a).getHex();
+    }
+    for(const x of [-5.44,-.58,3.11,3.99,4.64])assert.equal(colour(x,1.17),0x46555d);
+    assert.equal(colour(-3.26,.67),0xe5e3d9);
+    assert.equal(colour(.5,1.47),0xab373a);
+    assert.equal(colour(1.36,4.28),0x37364b);
+    assert.equal(colour(-2.408,4.73),0xe5e3d9,'white stroke above the canopy');
+    for(const item of batch)item.dispose();
+    g.dispose();mesh.material.dispose();
+  }
+}
+
+function checkHaulage(roads,faces,village,origin,low,kit){
+  const create=(list=roads,blocks=faces)=>{
+    const lots=[],bars=[],bays=[],lights=[],lawn=[];
+    const fleet=haulageYard(list,blocks,village,lots,bays,bars,lights,(e,n)=>lawn.push([e,n]));
+    return {lots,bars,bays,lights,lawn,fleet};
+  };
+  const {lots,bars,bays,lights,lawn,fleet}=create();
+  assert.equal(fleet.length,8);
+  assert.equal(fleet,kit.fleet);
+  // Nine parked vehicles share the existing east vehicle mesh. There
+  // is only one copy of each body, and the shop sign stays on the wall.
+  for(const winter of [true,false]){
+    const site=new PortHawkesburySite(village);
+    site.fleet=fleet;
+    site.streetWalls=kit.walls;
+    site.partsDisplay=kit.partsDisplay;
+    assert.ok(site.partsDisplay?.sign);
+    const terrain={exag:1,seaLevel:0,uniforms:winter?{winterCover:{value:.63}}:{}};
+    const town=new PortHawkesbury(site,terrain,low,[],[],[]);
+    const cluster=town.clusters.get('east'),mesh=cluster.vehicles;
+    const yard=town.yardVehicles,count=yard.attributes.position.count;
+    assert.ok(count/3>3000 && count/3<=(low?3500:9300));
+    assert.equal(town.wallTriangles,76,'the fixed shop sign');
+    assert.equal(town.triangles,town.wallTriangles);
+    const b=yard.boundingSphere,{x,z}=b.center;
+    const reach=b.radius+(low?350:600);
+    const show=d=>town.showNear('east',{x:x+d,z});
+    const triangleCount=()=>mesh.geometry.attributes.position?.count??0;
+    const before=town.solids.length;
+    const van=site.partsDisplay.van;
+    const checkContacts=()=>{
+      assert.equal(site.streetWalls,kit.walls);
+      for(const [e,n] of [[fleet[0][1],fleet[0][2]],[van.e,van.n]]){
+        const x=e-village[0],z=village[1]-n;
+        const wall=site.streetWalls.find(p=>Math.hypot(x-p.x,z-p.z)<.02);
+        assert.ok(wall);
+        const body={x:x+.21*Math.cos(wall.heading),z:z+.21*Math.sin(wall.heading),
+          heading:wall.heading,speed:0,vx:0,vz:0};
+        const clear={...body};
+        site.streetWalls=kit.walls.filter(p=>p!==wall);
+        town.resolveSolids(clear);
+        site.streetWalls=kit.walls;
+        assert.deepEqual(clear,body,'no neighbouring body at the test position');
+        town.resolveSolids(body);
+        assert.ok(Math.hypot(body.x-clear.x,body.z-clear.z)>.6,'solid at the truck and van');
+      }
+    };
+    show(0);
+    checkContacts();
+    assert.ok(mesh.visible && mesh.castShadow && mesh.receiveShadow);
+    assert.equal(triangleCount(),count);
+    assert.equal(mesh.geometry.hasAttribute('snowHeight'),winter);
+    assert.deepEqual(mesh.geometry.attributes.position.array,yard.attributes.position.array);
+    const first=mesh.geometry;
+    let retired=0;first.addEventListener('dispose',()=>retired++);
+    show(reach+38);
+    assert.equal(mesh.geometry,first,'no rebuild when hovering near the limit');
+    show(reach+55);
+    checkContacts();
+    assert.equal(retired,1);
+    assert.ok(!mesh.visible && !mesh.castShadow && !mesh.receiveShadow);
+    show(reach+4);
+    assert.ok(!mesh.visible);
+    show(reach-1);
+    checkContacts();
+    assert.equal(triangleCount(),count);
+    if(low){
+      const car=bakeParked([{x:x+2,z,heading:0,type:0,colour:0x191a1b}],()=>2);
+      if(winter)ensureSnowHeight(car);
+      town.boxes.set('eastNorth',[x-2,z-2,x+2,z+2]);
+      town.built.set('eastNorth',{vehicles:car});
+      show(0);
+      assert.equal(triangleCount(),count+car.attributes.position.count,'parked cars and trucks share the draw');
+      car.dispose();
+    }
+    assert.equal(town.solids.length,before,'changing the view does not duplicate contacts');
+    yard.dispose();
+    town.group.traverse(o=>o.geometry?.dispose());
+  }
+
+  assert.deepEqual(fleet.slice(0,3).map(q=>q[0]),['silver','lime','white']);
+  assert.equal(bars.length,fleet.length);
+  assert.equal(lights.length,1);
+  assert.equal(bays.flat().length,1);
+  assert.ok(lawn.every(q=>kit.lawnAt(...q)));
+  const paving=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
+    side:128,tiles:[]},'',village,()=>0,lots);
+  const rings=[];
+  for(const [i,[kind,e,n,az,length,,wheels]] of fleet.entries()){
+    const m={e,n,az};
+    const s=Math.sin(az*Math.PI/180),c=Math.cos(az*Math.PI/180);
+    const contact=bars[i];
+    assert.deepEqual(contact,{x:e-village[0],z:village[1]-n,heading:az*Math.PI/180,half:length/2,halfWidth:1.29});
+    assert.ok(kit.walls.some(p=>p.x===contact.x && p.z===contact.z && p.heading===contact.heading));
+    const ring=bounds({x:e,y:n,axisDeg:az,length,width:contact.halfWidth*2});
+    assert.ok(!rings.some(q=>overlap(q,ring)),'leave a gap between the trucks');
+    rings.push(ring);
+    const gap=(x,z,r)=>{
+      const dx=x-contact.x,dz=z-contact.z;
+      return Math.hypot(Math.max(0,Math.abs(dx*s-dz*c)-contact.half),Math.max(0,Math.abs(dx*c+dz*s)-contact.halfWidth))>r;
+    };
+    for(const p of kit.planting)assert.ok(gap(p.x,p.z,p.radius+.09));
+    for(const p of kit.lamps)assert.ok(gap(p.east-village[0],village[1]-p.north,.35));
+    for(const p of kit.bays.flat())assert.ok(gap(p.x,p.z,2.81));
+    const axles=[length/2-1.54,1.38-length/2,2.82-length/2];
+    assert.equal(wheels.length,kind==='short'?2:3);
+    for(const [j] of wheels.entries())for(const z of [-.99,.99]){
+      const [x,y]=yardPoint(m,axles[j],z);
+      const u=Math.floor((x-origin[0])/2),v=Math.floor((origin[1]-y)/2);
+      const tile=paving.local.get(Math.floor(u/128)+'_'+Math.floor(v/128)+'.r8');
+      assert.equal(tile?.[v%128*128+u%128],2,'each tyre sits on the gravel apron');
+    }
+    for(const scale of [1,1.5,3]){
+      const sea=-.2,detail=new Kit(low,village,()=>0,true,low);
+      drawFleet(detail,[fleet[i]],scale,sea);
+      const taps=wheels.map(()=>[Infinity,Infinity]);
+      for(const mesh of detail.parts.get(null)){
+        const p=mesh.attributes.position;
+        assert.equal(mesh.attributes.snowHeight.count,p.count);
+        for(let k=0;k<p.count;k++){
+          const dx=p.getX(k)-contact.x,dz=p.getZ(k)-contact.z;
+          const x=dx*s-dz*c,z=dx*c+dz*s;
+          assert.ok(Math.abs(x)<=contact.half+.12 && Math.abs(z)<=contact.halfWidth+.035,'body within parking space');
+          for(let j=0;j<taps.length;j++)if(Math.abs(x-axles[j])<.016 && Math.abs(Math.abs(z)-.99)<.28){
+            const side=z<0?0:1;
+            taps[j][side]=Math.min(taps[j][side],p.getY(k));
+          }
+        }
+        mesh.dispose();
+      }
+      for(const [j,ends] of taps.entries())for(const [k,y] of ends.entries()){
+        assert.ok(Math.abs(y-(sea+(wheels[j][k]-sea)*scale-.01))<.001,'tyre meets its own side of the axle');
+      }
+    }
+  }
+  paving.texture.dispose();
+  if(low)return;
+  const [,,n]=fleet[0],e=fleet[0][1];
+  const wall={...faces[0],x:e,y:n,width:2,length:2,id:90003};
+  const road={...roads[0],pts:[[e-3,n-3],[e+3,n+3]],id:90005,name:null};
+  const [x,y]=yardPoint({e:629263.33,n:5052324.84,az:38.66},45,32);
+  const edge={...wall,x,y};
+  const turn={...road,pts:[[x-2,y+1],[x+1,y+2]]};
+  for(const q of [create(roads,faces.concat(wall)),create(roads.concat(road)),
+      create(roads,faces.concat(edge)),create(roads.concat(turn)),create(roads,faces.map(p=>({...p}))),
+      create(roads,faces.filter(p=>p.id!==28))]){
+    assert.ok(!q.fleet && !q.lots.length && !q.bars.length && !q.lights.length && !q.bays.length && !q.lawn.length);
+  }
+  assert.ok(!townStreets(roads.filter(p=>p.id!==281),village,false,origin,faces).fleet);
+}
+
 function checkShopYard(roads,walls,village,origin,low,shop,store) {
   const measure=(source,list)=>{
     const lots=[],paint=[],rows=[],plants=[],mown=[];
-    const lamps=[];
+    const lamps=[],solids=[];
+    let parts;
     fitLaneways(source,new StreetField(village),[],[],[],lamps,undefined,side=>{
-      shopGrounds(side,source,list,village,origin,lots,paint,rows,plants,(e,n)=>mown.push([e,n]));
+      parts=shopGrounds(side,source,list,village,origin,lots,paint,rows,plants,(e,n)=>mown.push([e,n]),solids);
     });
-    return {lots,paint,rows,plants,mown,lamps};
+    return {lots,paint,rows,plants,mown,lamps,solids,parts};
   };
   const plan=measure(roads,walls);
   assert.equal(plan.lots.length,1);
   assert.equal(plan.plants.length,162);
   assert.equal(plan.rows.length,1);
-  assert.equal(plan.rows[0].length,4);
+  assert.equal(plan.rows[0].length,1);
+  assert.equal(plan.solids.length,4);
+  assert.ok(plan.parts?.sign);
   const size=points=>points.reduce((total,[x,y],i)=>{
     const [e,n]=points[(i+1)%points.length];
     return total+((x-shop.x)*(n-shop.y)-(e-shop.x)*(y-shop.y))/2;
@@ -1174,7 +1377,71 @@ function checkShopYard(roads,walls,village,origin,low,shop,store) {
   const kit=townStreets(roads,village,low,origin,walls);
   assert.deepEqual(kit.surfaces.filter(s=>s.street==='Auto parts stalls'),plan.paint);
   assert.deepEqual(kit.bays.at(-1),plan.rows[0]);
+  checkHaulage(roads,walls,village,origin,low,kit);
+  checkMotorWindows(walls,village,low);
+  assert.deepEqual(kit.partsDisplay,plan.parts);
+  const {van,sign}=plan.parts;
+  const [body,board,...posts]=plan.solids;
+  const frame={e:shop.x,n:shop.y,az:shop.axisDeg};
+  const [e,n]=yardPoint(frame,23.19,11.755),[se,sn]=yardPoint(frame,32.85,16.78);
+  assert.ok(Math.hypot(van.e-e,van.n-n)<.001,'second stall beside the white car');
+  assert.ok(Math.hypot(sign.e-se,sign.n-sn)<.001 && Math.abs(sign.az-34.31)<.01);
+  assert.ok(Math.hypot(board.x+village[0]-sign.e,village[1]-board.z-sign.n)<.001);
+  const nose=Math.max(...CAR_SPEC.envelope.circles)+CAR_SPEC.envelope.radius;
+  for(const direction of [-1,1]){
+    const heading=sign.az*Math.PI/180+direction*Math.PI/2;
+    const x=Math.sin(heading),z=-Math.cos(heading);
+    const drive={x:board.x-x*nose,z:board.z-z*nose,vx:x*3,vz:z*3,heading,speed:3,spec:CAR_SPEC};
+    assert.equal(pushOut({...drive},posts,true),0,'a centred car clears both posts');
+    assert.ok(pushOut(drive,plan.solids,true)>2.99 && Math.abs(drive.speed)<.001,
+      'stop a car before its roof enters the low board');
+  }
+  assert.ok(plan.solids.every(s=>kit.walls.some(p=>p.x===s.x && p.z===s.z)));
+  assert.ok(Math.abs(body.half-2.881)<.001 && Math.abs(body.halfWidth-1.056)<.001);
+  for(const [i,dir] of [-1,1].entries()){
+    const [x,y]=yardPoint(sign,dir*1.178,0);
+    assert.ok(Math.hypot(posts[i].x+village[0]-x,village[1]-posts[i].z-y)<.001);
+    for(const light of plan.lamps)assert.ok(Math.hypot(light.east-x,light.north-y)>.46);
+  }
+  for(const scale of [1,1.5,3]){
+    const k=new Kit(low,village,()=>assert.fail('use surveyed floor'),true,low);
+    drawPartsDisplay(k,plan.parts,scale,0);
+    let triangles=0;
+    const axles=[[-1.8,43.035,42.993],[1.84,42.990,42.945]],bottom=[Infinity,Infinity,Infinity,Infinity];
+    const sn=Math.sin(body.heading),cs=Math.cos(body.heading);
+    for(const g of k.parts.get(null)){
+      const pos=g.attributes.position;
+      triangles+=pos.count/3;
+      assert.equal(pos.count,g.attributes.snowHeight.count);
+      for(let i=0;i<pos.count;i++){
+        const dx=pos.getX(i)-body.x,dz=pos.getZ(i)-body.z;
+        const x=dx*sn-dz*cs,z=dx*cs+dz*sn;
+        if(Math.hypot(dx,dz)>5){
+          assert.ok(Math.hypot(pos.getX(i)-sign.e+village[0],pos.getZ(i)+sign.n-village[1])<1.36,'keep the sign together');
+          continue;
+        }
+        assert.ok(Math.abs(x)<=body.half+.02 && Math.abs(z)<body.halfWidth+.036);
+        for(const [j,[axle]] of axles.entries())if(Math.abs(axle-x)<.02 && Math.abs(Math.abs(z)-.91)<.17){
+          const slot=2*j+(z>0?1:0);
+          bottom[slot]=Math.min(bottom[slot],pos.getY(i));
+        }
+      }
+      g.dispose();
+    }
+    assert.ok(triangles<(low?485:720));
+    for(const [i,h] of [43.035,42.993,42.990,42.945].entries())assert.ok(Math.abs(bottom[i]-h*scale+.009)<.001);
+  }
   const bay=plan.lots[0].ring;
+  const car=plan.rows[0][0];
+  assert.equal(car.type,0);
+  assert.equal(car.colour,0xe8e8e5);
+  assert.ok(Math.cos(car.heading-body.heading)>.9999);
+  const left=yardPoint({e:shop.x,n:shop.y,az:shop.axisDeg},20.25,11.755);
+  assert.ok(Math.hypot(car.x+village[0]-left[0],village[1]-car.z-left[1])<.001,'the white car is nearest the container');
+  const separation=Math.abs((body.x-car.x)*Math.cos(car.heading)+(body.z-car.z)*Math.sin(car.heading));
+  assert.ok(separation>body.halfWidth+parkedSolid(car).halfWidth+.46);
+  for(const u of [-body.half,body.half])for(const z of [-body.halfWidth,body.halfWidth])
+    assert.ok(inCemetery(yardPoint(van,u,z),bay.concat([bay[0]])),'van inside the second space');
   const paved=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
     side:128,tiles:[]},'',village,()=>0,plan.lots);
   for(const strip of plan.paint)for(const [j,pt] of strip.points.entries()){
@@ -1194,16 +1461,14 @@ function checkShopYard(roads,walls,village,origin,low,shop,store) {
       assert.ok(Math.hypot(tree.x+village[0]-l.east,village[1]-tree.z-l.north)>tree.radius+.36);
     }
   }
-  for(const [i,p] of plan.rows[0].entries()){
+  for(const p of plan.rows[0]){
     const {heading,x,z}=p;
     const a=Math.sin(heading),b=Math.cos(heading);
     for(const s of [-1,1])for(const t of [-1,1]){
       const point=[x+village[0]+s*a*2.35+t*b*.95,village[1]-z+s*b*2.35-t*a*.95];
       assert.ok(inCemetery(point,bay.concat([bay[0]])),'corners inside the asphalt');
     }
-    for(const other of plan.rows[0].slice(0,i)){
-      assert.ok(Math.abs((other.x-x)*b+(other.z-z)*a)>2.45,'leave room to open a door');
-    }
+    assert.ok(Math.abs((body.x-x)*b+(body.z-z)*a)>2.45,'leave room to open a door');
   }
   if(low)return;
   const changed=roads.map(r=>r.id===281?{...r,pts:r.pts.slice().reverse()}:r);
@@ -1214,7 +1479,7 @@ function checkShopYard(roads,walls,village,origin,low,shop,store) {
   const blocked={...shop,x,y,id:8080,length:3,width:3};
   for(const next of [walls.filter(p=>p!==store),walls.filter(p=>p!==shop),walls.concat(store),walls.concat(blocked)]){
     const q=measure(roads,next);
-    assert.ok(!q.rows.length && !q.lots.length && !q.paint.length,'no lot without both pieces or on another building');
+    assert.ok(!q.parts && !q.solids.length && !q.rows.length && !q.lots.length && !q.paint.length,'no lot without both pieces or on another building');
   }
 }
 
@@ -1521,6 +1786,8 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
       assert.equal(wall.panels.filter(p=>p[6]===null).length,3,'two windows and the entrance');
       assert.ok(wall.panels.filter(p=>p[6]===null).every(p=>p[0] && p[1]===1),'the side is blind');
       assert.ok(wall.strokes.length>10 && fronts.get(store).panels.length>=20);
+      assert.ok(wall.strokes.some(([end,side,ps,colour])=>end && side===1 && colour==='#ecb542' &&
+        inCemetery([2.306,3.3165],ps.concat([ps[0]]))),'gold parts lettering above the shop');
       const pos=(a,b)=>yardPoint({e:shop.x,n:shop.y,az:shop.axisDeg},a,b);
       const roof=roofHeights(site.trades.porchRoofs,village,scale,0);
       const [e,n]=pos(9.02,12.11);
@@ -2875,7 +3142,13 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const connections = aimDrops(props.serviceDrops).map(d=>site.fitDrop(d,roofs));
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
-  assert.equal(routed.size,54);
+  assert.equal(routed.size,61);
+  for(const [id,road,n] of [[1124,241,3],[1131,241,2],[1136,49,31],[1106,259,8],
+      [1126,259,3],[1086,5,8.5],[1087,5,8.5],[1089,5,8.5]]){
+    const d=routed.get(id);
+    assert.deepEqual([d?.road,d?.n],[road,n],'clear the next roof on the lower approaches '+id);
+    assert.ok(supports.some(p=>p.road===road && p.n===n));
+  }
   assert.equal(routed.get(568).road,9);
   assert.equal(routed.get(568).n,1);
   assert.ok(Math.abs(routed.get(568).height-3.39)<.001,'below the fascia on the bend');
@@ -3283,7 +3556,7 @@ for (const low of [true, false]) {
 
 // Apply the installed road bytes in the same order as the tile builder, then
 // use the game's bilinear tyre query. Raw geometry alone misses old pavement.
-async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[field]) {
+async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[field],survey) {
   const {origin,village,roads:{encoding:enc}}=manifest;
   const [e,n]=village, dx=e-origin[0],dz=origin[1]-n;
   const spacing=2**(8-level),size=256*spacing,blank=new Float32Array(257*257);
@@ -3318,6 +3591,7 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
     assert.ok(surface.kind===2 || (onReeves && surface.kind===1),'paved street sample at '+[east,north]);
     return surface.halfWidth-surface.roadDist;
   }
+  if(survey)return survey(clearance);
   for(const {pts,halfWidth,name} of roads) {
     const lane=tourLaneOffset(halfWidth,CAR_SPEC.halfWidth),track=CAR_SPEC.track/2;
     for(let j=1;j<pts.length;j++) {
@@ -3467,6 +3741,77 @@ function checkWilson(kit,data,village,low,origin) {
   }
 }
 
+async function checkSydneyApproach(kit,data,load,village,low,origin){
+  const roads=data.roads,raw=[259,241].map(id=>roads.find(r=>r.id===id));
+  const start=sydneyCorner(roads,village).updated;
+  const pair=[start,raw[1]],drawn=raw.slice(),saved=structuredClone(raw);
+  kit.applyToRoads(drawn);
+  assert.deepEqual(raw,saved);
+  assert.ok(kit.recreation,'lower Reynolds is separate from the street at the diamond');
+  const stripes=kit.surfaces.filter(p=>p.street==='Sydney Road' && p.lift===.029);
+  assert.equal(stripes.length,low?42:84);
+  assert.equal(kit.signs.filter(s=>s.road==='Sydney Road' && s.kind==='crosswalk').length,8);
+  assert.ok(westSydneyMatch(drawn),'recognize the same two roads on a second pass');
+  const flipped=pair.map(r=>({...r,pts:[...r.pts].reverse()}));
+  const back=flipped.slice();
+  townStreets(flipped,village,low,origin).applyToRoads(back);
+  const track=CAR_SPEC.track/2,level=low?7:8;
+  await checkCourtPavement('data/baked/areas/pointtupper',load('manifest'),kit.streetFinish,
+    drawn,null,level,kit.sites,clearance=>{
+      // The old three-metre shoulder can survive under the narrowed
+      // edge. Exercise both shoulders independently of the tour line.
+      assert.ok(clearance(628610.6,5052422.4)>.44);
+      assert.ok(clearance(628615.1,5052427.7)>.52);
+      assert.ok(clearance(628353.6,5052248.4)>.57);
+      assert.ok(clearance(628347.1,5052233.7)>.53);
+      assert.ok(clearance(628674.852,5052488.978,true)>.18);
+      for(const [i,{name,pts,halfWidth,throughLanes:lanes}] of drawn.entries()){
+        assert.deepEqual(pts,pair[i].pts);
+        assert.equal(halfWidth,3);
+        assert.ok(lanes.length>20 && lanes.every(([s],j)=>!j || s>lanes[j-1][0]));
+        const length=lanes.at(-1)[0];
+        let start=0;
+        for(let j=1;j<pts.length;j++){
+          const [x,y]=pts[j-1],u=pts[j][0]-x,v=pts[j][1]-y,len=Math.hypot(u,v);
+          for(let k=0;k<=32;k++){
+            const m=start+len*k/32,f=laneAt(lanes,m,false),r=laneAt(lanes,m,true);
+            assert.ok(Math.abs(f-laneAt(back[i].throughLanes,length-m,true))<.0001);
+            assert.ok(Math.abs(r-laneAt(back[i].throughLanes,length-m,false))<.0001);
+            for(const d of [0,f-track,f+track,-r-track,-r+track]){
+              const x0=x+u*k/32+v*d/len,y0=y+v*k/32-u*d/len;
+              assert.ok(clearance(x0,y0,i===0 && m>641)>.38,name+' wheel at '+m+' on level '+level);
+            }
+          }
+          start+=len;
+        }
+        assert.equal(start,length);
+      }
+    });
+  if(!low)return;
+  for(const [i,road] of pair.entries()){
+    const pts=structuredClone(road.pts);
+    pts[pts.length-3][0]+=.12;
+    for(const patch of [{pts},{halfWidth:3.1},{bridge:true},{railway:true},{tags:{railway:'rail'}},
+        {openRange:[1,7]},{taper:[3,4]},{washboard:true},{kind:3},{pavement:'worn'},{tourRoute:false},
+        {throughLanes:[[0,1.5,1.5]]},{turnLanes:[[0,1.5,1.5]]},{sideJunctions:[]}]){
+      const changed=pair.slice();changed[i]={...road,...patch};
+      assert.equal(westSydneyMatch(changed),undefined,'changed survey '+JSON.stringify(Object.keys(patch)));
+    }
+    assert.equal(westSydneyMatch([...pair,road]),undefined);
+    assert.equal(westSydneyMatch([...pair,{...road,name:null}]),undefined);
+  }
+  const main=roads.find(r=>r.id===1530),reverse={...main,pts:[...main.pts].reverse()};
+  const ramp=r=>sydneyApron([r],village);
+  const corner=f=>f.surface(628668-village[0],village[1]-5052494,0,level);
+  assert.ok(corner(ramp(main))?.plainPaint);
+  assert.deepEqual(corner(ramp(main)),corner(ramp(reverse)));
+  assert.equal(ramp(main).surface(628671-village[0],village[1]-5052501,0,level),null);
+  const pts=structuredClone(main.pts);pts[75][0]+=.06;
+  for(const patch of [{pts},{kind:2},{taper:[3,4]},{halfWidth:8},{bridge:true},{correction:undefined},
+      {pavement:'worn'},{openRange:[1,4]}])assert.equal(ramp({...main,...patch}),undefined);
+  assert.equal(sydneyApron([main,reverse],village),undefined);
+}
+
 async function checkPaintLine(kit,data,load,village,low,origin){
   const road=data.roads.find(r=>r.id===174),line=[road],raw=structuredClone(road);
   kit.applyToRoads(line);
@@ -3526,6 +3871,7 @@ async function checkPaintLine(kit,data,load,village,low,origin){
 async function checkUpperRoads(kit,data,load,village,low,origin) {
   checkWilson(kit,data,village,low,origin);
   await checkPaintLine(kit,data,load,village,low,origin);
+  await checkSydneyApproach(kit,data,load,village,low,origin);
   const accessIds=[386,758,356,676,281];
   const access=data.roads.filter(r=>accessIds.includes(r.id));
   assert.ok(access.length===5 && access.every(r=>r.kind===4 && r.halfWidth===1.5));

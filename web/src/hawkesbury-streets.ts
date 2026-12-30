@@ -1,3 +1,4 @@
+import { haulageYard } from './hawkesbury-haulage';
 import { schoolParking } from './hawkesbury-dropoff';
 import { busWalk,type SchoolLane } from './hawkesbury-buswalk';
 import { officeParking } from './hawkesbury-civiclot';
@@ -53,6 +54,7 @@ import { pierCrossing } from './hawkesbury-pier';
 import { supplyCourt } from './hawkesbury-court';
 import { sydneyStops } from './hawkesbury-harbour';
 import { reevesBend, sydneyPaths } from './hawkesbury-reeves-bend';
+import { westSydney, southReynolds, westSydneyLanes, westSydneyCrossings, sydneyApron, westSydneyMatch } from './hawkesbury-sydneywest';
 import { sydneyCorner, sydney } from './hawkesbury-sydney';
 import { eastEntrance } from './hawkesbury-entrances';
 
@@ -219,7 +221,13 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   }
   const active: { street: Street; pieces: Road[]; pts: Point[]; along: number[]; end: number }[] = [];
   const profiles = community ? [...streets, ...courts] : streets;
-  for (const street of hasSydney ? [...profiles, sydney] : profiles) {
+  const pair=hasSydney ? westSydneyMatch(roads) : undefined;
+  if(pair){
+    active.push(pair.match,pair.arm);
+    const ramp=sydneyApron(roads,village);
+    if(ramp)sites.push(ramp);
+  }
+  for (const street of hasSydney && !pair ? [...profiles, sydney] : profiles) {
     const match=matchedStreet(street,roads);
     if(match && (street.name==='Ryans Road' || street.name==='Bourinot Drive' || waterStreet.includes(street))){
       const [r]=match.pieces;
@@ -252,7 +260,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   }
   const overpasses = industrialOverpasses(roads,active,field,surfaces,lots,clearTree,lawnAt,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
-  const recreation = recreationGrounds(active, village, low, lots, surfaces, lamps);
+  // Only upper Reynolds borders the recreation grounds.
+  const recreation = recreationGrounds(active.filter(a=>a.street!==southReynolds), village, low, lots, surfaces, lamps);
   if (recreation) {
     sites.push(recreation.site);
     field.infield = recreation.infield;
@@ -339,7 +348,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       for (const p of pieces) {
         const to = from + p.pts.slice(1).reduce((m, v, i) => m + dist(v, p.pts[i]), 0);
         // Keep the native width outside partial surveys.
-        if (from >= profile.edges[0][0] - 8 && to <= profile.edges.at(-1)![0] + 8) {
+        // West Sydney keeps the existing route width and junctions.
+        // The offsets below guide both lanes along the measured line.
+        if (street!==westSydney && street!==southReynolds && from >= profile.edges[0][0] - 8 && to <= profile.edges.at(-1)![0] + 8) {
           const widthsHere = profile.edges.filter(([m]) => m > from && m < to)
             .map(([, l, r]) => (r - l) / 2);
           for (const m of [from, to]) {
@@ -659,6 +670,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (const piece of pieces) {
       const length = piece.pts.slice(1).reduce((d, p, i) => d + dist(p, piece.pts[i]), 0);
       const forward = roads.find(r => r.id === piece.id) === piece;
+      if (street===westSydney || street===southReynolds)lanes.set(piece.id,westSydneyLanes(street,length,forward));
       if (north) {
         lanes.set(piece.id, northLanes(length, forward));
         junctions.set(piece.id, northJunctions(length, forward));
@@ -764,7 +776,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       sydneyPaths(lots, surfaces);
       band(11.88,12.33,-6.13,-1.17,'white',0,point);
     }
-    if (street === sydney) {
+    if(street===westSydney)westSydneyCrossings(point,band);
+    if (street === sydney || street===westSydney) {
       for (const m of [7.1, 9.8]) band(m - .105, m + .105, -3, 3, 'white');
     }
     // On a skew junction the two ends of a painted line land at
@@ -1253,15 +1266,17 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   if(schoolDrive!==undefined)schoolYard(roads,buildings,schoolDrive,village,origin,low,surfaces,lots,bays,walls,lamps,
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
-  if(shopLane)shopGrounds(shopLane,roads,buildings,village,origin,lots,surfaces,bays,garden,
+  const fleet=shopLane && haulageYard(roads,buildings,village,lots,bays,walls,lamps,
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
+  const partsDisplay=shopLane && shopGrounds(shopLane,roads,buildings,village,origin,lots,surfaces,bays,garden,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);},walls);
   const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
   if(harbour.length===2){
     kioskFixtures(buildings,roads,village,surfaces,walls,low);
     planters(roads,buildings,village,surfaces,walls,low);
   }
   const walkCanopy=harbour.length===2 ? promenadeCanopy(surfaces,origin) : null;
-  return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, fleet, partsDisplay, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) ||
       (harbour.length===2 && openVerge(e,n,road,harbour[0].pieces[0].id)) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),

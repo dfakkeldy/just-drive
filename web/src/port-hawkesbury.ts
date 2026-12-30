@@ -1,3 +1,5 @@
+import { drawPartsDisplay } from './hawkesbury-motorvan';
+import { drawFleet } from './hawkesbury-haulage';
 import { centreBlocks } from './hawkesbury-building-centre';
 import { buildingCentreFront, yardFixtures } from './hawkesbury-storefront';
 /**
@@ -702,13 +704,18 @@ export class PortHawkesbury implements HandBuiltPlace {
   readonly built = new Map<GroupName, Built>();
   private pending: { name: GroupName; x: number; z: number; probes: { x: number; z: number }[]; box: number[]; laid: Partial<Record<string, LotLayout>> }[];
   private nextProbe = 0;
+  private frameTime = 0;
   private nextLook = 0;
+  private lookX = Infinity;
+  private lookZ = Infinity;
+  private lookRevision = -1;
   private loading: Promise<void> | null = null;
   private pavedTiles = new Map<string, Uint8Array | null>();
   private failures = new Map<string, number>();
   private keepers: THREE.Mesh[] = [];
   private readonly mats: Map<Tex | null, THREE.MeshLambertMaterial>;
   private readonly winter: boolean;
+  private yardVehicles?: THREE.BufferGeometry;
   constructor(readonly site: PortHawkesburySite, private terrain: Terrain, private low: boolean, private roads: MapRoad[], private buildings: Building[], private walls = buildings) {
     this.group.name = 'port-hawkesbury';
     const cover = terrain.uniforms?.winterCover;
@@ -762,6 +769,17 @@ export class PortHawkesbury implements HandBuiltPlace {
       granvilleFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
     });
     const eastFaces = measureFronts(east, mark => paintFronts(east, walls, terrain.exag, terrain.seaLevel, mark));
+    // The Paint Street trucks belong with the nearby parked vehicles.
+    // Keep the two-post sign on the fixed mesh with the shop fronts.
+    if (site.partsDisplay || site.fleet?.length) {
+      const parked: Kit = new SiteKit(low, site.village, () => 0, this.winter, low);
+      if (site.partsDisplay) drawPartsDisplay(parked,site.partsDisplay,terrain.exag,terrain.seaLevel,east);
+      if (site.fleet) drawFleet(parked,site.fleet,terrain.exag,terrain.seaLevel);
+      const trucks = parked.parts.get(null)!;
+      this.yardVehicles = merged(trucks);
+      for (const truck of trucks) truck.dispose();
+      this.cluster('east');
+    }
     if(site.stock)yardFixtures(west,site.stock,terrain.exag,terrain.seaLevel);
     granvilleHouses(west, site.waterfront.filter(h => h.style !== 'office'), terrain.exag, terrain.seaLevel);
     granvilleHouses(east, site.waterfront.filter(h => h.style === 'office'), terrain.exag, terrain.seaLevel);
@@ -786,17 +804,37 @@ export class PortHawkesbury implements HandBuiltPlace {
   get done(): boolean { return this.pending.length === 0; }
   /** Groups built so far, by name. */
   get names(): GroupName[] { return [...this.built.keys()]; }
+  private groundFor(item: PortHawkesbury['pending'][number], view: { x: number; z: number }) {
+    const reach = this.low ? 380 : 520;
+    if (Math.hypot(view.x - item.x, view.z - item.z) > reach + 150) return null;
+    if (item.probes.some(p => this.terrain.levelAt(p.x, p.z) < 8)) return null;
+    return this.terrain.constructionHeightAt(item.x, item.z);
+  }
+  /** Only wait for groups the current view can actually build. A distant
+   * group, or one still outside level eight, may never load at this stop. */
+  waitingForView(view: { x: number; z: number }): boolean {
+    if (this.lookRevision !== this.terrain.dataRevision) return true;
+    if (Math.abs(view.x - this.lookX) > 1 || Math.abs(view.z - this.lookZ) > 1) return true;
+    for (const item of this.pending) if (this.groundFor(item, view) !== null) return true;
+    return false;
+  }
   update(view: { x: number; z: number }, now: number): void {
+    this.frameTime = now;
+    // A visitor row may gain its ground between these 400 ms checks.
+    // Remember a pending load even on skipped frames. The revision
+    // also catches a tile built after the town update in the same frame.
+    const loading = this.terrain.pending > 0;
+    if (loading) this.lookX = Infinity;
     if (now < this.nextLook) return;
+    if (!loading) this.lookX = view.x;
+    this.lookZ = view.z;
+    this.lookRevision = this.terrain.dataRevision;
     this.nextLook = now + 400;
     // The paint and the parked vehicles of a far group are left out (the models stay, like every building).
     for (const name of this.clusters.keys()) this.showNear(name, view);
     if (!this.pending.length || this.loading || now < this.nextProbe) return;
-    const reach = this.low ? 380 : 520;
     for (const item of [...this.pending]) {
-      if (Math.hypot(view.x - item.x, view.z - item.z) > reach + 150) continue;
-      if (item.probes.some(p => this.terrain.levelAt(p.x, p.z) < 8)) continue;
-      const fallback = this.terrain.constructionHeightAt(item.x, item.z);
+      const fallback = this.groundFor(item, view);
       if (fallback === null) continue;
       const keys = pavedKeys(item.box as [number, number, number, number]).filter(key => !this.pavedTiles.has(key));
       if (keys.length && this.terrain.paved) {
@@ -808,7 +846,11 @@ export class PortHawkesbury implements HandBuiltPlace {
           const n = (this.failures.get(key) ?? 0) + 1; this.failures.set(key, n); if (n >= 3) this.pavedTiles.set(key, null);
           if (n < 3) backoff = Math.max(backoff, 1000 * 2 ** n);
         })))
-          .then(() => { this.loading = null; this.nextProbe = backoff ? performance.now() + backoff : 0; });
+          .then(() => {
+            // Updates use the simulation clock, which stops during a pause.
+            this.loading = null;
+            this.nextProbe = backoff ? this.frameTime + backoff : 0;
+          });
         return;
       }
       // Without the paved layer (paved=0) no lot is painted: lines on grass would be wrong.
@@ -868,7 +910,7 @@ export class PortHawkesbury implements HandBuiltPlace {
       const m = mesh(tex ?? 'paint', material); m.castShadow = m.receiveShadow = true; models.set(tex, m);
     }
     const decal = mesh('decal', mats.get('decal')!); decal.receiveShadow = true;
-    // LOW's baked vehicles are plain vertex-coloured triangles, like the models' paint.
+    // The trucks and LOW's other parked vehicles share one paint material.
     const vehicles = mesh('vehicles', mats.get(null)!);
     this.clusters.set(name, c = { models, decal, vehicles, parked: null, near: '' });
     return c;
@@ -913,12 +955,20 @@ export class PortHawkesbury implements HandBuiltPlace {
       return Math.max(item[0] - view.x, view.x - item[2], item[1] - view.z, view.z - item[3]) < reach + (was.has(g) ? 50 : 0);
     });
     const bays = name==='west' ? this.visitorCars(view,reach,was) : new Map<string,Pick<Built,'cars'|'ground'|'vehicles'>>();
-    const key = [...near,...bays.keys()].join(' ');
+    const trucks = name === 'east' ? this.yardVehicles : undefined;
+    const bounds = trucks?.boundingSphere;
+    const yard = bounds && Math.hypot(view.x - bounds.center.x, view.z - bounds.center.z)
+      < reach + bounds.radius + (was.has('yard') ? 50 : 0);
+    const key = [...near,...bays.keys(),...(yard ? ['yard'] : [])].join(' ');
     if (key === c.near) return;
     c.near = key;
     for (const [mesh, part] of [[c.decal, 'decal'], [c.vehicles, 'vehicles']] as const) {
       const parts = near.map(g => this.built.get(g)![part]).filter((g): g is THREE.BufferGeometry => !!g);
-      if (part==='vehicles') for (const lot of bays.values()) if (lot.vehicles) parts.push(lot.vehicles);
+      if (part==='vehicles') {
+        for (const lot of bays.values()) if (lot.vehicles) parts.push(lot.vehicles);
+        if (yard && trucks) parts.push(trucks);
+        mesh.castShadow = mesh.receiveShadow = !!yard;
+      }
       mesh.geometry.dispose();
       mesh.geometry = parts.length ? merged(parts) : new THREE.BufferGeometry();
       mesh.visible = parts.length > 0;

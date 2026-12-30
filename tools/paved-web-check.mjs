@@ -225,6 +225,16 @@ try{
  assert.equal(layer.lotClassAt(629644+2*2+1-628151.016,5052750.5-(5051364-125*2-1)),2,'lotClassAt reads gravel class 2');
  assert.equal(layer.lotClassAt(629644+1-628151.016,5052750.5-(5051364-1)),0,'lotClassAt reads empty cell as 0');
  const reads=requests.length;for(let i=0;i<10000;i++)layer.update(1621, 1515);assert.equal(requests.length,reads);
+ // A distant fixed shot keeps contact data without moving the car
+ // or writing the off-screen tile into the camera's atlas.
+ layer.car={x:1621,z:1515};
+ layer.update(30000,30000,true);
+ assert.equal(layer.lotClassAt(629644+7-628151.016,5052750.5-(5051364-15)),1);
+ assert.equal(layer.lotClassAt(629644+5-628151.016,5052750.5-(5051364-251)),2);
+ assert.ok(a.every(v=>v===0));
+ layer.update(layer.car.x,layer.car.z);
+ assert.equal(requests.length,reads);
+ assert.equal(red(7,3),255);
  layer.update(30000,30000);assert.equal(layer.entries.size,0);assert.ok(layer.texture.image.data.every(v=>v===0));
  assert.equal(layer.lotClassAt(629644+3*2+1-628151.016,5052750.5-(5051364-7*2-1)),-1,'lotClassAt marks evicted mapped tile as unloaded (-1)');
  assert.equal(layer.lotClassAt(30000,30000),0,'lotClassAt returns 0 on unmapped tile');
@@ -405,6 +415,16 @@ try{
  moving.update(5*256,5*256);assert.equal(delayed.length,4);moving.update(7*256,7*256);assert.equal(delayed.length,4);
  for(let guard=0;moving.pending>0&&guard<20;guard++){for(const r of delayed)if(!r.done)r.release();await flush();}
  assert.equal(moving.pending,0);assert.ok(maxInflight<=4);assert.equal(moving.entries.size,25);assert.ok(moving.texture.image.data.every((v,i)=>v===(i%2?0:255)));
+ // Retain a cold car across tile boundaries. The texture must stay
+ // empty at the remote view, including after the last file arrives.
+ moving.car={x:4*256,z:4*256};
+ moving.update(100*256,100*256,true);
+ for(let guard=0;moving.pending>0&&guard<10;guard++){for(const r of delayed)if(!r.done)r.release();await flush();}
+ assert.ok(maxInflight<=4);
+ assert.equal(moving.pending,0);
+ assert.equal(moving.entries.size,9);
+ for(const a of [-1,1])for(const b of [-1,1])assert.equal(moving.lotClassAt(4*256+a,4*256+b),1);
+ assert.ok(moving.texture.image.data.every(v=>v===0));
  moving.update(100*256,100*256);assert.equal(moving.entries.size,0);assert.ok(moving.texture.image.data.every(v=>v===0));
 }finally{globalThis.fetch=oldFetch;moving.texture.dispose();}
 // A correction straddles a file-backed tile and a gap in the layer. The later cut reopens one cell.
