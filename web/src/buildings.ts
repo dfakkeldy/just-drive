@@ -305,6 +305,8 @@ export type Facade = {
   wall?:string; roof?:string; profile?:Building['roof']|'gambrel'|'hip';
   /** Half lengths of the hipped roof above an open platform, before the drip edge. */
   hipCover?:readonly [number,number];
+  /** Platform blocks and sheets stay intact when a car opens a hole in the wall. */
+  fixedPlatform?:boolean;
   /** Depth of a surveyed base below its floor, in drawn metres. */
   footDepth?:number;
   // Solid trim in the building frame. A roof face uses ridge, across and height.
@@ -640,12 +642,15 @@ export class Buildings {
       }
       if (fitted) {
         const first=pos.length/3;
-        for(const [u0,u1,v0,v1,h0,h1,tint] of fitted.blocks ?? []) {
-          outwardBox(u0,u1,v0,v1,h0,h1,as(rgb(tint),ART_PART.trim));
-        }
-        for(const [[a,b,c,d],tint] of fitted.sheets ?? []) {
-          quadP(...a,...b,...c,...d,as(rgb(tint),ART_PART.trim));
-        }
+        const fittings=()=>{
+          for(const [u0,u1,v0,v1,h0,h1,tint] of fitted.blocks ?? []) {
+            outwardBox(u0,u1,v0,v1,h0,h1,as(rgb(tint),ART_PART.trim));
+          }
+          for(const [[a,b,c,d],tint] of fitted.sheets ?? []) {
+            quadP(...a,...b,...c,...d,as(rgb(tint),ART_PART.trim));
+          }
+        };
+        if(!fitted.fixedPlatform)fittings();
         for (const [end,sign,lo,hi,bot,top,tint,offset] of fitted.panels) {
           panel(end,sign,lo,hi,bot,top,tint===null ? glass : as(rgb(tint),ART_PART.trim),offset);
         }
@@ -656,8 +661,9 @@ export class Buildings {
           if (end) quadP(v,a[0],a[1],v,b[0],b[1],v,c[0],c[1],v,d[0],d[1],stroke);
           else quadP(a[0],v,a[1],b[0],v,b[1],c[0],v,c[1],d[0],v,d[1],stroke);
         }
-        nearPaint?.(first);
         spans?.set(b,{first:firstVertex,end:pos.length/3,base});
+        if(fitted.fixedPlatform)fittings();
+        nearPaint?.(first);
         this.clear.push(...clearBoxes(b,village,2.5));
         continue;
       }

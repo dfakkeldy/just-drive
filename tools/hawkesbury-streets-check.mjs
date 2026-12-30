@@ -784,6 +784,48 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
       assert.equal(sides.solids.length,4);
       assert.ok(sides.solids[0].half<10);
       const map=(b,x,z)=>yardPoint({e:b.x,n:b.y,az:b.axisDeg},x,z);
+      const eaves=platform.blocks.find(([a,b])=>Math.abs(b-a-26.62)<.001);
+      for(const run of [eaves[1]-7.59,eaves[3]]){
+        const height=station.ridge-run*(station.ridge-station.eave)/5.505;
+        assert.ok(eaves[5]>=height && eaves[5]-height<.02,'no daylight under the edge of the hip');
+      }
+      const postsAt=gone=>site.trades.waterObstacles(village,new Set(gone));
+      const fixtures=postsAt([]);
+      assert.equal(fixtures.length,25,'posts, planters, railing, wooden enclosure and three stacks');
+      assert.equal(postsAt([station.id]).length,9);
+      assert.equal(postsAt([office.id]).length,20);
+      assert.equal(postsAt(fitted.map(b=>b.id)).length,0);
+      const atPost=(b,u,v,turn=0)=>{
+        const [e,n]=map(b,u,v);
+        return {x:e-village[0],z:village[1]-n,heading:(b.axisDeg+turn)*Math.PI/180,vx:0,vz:0,speed:0};
+      };
+      const place=new PortHawkesburySite(village);
+      place.streetWalls=fixtures;
+      const waterfront=new PortHawkesbury(place,{exag:scale,seaLevel:0},true,[],[],[]);
+      const moved=car=>{
+        const {x,z}=car;
+        waterfront.resolveSolids(car);
+        return Math.hypot(x-car.x,z-car.z);
+      };
+      for(const [b,total] of [[station,14],[office,4]]){
+        const columns=fronts.get(b).blocks.filter(([a,d,l,r,y,h])=>d-a<.21 && r-l<.21 && h-y>2.2 && y>0);
+        assert.equal(columns.length,total);
+        for(const [a,d,l,r] of columns){
+          const car=atPost(b,(a+d)/2,(l+r)/2,Math.abs(a)>11?90:0);
+          const matches=fixtures.filter(p=>Math.hypot(car.x-p.x,car.z-p.z)<.001);
+          assert.equal(matches.length,1,'one contact for each drawn pillar');
+          const p=matches[0];
+          assert.ok(Math.abs(p.half*2-(d-a))<.001 && Math.abs(p.halfWidth*2-(r-l))<.001);
+          assert.ok(Math.abs(p.heading-b.axisDeg*Math.PI/180)<1e-6);
+          assert.ok(moved(car)>.85,'do not drive through a post');
+        }
+      }
+      for(const car of [atPost(station,12.75,2.62,90),atPost(station,-12.75,-2.63,90),atPost(office,1.24,6.93,90)]){
+        const {x,z}=car;
+        sides.resolveSolids(car);
+        assert.ok(Math.hypot(x-car.x,z-car.z)<.001 && moved(car)===0,'leave the spaces between columns open');
+      }
+      assert.match(readFileSync('web/src/main.ts','utf8'),/hawkesburySite\.streetWalls\s*=\s*shops\s*\?\s*\[\.\.\.townStreets\.walls,\s*\.\.\.shops\.waterObstacles\(manifest\.village,\s*solidGoneIds\)\]/);
       for(const sign of [-1,1]){
         const [x,n]=map(station,12.74*sign,5.275);
         assert.ok(stationRoof(x-village[0],village[1]-n)>station.ground*scale+2.95,'open station ends have a roof');
@@ -811,6 +853,31 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
           bottom<h && top>h && rear<office.width/2 && front>office.width/2+3),
         'both posts bear on a beam reaching the front lintel');
       }
+      // The car clears the piers on its way through the gallery wall.
+      // The opening crosses a post in plan. Its geometry must stay solid.
+      const nearOffice=(u,v)=>atPost(office,u,v,-90);
+      const base=spans.get(office).base;
+      const car={...nearOffice(3.30,6.30),y:base,spec:CAR_SPEC,speed:16,
+        crashDrive:{displace(){return false;}},onSolidImpact(){}};
+      const dx=Math.sin(car.heading),dz=-Math.cos(car.heading);
+      car.vx=16*dx;
+      car.vz=16*dz;
+      const wreck=new CrashSites(model,fitted,village,spans,sides,()=>car,()=>{},true);
+      const look=(u,range)=>{
+        const {x,z}=nearOffice(u,4.96);
+        const eye=new THREE.Vector3(x,base+1.31,z);
+        const ray=new THREE.Raycaster(eye,new THREE.Vector3(dx,0,dz),0,range);
+        return ray.intersectObject(model.mesh,true).length>0;
+      };
+      assert.ok(look(3.30,1.23) && look(4.68,.72));
+      assert.equal(moved({...car}),0);
+      sides.resolveSolids(car);
+      assert.equal(wreck.count,1);
+      assert.ok(!look(3.30,1.23),'the wall opens');
+      assert.ok(look(4.68,.72),'the solid rear post remains visible');
+      assert.ok(moved(nearOffice(4.20,4.46))>.4);
+      wreck.reset();
+      assert.ok(look(3.30,1.23) && look(4.68,.72));
       model.mesh.geometry.dispose();model.mesh.material.dispose();
     }
     const door=fronts.get(deck).panels.find(p=>p[3]-p[2]>3.34 && p[3]-p[2]<3.36 && p[6]==='#f7f5ed');

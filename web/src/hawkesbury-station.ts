@@ -60,26 +60,44 @@ export function waterBuildings(list:readonly Building[],survey:readonly Building
 const white='#f6f5e9',bronze='#76644e',grey='#7c7774',beam='#e8e0ce';
 type Corner=[number,number,number];
 
+export interface WaterObstacle {
+  owner:number; east:number; north:number; heading:number; half:number; halfWidth:number;
+}
+
 export function waterFronts(list:readonly Building[],styles:ReadonlyMap<Building,Style>,
-    fronts:Map<Building,Facade>,low:boolean,scale:number){
+    fronts:Map<Building,Facade>,low:boolean,scale:number,obstacles:WaterObstacle[]){
   const cover:Pick<Building,'x'|'y'|'axisDeg'|'ground'|'length'|'width'|'eave'|'ridge'>[]=[];
   for(const b of list){
     const style=styles.get(b);
     if(!style || fronts.has(b))continue;
     const hall=style==='hall',shed=style==='boathouse';
     const {f,panel,box,span,depth,foot,at,glass}=houseElevation(b,hall||shed?-1:1,shed,low,scale);
+    // Place a contact at the drawn block, leaving the rest of the platform open.
+    function obstacle(a:number,d:number,l:number,r:number){
+      const [east,north]=frameToMap({e:b.x,n:b.y,az:b.axisDeg},(a+d)/2,(l+r)/2);
+      obstacles.push({owner:b.buildingId??b.id,east,north,heading:b.axisDeg*Math.PI/180,
+        half:(d-a)/2,halfWidth:(r-l)/2});
+    }
+    function solidBox(...args:Parameters<typeof box>){
+      box(...args);
+      const [a,d,l,r]=f.blocks!.at(-1)!;
+      obstacle(a,d,l,r);
+    }
     cover.push(shelter(b,style));
+    f.fixedPlatform=true;
     if(style==='station'){
       f.profile='hip';
       f.hipCover=[13.095,5.505];
       f.wall='#b84e3b';f.roof='#656571';
-      const deck=.15+.093*scale,top=2.927;
+      const deck=.15+.093*scale;
+      // The soffit meets the hip just inside the drip edge on all four sides.
+      const top=b.eave-.195*(b.ridge-b.eave)/5.505;
       box(0,26.24,-depth-5.57,5.57-depth,foot,deck,'#907357');
       box(0,26.62,-depth-5.71,5.71-depth,top-.124,top,beam);
       for(const side of [-1,1]){
         for(const x of [-12.75,-7.74,-2.67,2.67,7.74,12.75])
-          box(x,.19,side*5.27-depth-.095,side*5.27-depth+.095,deck,top-.111,white);
-        box(side*12.75,.19,-depth-.095,-depth+.095,deck,top-.111,white);
+          solidBox(x,.19,side*5.27-depth-.095,side*5.27-depth+.095,deck,top-.111,white);
+        solidBox(side*12.75,.19,-depth-.095,-depth+.095,deck,top-.111,white);
         // Two narrow roof lights on each end slope.
         if(!low)for(const distance of [9.14,10.96]){
           const row=(x:number,z:number):Corner=>[side*x,z,b.ridge+.07-
@@ -107,7 +125,7 @@ export function waterFronts(list:readonly Building[],styles:ReadonlyMap<Building
         if(!low)panel(x,.994,deck+1.73,deck+1.77,white,.146);
       }
       for(const x of [-1.34,1.38]){
-        box(x,2.14,.5,1.125,deck,deck+.43,'#694b3c');
+        solidBox(x,2.14,.5,1.125,deck,deck+.43,'#694b3c');
         for(let i=0;i<3;i++)box(x,2.18,1.125,1.17,deck+.045+.16*i,deck+.121+.16*i,grey);
         box(x,2.04,.55,1.1,deck+.435,deck+.56,'#597138');
         if(!low)for(let i=0;i<5;i++)box(x+.39*(i-2),.17,.68,1.02,deck+.556,deck+.67,i%2?'#ecad53':'#c43849');
@@ -124,7 +142,7 @@ export function waterFronts(list:readonly Building[],styles:ReadonlyMap<Building
       box(x,7.34,-.04,reach-.12,foot,deck,'#927963');
       for(const sign of [-1,1]){
         const u=x+sign*3.43;
-        for(const d of [.44,reach-.28])box(u,.137,d-.072,d+.072,deck,2.803,beam);
+        for(const d of [.44,reach-.28])solidBox(u,.137,d-.072,d+.072,deck,2.803,beam);
         // Bear on both columns and meet the lintel behind the fascia.
         box(u,.181,-.03,reach-.074,2.747,2.94,grey);
         const eave=(i:number)=>4.977-(i-x)*sign*.575;
@@ -159,6 +177,7 @@ export function waterFronts(list:readonly Building[],styles:ReadonlyMap<Building
       const p=(u:number,d:number,h:number)=>at(u,d,rise(u)+h);
       f.sheets!.push([[p(left,.01,0),p(right,.01,0),p(right,1.44,0),p(left,1.44,0)],palette]);
       const strip=(d:number,y:number)=>f.sheets!.push([[p(left,d,y),p(right,d,y),p(right,d,y+.069),p(left,d,y+.069)],grey]);
+      obstacle(left-.0305,right+.0305,depth+1.375,depth+1.44);
       strip(1.44,-.065);strip(1.44,.922);strip(1.44,.112);
       for(let i=0;i<=(low?9:31);i++){
         const u=left+(right-left)*i/(low?9:31);
@@ -172,7 +191,7 @@ export function waterFronts(list:readonly Building[],styles:ReadonlyMap<Building
       }
       f.panels.push([true,-1,1.98,2.65,4.98,5.56,null,.041]);
       // A short wooden enclosure alongside the joint of the two roofs.
-      box(7.83,3.05,.01,1.414,foot,1.941,'#a3967e');
+      solidBox(7.83,3.05,.01,1.414,foot,1.941,'#a3967e');
       if(!low)for(let i=1;i<7;i++)box(7.83,3.04,1.414,1.436,i*.27,i*.27+.031,bronze);
     }else{
       f.profile='gable';f.roof='#5a514a';f.wall='#e9e1d0';
@@ -183,7 +202,7 @@ export function waterFronts(list:readonly Building[],styles:ReadonlyMap<Building
       // The stack of timber floats is low enough to see the blank wall behind.
       for(let i=0;i<3;i++){
         const d=-depth+2.06*i-3;
-        box(-span-.773,1.283,d-1.01,d+.984,foot,.397,'#887d6b');
+        solidBox(-span-.773,1.283,d-1.01,d+.984,foot,.397,'#887d6b');
         for(const h of [.397,.541]){
           box(-span-.773,1.297,d-1.004,d+.991,h,h+.098,'#b9bab8');
           if(!low)for(const j of [-1,1])box(-span-.773,.14,d+j*.69-.054,d+j*.69+.054,h+.098,h+.144,bronze);
