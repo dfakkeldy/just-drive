@@ -4,7 +4,10 @@ import type { Terrain } from './terrain';
 import { untoned } from './finish-shaders';
 import observed from './observed-street-lamps.json';
 
-export type Lamp = typeof observed.areas.pointtupper[number];
+export type Lamp = typeof observed.areas.pointtupper[number] & {
+  /** Ordered light poles sharing one feeder, with optional ground anchors. */
+  circuit?: string; stay?: [number,number];
+};
 const areas: Record<string, Lamp[]> = observed.areas;
 const BANNERS = [0x7a2a22, 0x26304a, 0x1f6b4a, 0xb9c6c4];
 const BLACK = 0x161719, METAL = 0x9aa09e, LENS = 0xf3efdc;
@@ -63,12 +66,12 @@ class Batch {
   }
 }
 
-function rod(body: Batch, a: THREE.Vector3, b: THREE.Vector3, sides: number) {
+function rod(body: Batch, a: THREE.Vector3, b: THREE.Vector3, sides: number, radius=.012, colour=BLACK) {
   const axis = b.clone().sub(a);
-  const tube = new THREE.CylinderGeometry(0.012, 0.012, axis.length(), sides);
+  const tube = new THREE.CylinderGeometry(radius, radius, axis.length(), sides);
   tube.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V(0, 1, 0), axis.normalize()));
   const mid = a.lerp(b, 0.5);
-  body.add(tube.translate(mid.x, mid.y, mid.z), BLACK);
+  body.add(tube.translate(mid.x, mid.y, mid.z), colour);
 }
 
 function lantern(body: Batch, glass: Batch, height: number, colour: number | null, sides: number) {
@@ -110,6 +113,22 @@ function curved(body: Batch, glass: Batch, height: number, sides: number) {
   body.add(pole, METAL);
   body.add(new THREE.BoxGeometry(0.6, 0.1, 0.25).translate(2.6, height, 0), METAL);
   glass.add(new THREE.BoxGeometry(0.5, 0.03, 0.2).translate(2.6, height - 0.065, 0), LENS);
+}
+
+// The wooden residential standards have a short curved arm and
+// a narrow head. Both batches pivot and settle with the same pole.
+function timber(body:Batch, glass:Batch, height:number, sides:number) {
+  body.add(new THREE.CylinderGeometry(.085,.143,height+.25,sides).translate(0,(height-.25)/2,0),0x796950);
+  const arm=(x:number,y:number,u:number,v:number)=>{
+    const length=Math.hypot(u-x,v-y);
+    body.add(new THREE.CylinderGeometry(.043,.043,length,sides)
+      .rotateZ(Math.atan2(v-y,u-x)-Math.PI/2).translate((x+u)/2,height+(y+v)/2,0),METAL);
+  };
+  arm(0,-.92,.59,-.29);
+  arm(.59,-.29,1.48,.08);
+  arm(1.48,.08,2.64,.19);
+  body.add(new THREE.BoxGeometry(.63,.13,.31).translate(2.64,height+.19,0),METAL);
+  glass.add(new THREE.BoxGeometry(.53,.048,.24).translate(2.64,height+.109,0),LENS);
 }
 
 // Square aluminium posts with a short, straight outreach on residential streets.
@@ -177,6 +196,58 @@ function pedestrianLights(body: Batch, low: boolean) {
 export class StreetLanterns {
   readonly group = new THREE.Group();
   readonly lamps: { x: number; z: number; y: number | null }[] = [];
+  // Each cable range is separate from the poles that can be tipped.
+  // It shares the opaque vertex buffer, including at night.
+  private readonly leads: {a:number; b?:number; anchor?:[number,number];
+    first:number; end:number; fraction:number[]; ya?:number; yb?:number}[] = [];
+
+  private addLeads(data:Lamp[],village:readonly [number,number],body:Batch) {
+    const add=(a:number,b?:number,anchor?:[number,number])=>{
+      const source=this.lamps[a];
+      const x=b===undefined ? anchor![0] : this.lamps[b].x;
+      const z=b===undefined ? anchor![1] : this.lamps[b].z;
+      const dx=x-source.x, dz=z-source.z, length2=dx*dx+dz*dz;
+      if(length2<1 || length2>80*80)return;
+      const first=body.positions.length/3, fraction:number[]=[];
+      const point=(t:number)=>new V(source.x+t*dx,
+        b===undefined ? 7.46-7.62*t : 7.46-3.68*t*(1-t),source.z+t*dz);
+      if(b===undefined) {
+        rod(body,point(0),point(.69),4);
+        rod(body,point(.69),point(1),5,.032,0xe8bd31);
+      }else for(let j=0;j<12;j++)rod(body,point(j/12),point((j+1)/12),3);
+      const end=body.positions.length/3;
+      for(let k=first;k<end;k++){
+        const u=body.positions[3*k]-source.x,v=body.positions[3*k+2]-source.z;
+        fraction.push(Math.min(1,Math.max(0,(u*dx+v*dz)/length2)));
+      }
+      this.leads.push({a,b,anchor,first,end,fraction});
+    };
+    for(const [i,lamp] of data.entries())if(lamp.circuit){
+      if(i && data[i-1].circuit===lamp.circuit)add(i-1,i);
+      if(lamp.stay)add(i,undefined,[lamp.stay[0]-village[0],village[1]-lamp.stay[1]]);
+    }
+    if(this.leads.length)body.place(0,0,Math.PI/2);
+  }
+
+  private groundLeads() {
+    const body=this.batches[0];
+    for(const lead of this.leads){
+      const {a,b,anchor,first,end,fraction}=lead;
+      const ya=this.lamps[a].y, yb=b===undefined
+        ? this.terrain.heightAt(anchor![0],anchor![1]) : this.lamps[b].y;
+      const off=ya===null || yb===null || this.fallen.has(a) || (b!==undefined && this.fallen.has(b));
+      const start=off?BURIED:ya, finish=off?BURIED:yb;
+      if(start===lead.ya && finish===lead.yb)continue;
+      lead.ya=start;
+      lead.yb=finish;
+      for(let k=first;k<end;k++){
+        body.position.setY(k,body.heights[k]+start+(finish-start)*fraction[k-first]);
+      }
+      body.position.needsUpdate=true;
+      body.geometry.boundingSphere=null;
+    }
+  }
+
   private readonly fallen = new Map<number,{parts:Tipping[]; tilt:Tilt}>();
   tip(i:number, tilt?:Tilt) {
     const {x,y,z}=this.lamps[i];
@@ -184,6 +255,7 @@ export class StreetLanterns {
     const parts=this.fallen.get(i)?.parts ?? this.batches.map(b=>new Tipping(b.geometry,b.ranges[i],b.ranges[i+1],x,y,z));
     for(const t of parts)t.apply(y,tilt);
     if(tilt)this.fallen.set(i,{parts,tilt});else this.fallen.delete(i);
+    if(this.leads.length)this.groundLeads();
     for(const mesh of this.meshes)if(mesh instanceof THREE.InstancedMesh)mesh.boundingSphere=null;
   }
   private batches: Batch[];
@@ -201,7 +273,9 @@ export class StreetLanterns {
   static clusters(data: Lamp[], village: readonly [number, number], terrain: Terrain, night: boolean, low: boolean) {
     const cells = new Map<string, Lamp[]>();
     for (const lamp of data) {
-      const key = Math.floor(lamp.east / 512) + ',' + Math.floor(lamp.north / 512);
+      // Connected timber lights must see one another fall, even at a cell boundary.
+      const key = lamp.circuit ? 'lighting/' + lamp.circuit
+        : Math.floor(lamp.east / 512) + ',' + Math.floor(lamp.north / 512);
       if (!cells.has(key)) cells.set(key, []);
       cells.get(key)!.push(lamp);
     }
@@ -217,6 +291,7 @@ export class StreetLanterns {
       const x = lamp.east - village[0], z = village[1] - lamp.north;
       this.lamps.push({ x, z, y: null });
       if (lamp.kind === 'straight' || lamp.kind === 'twin') streetLight(body, glass, lamp.height, lamp.kind === 'twin');
+      else if (lamp.kind === 'timber') timber(body, glass, lamp.height, sides);
       else if (lamp.kind === 'plain-lantern') lantern(body, glass, lamp.height, null, sides);
       else if (lamp.kind === 'crossing') pedestrianLights(body, low);
       else if (lamp.kind === 'pennants') pennants(body, lamp.height, low);
@@ -225,6 +300,7 @@ export class StreetLanterns {
       else lantern(body, glass, lamp.height, BANNERS[i % 4], sides);
       for (const batch of this.batches) batch.place(x, z, THREE.MathUtils.degToRad(lamp.road));
     });
+    if(data.some(l=>l.circuit))this.addLeads(data,village,body);
     this.meshes = [body.finish(new THREE.MeshLambertMaterial({ vertexColors: true }))];
     if (night) {
       // One coloured instance: the traffic lights draw this way, so both share one shader program.
@@ -256,6 +332,7 @@ export class StreetLanterns {
       }
       if (lamp.y !== null && d2 <= 700 ** 2) visible = true;
     }
+    if(tick && visible && this.leads.length)this.groundLeads();
     this.group.visible = visible;
     if (changed) {
       for (const batch of this.batches) {

@@ -27414,6 +27414,738 @@
         "end": false
       },
       "roofMaterial": "shingle"
+    },
+    "637": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628613.53,
+        5052721.51
+      ],
+      "wall": "#a0574d",
+      "roof": "#615954",
+      "trim": "#fcf8ee",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "638": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628635.33,
+        5052713.75
+      ],
+      "wall": "#eae9df",
+      "roof": "#8c8d82",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "642": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628649.82,
+        5052705.27
+      ],
+      "wall": "#eceee9",
+      "roof": "#73716b",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "643": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628669.7,
+        5052696.87
+      ],
+      "wall": "#e8ebed",
+      "roof": "#a29982",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "644": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628697.69,
+        5052690.41
+      ],
+      "wall": "#e6e5dc",
+      "roof": "#776353",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "645": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628718.5,
+        5052688.0
+      ],
+      "wall": "#eae9dc",
+      "roof": "#90735d",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "646": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628738.79,
+        5052690.94
+      ],
+      "wall": "#e5e6dc",
+      "roof": "#6b747c",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "647": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628758.18,
+        5052697.62
+      ],
+      "wall": "#dbcdbb",
+      "roof": "#725949",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "648": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628776.84,
+        5052705.02
+      ],
+      "wall": "#e7e5d3",
+      "roof": "#474544",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "649": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628795.06,
+        5052713.14
+      ],
+      "wall": "#d1c1af",
+      "roof": "#756357",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "650": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628813.51,
+        5052720.38
+      ],
+      "wall": "#e8e9e3",
+      "roof": "#786657",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "651": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628831.87,
+        5052728.4
+      ],
+      "wall": "#f1efe8",
+      "roof": "#70767b",
+      "trim": "#f1efe8",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "652": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628850.07,
+        5052735.81
+      ],
+      "wall": "#e2e3da",
+      "roof": "#727b86",
+      "trim": "#f1efe8",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "600": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628595.13,
+        5052684.75
+      ],
+      "wall": "#e6e2d2",
+      "roof": "#827767",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "601": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628614.2,
+        5052675.85
+      ],
+      "wall": "#e6e8df",
+      "roof": "#676b59",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "602": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628632.45,
+        5052667.71
+      ],
+      "wall": "#d7ddd7",
+      "roof": "#656865",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "603": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628651.44,
+        5052660.43
+      ],
+      "wall": "#e4e3d8",
+      "roof": "#777168",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "604": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628667.69,
+        5052649.91
+      ],
+      "wall": "#b3bdbe",
+      "roof": "#606056",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "605": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628686.15,
+        5052641.6
+      ],
+      "wall": "#eeede1",
+      "roof": "#85816a",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "606": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628706.5,
+        5052638.5
+      ],
+      "wall": "#e6e4d7",
+      "roof": "#716f62",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "607": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628726.99,
+        5052640.21
+      ],
+      "wall": "#e7e3d2",
+      "roof": "#6c655a",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "608": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628746.1,
+        5052645.74
+      ],
+      "wall": "#e9ece8",
+      "roof": "#47443d",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "609": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628763.78,
+        5052653.01
+      ],
+      "wall": "#edede7",
+      "roof": "#4d4a43",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "610": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628782.19,
+        5052660.39
+      ],
+      "wall": "#e9ebe7",
+      "roof": "#595c5a",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "611": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628801.27,
+        5052668.4
+      ],
+      "wall": "#b1a99e",
+      "roof": "#4d4b4c",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "612": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628819.29,
+        5052676.43
+      ],
+      "wall": "#e3e2db",
+      "roof": "#444447",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "613": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628837.5,
+        5052684.03
+      ],
+      "wall": "#d4d7d8",
+      "roof": "#787e81",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "614": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628859.78,
+        5052691.7
+      ],
+      "wall": "#765444",
+      "roof": "#534b44",
+      "trim": "#f9f6eb",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "615": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628878.5,
+        5052698.15
+      ],
+      "wall": "#9e6855",
+      "roof": "#69635e",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "eave": 4.31,
+      "ridge": 5.68,
+      "storeys": 2
+    },
+    "616": {
+      "group": "harold-street",
+      "road": "Harold Street",
+      "at": [
+        628896.12,
+        5052704.53
+      ],
+      "wall": "#eceae3",
+      "roof": "#8a8989",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      }
     }
   }
 }

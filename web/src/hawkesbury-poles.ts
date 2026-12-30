@@ -167,7 +167,7 @@ type House = Pick<import('./buildings').Building, 'id'|'x'|'y'|'length'|'width'|
 // The old leads ran through the next building after a roof or a pole moved.
 // Match the house terminal and both pole positions before using the clear path.
 // A sign pair selects a different corner in the drawn building's local frame.
-const routes: [id: number, terminal: Point, from: Point, to: Point, corner?: Point][] = [
+const routes: [id: number, terminal: Point, from: Point, to: Point, corner?: Point, clearance?: number][] = [
   [207, [629205.11, 5052160.98], [629173.88, 5052151.84], [629221.40, 5052134.12], [1, -1]],
   [209, [629143.31, 5052090.94], [629128.77, 5052032.17], [629156.38, 5052079.33]],
   [229, [628701.25, 5052168.66], [628719.88, 5052174.99], [628702.47, 5052138.20], [-1, 1]],
@@ -194,8 +194,10 @@ const routes: [id: number, terminal: Point, from: Point, to: Point, corner?: Poi
   // The leads used to dip under the bank above Charles MacLean Road.
   [437, [626514.11, 5054501.22], [626484.74, 5054469.99], [626460.72, 5054512.79], [-1,-1]],
   [438, [626520.30, 5054498.39], [626484.74, 5054469.99], [626508.45, 5054427.96], [1,1]],
-  [651, [628824.54, 5052732.94], [628805.38, 5052788.74], [628833.86, 5052695.87]],
-  [652, [628857.34, 5052731.52], [628874.68, 5052768.52], [628888.20, 5052716.90]],
+  // Reach the rear corners from Summit, clear of the bungalow behind them.
+  [651, [628834.59, 5052733.05], [628805.38, 5052788.74], [628874.68, 5052768.52]],
+  // The wire approaches the deep overhang at an angle.
+  [652, [628852.55,5052740.32], [628874.68,5052768.52], [628874.68,5052768.52], [1,-1], .42],
   [671, [627810.00, 5052355.58], [627826.13, 5052389.89], [627826.13, 5052389.89], [-1, 1]],
   [736, [627836.11, 5052721.62], [627808.85, 5052771.87], [627858.34, 5052703.80]],
   [802, [628112.25, 5052612.98], [628122.38, 5052586.43], [628103.42, 5052639.09], [-1, -1]],
@@ -241,7 +243,7 @@ export function serviceLines(drops: readonly Connection[], poles: readonly Mappe
     if (d.ground === null) return d;
     const route = routes.find(([id, terminal]) => d.building === id && near(d.x,d.y,terminal));
     if (!route) return d;
-    const [id,, from, to, corner] = route;
+    const [id,, from, to, corner, clearance] = route;
     const wall = buildings.find(b => b.id === id && Math.hypot(b.x-d.groundX, b.y-d.groundY) < .25);
     if (!wall) return d;
     const source = find(from), post = find(to);
@@ -251,6 +253,7 @@ export function serviceLines(drops: readonly Connection[], poles: readonly Mappe
     const u = corner[0] * wall.length / 2, v = corner[1] * wall.width / 2;
     const a = wall.axisDeg * Math.PI / 180, s = Math.sin(a), c = Math.cos(a);
     return { ...line, x: wall.x + s*u + c*v, y: wall.y + c*u - s*v,
-      ground: wall.floorGround ?? wall.ground, height: Math.min(wall.eave, d.height) - .12 };
+      ground: wall.floorGround ?? wall.ground, height: clearance === undefined
+        ? Math.min(wall.eave, d.height) - .12 : Math.min(d.height, wall.eave - clearance) };
   });
 }

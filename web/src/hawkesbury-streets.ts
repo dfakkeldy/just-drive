@@ -514,8 +514,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     roadsideWalls(street, end, point, village, surfaces, walls, low);
-    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road'].includes(street.name))
-      estateDetails(street.name,point,village,surfaces,walls,low);
+    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street'].includes(street.name))
+      estateDetails(street.name,point,village,surfaces,walls,low,lamps);
     if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
       cornerBoards(village, surfaces, walls, low);
     }
@@ -617,7 +617,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       if (!low) band(a, b, edge - 0.1 * side, edge, 'edge');
       if (surface === 'curb') continue;
       const material = surface === 'trail' ? 'asphalt' : surface === 'boulevard' ? 'concrete' : surface;
-      const inside = surface === 'trail' ? 4.75 * side : surface === 'boulevard' ? 4.6 * side : lip;
+      const inside = surface === 'trail' ? 4.75 * side : surface === 'boulevard' ? (3.28 + (street.vergeWidth ?? 1.32)) * side : lip;
       const outside = inside + (material === 'asphalt' ? 2.17 : 1.6) * side;
       band(a, b, inside, outside, material, 0.05);
       if (!low && material === 'concrete') {

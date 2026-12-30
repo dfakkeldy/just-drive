@@ -917,6 +917,14 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
   assert.equal(routed.size,51);
+  // The two connections behind Harold share the rear Summit post.
+  assert.ok(Math.abs(routed.get(652).height-2.52)<.001);
+  for(const id of [651,652]){
+    const lead=fitted.find(d=>d.building===id);
+    assert.equal(lead.road,258);
+    assert.equal(lead.n,5);
+    assert.ok(lead.y>faces.find(q=>q.id===id).y+1.9);
+  }
   assert.equal(routed.get(437)?.n,2);
   assert.equal(routed.get(438)?.n,0);
   assert.deepEqual(kit.serviceLines(fitted,supports,fixes,faces,()=>false),fitted);
@@ -1915,7 +1923,73 @@ if (existsSync(land + '/roads.json')) {
       const p=a.map(project), q=b.map(project);
       return Math.max(...p)>=Math.min(...q) && Math.max(...q)>=Math.min(...p);
     }));
-    for(const {ring} of access.slice(7)) {
+    // Follow Harold in either file order. Keep both joins and the one
+    // concrete walk on the Summit-bound side of the bend.
+    const harold=data.roads.find(r=>r.id===61);
+    const local=pts=>townStreets([{...harold,pts}],village,low,origin);
+    const front=local(harold.pts), back=local([...harold.pts].reverse());
+    const street=front.surfaces.filter(s=>s.street==='Harold Street');
+    const lamps=front.lamps.filter(l=>l.kind==='timber');
+    assert.equal(lamps.length,4);
+    assert.deepEqual(lamps,back.lamps.filter(l=>l.kind==='timber'));
+    const stake=front.surfaces.filter(s=>s.street==='Harold hydrant marker');
+    assert.equal(stake.length,8);
+    assert.ok(stake.every(p=>Math.min(...p.heights)<0));
+    for(const night of [false,true]){
+      let grade=0;
+      const ground={heightAt:x=>grade+x*.002};
+      const chains=StreetLanterns.clusters(lamps,village,ground,night,low);
+      assert.equal(chains.length,1);
+      const run=chains[0];
+      run.update(run.lamps[1]);
+      assert.equal(run.group.children.length,night?2:1);
+      const position=run.group.children[0].geometry.attributes.position;
+      const check=(down=[])=>{
+        assert.deepEqual(run.leads.filter(w=>w.b!==undefined).map(w=>[w.a,w.b]),[[0,1],[1,2],[2,3]]);
+        assert.deepEqual(run.leads.filter(w=>w.anchor).map(w=>w.a),[0,2,3]);
+        for(const {a,b,first,end} of run.leads){
+          const hidden=down.includes(a)||down.includes(b);
+          for(let i=first;i<end;i++){
+            const y=position.getY(i);
+            assert.ok(hidden ? y<-85 : y>grade-.25 && y<grade+10,'a wire follows both anchors');
+          }
+        }
+      };
+      check();
+      const tilt={dx:1,dz:0,angle:1.35};
+      run.tip(2,tilt);check([2]);
+      run.tip(1,tilt);check([1,2]);
+      grade=12;
+      run.nextGround=0;
+      run.update(run.lamps[1]);check([1,2]);
+      run.tip(2);check([1]);
+      run.tip(1);check();
+      run.dispose();
+    }
+    assert.equal(front.walls.filter(q=>q.half===.135).length,2);
+    assert.ok(front.excludesPole(628578.7,5052705.866,harold.id));
+    const walk=street.filter(s=>s.lift===.05);
+    assert.ok(walk.length>80);
+    const m=walk.find(s=>s.station>201 && s.station<209);
+    const [a,,,b]=m.points;
+    assert.ok(a[1]<b[1] && Math.abs(Math.hypot(a[0]-b[0],a[1]-b[1])-1.6)<.001);
+    const haroldLine=[harold];front.applyToRoads(haroldLine);
+    assert.deepEqual(haroldLine[0].pts[0],harold.pts[0]);
+    assert.deepEqual(haroldLine[0].pts.at(-1),harold.pts.at(-1));
+    assert.notDeepEqual(haroldLine[0].pts[54],harold.pts[54]);
+    const changed=local(harold.pts.map(([e,n],i)=>i===49?[e+.17,n]:[e,n]));
+    assert.ok(!changed.excludesPole(628578.7,5052705.866,harold.id));
+    assert.ok(!changed.lamps.some(l=>l.kind==='timber'));
+    assert.ok(!changed.surfaces.some(s=>s.street.startsWith('Harold')));
+    const haroldDrives=front.lots.filter(l=>l.driveway);
+    assert.equal(haroldDrives.length,23);
+    assert.deepEqual(back.lots.filter(l=>l.driveway),haroldDrives);
+    for(const {east:e,north:n} of lamps) {
+      const root=front.streetFinish.surface(e-village[0],village[1]-n);
+      assert.ok(!root || root.dist>root.half+.4);
+      assert.ok(!front.lots.some(q=>inCemetery([e,n],[...q.ring,q.ring[0]])));
+    }
+    for(const {ring} of access.slice(7).concat(haroldDrives)) {
       assert.equal(ring.length,4);
       const corners=ring.map(([x,y],i)=>{
         const [e,n]=ring[(i+1)%4], [u,v]=ring[(i+2)%4];
@@ -1930,6 +2004,11 @@ if (existsSync(land + '/roads.json')) {
     // The rendered landings project beyond the wall, sometimes on
     // the side of the home that runs parallel to the whole driveway.
     const dressed=applyPropertyLookPack(pack,fitted);
+    for(const id of [600,601,602,603,605,606,607,637,649]){
+      assert.equal(walls.find(w=>w.id===id).kind,'shed');
+      assert.equal(dressed.buildings.find(w=>w.id===id).kind,'house');
+      assert.equal(dressed.styles[id].front.side,id>=637?1:-1);
+    }
     const mini=Object.entries(dressed.styles).filter(([,v])=>v.miniHome);
     assert.equal(mini.length,85);
     let entrances=0;
@@ -2798,6 +2877,10 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.02 && span<1.53 && Math.max(...shape.heights)<=6.82,'flagstaff and hoop');
         } else if (['Hillcrest Drive fixtures','Hilltop Drive fixtures','MacKenzie Crt fixtures','Davis Drive fixtures'].includes(shape.street)) {
           assert.ok(span>.02 && span<1.34 && Math.max(...shape.heights)<=3.68,'valves and portable hoop');
+        } else if(shape.street==='Harold Street fixtures'){
+          assert.ok(span>.26 && span<=.421 && Math.max(...shape.heights)<=.81);
+        } else if(shape.street==='Harold hydrant marker'){
+          assert.ok(span>.057 && span<.059 && Math.max(...shape.heights)===1.94);
         } else if (shape.street==='Charles MacLean Road fixtures') {
           assert.ok(span>.26 && span<=.421 && Math.max(...shape.heights)<=.81,'two roadside hydrants');
         } else if (shape.street==='Charles MacLean entrance') {

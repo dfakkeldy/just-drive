@@ -1,6 +1,10 @@
 import type { Point, Street } from './hawkesbury-survey';
 import type { PaintShape } from './road-paint-rules';
 import type { Solid } from './parked';
+import type { Lamp } from './street-lanterns';
+
+// Offsets from the surveyed centre, measured toward Summit.
+const haroldLights:Point[]=[[48.38,8.09],[124.05,9.77],[188.62,6.51],[257.92,-11.71]];
 
 type Projection = (station: number, right: number) => Point;
 const white = [.78,.77,.72] as const;
@@ -117,7 +121,7 @@ export function cornerBoards(village: readonly [number,number], paint: PaintShap
 /** The flagstaff, roadside hoop, chain-link return and hydrant sit behind
  * the kerbs. Their supports join the same collisions as the garden walls. */
 export function estateDetails(street:string,point:Projection,village:readonly [number,number],
-    paint:PaintShape[],solids:Solid[],low:boolean) {
+    paint:PaintShape[],solids:Solid[],low:boolean,lamps:Lamp[]) {
   type Tone=NonNullable<PaintShape['tint']>;
   const iron:Tone=[.045,.044,.045],red:Tone=[.54,.054,.036],silver:Tone=[.43,.44,.45],white:Tone=[.76,.76,.71];
   let label=street+' fixtures';
@@ -153,6 +157,20 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     const valve=(x:number):Point=>[hydrant[0]+x,hydrant[1]];
     panel(valve(-.21),valve(.21),.53,.66,silver);
     panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
+  }
+  if (street==='Harold Street') {
+    hydrantAt(145.63,9.27);
+    hydrantAt(281.43,6.48);
+    label='Harold hydrant marker';
+    const tip=point(281.71,6.53);
+    post(tip,.029,1.94,[.87,.64,.097]);
+    for(const [i,[m,x]] of haroldLights.entries()){
+      const a=point(m,x), [e,n]=point(m,0);
+      const stay=i===1 ? undefined : point(m+(i===3 ? 2.18 : 1.96),x+(i===3 ? .84 : .31));
+      lamps.push({east:a[0],north:a[1],height:8.64,kind:'timber',circuit:street,stay,
+        road:Math.atan2(e-a[0],n-a[1])*180/Math.PI});
+    }
+    return;
   }
   if (street==='Charles MacLean Road') {
     hydrantAt(116.29,-7.11);
