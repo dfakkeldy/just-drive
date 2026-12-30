@@ -667,7 +667,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     roadsideWalls(street, end, point, village, surfaces, walls, low);
-    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt','Ryans Road','Bourinot Drive','Straitview Street','Nova Crt','Crandall Drive','Grants Crt'].includes(street.name))
+    if(street===pine?.street || street===pine?.mac ||
+        ['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt','Ryans Road','Bourinot Drive','Straitview Street','Nova Crt','Crandall Drive','Grants Crt'].includes(street.name))
       estateDetails(street.name,point,village,surfaces,walls,low,lamps);
     if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
       cornerBoards(village, surfaces, walls, low);
@@ -718,7 +719,11 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         for (const row of [0, 1]) {
           const [east, north] = point(m + row * 2, side * (setback + row * 4 + rand() * 1.35));
           const height = scale * (.58 + .59 * rand()), spruce = rand() < .62;
-          trees.push({ east, north, height, radius: Math.min(4.8, height * (spruce ? .25 : .44)), spruce });
+          const radius=Math.min(4.8,height*(spruce ? .25 : .44));
+          // Leave the warning visible. Consume the same random draws
+          // so later trees stay in place on both sides of the bend.
+          if(pine && pieces[0].id===pine.crandallRoad && dist([east,north],pine.pavementEnd)<radius+.4)continue;
+          trees.push({ east, north, height, radius, spruce });
         }
       }
     }
@@ -1046,6 +1051,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     if(pine && street===pine.street){
+      // The return beside the uphill ramp is the lamp itself.
+      clearTree(628365,5053630);
       pine.install(point,village,field,sites,centres,signs,band,anchoredMoves,spans,lots);
     } else if(pine && street===pine.mac){
       band(177.92,178.44,.79,6.15,'white',0,point);

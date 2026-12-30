@@ -2691,6 +2691,7 @@ function checkHydrants(scene,village,low,school=false) {
     roots.get(key).push(p);
   }
   const expected=new Map([
+    ['Pine Ridge Drive',3],['MacQuarrie Drive',1],
     ['Crandall Drive',2],['Grants Crt',1],
     ['Pinecrest Drive',1],['Hillcrest Drive',1],['Hilltop Drive',2],['MacKenzie Crt',1],
     ['Davis Drive',1],['Charles MacLean Road',2],['Harold Street',2],['Ryans Road',1],
@@ -4821,6 +4822,10 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
     }
   }
   if(roads.length===4 && roads.filter(r=>r.name==='Pine Ridge Drive').length===3){
+    for(const [x,y]of ridgeHydrants){
+      const g=Terrain.prototype.surfaceAt.call(query,x-e,n-y);
+      assert.ok(g.roadDist-g.halfWidth>.85,'hydrant beyond curb '+[x,y]);
+    }
     assert.ok(clearance(628352.47,5053616.59)<-.55,'new verge outside Artie Reynolds');
     assert.ok(clearance(628358.98,5053626.27)<-.7,'clear the stop on the opposite side');
     return;
@@ -5271,6 +5276,7 @@ async function checkPaintLine(kit,data,load,village,low,origin){
   }
 }
 
+const ridgeHydrants=[[628172.52,5053483.07],[628280.36,5053611.21],[628556.55,5053779.36],[628060.27,5053217.63]];
 async function checkPineRidge(kit,data,load,village,low,origin){
   const ids=[177,178,176,28,1,131];
   const list=ids.map(id=>data.roads.find(r=>r.id===id));
@@ -5291,6 +5297,19 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   const signs=kit.signs.filter(s=>ids.some((_,i)=>s.road===list[i].name));
   const post=signs.find(s=>s.road==='Artie Reynolds Road' && s.kind==='regulatory');
   assert.deepEqual([post.text,post.colour],['NO\nEXIT','yellow']);
+  const warning=signs.filter(s=>s.road==='Crandall Road' && s.symbol==='pavement-ends');
+  assert.equal(warning.length,1);
+  assert.equal(warning[0].plaque,'DRIVE\nSLOWLY\nWE LOVE OUR\nCHILDREN');
+  assert.equal(warning[0].bearing,318);
+  for(const target of [[628364.85,5053630.03],[628394.53,5053646.69],[628451.08,5053693.12],
+      [628502.26,5053735.69],[628532.17,5053760.23],[628553.57,5053776.73]]) {
+    const lights=kit.lamps.filter(p=>p.kind==='straight' && gap([p.east,p.north],target)<.16);
+    assert.equal(lights.length,1,'ridge light '+target);
+    const {east,north}=lights[0];
+    assert.ok(!kit.lots.some(q=>q.surface && inCemetery([east,north],[...q.ring,q.ring[0]])));
+  }
+  const fittings=kit.surfaces.filter(p=>p.street==='MacQuarrie hydrant marker');
+  assert.ok(fittings.length===8 && fittings.every(p=>p.points.every(q=>gap(q,[628060.11,5053217.45])<.05)));
   const stops=signs.filter(s=>s.kind==='stop');
   assert.equal(stops.filter(p=>p.plaque==='2-WAY').length,2);
   assert.equal(stops.filter(p=>p.plaque==='4-WAY').length,2);
@@ -5300,13 +5319,40 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   kit.applyToRoads(fitted);
   assert.deepEqual(fitted,drawn,'refitting does not add more guardrails');
   const through=[...drawn.slice(0,3),drawn[5]];
+  for(const point of ridgeHydrants){
+    assert.ok(kit.surfaces.some(s=>s.street.endsWith(' hydrant') && gap(point,s.levelAt)<.01));
+    assert.ok(!kit.lots.some(q=>q.surface && inCemetery(point,[...q.ring,q.ring[0]])),'outside the walk');
+  }
+  // Check both a stale return under the lamp and the generated
+  // trees on Crandall. Both pass through the normal tile filter.
+  for(const [e,n,r,stale] of [[628365,5053630,.6,true],[...warning[0].at,2.5,false]]){
+    const x=e-origin[0],z=origin[1]-n,i=Math.floor(x/256),j=Math.floor(z/256);
+    const sample=new DataView(new ArrayBuffer(stale?16:0));
+    if(sample.byteLength){
+      sample.setUint16(0,(x-256*i)*256,true);
+      sample.setUint16(2,(z-256*j)*256,true);
+      sample.setUint16(8,(628384-origin[0]-256*i)*256,true);
+      sample.setUint16(10,(origin[1]-5053607-256*j)*256,true);
+      sample.setUint32(12,0x08930713,true);
+    }
+    const view=kit.addTrees(i+'_'+j,sample);
+    assert.ok(view.byteLength>0);
+    if(stale)assert.equal(view.getUint32(4,true),0x08930713,'keep the tree beyond the lamp');
+    for(let q=0;q<view.byteLength;q+=8){
+      const dx=i*256+view.getUint16(q,true)/256-x,dz=j*256+view.getUint16(q+2,true)/256-z;
+      assert.ok(Math.hypot(dx,dz)>r,'keep the lamp and marker clear');
+    }
+  }
   await checkCourtPavement(land,load('manifest'),kit.streetFinish,through,null,low?7:8,kit.sites);
   for(const p of drawn.slice(3,5)){
-    const end=p.id===1 ? 10 : 13,seal=p.id===1 ? 23.94 : 31.06;
+    const end=p.id===1 ? 10 : 13,seal=p.id===1 ? 23.94 : 31.94;
     await checkCourtPavement(land,load('manifest'),kit.streetFinish,[{...p,pts:p.pts.slice(0,end)}],
       null,low?7:8,kit.sites,(clearance,ground)=>{
         if(p.id===1)assert.ok(clearance(...post.at)<-.55,'No Exit stays beyond the road edge');
         if(p.id===28){
+          const shoulder=ground(...warning[0].at);
+          assert.ok((shoulder.kind===2 || shoulder.kind===3) && shoulder.roadDist-shoulder.halfWidth>.45,
+            'end-of-pavement marker beyond the shoulder');
           const bars=kit.surfaces.filter(row=>row.street==='Pine Ridge Drive' && row.station>385.26 &&
             row.station<388.76 && row.lift===0 && row.tint?.[0]===.94);
           assert.equal(bars.length,low?1:2);
@@ -5355,7 +5401,10 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   ]){
     const old=townStreets(trial,village,low,origin);
     assert.equal(old.replacedLines.size,0,'keep the earlier overlay on an unmatched junction');
-    assert.ok(!old.signs.some(s=>s.road==='Artie Reynolds Road'));
+    assert.ok(!old.signs.some(s=>s.road==='Artie Reynolds Road' ||
+      s.road==='Crandall Road' && s.symbol==='pavement-ends'));
+    assert.ok(!old.surfaces.some(s=>['Pine Ridge Drive hydrant','MacQuarrie Drive hydrant',
+      'MacQuarrie hydrant marker'].includes(s.street)));
   }
 }
 
@@ -7507,7 +7556,7 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.02 && span<1.53 && Math.max(...shape.heights)<=6.82,'flagstaff and hoop');
         } else if (['Hillcrest Drive fixtures','Hilltop Drive fixtures','MacKenzie Crt fixtures','Davis Drive fixtures'].includes(shape.street)) {
           assert.ok(span>.02 && span<1.34 && Math.max(...shape.heights)<=3.68,'valves and portable hoop');
-        } else if(shape.street==='Crandall hydrant marker' || shape.street==='Grants hydrant marker'){
+        } else if(['Crandall hydrant marker','Grants hydrant marker','MacQuarrie hydrant marker'].includes(shape.street)){
           assert.ok(Math.abs(span-.064)<.001 && Math.max(...shape.heights)===1.9);
         } else if(shape.street==='Ryans hydrant marker'){
           assert.ok(Math.abs(span-.064)<.001 && Math.max(...shape.heights)===1.89);

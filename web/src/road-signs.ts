@@ -347,9 +347,11 @@ function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
     return {...sign,width,height,bottomY:sign.bottomY-height-.045,entry:{...sign.entry,
       size:[width,height],text:sign.entry.plaque,plaque:undefined}};
   }
-  // The green neighbourhood reminder sits below the cream No Exit plate.
-  if (sign.entry.text==='NO\nEXIT') {
-    const width=.77, height=.59;
+  // The reminder has a square plate below the end-of-pavement
+  // diamond and a wider one below the cream No Exit sign.
+  const end=sign.entry.symbol==='pavement-ends' && sign.entry.plaque==='DRIVE\nSLOWLY\nWE LOVE OUR\nCHILDREN';
+  if (end || sign.entry.text==='NO\nEXIT') {
+    const width=end ? .56 : .77, height=end ? .56 : .59;
     return {...sign,width,height,bottomY:sign.bottomY-height-.06,entry:{...sign.entry,kind:'guide',
       size:[width,height],colour:undefined,symbol:undefined,text:sign.entry.plaque,plaque:undefined}};
   }

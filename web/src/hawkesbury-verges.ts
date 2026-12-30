@@ -298,6 +298,20 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     post(point(183.66,4.91),.032,1.9,[.89,.59,.06]);
     return;
   }
+  if (street==='Pine Ridge Drive') {
+    // Face the large coupling across the verge. The lower one stands
+    // beyond the asphalt walk and the other two beyond the concrete.
+    hydrant([628172.52,5053483.07],point(314.43,0));
+    hydrant([628280.36,5053611.21],point(491.13,0));
+    hydrant([628556.55,5053779.36],point(819.77,0));
+    return;
+  }
+  if (street==='MacQuarrie Drive') {
+    hydrant([628060.27,5053217.63],point(206.83,0));
+    label='MacQuarrie hydrant marker';
+    post([628060.11,5053217.45],.032,1.9,[.89,.59,.06]);
+    return;
+  }
   if (street==='Grants Crt') {
     hydrant([628072.65,5053107.42],point(67.98,-1.1));
     label='Grants hydrant marker';

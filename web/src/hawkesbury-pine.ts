@@ -166,7 +166,9 @@ function ridgeStreet(street:Street):Street {
     crossings:[155.55],
     rails:[[117.23,154.68,-1,7.01],[128.98,162.36,1,8.59],[740.25,778.41,-1,5.37],[742.49,786.27,1,8.11]],
     signs:[[152.96,1,'crosswalk',3.88],[166.45,-1,'crosswalk',4.85],[459.55,1,'speed',5.55,'50']],
-    lights:[[578.54,6.45],[616.33,5.65],[677.43,5.68],[746.11,5.84]],
+    // Free-standing poles beside the concrete walk, including both
+    // ends of the guardrail. Setbacks follow the fitted edge.
+    lights:[[578.68,6.91],[610.77,6.76],[683.3,6.36],[749.97,6.64],[788.66,6.77],[815.78,7.38]],
     woods:[[39,114,-1,13.13,11],[32,53,1,10.5,7],[54,83,1,8.8,9],[114,149,-1,12.4,9],
       [123,153,1,13.89,8],[164,188,-1,12.91,10],[165,192,1,10.7,9],[300,346,-1,12.1,8],
       [348,374,-1,11.89,9],[347,386,1,12.49,10],[396,413,1,11.39,11],
@@ -292,6 +294,7 @@ export function pineRidge(roads:readonly Road[],match:Match|undefined,cross:Matc
   const main=cross.pieces[0];
   const {pts:survey,along,pieces}=match;
   const east=side,west=spur;
+  const pavementEnd:Point=[628178.59,5053579.97];
   const mac:Street={
     ...cross.street,
     profile:{...cross.street.profile,edges:[
@@ -364,9 +367,9 @@ export function pineRidge(roads:readonly Road[],match:Match|undefined,cross:Matc
         curbs:[],wear:[],trackBed:true},link.forward?1:-1);
     }
     join(west,[centre(387.55),point(387.75,-7.36),point(388.04,-11.5),point(388.37,-15.02),
-      point(389.07,-18.83),point(390.49,-22.4),[628180.18,5053569.61],[628178.07,5053573.68],
-      [628175.79,5053577.8],[628173.01,5053582.21],[628170.32,5053585.53],
-      [628167.4,5053588.42],[628164.61,5053591.29]],16,4.1,31.06);
+      point(388.94,-18.83),point(390.04,-22.4),[628179.47,5053569.24],[628177.16,5053573.2],
+      [628174.86,5053577.25],[628172.24,5053581.66],[628169.9,5053585.17],
+      [628167.4,5053588.42],[628164.61,5053591.29]],16,3.68,31.94);
     join(east,[centre(567.06),point(567.09,3.86),point(567.01,7.3),point(567.18,11.54),
       point(567.94,15.21),point(568.85,17.92),point(570.79,22.19),point(573,25.89)],16,3.72,23.94);
 
@@ -424,10 +427,13 @@ export function pineRidge(roads:readonly Road[],match:Match|undefined,cross:Matc
         plaque:'2-WAY',streetBlades:[['PINE RIDGE DR',37]]},
       {road:gravel,kind:'stop',at:[628183.07,5053555.72],side:1,exact:true,bearing:132,
         plaque:'2-WAY',streetBlades:[['CRANDALL RD',312]]},
+      {road:gravel,kind:'warning',at:pavementEnd,side:1,exact:true,
+        bearing:318,symbol:'pavement-ends',bottom:1.53,size:[.93,.93],
+        plaque:'DRIVE\nSLOWLY\nWE LOVE OUR\nCHILDREN'},
       {road:entrance,kind:'stop',at:[628358.98,5053626.27],side:1,exact:true,bearing:345,
         streetBlades:[['ARTIE REYNOLDS RD',165]]},
       {road:entrance,kind:'regulatory',at:[628352.47,5053616.59],side:1,exact:true,
         bearing:157,text:'NO\nEXIT',colour:'yellow',size:[.49,.56]});
   }
-  return {street,mac,install,crandallRoad:west.road.id};
+  return {street,mac,install,crandallRoad:west.road.id,pavementEnd};
 }

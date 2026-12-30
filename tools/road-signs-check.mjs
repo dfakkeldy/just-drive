@@ -613,6 +613,23 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
         for(const t of tile.filter(o=>o.kind==='text'))assert.ok(t.maxWidth<=130 && t.maxWidth>0);
       }
       mill.dispose();
+    }
+    {
+      const rec=makeRec();
+      globalThis.document={createElement:rec.createElement};
+      const reminder=new RoadSigns({roads:[baseRoad],bridgeRevision:0},mockTerrain,[1000,2000],false,true,
+        [{road:'Reeves Street',at:[1008,2000],bearing:0,side:1,exact:true,
+          kind:'warning',symbol:'pavement-ends',bottom:1.53,size:[.93,.93],plaque:'DRIVE\nSLOWLY\nWE LOVE OUR\nCHILDREN'}]);
+      reminder.update(new THREE.Vector3(0,20,0));
+      const sign=reminder.placed[0], pos=reminder.group.children[0].geometry.attributes.position;
+      assert.equal(reminder.placed.length,1);
+      const corner=pos.count-4;
+      assert.ok(Math.abs(pos.getX(corner)-sign.x+.28)<.001 && Math.abs(pos.getX(corner+1)-sign.x-.28)<.001);
+      assert.ok(Math.abs(pos.getY(corner)-10.91)<.001 && Math.abs(pos.getY(corner+2)-11.47)<.001);
+      const board=rec.canvases[0].ops.filter(o=>o.box[0]>=160 && o.box[2]<=320 && o.box[3]<=160);
+      assert.ok(hasCol({ops:board},'green') && hasCol({ops:board},'white'));
+      assert.deepEqual(board.filter(o=>o.kind==='text').map(o=>o.text),['DRIVE','SLOWLY','WE LOVE OUR','CHILDREN']);
+      reminder.dispose();
       const brakes=probe({kind:'regulatory',size:[.62,.91],bottom:1.75,text:'NO\nENGINE\nBRAKING'});
       assert.deepEqual(brakes.texts.map(t=>t.text),['NO','ENGINE','BRAKING']);
       assert.ok(brakes.ops.some(o=>o.kind==='fillRect' && o.box[1]<50 && COL.black(o.rgb)),'truck over the words');
