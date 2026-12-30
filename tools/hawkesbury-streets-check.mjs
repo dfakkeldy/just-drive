@@ -1,3 +1,4 @@
+import { shopGrounds } from '../web/src/hawkesbury-thicket.ts';
 import { FORWARD_TURN_COS } from '../web/src/tour-rules.ts';
 import { paintPath } from '../web/src/hawkesbury-paint-path.ts';
 import { partsShop } from '../web/src/hawkesbury-workshop.ts';
@@ -787,6 +788,76 @@ async function checkIslandDoors(land,load,village,roads,walls,styles,place) {
   }
 }
 
+function checkShopYard(roads,walls,village,origin,low,shop,store) {
+  const measure=(source,list)=>{
+    const lots=[],paint=[],rows=[],plants=[],mown=[];
+    const lamps=[];
+    fitLaneways(source,new StreetField(village),[],[],[],lamps,undefined,side=>{
+      shopGrounds(side,source,list,village,origin,lots,paint,rows,plants,(e,n)=>mown.push([e,n]));
+    });
+    return {lots,paint,rows,plants,mown,lamps};
+  };
+  const plan=measure(roads,walls);
+  assert.equal(plan.lots.length,1);
+  assert.equal(plan.plants.length,162);
+  assert.equal(plan.rows.length,1);
+  assert.equal(plan.rows[0].length,4);
+  const size=points=>points.reduce((total,[x,y],i)=>{
+    const [e,n]=points[(i+1)%points.length];
+    return total+((x-shop.x)*(n-shop.y)-(e-shop.x)*(y-shop.y))/2;
+  },0);
+  assert.ok(plan.paint.every(p=>size(p.points)>0));
+  for(const [colour,target] of [['white',7*.112*Math.hypot(4.91,2.42)],['yellow',5*.21*1.91]]){
+    const area=plan.paint.reduce((a,p)=>a+(p.colour===colour?size(p.points):0),0);
+    assert.ok(Math.abs(area-target)<.002,'the stall stripes remain continuous');
+  }
+  const kit=townStreets(roads,village,low,origin,walls);
+  assert.deepEqual(kit.surfaces.filter(s=>s.street==='Auto parts stalls'),plan.paint);
+  assert.deepEqual(kit.bays.at(-1),plan.rows[0]);
+  const bay=plan.lots[0].ring;
+  const paved=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
+    side:128,tiles:[]},'',village,()=>0,plan.lots);
+  for(const strip of plan.paint)for(const [j,pt] of strip.points.entries()){
+    assert.ok(inCemetery(pt,bay.concat([bay[0]])),'each stripe lies fully on the shop lot');
+    const next=strip.points[(j+1)%strip.points.length];
+    for(let i=0;i<=16;i++){
+      const e=pt[0]+(next[0]-pt[0])*i/16,n=pt[1]+(next[1]-pt[1])*i/16;
+      const u=Math.floor((e-origin[0])/2),v=Math.floor((origin[1]-n)/2);
+      const tile=paved.local.get(Math.floor(u/128)+'_'+Math.floor(v/128)+'.r8');
+      assert.equal(tile?.[v%128*128+u%128],1,'the paving grid also covers the ends of the stripes');
+    }
+  }
+  paved.texture.dispose();
+  for(const tree of plan.plants){
+    assert.ok(kit.planting.some(t=>t.x===tree.x && t.z===tree.z));
+    for(const l of plan.lamps){
+      assert.ok(Math.hypot(tree.x+village[0]-l.east,village[1]-tree.z-l.north)>tree.radius+.36);
+    }
+  }
+  for(const [i,p] of plan.rows[0].entries()){
+    const {heading,x,z}=p;
+    const a=Math.sin(heading),b=Math.cos(heading);
+    for(const s of [-1,1])for(const t of [-1,1]){
+      const point=[x+village[0]+s*a*2.35+t*b*.95,village[1]-z+s*b*2.35-t*a*.95];
+      assert.ok(inCemetery(point,bay.concat([bay[0]])),'corners inside the asphalt');
+    }
+    for(const other of plan.rows[0].slice(0,i)){
+      assert.ok(Math.abs((other.x-x)*b+(other.z-z)*a)>2.45,'leave room to open a door');
+    }
+  }
+  if(low)return;
+  const changed=roads.map(r=>r.id===281?{...r,pts:r.pts.slice().reverse()}:r);
+  assert.deepEqual(measure(changed,walls),plan);
+  const omitted=measure(roads.filter(r=>r.id!==281),walls);
+  assert.ok(!omitted.plants.length && !omitted.rows.length && !omitted.paint.length);
+  const [x,y]=yardPoint({e:shop.x,n:shop.y,az:shop.axisDeg},24,9);
+  const blocked={...shop,x,y,id:8080,length:3,width:3};
+  for(const next of [walls.filter(p=>p!==store),walls.filter(p=>p!==shop),walls.concat(store),walls.concat(blocked)]){
+    const q=measure(roads,next);
+    assert.ok(!q.rows.length && !q.lots.length && !q.paint.length,'no lot without both pieces or on another building');
+  }
+}
+
 function checkProvincialWalks(faces,roads,village,origin,low){
   const make=(walls,list=roads)=>{
     const grass=[],paint=[],lights=[],trees=[];
@@ -905,6 +976,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
         assert.ok(Math.abs(r.intersectObject(batch.mesh,false)[0].distance-distance)<.004,'the trim leaves the shop glass clear');
       }
       if(scale===1){
+        checkShopYard(roads,faces,village,origin,low,shop,store);
         const before=faces.filter(b=>b!==store);
         const model=new PortHawkesbury(site,{exag:1,seaLevel:0},true,[],survey,faces);
         const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
@@ -1680,7 +1752,12 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     const roadsHere=roads.filter(r=>r.name==='Ryans Road');
     const area=townStreets(roadsHere,village,false,load('manifest').origin,faces);
     assert.equal(area.planting.length-area.hedges.length,10);
-    assert.equal(kit.planting.length-kit.hedges.length,20);
+    const withoutShop=townStreets(roads.filter(r=>r.id!==281),village,false,load('manifest').origin);
+    const rest=withoutShop.planting.slice(withoutShop.hedges.length);
+    assert.equal(rest.length,20);
+    const full=kit.planting.slice(kit.hedges.length);
+    assert.equal(full.length,rest.length+162);
+    assert.ok(rest.every(p=>full.some(q=>p.x===q.x && p.z===q.z)),'keep all other garden trees');
     const trees=area.planting.slice(area.hedges.length);
     for(const {x,z} of trees){
       const pos=[x+village[0],village[1]-z];

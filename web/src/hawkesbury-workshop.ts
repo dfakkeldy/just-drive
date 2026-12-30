@@ -6,6 +6,9 @@ import { lettering } from './hawkesbury-letters';
 import { frameToMap } from './site-kit';
 import type { Road } from './roads';
 
+const shops=new WeakMap<Building,Building>();
+export const shopFor=(store:Building)=>shops.get(store);
+
 // The blue shop's public entrance is on the short gable facing Paint.
 // The long steel side facing the access lane has no window row.
 function matches(b:Building,kind:Building['kind']){
@@ -37,7 +40,9 @@ export function partsShop(list:readonly Building[],survey:readonly Building[],ro
   const store:Building={x,y,id,buildingId:shop.id,kind:'shed',roof:'flat',shape:'block',length,width,
     axisDeg,ground:43.21,eave:2.77,ridge:2.86,footprint,confidence:1};
   const [a,b]=clearBuildingsForRoads([shop,store],[shop.x,shop.y],roads);
-  if(a===shop && b===store)return {shop,store};
+  if(a!==shop || b!==store)return;
+  shops.set(store,shop);
+  return {shop,store};
 }
 
 const white='#edf0ec',blue='#437bd8',sheet='#a3afbc',gold='#ecb542',dark='#404853';

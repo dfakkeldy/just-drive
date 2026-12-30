@@ -520,7 +520,7 @@ const crossStreet:Forecourt[]=[
 
 // Test a stall against both sets of axes. A bounding circle around
 // the whole workshop would block the rows along its walls.
-function clearStall(walls:readonly Building[],east:number,north:number,angle:number) {
+export function clearStall(walls:readonly Building[],east:number,north:number,angle:number) {
   return walls.every(b=>{
     const x=east-b.x,y=north-b.y;
     if(Math.hypot(x,y)>Math.hypot(b.length,b.width)/2+4)return true;

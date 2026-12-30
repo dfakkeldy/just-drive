@@ -1,3 +1,4 @@
+import type { ShopLane } from './hawkesbury-thicket';
 import { railwayRoad } from './railway-road';
 import type { Road } from './roads';
 import type { LotPaint } from './paved';
@@ -123,7 +124,7 @@ function junction(roads:readonly Road[],name:string,size:number,kind:number,trac
 }
 
 export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPaint[],
-  paint:PaintShape[],signs:ObservedRoadSign[],lamps:Lamp[],grounds?:()=>void){
+  paint:PaintShape[],signs:ObservedRoadSign[],lamps:Lamp[],grounds?:()=>void,workshop?:(point:ShopLane)=>void){
   const fitted=new Map<number,{pts:Point[];half:number}>();
   function fit(lane:Lane) {
     const {trace,half}=lane;
@@ -192,6 +193,7 @@ export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPain
   if(junction(roads,'Paint Street',378,2,[[629297.76,5052376.05],[629301.07,5052373.8],[629304.37,5052371.54]])){
     const shop=fit(industrial);
     if(shop){
+      workshop?.(shop.point);
       shop.stripe(112.15,112.74,-.41,3.84);
       signs.push({road:'',unnamedRoad:shop.id,kind:'stop',exact:true,at:shop.point(112.42,6.46),bearing:38.65,side:1});
       const posts:Point[]=[[629237.75,5052299.75],[629250,5052315.25],[629262,5052330.62],
