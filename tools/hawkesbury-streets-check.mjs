@@ -5349,6 +5349,31 @@ async function checkPineRidge(kit,data,load,village,low,origin){
     const at=k=>((a[k]+b[k])*(1-t)+(c[k]+d[k])*t)*.5;
     if(at(0)>628099)assert.equal(gravel(at(0),at(1)),2,'continuous footpath '+[at(0),at(1)]);
   }
+  const localStone=(scene,source=pavedGroundShader(TERRAIN_FRAG))=>{
+    const mat={fragmentShader:source};
+    scene.streetFinish?.applyGround(mat);
+    const s=mat.fragmentShader,lot=s.indexOf('vec2 diamondLot =');
+    const at=s.indexOf('vec3 pavedLotGravel(vec2 p) {');
+    const a=s.indexOf('float onCrandall ='),b=s.indexOf('float onArtie =');
+    const gravel=s.indexOf('if (rkind == 3.0) {');
+    const shoulder=s.indexOf('shoulder *= 1.0-lotGravel;');
+    assert.equal(shoulder>=0,lot>=0);
+    if(shoulder>=0){
+      assert.ok(shoulder>s.indexOf('float lotGravel=0.0'));
+      assert.ok(shoulder<s.indexOf('albedo = mix(albedo, gravel, shoulder'));
+    }
+    return [at>=0 && lot>at && lot<s.indexOf('}',at),
+      gravel>0 && a>gravel && b>a && b<s.indexOf('}',gravel) && b<s.indexOf('vec3 surface = asphalt;')];
+  };
+  assert.deepEqual(localStone(kit),[true,true]);
+  assert.deepEqual(localStone(kit,TERRAIN_FRAG),[false,true]);
+  const {artTags:style}=await import('../web/src/art-tags.ts');
+  const previous=style.on;
+  try{
+    style.on=true;
+    assert.deepEqual(localStone(kit),[false,false]);
+  }finally{style.on=previous;}
+  assert.equal(gravel(628193,5053284),2);
   pathLayer.texture.dispose();
   const packed=(field,source=pavedGroundShader(TERRAIN_FRAG))=>{
     const mat={fragmentShader:source};
@@ -5544,6 +5569,7 @@ async function checkPineRidge(kit,data,load,village,low,origin){
     assert.equal(old.replacedLines.size,0,'keep the earlier overlay on an unmatched junction');
     assert.equal(trailParts(old).length,0);
     assert.equal(woodEdge(old).length,0);
+    assert.deepEqual(localStone(old),[false,false]);
     assert.ok(!old.signs.some(s=>s.parkBoard || s.road==='Artie Reynolds Road' ||
       s.road==='Crandall Road' && s.symbol==='pavement-ends'));
     assert.ok(!old.surfaces.some(s=>['Pine Ridge Drive hydrant','MacQuarrie Drive hydrant',

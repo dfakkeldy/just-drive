@@ -100,6 +100,7 @@ export class StreetField implements Site {
   walkClear?: (east:number,north:number)=>boolean;
   infield?: Point;
   trail?: Point;
+  ridgeStone=false;
   reevesJunction?: Point;
   turningRing?: {
     box: readonly [number,number,number,number];
@@ -188,18 +189,43 @@ export class StreetField implements Site {
     // Styled roads classify lines by brightness. Keep the surveyed
     // edges but let each style mix its own stone and reflectors.
     if(artTags.on)return;
+    let lotStone='',laneStone='';
     if(this.trail){
       // Grey chips at the mouth give way to packed earth under the trees.
-      // Reuse the lot texture, its weather response and the soft edge.
       const [x,z]=this.trail;
+      lotStone+="  vec2 pathOffset = p - vec2("+x.toFixed(2)+", "+z.toFixed(2)+");\n"+
+        "  if (abs(pathOffset.x) < 27.0 && abs(pathOffset.y) < 8.0)\n"+
+        "    stone *= mix(vec3(0.265,0.26,0.24),vec3(0.405,0.41,0.369),smoothstep(1.0,12.0,pathOffset.x));\n";
+    }
+    if(this.ridgeStone){
+      // Dark crushed rock on the ball field apron. The lot mask still
+      // keeps it off the grass, the sidewalk and the playing surface.
+      const [e,n]=this.village;
+      const centre=(x:number,y:number)=>'vec2('+(x-e).toFixed(2)+', '+(n-y).toFixed(2)+')';
+      const parking=centre(628190,5053273);
+      lotStone+="  vec2 diamondLot = p - "+parking+";\n"+
+        "  if (abs(diamondLot.x)<43.0 && abs(diamondLot.y)<29.0)\n"+
+        "    stone *= mix(vec3(.295,.325,.35),vec3(.33,.259,.219),smoothstep(-9.0,9.0,diamondLot.y));\n";
+      // The gravel overlay takes precedence over the ruts here.
+      // Fade out the old track shoulders under that same coverage.
+      const rim='    shoulder *= 1.0-hardPaved;';
+      if(material.fragmentShader.includes('float lotGravel=0.0')){
+        material.fragmentShader=material.fragmentShader.replace(rim,rim+"\n"+
+          "    if (rkind == 4.0 && lotGravel > 0.0 && distance(p,"+parking+") < 48.0) shoulder *= 1.0-lotGravel;");
+      }
+      // The unsealed roads leaving Pine Ridge have darker fines in
+      // both wheel tracks. Ease off beyond the two approaches.
+      laneStone="    if (rkind == 3.0) {\n"+
+        "      float onCrandall = 1.0-smoothstep(64.0,164.0,distance(p,"+centre(628178,5053580)+"));\n"+
+        "      float onArtie = 1.0-smoothstep(72.0,114.0,distance(p,"+centre(628413,5053596)+"));\n"+
+        "      gravel *= mix(vec3(1.0),vec3(.214,.232,.244),max(onCrandall,onArtie));\n    }\n";
+    }
+    if(lotStone){
       const name='vec3 pavedLotGravel(vec2 p) {',term='  return stone;';
       const at=material.fragmentShader.indexOf(name);
       const end=material.fragmentShader.indexOf(term,at);
       if(at>=0 && end>at && material.fragmentShader.indexOf('}',at)>end){
-        const tint="  vec2 pathOffset = p - vec2("+x.toFixed(2)+", "+z.toFixed(2)+");\n"+
-          "  if (abs(pathOffset.x) < 27.0 && abs(pathOffset.y) < 8.0)\n"+
-          "    stone *= mix(vec3(0.265,0.26,0.24),vec3(0.405,0.41,0.369),smoothstep(1.0,12.0,pathOffset.x));\n";
-        material.fragmentShader=material.fragmentShader.slice(0,end)+tint+material.fragmentShader.slice(end);
+        material.fragmentShader=material.fragmentShader.slice(0,end)+lotStone+material.fragmentShader.slice(end);
       }
     }
     // The wide part at the shops keeps the baked taper and markings.
@@ -227,6 +253,7 @@ export class StreetField implements Site {
     // of the aggregate. Ignore opaque and empty pixels on other roads.
     float pavementTone = rk.a;
     ${through}
+${laneStone}
     if (rkind <= 2.0 && pavementTone > 0.03 && pavementTone < 0.22) {
       ${seam}
       float grain = 0.83 + 0.29 * speck + 1.85 * (asphalt.r - 0.04);

@@ -432,6 +432,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       // section, ground cabinets and stand-alone streetlights take over.
       buriedServices.add(pieces[2].id);
       sites.push(pineRidgeField(village, lamps, lots));
+      field.ridgeStone=!!pine;
       for (let x = 628158; x <= 628320; x += 2) for (let y = 5053244; y <= 5053326; y += 2) lawnAt(x, y, true);
     }
     function onLine(s: number): Point {
