@@ -2,7 +2,8 @@
 // Optional &viewport=390,844 captures a phone-sized page in the same browser job.
 // RUN=area-browser.mjs VIEWS="judique|area=judique&demo=3" tools/yard-shots.sh
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+const cinemas = JSON.parse(readFileSync(new URL('../web/src/drive-in-sites.json', import.meta.url), 'utf8'));
 const [out, ...urls] = process.argv.slice(2), port = process.env.CDP_PORT ?? '9452';
 mkdirSync(out, { recursive: true });
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -72,12 +73,12 @@ for (const url of urls) {
       if (query.has('area')) assert.equal(await evaluate('mmm.area.id'), query.get('area'), 'requested area loaded');
       if (query.has('area') && query.get('area') !== 'mabou') {
         const result = await evaluate(`(() => {
-          const m = mmm, v = m.vehicle, road = m.roads.nearest(v.x,v.z,1000,r=>r.kind>=1&&r.kind<=3);
+          const m = mmm, v = m.vehicle, cinemas = m.terrain.sites.filter(s=>s.constructor.name==='DriveInSite'), road = m.roads.nearest(v.x,v.z,1000,r=>r.kind>=1&&r.kind<=3);
           return {area:m.area.id, areaMail:!!m.area.mail, gameMode:m.gameMode, day:m.shift.career.day, elapsed:m.shift.elapsed,
             mailControlVisible:!!document.getElementById('mailButton')&&getComputedStyle(document.getElementById('mailButton')).display!=='none', absent:['yard','yardJob','animals','landmarks','mineSite'].every(k=>m[k]===null),
             sites:m.terrain.sites.length, bridgeExpected:!!m.roads.modern?.spans.length,
             bridgeSites:m.terrain.sites.filter(s=>m.roads.modern&&s.deckDriving===m.roads.modern.driving).length,
-            otherSites:m.terrain.sites.filter(s=>s!==m.home?.site&&s!==m.church?.site&&s!==m.drLane?.site&&s!==m.prince?.site&&s!==m.maryville?.site&&s!==m.depot?.site&&s!==m.quarry?.site&&s!==m.airport?.site&&!m.novemberRoads?.sites.includes(s)&&!m.roughRoads?.sites.includes(s)&&!(m.roads.modern&&s.deckDriving===m.roads.modern.driving)).length, novemberSites:m.novemberRoads?.sites.length??0, roughSites:m.roughRoads?.sites.length??0, quarrySite:!!m.quarry&&m.terrain.sites.includes(m.quarry.site), homeSite:!!m.home&&m.terrain.sites.includes(m.home.site), churchSite:!!m.church&&m.terrain.sites.includes(m.church.site), drLaneSite:!!m.drLane&&m.terrain.sites.includes(m.drLane.site), princeSite:!!m.prince&&m.terrain.sites.includes(m.prince.site), ground:m.terrain.heightAt(v.x,v.z), pending:m.terrain.pending, stops:m.shift.stops, run:m.shift.run.name, x:v.x,z:v.z, heading:v.heading,
+            otherSites:m.terrain.sites.filter(s=>s!==m.home?.site&&s!==m.church?.site&&s!==m.drLane?.site&&s!==m.prince?.site&&s!==m.maryville?.site&&s!==m.depot?.site&&s!==m.quarry?.site&&s!==m.airport?.site&&!m.novemberRoads?.sites.includes(s)&&!m.roughRoads?.sites.includes(s)&&!cinemas.includes(s)&&!(m.roads.modern&&s.deckDriving===m.roads.modern.driving)).length, cinemas:cinemas.map(s=>({id:s.spec.id,area:s.spec.area,solids:s.solids.length})), novemberSites:m.novemberRoads?.sites.length??0, roughSites:m.roughRoads?.sites.length??0, quarrySite:!!m.quarry&&m.terrain.sites.includes(m.quarry.site), homeSite:!!m.home&&m.terrain.sites.includes(m.home.site), churchSite:!!m.church&&m.terrain.sites.includes(m.church.site), drLaneSite:!!m.drLane&&m.terrain.sites.includes(m.drLane.site), princeSite:!!m.prince&&m.terrain.sites.includes(m.prince.site), ground:m.terrain.heightAt(v.x,v.z), pending:m.terrain.pending, stops:m.shift.stops, run:m.shift.run.name, x:v.x,z:v.z, heading:v.heading,
             roadDistance:road?.dist, bounds:v.bounds, edge:!!m.edge, draws:m.renderer.info.render.calls, triangles:m.renderer.info.render.triangles,
             hud:document.getElementById('hud').textContent, shiftHud:document.getElementById('shiftHud').textContent};
         })()`);
@@ -86,12 +87,16 @@ for (const url of urls) {
         assert.equal(result.area, query.get('area')); assert.equal(result.absent, true);
         // Judique owns its home, church and the house on D.R.'s Lane; West Bay owns the invented quarry park.
         // Bridge contact providers are separate from these area-specific places.
+        // The invented drive-in cinemas are listed by area in web/src/drive-in-sites.json: exactly this area's.
+        const ownCinemas = /^(0|off|false)$/i.test(query.get('drivein')??'')||query.get('era')==='1884' ? [] : cinemas.filter(site=>site.area===result.area).map(site=>site.id);
+        assert.deepEqual(result.cinemas.map(site=>site.id), ownCinemas, 'the cinemas registered for this area and no others');
+        assert.ok(result.cinemas.every(site=>site.area===result.area&&site.solids>0), JSON.stringify(result.cinemas));
         assert.equal(result.otherSites, 0, 'no mail-route site outside Mabou');
         assert.equal(result.bridgeSites, Number(result.bridgeExpected), 'one contact provider when mapped bridge spans exist');
         // Judique also owns the two Baxters Cove Road surfaces (the harbour lot and the trailhead lane).
         if (result.area==='judique') assert.equal(result.novemberSites, 2, 'the Baxters Cove lot and trailhead lane');
         const ownSites = ({pointtupper:(query.get('airport')==='0'?0:1)+(query.get('prince')==='0'?0:1),judique:3,porthood:(query.get('maryville')==='0'?0:1)+(query.get('depot')==='0'?0:1),westbay:query.get('quarry')==='0'?0:1})[result.area]??0;
-        assert.equal(result.sites, ownSites + result.novemberSites + result.roughSites + result.bridgeSites, JSON.stringify({sites:result.sites,home:result.homeSite,church:result.churchSite,drLane:result.drLaneSite,prince:result.princeSite,quarry:result.quarrySite,roughSites:result.roughSites,bridges:result.bridgeSites}));
+        assert.equal(result.sites, ownSites + ownCinemas.length + result.novemberSites + result.roughSites + result.bridgeSites, JSON.stringify({sites:result.sites,home:result.homeSite,church:result.churchSite,drLane:result.drLaneSite,prince:result.princeSite,quarry:result.quarrySite,roughSites:result.roughSites,bridges:result.bridgeSites}));
         if(result.area==='judique')assert.ok(result.homeSite&&result.churchSite&&result.drLaneSite,'Judique loads its home, church and D.R.\'s Lane sites');
         if(result.area==='pointtupper'&&query.get('prince')!=='0')assert.ok(result.princeSite,'Point Tupper loads the Prince Street house site');
         if(result.area==='westbay'&&ownSites)assert.ok(result.quarrySite,'West Bay loads its own quarry site');
