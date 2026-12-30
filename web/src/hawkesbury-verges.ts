@@ -155,12 +155,52 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
       if(!low && i%2===0)panel(a,[a[0]+.016,a[1]+.015],2.62,2.97,white);
     }
   }
-  const hydrantAt=(m:number,offset:number)=>hydrant(point(m,offset));
-  function hydrant(hydrant:Point) {
-    post(hydrant,.135,.73,red);
-    const valve=(x:number):Point=>[hydrant[0]+x,hydrant[1]];
-    panel(valve(-.21),valve(.21),.53,.66,silver);
-    panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
+  const hydrantAt=(m:number,offset:number)=>hydrant(point(m,offset),point(m,0),
+    street==='Straitview Street' && m<10);
+  function hydrant(root:Point,road:Point,raised=false) {
+    // The two smaller outlets run parallel to the curb and the large
+    // coupling faces the road. Keep the cap level on the steep verges.
+    const angle=Math.atan2(road[0]-root[0],road[1]-root[1]);
+    const s=Math.sin(angle),c=Math.cos(angle),rise=raised ? .238 : 0;
+    const brass:Tone=[.81,.508,.115],ochre:Tone=[.56,.272,.041];
+    const enamel:Tone=[.427,.033,.021],lip:Tone=[.33,.014,.011];
+    type Vertex=[east:number,north:number,up:number];
+    const at=(forward:number,right:number,h:number):Vertex=>
+      [root[0]+s*forward+c*right,root[1]+c*forward-s*right,h];
+    const face=(p:Vertex[],t:Tone,shade=1)=>{
+      paint.push({street:street+' hydrant',baseEnd:407,station:128,colour:'white',levelAt:root,
+        points:p.map(([e,n])=>[e,n]),heights:p.map(v=>v[2]),tint:[t[0]*shade,t[1]*shade,t[2]*shade]});
+    };
+    // Turn a closed sequence of shoulders and rings around a common
+    // axis. RoadPaint supplies the opposite face for level hardware.
+    type Ring=[position:number,radius:number,tint:Tone];
+    const casting=(n:number,profile:Ring[],place:(d:number,u:number,v:number)=>Vertex)=>{
+      let prior:Vertex[]=[];
+      for(const [d,r,col]of profile){
+        const ring=Array.from({length:n},(_,i)=>place(d,r*Math.cos(i*2*Math.PI/n),r*Math.sin(i*2*Math.PI/n)));
+        if(!prior.length)face([...ring].reverse(),col,.6);
+        else for(let i=0;i<n;i++){
+          const j=(i+1)%n;
+          face([prior[i],prior[j],ring[j],ring[i]],col,.81+.19*Math.sin((i+.5)*2*Math.PI/n));
+        }
+        prior=ring;
+      }
+      face(prior,profile.at(-1)![2]);
+    };
+    const barrel:Ring[]=[
+      [-.24-rise,.096,iron],[.035,.096,iron],[.049,.135,lip],[.125,.135,enamel],
+      [.148,.103,red],[.6,.103,enamel],[.624,.122,lip],[.686,.122,red],
+      [.738,.105,brass],[.781,.05,brass],[.809,.041,ochre],
+    ];
+    casting(low?6:8,barrel,(d,u,v)=>at(u,v,d+rise));
+    const cap=(end:number,r:number):Ring[]=>[
+      [.061,r*.83,lip],[end-.047,r*.83,red],[end-.033,r,ochre],[end-.015,r,brass],[end,r*.716,brass],
+    ];
+    casting(low?4:8,cap(.207,.078),(d,u,v)=>at(d,u,.478+rise+v));
+    for(const side of [-1,1])casting(low?4:6,cap(.188,.056),(d,u,v)=>at(u,side*d,.493+rise+v));
+    // The front coupling brings the centre of contact 36 mm forward.
+    solids.push({x:root[0]+s*.036-village[0],z:village[1]-root[1]-c*.036,
+      heading:angle,half:.171,halfWidth:.188});
   }
   if (street==='Tamarac fence'){
     // Mesh along the open part of the yard and boards behind the screen of trees.
@@ -222,7 +262,8 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     return;
   }
   if (street==='School service drive'){
-    hydrantAt(-44.73,-71.91);
+    // Both points are in the school frame, perpendicular to the sloping edge.
+    hydrant(point(-44.73,-71.91),point(-38.7,-68.4));
     for(const offset of [-64.31,-59.97,-56.74])post(point(-33.29,offset),.081,.94,[.054,.236,.218]);
     for(const [u,v] of [[-33.19,-74.42],[-27.34,-75.61],[-21.46,-72.06]]){
       post(point(u,v),.038,2.12,silver);
@@ -287,7 +328,7 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
   }
   if (street==='Waye Crt') {
     hydrantAt(57.68,9.69);
-    hydrant([628738.91,5052583.71]);
+    hydrant([628738.91,5052583.71],[628756.04,5052586.02]);
     post([628738.77,5052583.84],.032,1.82,[.94,.64,.085]);
     post(point(57.59,9.85),.032,1.77,[.94,.64,.085]);
     const postBox=point(18.2,-9.78);

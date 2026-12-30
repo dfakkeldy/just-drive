@@ -1086,6 +1086,14 @@ function checkServiceYard(roads,buildings,village,origin,low){
   assert.equal(plan.bays.length,1);
   assert.equal(plan.bays[0].length,5);
   assert.equal(plan.walls.length,10);
+  // This apron is laid out in the school's frame. Project the
+  // large hose coupling into the asphalt beyond the gravel lip.
+  const valves=plan.walls.filter(p=>p.half===.171 && p.halfWidth===.188);
+  assert.equal(valves.length,1);
+  const [valve]=valves;
+  const ahead=[valve.x+village[0]+5*Math.sin(valve.heading),village[1]-valve.z+5*Math.cos(valve.heading)];
+  const drive=plan.lots[1];
+  assert.ok(drive.surface===1 && inCemetery(ahead,[...drive.ring,drive.ring[0]]),'service hydrant faces the asphalt');
   const part=name=>plan.paint.filter(p=>p.street===name);
   const area=pts=>pts.reduce((s,[x,y],i)=>{
     const [e,n]=pts[(i+1)%pts.length];
@@ -2643,6 +2651,95 @@ function checkLandings(roads,buildings,village,low){
   }
 }
 
+function checkHydrants(scene,village,low,school=false) {
+  const pieces=scene.surfaces.filter(p=>p.street.endsWith(' hydrant'));
+  const roots=new Map();
+  for(const p of pieces){
+    assert.ok(p.levelAt?.every(Number.isFinite));
+    const key=p.levelAt.join(',');
+    if(!roots.has(key))roots.set(key,[]);
+    roots.get(key).push(p);
+  }
+  const expected=new Map([
+    ['Pinecrest Drive',1],['Hillcrest Drive',1],['Hilltop Drive',2],['MacKenzie Crt',1],
+    ['Davis Drive',1],['Charles MacLean Road',2],['Harold Street',2],['Ryans Road',1],
+    ['Bourinot Drive',3],['Straitview Street',2],['Nova Crt',1],['Waye Crt',2],
+  ]);
+  if(school)expected.set('School service drive',1);
+  let raised=0;
+  const hardware=scene.walls.filter(s=>s.half===.171 && s.halfWidth===.188);
+  assert.equal(hardware.length,roots.size);
+  const found=new Set();
+  for(const row of roots.values()){
+    const [e,n]=row[0].levelAt,x=e-village[0],z=village[1]-n;
+    const name=row[0].street.slice(0,-8);
+    assert.ok(expected.has(name));
+    expected.set(name,expected.get(name)-1);
+    const hits=hardware.filter(s=>Math.hypot(x-s.x,z-s.z)<.04);
+    assert.equal(hits.length,1);
+    const [solid]=hits;
+    found.add(solid);
+    const s=Math.sin(solid.heading),c=Math.cos(solid.heading);
+    const edges=new Map(),along=[],across=[];
+    const all=row.flatMap(p=>p.heights);
+    const tall=name==='Straitview Street' && Math.hypot(e-627459.38,n-5053232.52)<.04;
+    if(tall)raised++;
+    assert.ok(Math.abs(Math.min(...all)+.24)<1e-6 && Math.abs(Math.max(...all)-(tall?1.047:.809))<1e-6);
+    // Each solid has a base flange, two side caps and a larger outlet.
+    assert.equal(row.length,low?116:168);
+    for(const p of row){
+      assert.equal(p.street,row[0].street);
+      assert.equal(p.points.length,p.heights.length);
+      assert.ok(p.tint.every(v=>v>=0 && v<=1) && p.heights.every(Number.isFinite));
+      const pts=p.points.map(([a,b],i)=>{
+        const dx=a-village[0]-solid.x,dz=village[1]-b-solid.z;
+        along.push(dx*s-dz*c);
+        across.push(dx*c+dz*s);
+        return new THREE.Vector3(a-e,p.heights[i],n-b);
+      });
+      const key=v=>v.toArray().join(',');
+      for(let i=0;i<pts.length;i++){
+        const a=key(pts[i]),b=key(pts[(i+1)%pts.length]);
+        const edge=[a,b].sort().join(':');
+        const dir=edges.get(edge)??[];
+        dir.push(a<b?1:-1);
+        edges.set(edge,dir);
+      }
+      for(let i=2;i<pts.length;i++)
+        assert.ok(new THREE.Triangle(pts[0],pts[i-1],pts[i]).getArea()>1e-6,'no empty faces');
+    }
+    assert.ok([...edges.values()].every(q=>q.length===2 && q[0]===-q[1]),'close every rim');
+    for(const [a,r]of [[along,solid.half],[across,solid.halfWidth]])
+      assert.ok(Math.abs(Math.max(...a)-r)<1e-5 && Math.abs(Math.min(...a)+r)<1e-5);
+    const layer=new RoadPaint([],'blank',village,low,'today',row);
+    assert.equal(layer.group.children.length,1);
+    const [mesh]=layer.group.children;
+    for(const factor of [1,1.5,3]){
+      let probes=0;
+      layer.update({drawnOver:()=>String(factor),meshHeightAt:(a,b)=>{
+        probes++;
+        return factor*(2+.171*(a-x)-.24*(b-z));
+      }},new THREE.Vector3(x,0,z));
+      assert.ok(mesh.visible);
+      assert.equal(probes,1);
+      const pos=mesh.geometry.attributes.position;
+      assert.equal(pos.count,all.length);
+      for(let i=0;i<pos.count;i++)assert.ok(Math.abs(pos.getY(i)-factor*2-.028-all[i])<1e-5);
+    }
+    layer.dispose();
+    for(const t of [-1,1]){
+      const at=d=>({x:solid.x+t*d*s,z:solid.z-t*d*c,y:0,heading:solid.heading+(t===1?Math.PI:0),
+        vx:-8*t*s,vz:8*t*c,speed:8,spec:CAR_SPEC});
+      assert.equal(pushOut(at(solid.half+2.33),[solid],true),0);
+      assert.ok(pushOut(at(solid.half+2.21),[solid],true)>7.9);
+    }
+  }
+  assert.equal(raised,1);
+  assert.equal(found.size,hardware.length);
+  assert.ok([...expected.values()].every(count=>count===0));
+  return new Set(pieces);
+}
+
 function checkHillFronts(site,faces,roads,village,kit,styles){
   const ids=[1258,1260,1261,1268,1269,1272,1330,1331,1332,1333,1334,1335];
   const row=ids.map(id=>faces.find(b=>b.id===id));
@@ -3106,6 +3203,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   for(const low of [true,false]){
     const fitted=townStreets(roads,village,low,load('manifest').origin,faces,
       {styles:shared?.styles??styles,houses:site.waterfront});
+    checkHydrants(fitted,village,low,true);
     const visible=fitted.planting.filter(bank);
     assert.deepEqual(fitted.planting.filter(hill),hillside);
     assert.deepEqual(fitted.planting.filter(courtTree),novaPlants);
@@ -4908,6 +5006,7 @@ if (existsSync(land + '/roads.json')) {
   const terrain = { heightAt: () => 3, cartRoads: false };
   for (const low of [true, false]) {
     const kit = townStreets(data.roads, village, low, origin);
+    const hydrants=checkHydrants(kit,village,low);
     // A pad replaces the approach where its rim is farther from the
     // car. Check the last painted sample, including the display copy.
     const drawnTone=(east,north)=>{
@@ -4933,7 +5032,7 @@ if (existsSync(land + '/roads.json')) {
       const stop=marker(kit)[0];
       assert.deepEqual(stop.streetBlades,[['STRAITVIEW ST',148.8],['PRINCE ST',81.8]]);
       assert.equal(stop.backNoExit,true);
-      assert.equal(kit.surfaces.filter(p=>p.street==='Straitview Street fixtures').length,24);
+      assert.equal(kit.surfaces.filter(p=>p.street==='Straitview Street hydrant').length,2*(low?116:168));
       const positions=kit.movePoles(load('props').poles);
       const local=[lane,cross];
       const fitting=build(local);
@@ -5034,7 +5133,9 @@ if (existsSync(land + '/roads.json')) {
         const poles=load('props').poles;
         const [moved]=layer.movePoles(poles).filter(p=>poles[p.index].road===lane.id);
         assert.ok(Math.hypot(moved.to[0]-627684.19,moved.to[1]-5052819.61)<.04);
-        assert.ok(layer.walls.some(q=>Math.hypot(q.x+village[0]-627739.36,village[1]-q.z-5052750.86)<.04));
+        assert.ok(layer.walls.some(q=>q.half===.171 && q.halfWidth===.188 &&
+          Math.hypot(q.x+village[0]-Math.sin(q.heading)*.036-627739.36,
+            village[1]-q.z-Math.cos(q.heading)*.036-5052750.86)<.04));
       }
     }
     await checkUpperRoads(kit,data,load,village,low,origin);
@@ -5359,7 +5460,7 @@ if (existsSync(land + '/roads.json')) {
       run.tip(1);check();
       run.dispose();
     }
-    assert.equal(front.walls.filter(q=>q.half===.135).length,2);
+    assert.equal(front.walls.filter(q=>q.half===.171 && q.halfWidth===.188).length,2);
     assert.ok(front.excludesPole(628578.7,5052705.866,harold.id));
     const walk=street.filter(s=>s.lift===.05);
     assert.ok(walk.length>80);
@@ -5572,7 +5673,7 @@ if (existsSync(land + '/roads.json')) {
       assert.deepEqual(a.drives,b.drives);
       assert.equal(a.drives.length,31);
       assert.equal(a.drives.filter(p=>p.surface===2).length,23);
-      assert.equal(a.view.walls.filter(w=>w.half===.135).length,3);
+      assert.equal(a.view.walls.filter(w=>w.half===.171 && w.halfWidth===.188).length,3);
       assert.equal(a.view.signs.filter(q=>q.kind==='warning').length,1);
       assert.equal(a.view.signs.filter(q=>q.kind==='regulatory').length,1);
       const main=[r,data.roads.find(o=>o.id===244)];
@@ -6676,12 +6777,13 @@ if (existsSync(land + '/roads.json')) {
     assert.equal(kit.surfaces.filter(q=>q.street==='Fire station mast').length,28);
     assert.ok(kit.walls.some(w=>Math.hypot(w.x+village[0]-627927.4,village[1]-w.z-5052803.28)<.01));
     assert.equal(kit.surfaces.filter(q=>q.street==='Hemlock Drive fixtures').length,low?78:102);
-    assert.equal(kit.surfaces.filter(q=>q.street==='Pinecrest Drive fixtures').length,low?20:40);
+    assert.equal(kit.surfaces.filter(q=>q.street==='Pinecrest Drive fixtures').length,low?8:28);
     const barrierSides=kit.surfaces.filter(q=>q.street==='Paint Street' && q.station===284 && q.heights?.includes(-.36));
     assert.equal(barrierSides.length, 13*4, 'thirteen blocks separate the grass and the forecourt');
     for (const [i, shape] of kit.surfaces.entries()) {
       const pts = shape.points;
       assert.ok(pts.length >= 3 && pts.every(p => p.length === 2 && p.every(Number.isFinite)));
+      if(hydrants.has(shape))continue;
       const [x,y] = pts[0];
       const area = pts.slice(1).reduce((v, [a,b], j) => v + (pts[j][0]-x)*(b-y) - (pts[j][1]-y)*(a-x), 0);
       if (shape.heights && Math.abs(area) < .000001) {
@@ -6718,18 +6820,12 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.02 && span<1.53 && Math.max(...shape.heights)<=6.82,'flagstaff and hoop');
         } else if (['Hillcrest Drive fixtures','Hilltop Drive fixtures','MacKenzie Crt fixtures','Davis Drive fixtures'].includes(shape.street)) {
           assert.ok(span>.02 && span<1.34 && Math.max(...shape.heights)<=3.68,'valves and portable hoop');
-        } else if(['Ryans Road fixtures','Bourinot Drive fixtures','Straitview Street fixtures','Nova Crt fixtures'].includes(shape.street)){
-          assert.ok(span>.269 && span<.421 && Math.max(...shape.heights)<=.81);
         } else if(shape.street==='Ryans hydrant marker'){
           assert.ok(Math.abs(span-.064)<.001 && Math.max(...shape.heights)===1.89);
         } else if(shape.street==='Waye Crt fixtures'){
           assert.ok(span>.063 && span<.95 && Math.max(...shape.heights)<=1.82);
-        } else if(shape.street==='Harold Street fixtures'){
-          assert.ok(span>.26 && span<=.421 && Math.max(...shape.heights)<=.81);
         } else if(shape.street==='Harold hydrant marker'){
           assert.ok(span>.057 && span<.059 && Math.max(...shape.heights)===1.94);
-        } else if (shape.street==='Charles MacLean Road fixtures') {
-          assert.ok(span>.26 && span<=.421 && Math.max(...shape.heights)<=.81,'two roadside hydrants');
         } else if (shape.street==='Charles MacLean entrance') {
           assert.ok(span>.021 && span<2.04 && Math.max(...shape.heights)<=1.82,'lanterns and wood bin');
         } else if (shape.street==='Water Street edging') {
@@ -6743,7 +6839,7 @@ if (existsSync(land + '/roads.json')) {
         } else if (shape.street==='Reeves access gates') {
           assert.ok(span>.055 && span<=4.21 && Math.max(...shape.heights)<=1.14);
         } else if(shape.street==='Pinecrest Drive fixtures'){
-          assert.ok(span>.13 && span<14.17 && Math.max(...shape.heights)<=1.56,'hydrant and privacy fence');
+          assert.ok(span>.13 && span<14.17 && Math.max(...shape.heights)<=1.56,'privacy fence');
         } else assert.ok(span >= .8);
         continue;
       }
