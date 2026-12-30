@@ -97,10 +97,11 @@ export function industrialOverpasses(roads: readonly Road[], active:{ street: St
     return [a[0]+t*dx+right*dy/len,a[1]+t*dy-right*dx/len];
   };
   if (!near(at(125.76,0),mill) || !near(at(142.83,0),millEnd)) return;
+  const asphaltTone=.143;
   const profile={edges:widths,curbs:[],wear:[]};
   const segment = (a:number,b:number) => {
     const edges: Section[]=[[a,...edgesAt(profile,a)], ...widths.filter(([m])=>m>a && m<b), [b,...edgesAt(profile,b)]];
-    field.add(pts,along,{edges,curbs:[],wear:[],asphaltTone:.143},1);
+    field.add(pts,along,{edges,curbs:[],wear:[],asphaltTone},1);
   };
   // Keep the two underlying railway beds intact.
   // The abbreviated map lines stop halfway down both railway cuts.
@@ -130,7 +131,7 @@ export function industrialOverpasses(roads: readonly Road[], active:{ street: St
     ...(upper.street.centre?.filter(([m])=>m>=126.82) ?? [])]};
   const stripes=surfaceLines();
   const deck = (first:Point,last:Point,start:number,end:number,halfWidth:number):DeckSection => ({
-    first,last,halfWidth,
+    first,last,halfWidth,asphaltTone,
     // The cut ends at the banks. Keep the apron off the neighbouring
     // intersection and the next span, including on steep hill settings.
     approachLimits:start===west ? [34,76] : [40,76],

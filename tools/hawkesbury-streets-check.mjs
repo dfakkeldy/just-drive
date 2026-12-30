@@ -5744,6 +5744,20 @@ if (existsSync(land + '/roads.json')) {
       assert.equal(name(...inner),'Industrial Park Road','inside the flared approach');
       assert.equal(name(...outer),null,'outside the flared approach');
     }
+    const checkAsphalt=span=>{
+      // The mesh extends onto both banks. Stripes, rails and the sides
+      // stay in their own colours on the entire span.
+      const brush=span.geometry.getAttribute('approach');
+      const limit=span.triangleDeck.length*3, counts=[0,0,0];
+      assert.ok(brush.count>limit);
+      for(let i=0;i<brush.count;i++){
+        if(i>=limit){assert.equal(brush.getX(i),0);continue;}
+        assert.equal(brush.getX(i),2,'the surveyed asphalt continues across the railway');
+        assert.ok(Math.abs(brush.getW(i)-.143)<1e-6 && Math.abs(brush.getZ(i)-span.width)<.001);
+        counts[span.triangleDeck[Math.floor(i/3)]]++;
+      }
+      assert.ok(counts.every(n=>n>0));
+    };
     const decks=crossings.modern.spans.filter(span=>span.road.deckSection);
     assert.equal(decks.length,2);
     for(const span of decks) {
@@ -5755,6 +5769,7 @@ if (existsSync(land + '/roads.json')) {
         assert.ok(crossings.deckHeight(x,z)>3,'outside lane remains on top at a railway crossing');
       }
       assert.ok(span.start && span.end);
+      checkAsphalt(span);
       span.geometry.dispose();
     }
     const west=BRIDGE_CROSSINGS.find(c=>c.area==='pointtupper' && c.road===107);
@@ -5770,6 +5785,7 @@ if (existsSync(land + '/roads.json')) {
       if(match){
         assert.ok(Math.abs(span.length-67)<.01);
         for(const side of [-7,7])assert.ok(withSpan.deckHeight(p.x+p.nx*side,p.z+p.nz*side)>3);
+        checkAsphalt(span);
         span.geometry.dispose();
       }else assert.equal(span.road.halfWidth,explicit.halfWidth);
     }

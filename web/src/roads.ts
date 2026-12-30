@@ -14,6 +14,8 @@ export type DeckSection = {
   /** Original map endpoints and surveyed abutment-to-abutment alignment in EPSG:2961. */
   first:[number,number]; last:[number,number]; axis:[number,number][]; approachLimits:[number,number];
   halfWidth:number; lines:DeckLine[];
+  /** Calibrated diffuse brightness, shared by the deck and its two paved approaches. */
+  asphaltTone?: number;
   /** Adjoining roads carried by an extended deck, separate from bake identity. */
   extensions?: readonly number[];
   sources?: readonly string[];

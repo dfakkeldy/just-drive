@@ -58,7 +58,11 @@ if (vApproach.x > 0.5) {
   vec3 bGravel = mix(vec3(0.200, 0.180, 0.150), vec3(0.300, 0.270, 0.230), bGrit) * (0.8 + 0.4 * bSpeck);
   float bDist = abs(vApproach.y), bHalf = vApproach.z, bKind = vApproach.x;
   vec3 bSurf = bGravel;
-  if (bKind > 4.5 && bKind < 5.5) {
+  if (bKind < 2.5) {
+    // On a surveyed paved crossing, W carries the road's aggregate tone.
+    float bGrain = 0.83 + 0.29 * bSpeck + 0.06 * bGrit;
+    bSurf = vec3(1.035, 1.0, 0.895) * (vApproach.w * bGrain);
+  } else if (bKind > 4.5 && bKind < 5.5) {
     // Rail trail (kind 5): fine crusher dust and worn tracks matching TERRAIN_FRAG.
     vec3 bDust = mix(vec3(0.300, 0.280, 0.240), vec3(0.380, 0.360, 0.315), bGrit) * (0.92 + 0.16 * bSpeck);
     float bWorn = 1.0 - smoothstep(0.15, 0.5, abs(bDist - bHalf * 0.45));
@@ -81,7 +85,8 @@ if (vApproach.x > 0.5) {
     }
     bSurf = mix(bSurf, bGravel, smoothstep(bHalf - 0.12, bHalf + 0.18, bDist));
   }
-  if (uBridgeWinterCover > 0.0 || uBridgeRoadSnow.z > 0.0) {
+  float bRoadKeep = bKind < 2.5 ? uBridgeRoadSnow.y : uBridgeRoadSnow.z;
+  if (uBridgeWinterCover > 0.0 || bRoadKeep > 0.0) {
     float bFine = bridgeNoise(bp * 0.9);
     float bMid = 0.6 * bridgeNoise(bp * 0.03) + 0.34 * bridgeNoise(bp * 0.0609 + 11.0);
     float bDeep = smoothstep(0.78, 1.0, uBridgeWinterCover);
@@ -93,7 +98,7 @@ if (vApproach.x > 0.5) {
     float bUnploughed = bKind > 3.5 && bKind < 5.5 ? 1.0 : 0.0;
     float bEdgeClear = smoothstep(bHalf - mix(0.58, 0.25, bDeep), bHalf + 0.78, bDist + 0.38 * (bFine - 0.5));
     float bRut = 1.0 - smoothstep(0.22, 0.65, abs(bDist - bHalf * 0.45));
-    float bLaneSnow = uBridgeRoadSnow.z * mix(1.0, mix(0.42, 0.86, uBridgeRoadSnow.z), bRut);
+    float bLaneSnow = bRoadKeep * mix(1.0, mix(0.42, 0.86, bRoadKeep), bRut);
     float bRoadCover = bHeight * bLaneSnow * mix(0.80, 1.0, smoothstep(0.20, 0.65, bFine * 0.5 + bMid * 0.5));
     float bCover = bUnploughed > 0.5 ? mix(max(bGroundCover, bRoadCover), bGroundCover, bEdgeClear) : mix(bRoadCover, bGroundCover, bEdgeClear);
     vec3 bSnowLo = mix(vec3(0.50, 0.59, 0.69), vec3(0.56, 0.65, 0.75), bDeep);
@@ -128,8 +133,8 @@ if (vApproach.x > 0.5) {
   outgoingLight = mix(outgoingLight, bHaze, clamp(bFogF, 0.0, 1.0));
 }
 `;
-/** Shade unpaved bridge approaches (gravel roads, tracks, rail trails) with the terrain's own noise and lighting so they
- *  join the road without reading as flat concrete. Decks, rails and paved approaches keep plain vertex colours. */
+/** Share the terrain lighting on unpaved approaches and on surveyed asphalt.
+ *  Other decks, painted lines and rails keep plain vertex colours. */
 function applyApproachShader(material:THREE.MeshLambertMaterial,uniforms?:Record<string,THREE.IUniform>):void {
   const zero={value:0};
   const sunDir=uniforms?.sunDir??{value:new THREE.Vector3(0.4,0.7,0.5).normalize()};
@@ -165,7 +170,7 @@ function applyApproachShader(material:THREE.MeshLambertMaterial,uniforms?:Record
     if(patchedLights)frag=frag.replace(APPROACH_LIGHTS_BEGIN,patchedLights).replace(APPROACH_LIGHT_ANCHOR,APPROACH_FRAG_LIGHT);
     shader.fragmentShader=frag;
   };
-  material.customProgramCacheKey=()=>'mmm-modern-bridge-approach-v2';
+  material.customProgramCacheKey=()=>'mmm-modern-bridge-approach-v3';
 }
 
 const APPROACH = 16, MAX_APPROACH = 96, CELL = 64, TRI_CELL = 2;
@@ -1321,6 +1326,8 @@ export class ModernBridges {
       return {base,cross:toe.nx*ax+toe.nz*az};
     };
     const startFrame=toeFrame(-r.startLength),endFrame=toeFrame(r.length+r.endLength);
+    const tone=r.road.deckSection?.asphaltTone??0;
+    const asphalt=r.road.kind===2 && tone>=.04 && tone<=.20 && !r.timber && !r.road.ponyTruss;
     const vertexApproach=(v:number,code:number,half:number,part:number)=>{
       if(!code){surface.push(0,0,0,0);return;}
       const vi=v/3,ri=Math.floor(vi/stride),cj=vi-ri*stride,sv=along(ri),wv=this.widthAt(r,sv),uv=-wv+2*wv*cj/columns;
@@ -1332,7 +1339,7 @@ export class ModernBridges {
           w=(sv-sToe)+frame.base+uv*frame.cross*blend;
         }
       }
-      surface.push(code,uv,half,w);
+      surface.push(code,uv,half,code===2?tone:w);
     };
     const triangle=(a:number,b:number,c:number,color:RGB,part:number,code:number,half:number)=>{
       deckFlags[count/9]=part;
@@ -1348,10 +1355,11 @@ export class ModernBridges {
       const road=(s<0?r.start?.road:r.end?.road)??r.road,kind=road.kind;
       const washboard=!!(r.road.washboard||road.washboard);
       const code=deck||kind<=2?0:kind===3?(washboard?6:3):kind===5?5:4;
+      const surfaceCode=asphalt && code===0 ? 2 : code;
       const half=r.road.deckSection?r.width:r.narrowRail?1.25:road.halfWidth;
       const uMid=-r.width+2*r.width*(j+.5)/columns;
       const color:RGB=deck?(r.road.ponyTruss?(Math.abs(uMid)<=PONY_TRUSS.clearHalf?[.16,.165,.17]:[.42,.41,.39]):r.timber?[.31+(i%3)*.012,.225+(i%3)*.008,.14]:[.205,.215,.21]):kind<=2?[.16,.16,.17]:kind===3?[.25,.225,.19]:kind===5?[.34,.32,.28]:[.17,.13,.09];
-      triangle(a,c,b,color,part,code,half);triangle(b,c,d,color,part,code,half);
+      triangle(a,c,b,color,part,surfaceCode,half);triangle(b,c,d,color,part,surfaceCode,half);
     }
     r.triangleDeck=deckFlags;r.triangles=top;r.cells.clear();r.skinBox.set([Infinity,Infinity,-Infinity,-Infinity]);
     for(let i=0;i<top.length;i+=9){
