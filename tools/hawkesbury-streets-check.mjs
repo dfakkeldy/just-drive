@@ -646,7 +646,9 @@ function checkGranvilleLink(source,roads,kit,terrain,village,origin,low) {
     const stale=townStreets(list,village,low,origin);
     assert.equal(stale.barriers,undefined);
     const copy=list.slice();stale.applyToRoads(copy);
-    assert.ok(copy.every(r=>!r.tourRoute && r.startDirection===undefined));
+    // A stale Granville link cannot change the separate right turns at Reeves.
+    assert.ok(copy.every(r=>!r.tourRoute));
+    for(const r of copy)assert.equal(r.startDirection,[237,239].includes(r.id)?1:undefined);
   }
   const x=627429.36, y=5053504.61;
   const shed={x,y,length:3,width:3};
@@ -5960,6 +5962,88 @@ if (existsSync(land + '/roads.json')) {
     const outer=pitt.turn;
     assert.ok((pitt.x-outer.x)*pitt.dx+(pitt.z-outer.z)*pitt.dz>3.5);
     assert.ok(!townStreets(data.roads.filter(r=>r.name!=='Pitt Street'),village,low,origin).signals.has('reeves-pitt'));
+    {
+      // The two right turns at the end of Reeves each have one lane.
+      // Use the same obstacle positions the rail planner receives after
+      // a cosmetic pole move. Both curves must survive the access test.
+      const drive=load('props'), ground=()=>30;
+      const props=new Props(drive,village,terrain,undefined,kit.movePoles(drive.poles));
+      const check=railAccess(roads,ground,village,true,props.railObstacles);
+      const signs=kit.withRoadSigns(OBSERVED_ROAD_SIGNS);
+      const near=signs.filter(s=>s.road==='Reeves Street' &&
+        Math.hypot(s.at[0]-629035.91,s.at[1]-5052262.14)<43);
+      assert.equal(near.filter(s=>s.kind==='no-entry').length,2);
+      assert.equal(near.filter(s=>s.kind==='yield').length,1);
+      const walk=kit.surfaces.filter(t=>t.street==='Reeves Street' && t.baseEnd===61 &&
+        t.heights && t.heights.every(h=>h>0));
+      assert.ok(walk.length>=34 && Math.abs(Math.min(...walk.at(-1).heights)-.021)<1e-8,'concrete descends to the crossing');
+      const at=([e,n])=>({x:e-village[0],z:village[1]-n});
+      // RoadPaint culls backs. Both vertical faces of each panel
+      // must face away from its centre, including the sloped last panel.
+      for(const slab of walk){
+        const sides=kit.surfaces.slice(kit.surfaces.indexOf(slab)+1,kit.surfaces.indexOf(slab)+3);
+        const centre=slab.points.map(at).reduce((p,q)=>({x:p.x+q.x/4,z:p.z+q.z/4}),{x:0,z:0});
+        for(const [i,wall] of sides.entries()){
+          const j=i*2;
+          assert.deepEqual(wall.points,[j+1,j,j,j+1].map(k=>slab.points[k]));
+          assert.deepEqual(wall.heights,[slab.heights[j+1],slab.heights[j],-.12,-.12]);
+          const [p,q,r]=wall.points.map((pt,k)=>{
+            const {x,z}=at(pt);
+            return new THREE.Vector3(x,wall.heights[k],z);
+          });
+          const normal=new THREE.Triangle(p,q,r).getNormal(new THREE.Vector3());
+          assert.ok(normal.x*(p.x-centre.x)+normal.z*(p.z-centre.z)>.69,'visible outside curb face');
+        }
+      }
+      const edge=walk.flatMap(q=>q.points.map(at));
+      const posts=near.map(s=>at(s.at));
+      for(const [id,count,length] of [[237,29,53.42],[239,16,29]]) {
+        const r=roads.roads.find(q=>q.id===id);
+        assert.equal(r.startDirection,1);
+        const a=r.pts[5],b=r.pts[6];
+        const choices=roadStarts({e:(a[0]+b[0])/2+village[0],n:village[1]-(a[1]+b[1])/2},village,[r]);
+        assert.ok(choices[0]?.directed && choices[0].distance<.01);
+        assert.ok(Math.cos(choices[0].heading-Math.atan2(b[0]-a[0],a[1]-b[1]))>.999,'start with the one-way flow');
+        const spans=planRails(r,ground,check);
+        assert.equal(spans.length,count,'whole measured rail on '+id);
+        let distance=0;
+        for(const [i,{a,b,side}] of spans.entries()){
+          assert.equal(side,1);
+          if(i)assert.equal(a.along,spans[i-1].b.along);
+          const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+          assert.ok(len>.64 && len<2.3);
+          distance+=len;
+          const gap=p=>{
+            const x=p.x-a.x,z=p.z-a.z;
+            const t=Math.max(0,Math.min(1,(x*dx+z*dz)/(len*len)));
+            return Math.hypot(x-t*dx,z-t*dz);
+          };
+          assert.ok(posts.every(p=>gap(p)>.3),'keep the road sign posts out of the steel');
+          assert.ok(edge.every(p=>gap(p)>.21),'keep the walk in front of the rail');
+        }
+        assert.ok(Math.abs(distance-length)<.07);
+      }
+      const raw=data.roads.filter(r=>[91,105,237,238,239].includes(r.id));
+      const build=lines=>{
+        const layer=townStreets(lines,village,low,origin);
+        const copy=lines.slice();
+        layer.applyToRoads(copy);
+        const spans=()=>copy.filter(r=>r.id===237 || r.id===239).flatMap(r=>r.guardrailRuns??[]);
+        const once=spans();
+        layer.applyToRoads(copy);
+        assert.deepEqual(spans(),once,'refresh keeps one rail per turn');
+        return once.length;
+      };
+      assert.equal(build(raw),2);
+      for(const r of raw){
+        assert.equal(build(raw.filter(p=>p!==r)),0,'keep the original ground if a leg is missing');
+        if(![237,238,239].includes(r.id))continue;
+        const replace=patch=>raw.map(p=>p===r?{...r,...patch}:p);
+        assert.equal(build(replace({pts:r.pts.map(([e,n],i)=>i===4?[e+.14,n]:[e,n])})),0);
+        assert.equal(build(replace({halfWidth:4})),0);
+        assert.equal(build([...raw,{...r,id:9987}]),0);
+      }
+    }
     const trunk = signals.stops.filter(s=>s.junction.id==='reeves-trunk4');
     assert.equal(trunk.length,3);
     const fromTown=trunk.find(s=>s.phase===0);

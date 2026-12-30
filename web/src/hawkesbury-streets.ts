@@ -34,6 +34,7 @@ import { industrialOverpasses } from './hawkesbury-overpasses';
 import { ShoreBarriers } from './hawkesbury-closures';
 import { granvilleLink } from './hawkesbury-inlet';
 import { northMarkings, northLanes, northJunctions } from './hawkesbury-reeves-north';
+import { reevesTurns } from './hawkesbury-turns';
 import { reevesLights } from './hawkesbury-reeves-lights';
 import { trunkFour, westernTrunk, westernLanes, oneOhFour, exitRamp, industrialApproach, throughLanes } from './hawkesbury-highway';
 import { civicEntrance } from './hawkesbury-civic';
@@ -202,7 +203,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   let checkerPost: Point | undefined;
   const spans: Span[] = [];
   const sidePoles: [Point, Point][] = [];
-  const waterMoves: [road:number,from:Point,to:Point][]=[];
+  const anchoredMoves: [road:number,from:Point,to:Point][]=[];
   const polePlacement = new Map<number, (e: number, n: number) => Point | undefined>();
   // Two-metre cells on mown verges and front lawns, looked up for each grass root.
   const lawns = new Map<number, Uint8Array>();
@@ -579,7 +580,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     collectSpans(spans, street, point);
     for(const [e,n,m,x] of street.poles ?? []){
-      if(waterStreet.includes(street))waterMoves.push([pieces[0].id,[e,n],point(m,x)]);
+      if(waterStreet.includes(street))anchoredMoves.push([pieces[0].id,[e,n],point(m,x)]);
       else sidePoles.push([[e,n],point(m,x)]);
     }
     // Keep a continuous hedge on the grade, with separate openings at
@@ -1118,6 +1119,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     ? granvilleLink(roads,village,field,surfaces,signs,walls,sidePoles,buildings) : undefined;
   const barriers = link ? new ShoreBarriers(village,low,walls,link.bar) : undefined;
   const trunkLights = reevesLights(roads,field,surfaces,lots,signs,trunkJunction);
+  const turns = trunkLights && reevesTurns(roads,field,surfaces,signs,anchoredMoves);
   if (trunkLights) {
     surfaces.push(...trunkPaint);
     signals.set('reeves-trunk4',trunkLights);
@@ -1136,7 +1138,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const placed = new Set(moved.map(p => p.index));
     // Match the road as well as the original peg. Both loops and rail
     // lines can have a pole at a shared location or an old split.
-    for(const [road,from,to] of waterMoves){
+    for(const [road,from,to] of anchoredMoves){
       const fits=(p:typeof poles[number])=>p.road===road && Math.hypot(p.x-from[0],p.y-from[1])<.021;
       const index=poles.findIndex(fits);
       if(index<0 || placed.has(index) || poles.some((p,i)=>i>index && fits(p)))continue;
@@ -1230,6 +1232,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const route = link?.drivers.get(lines[i].id);
       if (route!==undefined) lines[i] = { ...lines[i], tourRoute:route,
         startDirection:link?.directions.get(lines[i].id) };
+      if (turns) lines[i] = turns(lines[i]);
       const continuation=joins.get(lines[i].id);
       if(continuation!==undefined)lines[i]={...lines[i],railContinuation:continuation};
       const road = lines[i], spans = rails.get(road.id);
