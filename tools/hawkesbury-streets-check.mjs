@@ -5460,7 +5460,10 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   assert.ok(move(628228,5053273,0)>.3);
   const grade={heightAt:(x,z)=>18+.011*x-.02*z};
   diamond.update(near,grade,1200);
-  assert.equal(diamond.contacts.length,20);
+  assert.equal(diamond.contacts.length,22);
+  for(const [e,n] of [[628240,5053256.87],[628237.69,5053251.1]]){
+    assert.ok(move(e,n,1.95)>.3,'contact along the open leaf');
+  }
   assert.equal(diamond.group.children.length,2);
   const [rails,mesh]=diamond.group.children;
   const tri=rails.geometry.attributes.position.count/3;
@@ -5489,11 +5492,30 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   diamond.update(far,grade,1250);
   assert.ok(!diamond.group.visible);
   diamond.update(near,{heightAt:()=>12},1300);
-  assert.equal(diamond.contacts.length,20);
+  assert.equal(diamond.contacts.length,22);
   assert.ok(diamond.group.visible && mesh.visible && mesh.geometry.attributes.position!==start);
   assert.ok(Math.abs(mesh.geometry.attributes.position.getY(0)-12.035)<.002);
   for(const o of diamond.group.children){o.geometry.dispose();o.material.map?.dispose();o.material.dispose();}
   if(low){
+    const entrance=(r,extra=[],walls=[])=>{
+      const group=townStreets(list.concat(r,extra),village,low,origin,walls).diamond;
+      if(!group)return 0;
+      group.update(near,grade,0);
+      const count=group.contacts.length;
+      for(const o of group.group.children){o.geometry.dispose();o.material.map?.dispose();o.material.dispose();}
+      return count;
+    };
+    assert.equal(entrance({...track,pts:[...track.pts].reverse()}),22);
+    for(const change of [{kind:2},{bridge:true},{openRange:[30,121]},{tags:{railway:'rail'}},
+      {railway:true},{washboard:true},{halfWidth:1.8},{tourRoute:{pts:track.pts}},
+      {pts:track.pts.map(([e,n],i)=>[e,n+(i===24?.1:0)])}]){
+      assert.ok(entrance({...track,...change})<=20,'no gates on a changed or closed track');
+    }
+    assert.equal(entrance(track,[track]),20);
+    assert.equal(entrance(track,[],[{x:628238,y:5053251,id:77,width:1,length:2,axisDeg:105}]),20);
+    const spur={kind:4,halfWidth:1,id:876,pts:[[628236,5053246],[628238,5053251]]};
+    assert.equal(entrance(track,[spur]),20);
+    assert.equal(entrance(track,[{...spur,pts:[],tourRoute:{pts:spur.pts}}]),20);
     const across=[[628235,5053160],[628235,5053510]],clear=[[628440,5053160],[628440,5053510]];
     const rows=[...list,track];
     for(const [pts,tour]of [[across,clear],[clear,across]]){

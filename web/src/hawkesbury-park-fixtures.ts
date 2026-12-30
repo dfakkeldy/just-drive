@@ -99,6 +99,24 @@ export class ParkFixtures {
     if (thickness > .4 && box.half > 0) this.solids.push(...strips(box));
     else this.solids.push(box);
   }
+  openGateLeaf(hinge:Point,rest:Point) {
+    this.finishSection();
+    this.probes.push(hinge,rest);
+    this.solid(hinge,rest,.086);
+    this.pieces.push((at,shape)=>{
+      // Each frame rests on a short keeper at the end away from the hinge.
+      const rail=(start:number,y:number,end:number,h:number,thick=.034)=>{
+        shape.pole(at(hinge,y).lerp(at(rest,y),start),at(hinge,h).lerp(at(rest,h),end),thick,white,5);
+      };
+      shape.box(at(hinge,.46),.16,1.4,.16,0,white);
+      shape.box(at(hinge,1.17),.17,.04,.17,0,silver);
+      shape.box(at(rest,.18),.13,.68,.13,0,silver);
+      for(const h of [.45,.98])rail(0,h,1,h);
+      for(let i=0;i<4;i++)rail(i/4,i%2?.45:.98,(i+1)/4,i%2?.98:.45,.024);
+      rail(1,.45,1,1.2);rail(1,1.2,.8,1.2);rail(.8,1.2,.8,.98);
+    });
+    this.finishSection();
+  }
   fence(a:Point,b:Point,h:number,spacing:number,tint:number,rail=tint) {
     this.finishSection();
     const count=Math.ceil(distance(a,b)/spacing);

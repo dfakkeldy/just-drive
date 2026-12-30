@@ -1,3 +1,4 @@
+import { railwayRoad } from './railway-road';
 import { ParkFixtures } from './hawkesbury-park-fixtures';
 import type { Road } from './roads';
 import type { Building } from './buildings';
@@ -105,7 +106,31 @@ function fieldFence(village:readonly [number,number],low:boolean,local:readonly 
     const height=backstop ? 4.33 : i===11 || i===15 || i===16 ? 3.13 : 1.1;
     park.fence(a,b,height,height>2?3.36:3.86,0x929791,height>2?0x6f7870:0x333e35);
   }
+  entranceRails(park,local,buildings);
   // These canopy samples line up with the backstop in the survey.
   for(const [e,n]of [[301,250],[277,249],[292,248],[296,247]])clear(628000+e,5053000+n);
   return park;
+}
+
+// The two white gates are secured open along the shoulders of the
+// driveable track. Keep both leaves within the field fixture batch.
+function entranceRails(park:ParkFixtures,roads:readonly Road[],walls:readonly Building[]){
+  const lane:Point[]=[[628231.9,5053256.8],[628235.57,5053255.22],
+    [628239.29,5053253.79],[628243.07,5053252.49]];
+  const found=roads.filter(r=>r.kind===4 && r.name===null && r.pts.length===121 &&
+    [r.pts,[...r.pts].reverse()].some(pts=>lane.every(([e,n],i)=>
+      Math.hypot(pts[22+i][0]-e,pts[22+i][1]-n)<.03)));
+  if(found.length!==1)return;
+  const [track]=found;
+  if(track.halfWidth!==1.5 || track.bridge || track.deckSection || track.taper || track.pavement ||
+      track.tourRoute!==undefined || track.openRange || track.washboard || track.correction ||
+      railwayRoad(track) || roads.some(r=>r!==track && r.id===track.id))return;
+  const leaves:[Point,Point][]=[
+    [[628238.61,5053257.39],[628241.42,5053256.34]],
+    [[628236.3,5053251.66],[628239.08,5053250.54]],
+  ];
+  for(const [[x,y],[e,n]] of leaves){
+    if(!openSite(roads,walls,(x+e)/2,(y+n)/2,Math.atan2(e-x,n-y),1.61,.14))return;
+  }
+  for(const [a,b] of leaves)park.openGateLeaf(a,b);
 }
