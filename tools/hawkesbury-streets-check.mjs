@@ -5297,6 +5297,14 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   const signs=kit.signs.filter(s=>ids.some((_,i)=>s.road===list[i].name));
   const post=signs.find(s=>s.road==='Artie Reynolds Road' && s.kind==='regulatory');
   assert.deepEqual([post.text,post.colour],['NO\nEXIT','yellow']);
+  const timber=signs.filter(s=>s.parkBoard);
+  assert.deepEqual(timber.map(s=>s.parkBoard),['baseball','trail']);
+  assert.deepEqual(timber.map(s=>s.at),[[628160.83,5053284.34],[628127.04,5053338.28]]);
+  const local=drawn.map(r=>({...r,pts:r.pts.map(([e,n])=>[e-village[0],village[1]-n])}));
+  const park=resolveObservedSigns(local,village,true,timber);
+  assert.equal(park.length,2);
+  for(const p of park)assert.ok(p.frame && Math.hypot(p.x-p.cx,p.z-p.cz)>9);
+  assert.equal(resolveObservedSigns(local,village,false,timber).length,0);
   const warning=signs.filter(s=>s.road==='Crandall Road' && s.symbol==='pavement-ends');
   assert.equal(warning.length,1);
   assert.equal(warning[0].plaque,'DRIVE\nSLOWLY\nWE LOVE OUR\nCHILDREN');
@@ -5401,7 +5409,7 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   ]){
     const old=townStreets(trial,village,low,origin);
     assert.equal(old.replacedLines.size,0,'keep the earlier overlay on an unmatched junction');
-    assert.ok(!old.signs.some(s=>s.road==='Artie Reynolds Road' ||
+    assert.ok(!old.signs.some(s=>s.parkBoard || s.road==='Artie Reynolds Road' ||
       s.road==='Crandall Road' && s.symbol==='pavement-ends'));
     assert.ok(!old.surfaces.some(s=>['Pine Ridge Drive hydrant','MacQuarrie Drive hydrant',
       'MacQuarrie hydrant marker'].includes(s.street)));

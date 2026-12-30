@@ -1,6 +1,7 @@
 import { Tipping, type Tilt } from './areas/tipping';
 import * as THREE from 'three';
 import type { Props } from './props';
+import { paintParkBoard, timberFrame, type ParkBoard } from './hawkesbury-park-boards';
 import type { Road, Roads } from './roads';
 import { artTag } from './art-tags';
 import type { Terrain } from './terrain';
@@ -93,6 +94,7 @@ export interface ObservedRoadSign {
   readonly bottom?: number;
   readonly colour?: 'blue' | 'white' | 'yellow' | 'red';
   readonly symbol?: WarningSymbol;
+  readonly parkBoard?: ParkBoard;
 }
 
 import data from './observed-road-signs.json';
@@ -123,6 +125,7 @@ export interface PlacedRoadSign {
   readonly bottomY: number;
   /** Height above the post foot when extra boards project above this panel. */
   readonly assembledHeight?: number;
+  readonly frame?: ReturnType<typeof timberFrame>;
   readonly twoPost: boolean;
   /** Index in Props after excluded poles have been removed. */
   readonly poleIndex?: number;
@@ -141,13 +144,18 @@ const POST_D = 0.055;
 const BACK_THICK = 0.02;
 
 /** Physical panel dimensions (metres) and mounting height above ground for each sign kind. */
-export function signDimensions(entry: ObservedRoadSign): { width: number; height: number; bottomY: number; twoPost: boolean; assembledHeight?: number } {
+export function signDimensions(entry: ObservedRoadSign): { width: number; height: number; bottomY: number; twoPost: boolean; assembledHeight?: number;
+  frame?: ReturnType<typeof timberFrame> } {
   const defaults = defaultDimensions(entry);
   const [width, height] = entry.size ?? [defaults.width, defaults.height];
   // At the mill turn the narrow top board and wider lower one share a post.
   const twoPost = millTurn(entry) ? false : defaults.twoPost || (entry.size !== undefined && width >= 1.35);
   const bottomY=entry.bottom ?? defaults.bottomY;
   const dims={width,height,bottomY,twoPost};
+  if(entry.parkBoard){
+    const frame=timberFrame(entry.parkBoard,width,bottomY,height);
+    return {...dims,frame,assembledHeight:frame.head};
+  }
   if(!entry.streetBlades)return dims;
   const assembledHeight=bottomY+height+BLADE_GAP+(entry.streetBlades.length-1)*BLADE_STEP+BLADE_HEIGHT;
   return {...dims,assembledHeight};
@@ -363,6 +371,7 @@ function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
 // face in both directions. All four faces share the stop's ground and tilt.
 const BLADE_STEP=.266, BLADE_HEIGHT=.24, BLADE_GAP=.04;
 function panelsOnPost(sign:PlacedRoadSign) {
+  if(sign.entry.parkBoard==='baseball')return [sign,{...sign,yaw:sign.yaw+Math.PI}];
   const panels=sign.entry.plaque ? [sign,lowerPlate(sign)] : [sign];
   const names=sign.entry.streetBlades;
   if(!names && !sign.entry.backNoExit)return panels;
@@ -388,6 +397,7 @@ function panelsOnPost(sign:PlacedRoadSign) {
 }
 
 function signKey(e: ObservedRoadSign): string {
+  if(e.parkBoard)return 'park|'+e.parkBoard+'|'+e.text;
   const size = ONE_SHAPE.has(e.kind) ? '' : e.size ?? '';
   return `${e.kind}|${e.symbol ?? ''}|${e.text ?? ''}|${size}|${e.colour ?? ''}`;
 }
@@ -918,6 +928,11 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
   const h = sz - pad * 2;
   const cx = sz * 0.5, cy = sz * 0.5;
 
+  if(entry.parkBoard){
+    paintParkBoard(ctx,entry.parkBoard,entry.text ?? '',sz);
+    ctx.restore();
+    return;
+  }
   switch (entry.kind) {
     case 'no-entry': case 'no-left-turn':
     case 'crosswalk': case 'crosswalk-ahead':
@@ -1457,7 +1472,20 @@ export class RoadSigns {
       const postH = supportTop + POST_FOOT;
       const postMidY = -POST_FOOT + postH * 0.5;
       const shared = post.poleIndex!==undefined || post!==plate || sign.entry.kind === 'island-board' && splitPosts.has(`${sign.x},${sign.z}`);
-      const postXs = shared ? [] : sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];
+      const frame=sign.frame;
+      if(frame && !shared){
+        const timber=(x:number,y:number,w:number,h:number,d:number)=>
+          pushBox(sign.x,0,sign.z,sign.yaw,x,y,0,w,h,d,.357,.269,.167);
+        for(const x of [-frame.post,frame.post]){
+          timber(x,(frame.head-POST_FOOT)/2,.15,frame.head+POST_FOOT,.15);
+          if(sign.entry.parkBoard==='trail')
+            pushBox(sign.x,0,sign.z,sign.yaw,x,.055,0,2*frame.foot,.73,2*frame.half,.494,.43,.335);
+        }
+        if(sign.entry.parkBoard==='trail')timber(0,frame.head-.12,frame.beam*2,.14,.123);
+        else timber(0,topY+.025,frame.beam*2,.062,.09);
+        timber(0,sign.bottomY-.026,sign.width,.068,.09);
+      }
+      const postXs = shared || frame ? [] : sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];
       for (const px of postXs) {
         pushBox(sign.x, 0, sign.z, sign.yaw, px, postMidY, -POST_D * 0.5 - BACK_THICK, POST_W, postH, POST_D, 0.42, 0.44, 0.45);
       }
@@ -1484,8 +1512,10 @@ export class RoadSigns {
         const x = hw * 0.95, y = hh * 0.95;
         pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-x, -y], ...top, [x, -y]], bz);
       } else if (sign.entry.size && sign.entry.kind !== 'rail-crossbuck') {
+        // The two faces of the field board replace the metal back.
         const x = hw * 0.95, y = hh * 0.95;
-        pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-x, y], [x, y], [x, -y], [-x, -y]], bz);
+        if(sign.entry.parkBoard!=='baseball')
+          pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-x, y], [x, y], [x, -y], [-x, -y]], bz);
       } else if (sign.entry.kind === 'rail-crossbuck') {
         const a = hw * 0.78, t = hw * 0.14;
         pushBackPoly(sign.x, fcy, sign.z, sign.yaw, [[-a - t, a - t], [-a + t, a + t], [a + t, -a + t], [a - t, -a - t]], bz);

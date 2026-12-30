@@ -419,6 +419,10 @@ export function pineRidge(roads:readonly Road[],match:Match|undefined,cross:Matc
     band(567.11,567.22,11.54,15.21,'yellow',0,(s,d)=>at(s+.207*(d-11.54),d));
     band(567.87,567.98,15.21,18.32,'yellow',0,(s,d)=>at(s+.34*(d-15.21),d));
     signs.push(
+      {road:ridge,kind:'guide',at:[628160.83,5053284.34],side:1,exact:true,bearing:18.43,
+        parkBoard:'baseball',size:[2.34,1.46],bottom:1.56,text:"Oaklee's Baseball Field"},
+      {road:ridge,kind:'guide',at:[628127.04,5053338.28],side:-1,exact:true,bearing:321.88,
+        parkBoard:'trail',size:[1.71,1.28],bottom:1.11,text:'Hemlock Trail'},
       {road:mac.name,kind:'stop',at:[628090.16,5053209.57],side:1,exact:true,
         bearing:308,plaque:'4-WAY',onPole:true,poleRoad:first.id},
       {road:mac.name,kind:'stop',at:[628065.26,5053213.35],side:1,exact:true,bearing:128,plaque:'4-WAY'},

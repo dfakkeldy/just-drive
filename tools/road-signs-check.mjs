@@ -7,6 +7,7 @@ import { matchObservedSign, OBSERVED_ROAD_SIGNS, resolveObservedSigns, RoadSigns
 import { Props } from '../web/src/props.ts';
 import { RoadsideDamage } from '../web/src/areas/roadside-damage.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
+import { BIKE_SPEC } from '../web/src/bike.ts';
 import { Roads } from '../web/src/roads.ts';
 
 const NEW_KINDS = ['no-entry', 'no-left-turn', 'crosswalk', 'crosswalk-ahead', 'school-zone', 'school-end', 'town-guide', 'highway-guide', 'bus-stop', 'island-board'];
@@ -630,6 +631,71 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
       assert.ok(hasCol({ops:board},'green') && hasCol({ops:board},'white'));
       assert.deepEqual(board.filter(o=>o.kind==='text').map(o=>o.text),['DRIVE','SLOWLY','WE LOVE OUR','CHILDREN']);
       reminder.dispose();
+    }
+    for(const low of [true,false])for(const trail of [true,false]){
+      const rec=makeRec();
+      globalThis.document={createElement:rec.createElement};
+      const text=trail?'Hemlock Trail':"Oaklee's Baseball Field";
+      const entry={road:'Reeves Street',kind:'guide',at:[1008,2000],bearing:0,side:1,exact:true,text,
+        parkBoard:trail?'trail':'baseball',size:trail?[1.71,1.28]:[2.34,1.46],bottom:trail?1.11:1.56};
+      const board=new RoadSigns({roads:[baseRoad],bridgeRevision:0},mockTerrain,[1000,2000],low,true,[entry]);
+      const near=new THREE.Vector3(0,20,0);
+      board.update(near);
+      const owner=board.placed[0], frame=owner.frame;
+      assert.equal(board.placed.length,1);
+      const ops=rec.canvases[0].ops;
+      assert.deepEqual(ops.filter(p=>p.kind==='text').map(p=>p.text),[text]);
+      assert.ok(ops.filter(p=>p.box[0]<160).length>15);
+      const verts=()=>board.group.children[0].geometry.attributes;
+      const {position:p,normal,uv}=verts();
+      const extent=(axis,o)=>Math.max(...Array.from({length:p.count},(_,j)=>Math.abs(p.getComponent(j,axis)-o)));
+      assert.ok(Math.abs(extent(0,owner.x)-frame.halfWidth)<.001);
+      assert.ok(Math.abs(extent(2,owner.z)-frame.half)<.001);
+      assert.ok(Math.abs(extent(1,10)-owner.assembledHeight)<.001);
+      if(!trail){
+        const a=p.count-8,b=p.count-4;
+        assert.equal(normal.getZ(a),1);
+        assert.equal(normal.getZ(b),-1);
+        assert.ok(p.getX(a)<p.getX(a+1) && p.getX(b)>p.getX(b+1));
+        assert.ok(uv.getX(a)<uv.getX(a+1) && uv.getX(b)<uv.getX(b+1));
+      }
+      const heights=()=>Array.from(verts().position.array).filter((_,i)=>i%3===1);
+      const rest=heights();
+      let hits=0;
+      const contact=new RoadsideDamage(mockTerrain,null,null,board,null,{smash:()=>hits++});
+      const car={x:owner.x+frame.halfWidth+.18,z:owner.z+2.26,y:10,heading:0,vx:0,vz:-13,speed:13,spec:CAR_SPEC};
+      contact.step(1/60,car);
+      assert.equal(hits,1,'impact on the frame outside the panel');
+      if(!trail){
+        // The outer post is in reach of the bike even with the bike
+        // centre more than two metres from the centre of the board.
+        const angled=new RoadSigns({roads:[baseRoad],bridgeRevision:0},mockTerrain,[1000,2000],low,true,
+          [{...entry,bearing:18.43}]);
+        angled.update(near);
+        const post=angled.placed[0],dx=Math.sin(-post.yaw),dz=Math.cos(post.yaw);
+        const bike={x:post.x+2.1,z:post.z+.342,y:10,heading:-Math.PI/2,vx:-1,vz:0,speed:1,spec:BIKE_SPEC};
+        const gap=()=>Math.min(...BIKE_SPEC.envelope.circles.map(offset=>{
+          const x=bike.x-post.x-offset,z=bike.z-post.z;
+          return Math.hypot(Math.max(0,Math.abs(x*dx-z*dz)-frame.half),
+            Math.max(0,Math.abs(x*dz+z*dx)-frame.halfWidth))-BIKE_SPEC.envelope.radius;
+        }));
+        const bump=new RoadsideDamage(mockTerrain,null,null,angled,null,{smash:()=>assert.fail('slow bump')});
+        assert.ok(gap()<-.45);
+        bump.step(1/120,bike);
+        assert.ok(gap()>-1e-6,'clear the outside post at low speed, remaining gap '+gap());
+        assert.equal(angled.fallen.size,0);
+        angled.dispose();
+      }
+      contact.reset();
+      board.tip(owner,{dx:0,dz:1,angle:Math.PI/2});
+      const flat=heights();
+      assert.ok(flat.every(y=>Math.abs(y-10)<.28));
+      board.update(new THREE.Vector3(1500,20,0));
+      board.update(near);
+      assert.deepEqual(heights(),flat);
+      board.tip(owner);
+      assert.deepEqual(heights(),rest);
+      board.dispose();
       const brakes=probe({kind:'regulatory',size:[.62,.91],bottom:1.75,text:'NO\nENGINE\nBRAKING'});
       assert.deepEqual(brakes.texts.map(t=>t.text),['NO','ENGINE','BRAKING']);
       assert.ok(brakes.ops.some(o=>o.kind==='fillRect' && o.box[1]<50 && COL.black(o.rgb)),'truck over the words');
