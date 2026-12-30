@@ -2,7 +2,8 @@ import type { Building, Facade } from './buildings';
 import type { Road } from './roads';
 import { protectFront } from './hawkesbury-clapboard';
 import { openSite } from './hawkesbury-court-roads';
-import { fitsCrandall } from './hawkesbury-crandall';
+import { fitsCrandall, grants } from './hawkesbury-crandall';
+import { matchedStreet } from './hawkesbury-match';
 import { houseElevation } from './hawkesbury-gables';
 import { frameToMap } from './site-kit';
 
@@ -22,6 +23,7 @@ type Home={
   entry:[door:number,sill:number,grade:number,left:number,right:number];
   trim:'brown'|'white'|'iron'|'plain';
   open?:true;
+  walk?:true;
 };
 
 // Read left to right from the court. The upstairs walls stop
@@ -41,7 +43,7 @@ const plans:Home[]=[
     entry:[-1.04,.47,-.441,-1.94,-.14],trim:'iron'},
   {pin:[628085.31,5053095.54,54.22,21.11,10.62,3.1,5.12,27.97],side:-1,
     wall:'#cbb795',roof:'#79726a',lights:[[-6.56,2.86,1.01,1.34,3],[2.48,2.86,1.33,1.09,4,true],[7.44,2.87,.78,1.62,3,true]],
-    entry:[-2.39,.245,-.41,-3.47,-1.33],trim:'iron'},
+    entry:[-2.39,.245,-.41,-3.47,-1.33],trim:'iron',walk:true},
   {pin:[628054.81,5053092.46,16.77,12.76,11.66,5.46,7.06,27.43],side:1,end:true,
     wall:'#ba785e',roof:'#737670',upper:[.04,5.83,'#b7c5ac',2.84,3.71],
     lights:[[1.47,1.2,3.93,1.07,2,true],[4.28,1.18,3.93,1.07,2,true],[1.1,1.67,1.03,1.4,2]],
@@ -73,7 +75,7 @@ function roof(b:Building,{upper,wall,roof}:Home,{f,box,at,panel,depth}:Face){
   const mid=(l+r)/2,width=r-l,back=-2*depth;
   box(mid,width,back,.032,edge-.042,b.eave,tint);
   const frontEdge=.302,backEdge=back-.302;
-  box(mid,width+.13,backEdge,frontEdge,b.eave-.141,b.eave,white);
+  box(mid,width+.13,backEdge+.02,frontEdge-.02,b.eave-.141,b.eave,white);
   const e=b.eave,h=b.ridge,a=l-.25,z=r+.25;
   // The end triangles and both slopes share the drip line. Starting
   // the gable at the wall instead leaves daylight below the roof.
@@ -229,8 +231,59 @@ function stairs(p:Home,k:Face,low:boolean,scale:number){
   return {x,l,r,flat,end};
 }
 
+// Separate slabs descend from the landing beside the end hydrant.
+// The offset and the fall of each section are in the house frame.
+// The first two columns locate the centre, the next two its edge.
+const curve:[x:number,out:number,dx:number,dz:number,drop:number][]=[
+  [-2.39,1.87,.532,0,.39],[-2.39,2.69,.532,-.135,.402],
+  [-2.06,3.3,.391,-.395,.41],[-.7,4.02,.226,-.482,.433],
+  [.42,4.48,.256,-.47,.491],[1.21,5.03,.419,-.357,.589],
+  [1.57,5.78,.523,-.139,.723],[1.64,6.75,.536,.035,.901],
+  [1.46,7.63,.526,.085,1.056],[1.36,8.48,.531,.041,1.241],
+  [1.33,9.3,.534,-.038,1.431],[1.5,10.24,.523,-.097,1.625],
+  [1.67,11.14,.527,-.075,1.766],[1.76,12.07,.53,-.051,1.884],
+];
+
+function walkDown(b:Building,k:Face,roads:readonly Road[],others:readonly Building[],
+    contacts:Pad[],scale:number){
+  // The original court centre reaches the outside lip of the
+  // circle. The full matched circle protects the bottom two steps.
+  const court=matchedStreet(grants,roads)?.pieces[0];
+  if(!court)return;
+  const otherRoads=roads.filter(r=>r.id!==court.id),frame={e:b.x,n:b.y,az:b.axisDeg};
+  const pads:Pad[]=[];
+  const sheets:NonNullable<Facade['sheets']>=[];
+  for(let i=1;i<curve.length;i++){
+    const [x,d,u,v,h]=curve[i-1],[a,z,s,t,r]=curve[i];
+    const dx=a-x,dz=z-d,len=Math.hypot(dx,dz);
+    const along=Math.max(Math.abs(dx*u+dz*v),Math.abs(dx*s+dz*t))/len;
+    const across=Math.max(Math.abs(dz*u-dx*v),Math.abs(dz*s-dx*t))/len;
+    const [east,north]=frameToMap(frame,-(a+x)/2,-k.depth-(z+d)/2);
+    const heading=b.axisDeg*Math.PI/180-Math.atan2(dx,dz);
+    const half=across+.006,halfWidth=len/2+along+.006;
+    if(!openSite(otherRoads,others,east,north,heading,half,halfWidth))return;
+    pads.push({owner:b.id,east,north,heading,half,halfWidth});
+    const pieces=Math.ceil((r-h)*scale/.204);
+    for(let j=0;j<pieces;j++){
+      const mix=(side:number,end:number,level:number)=>{
+        const amount=(j+end)/pieces;
+        return k.at(x+dx*amount+side*(u+(s-u)*amount),d+dz*amount+side*(v+(t-v)*amount),level);
+      };
+      const y=.038-(h+(r-h)*j/pieces)*scale;
+      const bottom=-scale*(r+.426);
+      const top=[mix(-1,0,y),mix(1,0,y),mix(1,1,y),mix(-1,1,y)];
+      sheets.push([top,i%2?'#b9b7b2':'#c5c2bd']);
+      sheets.push([[top[2],top[3],mix(-1,1,bottom),mix(1,1,bottom)],'#868480']);
+      for(const side of [-1,1])
+        sheets.push([[mix(side,0,y),mix(side,1,y),mix(side,1,bottom),mix(side,0,bottom)],'#99958d']);
+    }
+  }
+  contacts.push(...pads);
+  k.f.sheets!.push(...sheets);
+}
+
 export function grantsPorches(list:readonly Building[],fronts:Map<Building,Facade>,low:boolean,scale:number,roads:readonly Road[]){
-  const steps:Pad[]=[],cover:Cover=[],unfenced=new Set<number>();
+  const steps:Pad[]=[],path:Pad[]=[],cover:Cover=[],unfenced=new Set<number>();
   if(!fitsCrandall(roads,list))return {steps,cover,unfenced};
   const nearby=list.filter(b=>b.x>628037 && b.x<628096 && b.y>5053092 && b.y<5053162);
   for(const p of plans){
@@ -263,9 +316,11 @@ export function grantsPorches(list:readonly Building[],fronts:Map<Building,Facad
     const landing=zone(l,r,0,flat),flight=zone(x-.85,x+.85,flat,end);
     if(!clear(zone(l-.082,r+.082,0,flat+.09)) || !clear(flight))continue;
     steps.push(landing,flight);
+    if(p.walk)walkDown(b,k,roads,others,path,scale);
     protectFront(b,k.f,cover);
     if(p.open && !others.some(t=>t.id===b.id || t.buildingId===b.id))unfenced.add(b.id);
     fronts.set(b,k.f);
   }
+  steps.push(...path);
   return {steps,cover,unfenced};
 }

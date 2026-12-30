@@ -1,3 +1,4 @@
+import { frameToMap } from './site-kit';
 import type { PlantedTree } from './trees';
 import type { MappedPole } from './hawkesbury-poles';
 import type { Building } from './buildings';
@@ -6,6 +7,68 @@ import { matchedStreet } from './hawkesbury-match';
 import type { Point, Street } from './hawkesbury-survey';
 import { railwayRoad } from './railway-road';
 import type { Road } from './roads';
+
+// The double garage lies beyond the end of the road survey.
+// Its doors face the circle. Continue the existing entrance to
+// both sills without giving the garage another address.
+const garage={e:628075.95,n:5053079.4,az:144.22};
+const width=6.86,length=7.02;
+function ownerOfGarage(b:Building){
+  return b.kind==='house' && b.site?.id===b.id && !b.shape && b.buildingId===undefined &&
+    Math.hypot(b.x-628085.31,b.y-5053095.54)<.04 &&
+    Math.abs(b.length-21.11)<.03 && Math.abs(b.width-10.62)<.03 &&
+    Math.abs(b.axisDeg-54.22)<.04;
+}
+
+const entrance:Point[]=[
+  frameToMap(garage,-18.14,-3.23),frameToMap(garage,-18.99,.64),
+  frameToMap(garage,-length/2-.15,3.31),frameToMap(garage,-length/2-.15,-3.33),
+];
+function separateDrive(b:Building){
+  const alpha=b.axisDeg*Math.PI/180,s=Math.sin(alpha),c=Math.cos(alpha);
+  function apart(x:number,y:number){
+    const a=Math.abs(s*x+c*y)*b.length/2+Math.abs(c*x-s*y)*b.width/2+.36;
+    const loc=entrance.map(([e,n])=>(e-b.x)*x+(n-b.y)*y);
+    return Math.min(...loc)>a || Math.max(...loc)<-a;
+  }
+  if(apart(s,c) || apart(c,-s))return true;
+  return entrance.some(([x,y],i)=>{
+    const [e,n]=entrance[(i+1)%entrance.length],len=Math.hypot(e-x,n-y);
+    return apart((y-n)/len,(e-x)/len);
+  });
+}
+
+export function endGarage(list:readonly Building[],roads:readonly Road[],survey:readonly Building[]){
+  const hosts=list.filter(ownerOfGarage);
+  if(hosts.length!==1 || !fitsCrandall(roads,list))return;
+  const {e:x,n:y,az:axisDeg}=garage,a=axisDeg*Math.PI/180;
+  const walls=[...list,...survey];
+  if(!openSite(roads,walls,x,y,a,length/2+.28,width/2+.28))return;
+  const [east,north]=frameToMap(garage,-11.6,-.44);
+  if(!openSite(roads,[],east,north,a,8.4,3.99))return;
+  // Check both the source and the new walls. A circular bound
+  // around the oblique house would cut across the drive.
+  let id=0;
+  for(const b of walls){
+    id=Math.max(id,b.id,b.buildingId??0);
+    if(Math.abs(b.x-x)+Math.abs(b.y-y)>46+b.length+b.width)continue;
+    if(!separateDrive(b))return;
+  }
+  if(!Number.isSafeInteger(id+1))return;
+  const footprint=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
+    frameToMap(garage,u*length/2,v*width/2));
+  const b:Building={id:id+1,x,y,length,width,axisDeg,footprint,ground:28.14,
+    eave:2.56,ridge:3.73,roof:'gable',kind:'large',shape:'block',confidence:1};
+  return b;
+}
+
+export function endBay(walls:readonly Building[]){
+  const fitted=walls.filter(b=>b.shape==='block' && b.kind==='large' && b.roof==='gable' &&
+    b.x===garage.e && b.y===garage.n && b.axisDeg===garage.az && b.width===width && b.length===length &&
+    b.ground===28.14 && b.ridge===3.73 && b.eave===2.56);
+  if(fitted.length!==1 || walls.filter(ownerOfGarage).length!==1)return;
+  return entrance.slice(2).map(([e,n]):Point=>[e,n]);
+}
 
 export const crandall:Street={
   name: 'Crandall Drive',
@@ -226,6 +289,9 @@ const crandallYards:Garden[]=[
   [-35.67,189.31,0.98,1.02,4],
 ];
 const grantsYards:Garden[]=[
+  [-2.37,114.93,1.67,1.03,4],[-1.07,116.2,1.87,1.16,4],[.26,117.51,1.37,1.13,4],
+  [-6.77,111.36,1.03,.99,4],[-8.2,110.17,.84,.79,4],[-9.9,109.28,1.23,1.12,4],
+  [-11.19,108.51,.94,.83,4],[-13.51,106.84,1.1,.94,4],
   [-45.69,176.82,1.96,1.32,4],[-44.1,175.74,2.96,1.64,1],[-37.93,166.01,4.99,1.96,1,0x58303f],
   [-29.24,156.67,1.77,1.38,4],[-27.75,155.99,2.9,1.19,0],[-25.33,150.33,7.21,2.93,1],
   [-42.44,136.77,6.18,2.74,1],[-46.11,138.03,5.45,1.71,0],[-45.92,134.51,6.38,2.61,1],

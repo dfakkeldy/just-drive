@@ -8,6 +8,7 @@ import { harbourKiosks, kioskFronts } from './hawkesbury-kiosks';
 import { waterBuildings, waterFronts, type WaterObstacle } from './hawkesbury-station';
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
 import { splitFronts } from './hawkesbury-splits';
+import { endGarage } from './hawkesbury-crandall';
 import { grantsPorches } from './hawkesbury-porches';
 import { courtPairs } from './hawkesbury-duplex';
 import type { YardProp } from './yard-props-rules';
@@ -56,6 +57,7 @@ export class TradeBuildings {
   private readonly added=new Map<Building,Addition>();
   private yard?: ReturnType<typeof serviceTerrace>;
   private additions:Building[]=[];
+  private garage?:Building;
   private homes:ReturnType<typeof unlistedHomes>=new Map();
   get outsideRoofs() {
     const decks=this.additions.map(p=>({...p,ridge:p.axisDeg===137 ? 1.19 : 4.58}));
@@ -115,7 +117,8 @@ export class TradeBuildings {
   }
   get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.hill.cover,...this.pairs.cover,...this.grants.cover,...this.lofts]; }
   get detached() {
-    return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b).concat([...this.huts.keys()]);
+    const homes=[...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b);
+    return homes.concat([...this.huts.keys()],this.garage?[this.garage]:[]);
   }
   get rail() { return this.yard?.railing; }
   keepRoof(b:Building){
@@ -126,6 +129,7 @@ export class TradeBuildings {
     this.yard=undefined;
     this.additions=[];
     this.homes.clear();
+    this.garage=undefined;
     this.waterfront.clear();
     this.platforms=[];
     this.huts.clear();
@@ -183,7 +187,9 @@ export class TradeBuildings {
     this.school=schoolRear(rowEnd,survey,roads);
     const nearCampus=this.school?.buildings ?? rowEnd;
     this.campus=tamaracSchool(nearCampus,survey,roads);
-    return this.campus ? nearCampus.concat(this.campus.added) : nearCampus;
+    const complete=this.campus ? nearCampus.concat(this.campus.added) : nearCampus;
+    this.garage=endGarage(complete,roads,survey);
+    return this.garage ? complete.concat(this.garage) : complete;
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
@@ -206,10 +212,12 @@ export class TradeBuildings {
     this.hill=hillFronts(list,fronts,low,exag,this.roads);
     this.pairs=courtPairs(list,fronts,low,exag,this.roads);
     this.grants=grantsPorches(list,fronts,low,exag,this.roads);
+    if(this.garage)fronts.set(this.garage,draw('doubleGarage',this.garage,low));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {
     const drawn=new Set(list);
+    if(this.garage && !drawn.has(this.garage))this.garage=undefined;
     // A road cut returns a different building, even if the ID is unchanged.
     // Remove its old porch bounds along with its custom front.
     for(const b of this.homes.keys())if(!drawn.has(b))this.homes.delete(b);
@@ -250,7 +258,7 @@ const shops:{kind:Shop;fit:Fit;eave:number}[]=[
 ];
 
 const white='#f1f0ec',coal='#313641',scarlet='#a33232',silver='#c4c8ca',blue='#283f72';
-function draw(shop:Shop|Addition,b:Building,low:boolean) {
+function draw(shop:Shop|Addition|'doubleGarage',b:Building,low:boolean) {
   const f:Facade={panels:[],strokes:[]};
   const e=b.eave;
   // Work left to right as seen from outside, including the long sides.
@@ -296,6 +304,18 @@ function draw(shop:Shop|Addition,b:Building,low:boolean) {
   }
   const front=face(true,-1),back=face(true,1),left=face(false,-1),right=face(false,1);
   switch(shop) {
+    case 'doubleGarage': {
+      f.wall='#e7e7e2';
+      f.roof='#6a6b71';
+      for(const x of [-1.539,1.539]){
+        front.plate(x,-.49,2.94,2.73,'#c7c7c3',.049);
+        front.plate(x,-.45,2.78,2.61,white,.066);
+        if(!low)for(let y=.34;y<2.09;y+=.41)front.plate(x,y,2.78,.024,'#b8bab6',.077);
+      }
+      front.band(.13,white);
+      for(const side of [left,right,back])side.band(.112,white);
+      break;
+    }
     case 'hilltopBarn': {
       // The gable faces the road. A narrow white door below the loft,
       // a single light over the drive, and a pale extension at the back.

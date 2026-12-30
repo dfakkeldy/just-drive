@@ -1934,7 +1934,7 @@ function checkProvincialWalks(faces,roads,village,origin,low){
 
 function checkHillside(site,faces,roads,village,survey,styles,origin) {
   const additions=site.trades.outsideRoofs;
-  assert.equal(additions.length,8);
+  assert.equal(additions.length,9);
   const deck=faces.find(b=>b.buildingId===440), step=faces.find(b=>b.buildingId===437);
   assert.ok(deck && step && deck.id!==step.id && deck.length>6.1 && step.length>1.6);
   const houses=faces.filter(b=>[437,438,439,440,442].includes(b.id));
@@ -1962,7 +1962,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
     if(scale===1)checkServiceYard(roads,faces,village,origin,low);
     if(scale===1)checkOfficeLot(faces,roads,village,origin,low);
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,160,'shops, hillside, Waye, Ryans, Bourinot, waterfront, plaza, public buildings, Straitview, Nova Court and Grants');
+    assert.equal(fronts.size,161,'shops, hillside, Waye, Ryans, Bourinot, waterfront, plaza, public buildings, Straitview, Nova Court and Grants');
     checkSchoolRear(site,faces,roads,village,survey,styles,fronts,low,scale);
     checkTamarac(site,faces,roads,village,survey,styles,fronts,low,scale);
     {
@@ -2942,7 +2942,7 @@ function checkCourtPairs(site,faces,roads,village,kit,styles){
     assert.equal(list.stepObstacles(village,new Set([...hills,1237])).length,20);
     assert.deepEqual(list.stepObstacles(village,new Set([...hills,...novaBuildings])),[]);
     assert.equal(list.stepObstacles(village,new Set(grantsBuildings)).length,46);
-    assert.equal(list.stepObstacles(village,new Set()).length,58);
+    assert.equal(list.stepObstacles(village,new Set()).length,71);
     const drone=roofHeights(row.concat(list.porchRoofs),village,scale,0);
     for(const b of row){
       const f=fronts.get(b),garage=b.id===1242;
@@ -3093,10 +3093,10 @@ function checkGrantsPorches(site,faces,roads,village,kit,styles){
     assert.deepEqual([...homes.grants.unfenced],[1406]);
     const others=[...homes.hill.steps,...homes.pairs.steps].map(p=>p.owner);
     const contacts=homes.stepObstacles(village,new Set(others));
-    assert.equal(contacts.length,12);
+    assert.equal(contacts.length,25);
     assert.deepEqual(contacts,first??=contacts);
     assert.deepEqual(homes.stepObstacles(village,new Set([...others,...grantsBuildings])),[]);
-    assert.equal(homes.stepObstacles(village,new Set([...others,1403])).length,10);
+    assert.equal(homes.stepObstacles(village,new Set([...others,1403])).length,23);
     const drone=roofHeights(row.concat(homes.grants.cover),village,scale,0);
     for(const [i,b]of row.entries()){
       const f=fronts.get(b),landing=contacts[i*2],flight=contacts[i*2+1];
@@ -3234,6 +3234,112 @@ function checkGrantsPorches(site,faces,roads,village,kit,styles){
   assert.equal(fixture.fronts(row,false).size,0);
   assert.equal(fixture.stepObstacles(village,new Set()).length,0);
   assert.equal(fixture.openLawns(posts),posts);
+}
+
+function checkEndWalk(site,faces,roads,village,kit,styles){
+  const garage=faces.find(b=>b.x===628075.95 && b.y===5053079.4);
+  const owner=faces.find(b=>b.id===1404),circle=[628065.45,5053116.84];
+  assert.ok(garage && garage.shape==='block' && garage.roof==='gable');
+  assert.ok(!garage.site && !garage.buildingId && Number.isSafeInteger(garage.id));
+  assert.deepEqual(faces.filter(b=>b.id===garage.id),[garage]);
+  const bays=kit.lots.filter(p=>p.driveway &&
+    p.ring.some(([e,n])=>Math.hypot(e-garage.x,n-garage.y)<5.23));
+  assert.equal(bays.length,1);
+  const lane=bays[0],spot={e:garage.x,n:garage.y,az:garage.axisDeg};
+  const oneIn=(p,ring)=>inCemetery(p,[...ring,ring[0]]);
+  for(const x of [-2.78,-1.54,0,1.54,2.78])
+    assert.ok(oneIn(yardPoint(spot,-garage.length/2-.29,x),lane.ring),'reach the garage');
+  assert.equal(kit.lots.filter(p=>p!==lane && p.driveway &&
+    lane.ring.slice(0,2).every(([x,y])=>p.ring.some(([e,n])=>e===x && n===y))).length,1);
+  assert.ok(site.trades.detached.includes(garage),'keep parked vehicles and breakable props out of the shed');
+  assert.ok(!site.trades.roofs.includes(garage),'one copy in the drone layer');
+  assert.ok(site.trades.outsideRoofs.includes(garage));
+  const grid=new BuildingSolids([garage],village);
+  assert.equal(grid.solids.length,1);
+  const fixture=new TradeBuildings();
+  const local=roads.filter(r=>[27,48,131,132,177].includes(r.id));
+  const original=faces.filter(b=>b!==garage);
+  const fit=(lines,walls,survey=walls)=>fixture.complete(walls,lines,survey).filter(
+    b=>Math.hypot(b.x-garage.x,b.y-garage.y)<.1 && !walls.includes(b));
+  const [first]=fit(local,[owner]);
+  assert.ok(first && fixture.detached.includes(first));
+  assert.ok(!fixture.shopFronts([owner,first],true).has(first));
+  assert.ok(fixture.fronts([owner,first],true).has(first));
+  const moved={...first,x:first.x+.7};
+  assert.ok(!fixture.fronts([owner,moved],true).has(moved));
+  assert.ok(!fixture.detached.includes(first));
+  assert.equal(fit(local,[owner]).length,1);
+  assert.ok(fixture.fronts([owner],true).has(owner));
+  const path=fixture.grants.steps;
+  assert.equal(path.length,15);
+  assert.equal(fit(local.map(r=>({...r,pts:[...r.pts].reverse()})),[owner]).length,1);
+  assert.ok(fixture.fronts([owner],true).has(owner));
+  assert.deepEqual(fixture.grants.steps,path,'keep the complete walk if the road reverses');
+  assert.equal(fit(local.slice(1),[owner]).length,0);
+  assert.equal(fit(local,[owner,{...owner}]).length,0);
+  assert.equal(fit(local,[{...owner,x:owner.x+.15}]).length,0);
+  assert.equal(fit(local,[{...owner,site:undefined}]).length,0);
+  assert.equal(fit(local,[owner,garage]).length,0);
+  assert.equal(fit(local,[owner],[garage]).length,0);
+  for(const [u,v]of [[0,.22],[-7,-2.13],[-16,.02]]){
+    const [x,y]=yardPoint(spot,u,v);
+    const annex={...garage,id:7780,x,y,width:.6,length:.8};
+    assert.equal(fit(local,[owner,annex]).length,0);
+    assert.equal(fit(local,[owner],[annex]).length,0);
+    const road={...local[0],id:7769,name:'New road',pts:[[x-2,y],[x+2,y]]};
+    assert.equal(fit(local.concat(road),[owner]).length,0);
+  }
+  const home={e:owner.x,n:owner.y,az:owner.axisDeg};
+  let prev;
+  for(const low of [true,false])for(const scale of [1,1.5,3]){
+    const fronts=site.trades.fronts(faces,low,scale);
+    const depot=fronts.get(garage);
+    // Keep the garage within the same budget as the six houses
+    // on the court. It is outside the commercial frontage batch.
+    const group=faces.filter(b=>grantsBuildings.includes(b.id) || b===garage);
+    assert.equal(group.length,7);
+    const block=new Buildings(group,village,scale,0,styles,undefined,{value:.5},undefined,low?10:undefined,fronts);
+    assert.ok(block.triangles<(low?4400:6500));
+    for(const name of ['position','snowHeight'])assert.ok(block.mesh.geometry.getAttribute(name).array.every(Number.isFinite));
+    block.mesh.geometry.dispose();block.mesh.material.dispose();
+    assert.equal(depot.panels.filter(([end,side,l,r,,,colour])=>end && side===-1 && colour==='#f1f0ec' && Math.abs(r-l-2.78)<.001).length,2);
+    const pads=site.trades.grants.steps.filter(p=>p.owner===owner.id).slice(2);
+    assert.equal(pads.length,13);
+    assert.deepEqual(pads,prev??=pads);
+    for(const p of pads)for(const a of [-1,1])for(const z of [-1,1]){
+      const [e,n]=yardPoint({e:p.east,n:p.north,az:p.heading*180/Math.PI},p.half*a,p.halfWidth*z);
+      assert.ok(Math.hypot(e-circle[0],n-circle[1])>11.46,'leave the turning circle clear');
+      assert.ok(Math.hypot(e-628072.65,n-5053107.42)>1,'clear the hydrant');
+    }
+    const tops=fronts.get(owner).sheets.filter(([,c])=>c==='#c5c2bd' || c==='#b9b7b2');
+    assert.ok(tops.length>=pads.length);
+    for(const [i,[corners]]of tops.entries()){
+      if(i){
+        const previous=tops[i-1][0];
+        for(const j of [0,1])for(const axis of [0,1])
+          assert.ok(Math.abs(corners[j][axis]-previous[3-j][axis])<.001);
+        const drop=previous[0][2]-corners[0][2];
+        assert.ok(drop>0 && drop<.206);
+      }
+      for(const [u,v]of corners){
+        const [x,y]=yardPoint(home,u,v);
+        assert.ok(pads.some(p=>{
+          const e=x-p.east,n=y-p.north,a=Math.sin(p.heading),b=Math.cos(p.heading);
+          return Math.abs(e*a+n*b)<p.half+.001 && Math.abs(e*b-n*a)<p.halfWidth+.001;
+        }),'solid under each corner');
+      }
+    }
+    assert.equal(site.trades.stepObstacles(village,new Set([1404])).length,56);
+    const top=roofHeights(site.trades.outsideRoofs,village,scale,0);
+    assert.ok(top(garage.x-village[0],village[1]-garage.y)>=garage.ground*scale+garage.ridge-.001);
+  }
+  const crossing=yardPoint(home,-1.5,-owner.width/2-8.23);
+  const newWing={...owner,id:8383,length:.56,width:.37,x:crossing[0],y:crossing[1]};
+  fixture.complete([],local,[owner]);
+  assert.ok(fixture.fronts([owner,newWing],true).has(owner));
+  assert.equal(fixture.grants.steps.length,2);
+  fixture.complete([],local,original);
+  assert.equal(fixture.grants.steps.length,0);
 }
 
 async function checkServiceDrops(land, load, village, roads, pack, kit) {
@@ -3417,7 +3523,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   bendGardens(besideBend,village);
   const positionsOnBend=new Set(besideBend.map(t=>[t.x,t.z].join(',')));
   const bendTree=t=>positionsOnBend.has([t.x,t.z].join(','));
-  assert.equal(positionsOnBend.size,150);
+  assert.equal(positionsOnBend.size,158);
   assert.equal(besideBend.length,positionsOnBend.size);
   for(const t of besideBend){
     assert.ok(t.yard && [0,1,4].includes(t.kind) && t.height>0 && t.radius>0);
@@ -3440,6 +3546,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     const fitted=townStreets(roads,village,low,load('manifest').origin,faces,
       {styles:shared?.styles??styles,houses:site.waterfront});
     checkHydrants(fitted,village,low,true);
+    if(!low)checkEndWalk(site,faces,roads,village,fitted,shared?.styles??styles);
     const visible=fitted.planting.filter(bank);
     assert.deepEqual(fitted.planting.filter(hill),hillside);
     assert.deepEqual(fitted.planting.filter(courtTree),novaPlants);
@@ -3665,7 +3772,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   }
   {
     const detached=site.trades.outsideRoofs.filter(h=>h.buildingId===undefined);
-    assert.equal(detached.length,6);
+    assert.equal(detached.length,7);
     assert.deepEqual(detached,site.trades.detached);
     const booths=detached.filter(b=>b.x<628000);
     assert.equal(booths.length,2);
@@ -3741,7 +3848,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
         geometry.mesh.geometry.dispose();geometry.mesh.material.dispose();
       }
     }
-    const extras=detached.filter(b=>b.x>628000);
+    const extras=detached.filter(b=>b.x>628000 && b.x!==628075.95);
     assert.equal(extras.length,4);
     const houses=extras.filter(b=>b.kind==='house'),shed=extras.find(b=>b.kind==='shed');
     assert.equal(houses.length,3);

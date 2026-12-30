@@ -11,7 +11,7 @@ import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
 import { lookouts } from './hawkesbury-boardwalk';
 import { kioskFixtures } from './hawkesbury-kiosks';
-import { bendGardens, crandall, crandallHeads, fitsCrandall, grants } from './hawkesbury-crandall';
+import { bendGardens, endBay, crandall, crandallHeads, fitsCrandall, grants } from './hawkesbury-crandall';
 import { courtGardens, fitsNova, nova } from './hawkesbury-nova';
 import { fitsStraitview, hillGardens, straitview } from './hawkesbury-straitview';
 import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
@@ -846,6 +846,13 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         streetBlades:[['CRANDALL DR',54.9],['GRANTS CRT',144.2]]});
       const [east,north]=point(67.86,11.63);
       lamps.push({east,north,kind:'curved',height:8.08,road:54.2});
+      const bay=endBay(buildings);
+      if(bay){
+        driveway({surface:1,ring:[point(86.36,9.02),point(85.51,12.89),...bay]});
+        // Keep the sight line across the mown strip below the end house.
+        clearTree(628071,5053100);
+        for(let m=79;m<=94;m+=1.5)for(let x=-12;x<=14;x+=1.5)lawnAt(...point(m,x),true);
+      }
       // These drives leave the circle at different angles. The narrow
       // entrance between the two garages continues up the slope.
       for(const corners of [
