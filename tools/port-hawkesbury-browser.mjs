@@ -52,6 +52,19 @@ for(const url of urls){
    // Let the finest land and the trees settle round the new place.
    for(let i=0;i<120;i++){await sleep(500);if(await page.read(`document.title.startsWith('settled')`))break;}
    await sleep(2500);
+   if(!before && (pose.name==='garage-west' || pose.name==='building-centre')) {
+    const yard=await page.read(`(()=>{
+     const h=mmm.hawkesbury,g=h.yardVehicles,c=h.clusters.get('east'),m=c.vehicles;
+     return {near:c.near.split(' ').includes('yard'),triangles:g.attributes.position.count/3,
+       drawn:m.visible?(m.geometry.attributes.position?.count||0)/3:0,shadow:m.castShadow&&m.receiveShadow};
+    })()`);
+    const near=pose.name==='building-centre';
+    assert.equal(yard.near,near,'only draw the yard in reach of Paint Street');
+    assert.equal(yard.shadow,near);
+    assert.ok(yard.triangles>3000 && yard.triangles<=(level==='low'?3500:9300),'parked truck budget');
+    if(near)assert.ok(yard.drawn>=yard.triangles);
+    else assert.equal(yard.drawn,0);
+   }
    if(!before && pose.name==='building-centre') {
     const yard=await page.read(`(()=>{const h=mmm.hawkesbury;
       return {trailers:h.site.stock?.filter(b=>b.kind==='trailer').length,faces:h.facings.has(119),blocks:h.centreWalls?.length};})()`);

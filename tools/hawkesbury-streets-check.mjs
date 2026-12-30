@@ -1,3 +1,5 @@
+import { bakeParked } from '../web/src/parked.ts';
+import { ensureSnowHeight } from '../web/src/weather-surfaces.ts';
 import { sydneyApron, westSydneyMatch } from '../web/src/hawkesbury-sydneywest.ts';
 import { drawPartsDisplay } from '../web/src/hawkesbury-motorvan.ts';
 import { pushOut } from '../web/src/parked.ts';
@@ -1204,6 +1206,77 @@ function checkHaulage(roads,faces,village,origin,low,kit){
   const {lots,bars,bays,lights,lawn,fleet}=create();
   assert.equal(fleet.length,8);
   assert.equal(fleet,kit.fleet);
+  // Nine parked vehicles share the existing east vehicle mesh. There
+  // is only one copy of each body, and the shop sign stays on the wall.
+  for(const winter of [true,false]){
+    const site=new PortHawkesburySite(village);
+    site.fleet=fleet;
+    site.streetWalls=kit.walls;
+    site.partsDisplay=kit.partsDisplay;
+    assert.ok(site.partsDisplay?.sign);
+    const terrain={exag:1,seaLevel:0,uniforms:winter?{winterCover:{value:.63}}:{}};
+    const town=new PortHawkesbury(site,terrain,low,[],[],[]);
+    const cluster=town.clusters.get('east'),mesh=cluster.vehicles;
+    const yard=town.yardVehicles,count=yard.attributes.position.count;
+    assert.ok(count/3>3000 && count/3<=(low?3500:9300));
+    assert.equal(town.wallTriangles,76,'the fixed shop sign');
+    assert.equal(town.triangles,town.wallTriangles);
+    const b=yard.boundingSphere,{x,z}=b.center;
+    const reach=b.radius+(low?350:600);
+    const show=d=>town.showNear('east',{x:x+d,z});
+    const triangleCount=()=>mesh.geometry.attributes.position?.count??0;
+    const before=town.solids.length;
+    const van=site.partsDisplay.van;
+    const checkContacts=()=>{
+      assert.equal(site.streetWalls,kit.walls);
+      for(const [e,n] of [[fleet[0][1],fleet[0][2]],[van.e,van.n]]){
+        const x=e-village[0],z=village[1]-n;
+        const wall=site.streetWalls.find(p=>Math.hypot(x-p.x,z-p.z)<.02);
+        assert.ok(wall);
+        const body={x:x+.21*Math.cos(wall.heading),z:z+.21*Math.sin(wall.heading),
+          heading:wall.heading,speed:0,vx:0,vz:0};
+        const clear={...body};
+        site.streetWalls=kit.walls.filter(p=>p!==wall);
+        town.resolveSolids(clear);
+        site.streetWalls=kit.walls;
+        assert.deepEqual(clear,body,'no neighbouring body at the test position');
+        town.resolveSolids(body);
+        assert.ok(Math.hypot(body.x-clear.x,body.z-clear.z)>.6,'solid at the truck and van');
+      }
+    };
+    show(0);
+    checkContacts();
+    assert.ok(mesh.visible && mesh.castShadow && mesh.receiveShadow);
+    assert.equal(triangleCount(),count);
+    assert.equal(mesh.geometry.hasAttribute('snowHeight'),winter);
+    assert.deepEqual(mesh.geometry.attributes.position.array,yard.attributes.position.array);
+    const first=mesh.geometry;
+    let retired=0;first.addEventListener('dispose',()=>retired++);
+    show(reach+38);
+    assert.equal(mesh.geometry,first,'no rebuild when hovering near the limit');
+    show(reach+55);
+    checkContacts();
+    assert.equal(retired,1);
+    assert.ok(!mesh.visible && !mesh.castShadow && !mesh.receiveShadow);
+    show(reach+4);
+    assert.ok(!mesh.visible);
+    show(reach-1);
+    checkContacts();
+    assert.equal(triangleCount(),count);
+    if(low){
+      const car=bakeParked([{x:x+2,z,heading:0,type:0,colour:0x191a1b}],()=>2);
+      if(winter)ensureSnowHeight(car);
+      town.boxes.set('eastNorth',[x-2,z-2,x+2,z+2]);
+      town.built.set('eastNorth',{vehicles:car});
+      show(0);
+      assert.equal(triangleCount(),count+car.attributes.position.count,'parked cars and trucks share the draw');
+      car.dispose();
+    }
+    assert.equal(town.solids.length,before,'changing the view does not duplicate contacts');
+    yard.dispose();
+    town.group.traverse(o=>o.geometry?.dispose());
+  }
+
   assert.deepEqual(fleet.slice(0,3).map(q=>q[0]),['silver','lime','white']);
   assert.equal(bars.length,fleet.length);
   assert.equal(lights.length,1);

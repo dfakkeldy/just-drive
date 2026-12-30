@@ -715,6 +715,7 @@ export class PortHawkesbury implements HandBuiltPlace {
   private keepers: THREE.Mesh[] = [];
   private readonly mats: Map<Tex | null, THREE.MeshLambertMaterial>;
   private readonly winter: boolean;
+  private yardVehicles?: THREE.BufferGeometry;
   constructor(readonly site: PortHawkesburySite, private terrain: Terrain, private low: boolean, private roads: MapRoad[], private buildings: Building[], private walls = buildings) {
     this.group.name = 'port-hawkesbury';
     const cover = terrain.uniforms?.winterCover;
@@ -768,8 +769,17 @@ export class PortHawkesbury implements HandBuiltPlace {
       granvilleFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
     });
     const eastFaces = measureFronts(east, mark => paintFronts(east, walls, terrain.exag, terrain.seaLevel, mark));
-    if(site.partsDisplay)drawPartsDisplay(east,site.partsDisplay,terrain.exag,terrain.seaLevel);
-    if(site.fleet)drawFleet(east,site.fleet,terrain.exag,terrain.seaLevel);
+    // The Paint Street trucks belong with the nearby parked vehicles.
+    // Keep the two-post sign on the fixed mesh with the shop fronts.
+    if (site.partsDisplay || site.fleet?.length) {
+      const parked: Kit = new SiteKit(low, site.village, () => 0, this.winter, low);
+      if (site.partsDisplay) drawPartsDisplay(parked,site.partsDisplay,terrain.exag,terrain.seaLevel,east);
+      if (site.fleet) drawFleet(parked,site.fleet,terrain.exag,terrain.seaLevel);
+      const trucks = parked.parts.get(null)!;
+      this.yardVehicles = merged(trucks);
+      for (const truck of trucks) truck.dispose();
+      this.cluster('east');
+    }
     if(site.stock)yardFixtures(west,site.stock,terrain.exag,terrain.seaLevel);
     granvilleHouses(west, site.waterfront.filter(h => h.style !== 'office'), terrain.exag, terrain.seaLevel);
     granvilleHouses(east, site.waterfront.filter(h => h.style === 'office'), terrain.exag, terrain.seaLevel);
@@ -900,7 +910,7 @@ export class PortHawkesbury implements HandBuiltPlace {
       const m = mesh(tex ?? 'paint', material); m.castShadow = m.receiveShadow = true; models.set(tex, m);
     }
     const decal = mesh('decal', mats.get('decal')!); decal.receiveShadow = true;
-    // LOW's baked vehicles are plain vertex-coloured triangles, like the models' paint.
+    // The trucks and LOW's other parked vehicles share one paint material.
     const vehicles = mesh('vehicles', mats.get(null)!);
     this.clusters.set(name, c = { models, decal, vehicles, parked: null, near: '' });
     return c;
@@ -945,12 +955,20 @@ export class PortHawkesbury implements HandBuiltPlace {
       return Math.max(item[0] - view.x, view.x - item[2], item[1] - view.z, view.z - item[3]) < reach + (was.has(g) ? 50 : 0);
     });
     const bays = name==='west' ? this.visitorCars(view,reach,was) : new Map<string,Pick<Built,'cars'|'ground'|'vehicles'>>();
-    const key = [...near,...bays.keys()].join(' ');
+    const trucks = name === 'east' ? this.yardVehicles : undefined;
+    const bounds = trucks?.boundingSphere;
+    const yard = bounds && Math.hypot(view.x - bounds.center.x, view.z - bounds.center.z)
+      < reach + bounds.radius + (was.has('yard') ? 50 : 0);
+    const key = [...near,...bays.keys(),...(yard ? ['yard'] : [])].join(' ');
     if (key === c.near) return;
     c.near = key;
     for (const [mesh, part] of [[c.decal, 'decal'], [c.vehicles, 'vehicles']] as const) {
       const parts = near.map(g => this.built.get(g)![part]).filter((g): g is THREE.BufferGeometry => !!g);
-      if (part==='vehicles') for (const lot of bays.values()) if (lot.vehicles) parts.push(lot.vehicles);
+      if (part==='vehicles') {
+        for (const lot of bays.values()) if (lot.vehicles) parts.push(lot.vehicles);
+        if (yard && trucks) parts.push(trucks);
+        mesh.castShadow = mesh.receiveShadow = !!yard;
+      }
       mesh.geometry.dispose();
       mesh.geometry = parts.length ? merged(parts) : new THREE.BufferGeometry();
       mesh.visible = parts.length > 0;

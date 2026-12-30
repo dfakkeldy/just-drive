@@ -33,21 +33,21 @@ export function partsDisplay(shop:Frame,roads:readonly Road[],buildings:readonly
   return display;
 }
 
-export function drawPartsDisplay(k:Kit,display:PartsDisplay,exag:number,sea:number){
+export function drawPartsDisplay(k:Kit,display:PartsDisplay,exag:number,sea:number,board:Kit=k){
   const high=(level:number)=>sea+(level-sea)*exag;
   const white=0xe1e4e3,blue=0x213a81,tyre=0x242529,steel=0x878b8e,glass=0x304153;
   if(display.sign){
-    k.atFloor(display.sign,high(42.67));
+    board.atFloor(display.sign,high(42.67));
     for(const x of [-1.178,1.178]){
-      k.box(.26,.66,.26,x,.114,0,0x67635b);
-      k.box(.121,2.11,.121,x,1.45,0,blue);
+      board.box(.26,.66,.26,x,.114,0,0x67635b);
+      board.box(.121,2.11,.121,x,1.45,0,blue);
     }
-    k.box(2.25,1.02,.138,0,1.913,0,0xe5e0d3);
+    board.box(2.25,1.02,.138,0,1.913,0,0xe5e0d3);
     for(const s of [-1,1]){
       const mark=(x:number,y:number,w:number,h:number,c:number)=>{
         const a=s*x-w/2,b=s*x+w/2,z=.082*s;
         const p=[v(a,y,z),v(b,y,z),v(b,y+h,z),v(a,y+h,z)];
-        k.facet(s>0?p:p.reverse(),c);
+        board.facet(s>0?p:p.reverse(),c);
       };
       mark(0,2.309,2.219,.105,blue);
       mark(-.696,1.603,.414,.445,0xaba33d);
