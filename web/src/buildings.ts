@@ -302,7 +302,9 @@ export type BuildingRange = {first: number; end: number; base:number};
 // the underlying building. Coordinates are metres along the wall and
 // metres above its floor. A null colour uses the regular window glass.
 export type Facade = {
-  wall?:string; roof?:string; profile?:Building['roof']|'gambrel';
+  wall?:string; roof?:string; profile?:Building['roof']|'gambrel'|'hip';
+  /** Half lengths of the hipped roof above an open platform, before the drip edge. */
+  hipCover?:readonly [number,number];
   // Solid trim in the building frame. A roof face uses ridge, across and height.
   blocks?: [u0:number,u1:number,v0:number,v1:number,bottom:number,top:number,tint:string][];
   sheets?: [corners:[number,number,number][],tint:string][];
@@ -550,14 +552,15 @@ export class Buildings {
           panel(true, side, -W - over, W + over, e, r, wall);
         }
       } else if (shape === 'hip') {
-        const inset = Math.min(L * 0.55, W);
-        const drop = over * (r - e) / W;
-        const overEnd = over * inset / W;
-        const Le = L + overEnd, We = W + over, ye = e - drop;
-        roofFace(-L + inset, L - inset, -We, 0, ye, r);
-        roofFace(-L + inset, L - inset, 0, We, r, ye, 0.85);
+        const [length,width] = fitted?.hipCover ?? [L,W];
+        const inset = Math.min(length * 0.55, width);
+        const drop = over * (r - e) / width;
+        const overEnd = over * inset / width;
+        const Le = length + overEnd, We = width + over, ye = e - drop;
+        roofFace(-length + inset, length - inset, -We, 0, ye, r);
+        roofFace(-length + inset, length - inset, 0, We, r, ye, 0.85);
         for (const side of [-1, 1]) {
-          const tip = side * (L - inset);
+          const tip = side * (length - inset);
           triP(side * Le, -We, ye, side * Le, We, ye, tip, 0, r, roof);
           triP(side * Le, -We, ye, tip, 0, r, tip, -We, ye, roof);
           triP(side * Le, We, ye, tip, We, ye, tip, 0, r, roof, 0.85);

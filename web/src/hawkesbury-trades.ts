@@ -1,3 +1,4 @@
+import { waterBuildings, waterFronts } from './hawkesbury-station';
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
 import { splitFronts } from './hawkesbury-splits';
 import { ryansFronts } from './hawkesbury-clapboard';
@@ -50,6 +51,7 @@ export class TradeBuildings {
     return [...decks,...this.detached];
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
+  private waterfront:ReturnType<typeof waterBuildings>['styles']=new Map();
   private lofts:ReturnType<typeof splitFronts>=[];
   private ryans:ReturnType<typeof ryansFronts>=[];
   get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.lofts]; }
@@ -61,6 +63,7 @@ export class TradeBuildings {
     this.yard=undefined;
     this.additions=[];
     this.homes.clear();
+    this.waterfront.clear();
     this.lofts=[];
     this.ryans=[];
     if(!roads.length || !survey.length)return list;
@@ -91,7 +94,9 @@ export class TradeBuildings {
     this.additions=hillsideParts(result,roads,survey,id+(this.yard?.parts.size??0)+1);
     const withDecks=result.concat(this.additions);
     this.homes=unlistedHomes(withDecks,roads,survey);
-    return withDecks.concat(this.detached);
+    const fitted=waterBuildings(withDecks.concat(this.detached),survey,roads);
+    this.waterfront=fitted.styles;
+    return fitted.buildings;
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
@@ -101,6 +106,7 @@ export class TradeBuildings {
     this.ryans=ryansFronts(list,fronts,low,exag);
     bayFronts(list,this.homes,fronts,low,exag);
     this.lofts=splitFronts(list,fronts,low,exag);
+    this.lofts.push(...waterFronts(list,this.waterfront,fronts,low,exag));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {
