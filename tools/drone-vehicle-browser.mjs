@@ -19,16 +19,30 @@ const root = resolve(import.meta.dirname, '..');
 const failures = [];
 const check = (ok, label) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}`); if (!ok) failures.push(label); };
 
-// Pick a real Mabou building >3 km from village (0, 0) with a tall roof so we can test the distant roof floor.
+// Pick two real Mabou buildings >3 km from village (0, 0) to test the distant roof floor. The game draws the survey with
+// the corrections in web/src/property-looks/mabou.json, matched by place (some survey heights caught a tower or a tree).
+//   - the tallest building as drawn;
+//   - the building whose survey height is corrected down the most: the drone must meet the drawn roof, not the survey's.
 const terrainDir = resolve(root, 'data/baked/terrain');
 const manifest = JSON.parse(readFileSync(resolve(terrainDir, 'manifest.json'), 'utf8'));
 const buildings = JSON.parse(readFileSync(resolve(terrainDir, manifest.buildings.file), 'utf8')).buildings;
+const looks = Object.values(JSON.parse(readFileSync(resolve(root, 'web/src/property-looks/mabou.json'), 'utf8')).overrides);
 const [VE, VN] = manifest.village;
-const distantBuilding = buildings
-  .map(b => ({ ...b, wx: b.x - VE, wz: VN - b.y, dist: Math.hypot(b.x - VE, VN - b.y), h: Math.max(b.ridge, b.eave) }))
-  .filter(b => b.dist > 3200 && b.dist < 6500 && b.h >= 7 && b.length >= 10 && b.width >= 8)
-  .sort((a, b) => b.h - a.h)[0];
-assert.ok(distantBuilding, 'expected a real Mabou building >3.2 km from village centre');
+// On a slope the game raises a building's floor above the survey's ground (applyBuildingFoundations in web/src/buildings.ts):
+// 8-byte rows of ID delta, floor rise and foundation depth, both in centimetres.
+const rows = Buffer.from(JSON.parse(readFileSync(resolve(terrainDir, 'building-foundations.json'), 'utf8')).rows, 'base64'), rise = new Map();
+for (let at = 0, id = 0; at < rows.length; at += 8) rise.set(id += rows.readUInt32LE(at), rows.readUInt16LE(at + 4) / 100);
+const distant = buildings
+  .map(b => {
+    const look = looks.find(o => Math.hypot(o.at[0] - b.x, o.at[1] - b.y) < 1) ?? {};
+    return { ...b, floor: b.ground + (rise.get(b.id) ?? 0), gone: !!look.gone, wx: b.x - VE, wz: VN - b.y, dist: Math.hypot(b.x - VE, VN - b.y),
+      surveyed: Math.max(b.ridge, b.eave), h: Math.max(look.ridge ?? b.ridge, look.eave ?? b.eave) };
+  })
+  .filter(b => !b.gone && b.dist > 3200 && b.dist < 6500 && b.h >= 7 && b.length >= 10 && b.width >= 8);
+const tallest = [...distant].sort((a, b) => b.h - a.h)[0];
+const corrected = [...distant].sort((a, b) => (b.surveyed - b.h) - (a.surveyed - a.h))[0];
+assert.ok(tallest && tallest.h > 10, 'expected a tall real Mabou building >3.2 km from village centre');
+assert.ok(corrected && corrected.surveyed - corrected.h > 5 && corrected.id !== tallest.id, 'expected a distant building with a corrected height');
 
 async function page(width, height, touch) {
   const tab = await (await cdpFetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json();
@@ -212,25 +226,45 @@ const PROBE_EXPR = `(x, z) => {
   check(ceilState.height !== null && ceilState.height >= 117 && ceilState.height <= 121.5 && ceilState.hud.includes('at height limit'),
     `120 m ceiling enforced (${ceilState.height?.toFixed(1)} m)`);
 
-  // Distant roof floor check: move drone over real building >3.2 km from start, settle, descend with ShiftLeft, verify roof floor!
-  await p.read(`(() => { mmm.drone.place(${distantBuilding.wx}, ${(distantBuilding.ground * 1.5 + distantBuilding.h + 20).toFixed(2)}, ${distantBuilding.wz}, 0); })()`);
-  await p.until(`String(document.title).startsWith('settled')`, 60000);
-  await sleep(400);
-  const beforeRoof = await p.read(`({ ground: mmm.terrain.surfaceAt(${distantBuilding.wx}, ${distantBuilding.wz})?.ground ?? null, y: mmm.drone.state.y })`);
-  // Hold down until the drone stops sinking (it rests on the floor), not for a fixed time: a busy machine descends slower.
-  await p.key('ShiftLeft', true);
-  for (let i = 0, last = Infinity, still = 0; i < 70 && still < 3; i++) {
-    await sleep(300);
-    const y = await p.read('mmm.drone.state.y');
-    still = Math.abs(y - last) < 0.05 ? still + 1 : 0; last = y;
+  // Distant roof floor: move the drone over a real building >3.2 km from start, settle, descend with ShiftLeft, verify the
+  // floor. The drawn walls and roof are measured too, so that the floor and the picture must both agree with the height.
+  for (const [what, b] of [['tallest', tallest], ['corrected', corrected]]) {
+    await p.read(`(() => { mmm.drone.place(${b.wx}, ${(b.floor * 1.5 + b.surveyed + 20).toFixed(2)}, ${b.wz}, 0); })()`);
+    await p.until(`String(document.title).startsWith('settled')`, 60000);
+    await sleep(400);
+    // Hold down until the drone stops sinking (it rests on the floor), not for a fixed time: a busy machine descends slower.
+    await p.key('ShiftLeft', true);
+    for (let i = 0, last = Infinity, still = 0; i < 70 && still < 3; i++) {
+      await sleep(300);
+      const y = await p.read('mmm.drone.state.y');
+      still = Math.abs(y - last) < 0.05 ? still + 1 : 0; last = y;
+    }
+    await p.key('ShiftLeft', false);
+    await sleep(500);
+    const roof = await p.read(`(() => {
+      const mesh = mmm.buildings.mesh, pos = mesh.geometry.attributes.position, a = ${b.axisDeg} * Math.PI / 180;
+      let drawn = -Infinity, foot = Infinity, low = Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        const dx = pos.getX(i) + mesh.position.x - (${b.wx}), dz = pos.getZ(i) + mesh.position.z - (${b.wz});
+        const u = dx * Math.sin(a) - dz * Math.cos(a), v = dx * Math.cos(a) + dz * Math.sin(a);
+        if (Math.abs(u) <= ${b.length / 2} && Math.abs(v) <= ${b.width / 2}) { const y = pos.getY(i) + mesh.position.y; drawn = Math.max(drawn, y); foot = Math.min(foot, y); }
+      }
+      // The lowest drawn ground along the walls: the building must reach into it, also on a slope.
+      for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+        const u = (i / 4 - 1) * ${b.length / 2}, v = (j / 4 - 1) * ${b.width / 2};
+        low = Math.min(low, mmm.terrain.meshHeightAt(${b.wx} + u * Math.sin(a) + v * Math.cos(a), ${b.wz} - u * Math.cos(a) + v * Math.sin(a), true) ?? Infinity);
+      }
+      return { y: mmm.drone.state.y, drawn, foot, low, ground: mmm.terrain.surfaceAt(${b.wx}, ${b.wz})?.ground ?? null };
+    })()`);
+    const top = -0.2 + (b.floor - (-0.2)) * 1.5 + b.h, floor = top + 2;
+    const label = `${(b.dist / 1000).toFixed(2)} km from village, roof +${b.h.toFixed(1)} m, survey +${b.surveyed.toFixed(1)} m`;
+    check(roof.y >= floor - 1.6 && roof.y <= floor + 3 && roof.y > (roof.ground ?? 0) + 5,
+      `distant roof floor, ${what} (${label}): y=${roof.y.toFixed(1)} within floor ${(floor - 1.6).toFixed(1)}..${(floor + 3).toFixed(1)}, ground=${roof.ground?.toFixed(1)}`);
+    check(Math.abs(roof.drawn - top) < 1 && roof.y > roof.drawn + 0.4,
+      `distant roof drawn, ${what}: top=${roof.drawn.toFixed(1)} for ${top.toFixed(1)}, the drone above it at ${roof.y.toFixed(1)}`);
+    check(Number.isFinite(roof.low) && roof.foot <= roof.low,
+      `distant building stands in the ground, ${what}: walls reach ${roof.foot.toFixed(1)}, lowest ground at the walls ${roof.low.toFixed(1)}`);
   }
-  await p.key('ShiftLeft', false);
-  await sleep(500);
-  const afterRoof = await p.read(`({ y: mmm.drone.state.y, ground: mmm.terrain.surfaceAt(${distantBuilding.wx}, ${distantBuilding.wz})?.ground ?? null, height: mmm.drone.height })`);
-  const expectedRoofTop = -0.2 + (distantBuilding.ground - (-0.2)) * 1.5 + distantBuilding.h;
-  const expectedFloor = expectedRoofTop + 2;
-  check(afterRoof.y >= expectedFloor - 1.6 && afterRoof.y <= expectedFloor + 3 && afterRoof.y > (afterRoof.ground ?? 0) + 5,
-    `distant roof floor (${(distantBuilding.dist / 1000).toFixed(2)} km from village, roof +${distantBuilding.h.toFixed(1)} m): y=${afterRoof.y.toFixed(1)} within floor ${(expectedFloor - 1.6).toFixed(1)}..${(expectedFloor + 3).toFixed(1)}, ground=${afterRoof.ground?.toFixed(1)}`);
 
   // R puts the drone back on the nearest road.
   await p.read(`(() => { const s = mmm.drone.state; const hit = mmm.roads.nearest(s.x, s.z, 500); if (hit) { s.x = hit.x + 90; s.z = hit.z + 90; s.vx = 10; } })()`);
