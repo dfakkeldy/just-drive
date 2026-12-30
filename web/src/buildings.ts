@@ -296,7 +296,8 @@ const rgb = (hex: string): RGB => {
 };
 
 /** Measured LiDAR envelopes with stable, inexpensive rural facade details. */
-export type BuildingRange = {first: number; end: number; base:number};
+export type BuildingRange = {first: number; end: number; base:number;
+  recess?: {heading:number; left:number; right:number; depth:number}};
 
 // A measured front can use the same paint, light and damage spans as
 // the underlying building. Coordinates are metres along the wall and
@@ -307,6 +308,8 @@ export type Facade = {
   hipCover?:readonly [number,number];
   /** Platform blocks and sheets stay intact when a car opens a hole in the wall. */
   fixedPlatform?:boolean;
+  /** Open walk inside the roof and post line of the long positive side. */
+  arcade?: {left:number; right:number; depth:number; height:number};
   /** Depth of a surveyed base below its floor, in drawn metres. */
   footDepth?:number;
   // Solid trim in the building frame. A roof face uses ridge, across and height.
@@ -467,7 +470,19 @@ export class Buildings {
       // Walls. The two long walls are a little darker so the corners read.
       const wallStart = pos.length / 3;
       shellWallP(-L, -W, foot, L, -W, foot, L, -W, e, -L, -W, e, wall, 0.92);
-      shellWallP(L, W, foot, -L, W, foot, -L, W, e, L, W, e, wall, 0.92);
+      const arcade = fitted?.arcade;
+      if (arcade && flat) {
+        const {left:a,right:b,depth,height:h} = arcade, z = W-depth;
+        shellWallP(a,W,foot,-L,W,foot,-L,W,e,a,W,e,wall,0.92);
+        shellWallP(L,W,foot,b,W,foot,b,W,e,L,W,e,wall,0.92);
+        shellWallP(b,W,h,a,W,h,a,W,e,b,W,e,wall,0.92);
+        shellWallP(b,z,foot,a,z,foot,a,z,h,b,z,h,wall,0.82);
+        shellWallP(a,z,foot,a,W,foot,a,W,h,a,z,h,wall);
+        shellWallP(b,W,foot,b,z,foot,b,z,h,b,W,h,wall);
+        shellWallP(a,W,h,b,W,h,b,z,h,a,z,h,wall,0.82);
+      } else {
+        shellWallP(L, W, foot, -L, W, foot, -L, W, e, L, W, e, wall, 0.92);
+      }
       shellWallP(L, -W, foot, L, W, foot, L, W, e, L, -W, e, endWall(1));
       shellWallP(-L, W, foot, -L, -W, foot, -L, -W, e, -L, W, e, endWall(-1));
       closedWallRanges?.push(wallStart, pos.length / 3);
@@ -549,7 +564,22 @@ export class Buildings {
           nearPaint?.(seamStart);
         }
       };
-      if (flat) {
+      if (flat && arcade) {
+        // The canopy roof stops at the eave. The high wall and roof
+        // step back to the glass line, clear of the shop signs.
+        const {left:a,right:b,depth} = arcade, z = W-depth;
+        roofFace(-L,L,-W,z,r,r);
+        roofFace(-L,a,z,W,r,r);
+        roofFace(b,L,z,W,r,r);
+        roofFace(a,b,z,W,e,e);
+        panel(false,-1,-L,L,e,r,wall,0);
+        for(const sign of [-1,1]) panel(true,sign,-W,W,e,r,wall,0);
+        panel(false,1,-L,a,e,r,wall,0);
+        panel(false,1,b,L,e,r,wall,0);
+        panel(false,1,a,b,e,r,wall,-depth);
+        quadP(a,W,e,a,z,e,a,z,r,a,W,r,wall);
+        quadP(b,z,e,b,W,e,b,W,r,b,z,r,wall);
+      } else if (flat) {
         roofFace(-L - over, L + over, -W - over, W + over, r, r);
         for (const side of [-1, 1]) {
           panel(false, side, -L - over, L + over, e, r, wall);
@@ -661,7 +691,8 @@ export class Buildings {
           if (end) quadP(v,a[0],a[1],v,b[0],b[1],v,c[0],c[1],v,d[0],d[1],stroke);
           else quadP(a[0],v,a[1],b[0],v,b[1],c[0],v,c[1],d[0],v,d[1],stroke);
         }
-        spans?.set(b,{first:firstVertex,end:pos.length/3,base});
+        const recess=arcade && flat ? {heading:a,left:arcade.left,right:arcade.right,depth:arcade.depth} : undefined;
+        spans?.set(b,{first:firstVertex,end:pos.length/3,base,...(recess ? {recess} : {})});
         if(fitted.fixedPlatform)fittings();
         nearPaint?.(first);
         this.clear.push(...clearBoxes(b,village,2.5));

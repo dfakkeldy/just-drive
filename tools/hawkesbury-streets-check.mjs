@@ -1,3 +1,6 @@
+import { provincialShaft } from '../web/src/hawkesbury-provincial.ts';
+import { fitLaneways } from '../web/src/hawkesbury-laneways.ts';
+import { marketCorner, marketWalk } from '../web/src/hawkesbury-market.ts';
 import { isDryGround, isSurfaceWet } from '../web/src/water-bounds.ts';
 import { harbourDeck } from '../web/src/hawkesbury-moorings.ts';
 import { WHARF_SOURCES } from '../web/src/wharf-source.ts';
@@ -20,7 +23,8 @@ import { Buildings, applyBuildingFoundations, readBuildingStyles } from '../web/
 import { BuildingSolids, clearBuildingsForRoads } from '../web/src/building-solids.ts';
 import { TradeBuildings } from '../web/src/hawkesbury-trades.ts';
 import { CrashSites } from '../web/src/areas/crash-sites.ts';
-import { GT_SPEC } from '../web/src/gameplay/gt.ts';
+import { CrashDrive } from '../web/src/gameplay/crash-drive.ts';
+import { buildGT, GT_SPEC } from '../web/src/gameplay/gt.ts';
 import { ParkFixtures } from '../web/src/hawkesbury-park-fixtures.ts';
 import { Decals, PortHawkesbury } from '../web/src/port-hawkesbury.ts';
 import { streets as regularStreets } from '../web/src/hawkesbury-survey.ts';
@@ -767,7 +771,340 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,104,'shops, hillside, Waye, Ryans, Bourinot and waterfront fronts');
+    assert.equal(fronts.size,111,'shops, hillside, Waye, Ryans, Bourinot, waterfront plaza and provincial fronts');
+    {
+      const hall=faces.find(b=>b.id===84);
+      const wings=faces.filter(b=>b.buildingId===hall.id);
+      assert.equal(wings.length,1);
+      const [shaft]=wings;
+      assert.ok(shaft.id!==hall.id && !survey.some(b=>b.id===shaft.id));
+      const face=fronts.get(hall);
+      assert.equal(face.panels.filter(p=>p[6]===null && p[7]>.5 && p[7]<.6).length,37);
+      assert.equal(face.panels.filter(p=>!p[0] && p[1]===1 && p[6]===null && p[4]<0).length,18);
+      assert.ok(face.wall!==fronts.get(shaft).wall);
+      const plan=roofHeights(site.trades.porchRoofs,village,scale,0);
+      const at=(u,d)=>yardPoint({e:hall.x,n:hall.y,az:hall.axisDeg},u,d);
+      const [east,north]=at(-1.78,-hall.width/2-shaft.width+.04);
+      assert.ok(Math.abs(plan(east-village[0],village[1]-north)-shaft.ground*scale-shaft.ridge)<.002);
+      const steps=site.trades.provincialSteps(faces);
+      assert.equal(steps.length,4);
+      assert.equal(site.trades.provincialSteps([hall]).length,0);
+      const decks=face.blocks.filter(([l,r,z,w])=>l===-2.27 && r===.53 && z>=9.4 && w-z>.2);
+      assert.equal(decks.length,11);
+      for(let i=1;i<decks.length;i++){
+        assert.ok(decks[i][5]<decks[i-1][5] && Math.abs(decks[i][2]-decks[i-1][3])<.0001);
+      }
+      assert.ok(Math.abs(decks.at(-1)[3]-12.59)<.0001);
+      const lips=face.blocks.filter(([l,r,z,w])=>l===-2.27+.012 && r===.53-.012 && w-z<.051);
+      assert.equal(lips.length,low ? 0 : 11,'inset treads do not compete with the sides of the steps');
+      const stairPosts=face.blocks.filter(([l,r,z,w,lo,hi])=>l> -2.27 && r<.53 && z>=9.37 && w<12.62 && hi-lo>1 && r-l<.065);
+      assert.ok(stairPosts.length>=9);
+      for(const [,,,d,y] of stairPosts){
+        const tread=decks.find(q=>q[2]<=d-.028 && q[3]>d-.028);
+        assert.ok(tread && y<=tread[5],'embed each stair post in the concrete');
+      }
+      const ramp=face.sheets.filter(([q,c])=>c==='#c8c4bb' && q[0][2]!==q[2][2]).map(([q])=>q);
+      assert.equal(ramp.length,3);
+      assert.equal(ramp[0][0][2],ramp[1][0][2]);
+      assert.equal(ramp[1][2][2],ramp[2][2][2]);
+      for(const [u,d,top] of [[-13,9.8,1.63],[-9.36,12.54,1.38],[-1.4,12.55,2.207],[3.48,11.77,1]]){
+        const [e,n]=at(u,d);
+        assert.ok(plan(e-village[0],village[1]-n)>=hall.floorGround*scale+top,'the drone clears the ramp rails');
+      }
+      const solids=new BuildingSolids([hall,shaft],village);
+      assert.equal(solids.solids.length,2);
+      assert.ok(Math.abs(solids.solids[1].halfWidth*2-2.81)<.001);
+      const spans=new Map();
+      const batch=new Buildings([hall,shaft],village,scale,0,styles,undefined,undefined,spans,low?10:undefined,fronts);
+      const az=hall.axisDeg*Math.PI/180;
+      for(const side of [-1,1]){
+        const panes=face.panels.filter(p=>!p[0] && p[1]===side && p[6]===null && p[7]>.5 && p[7]<.6);
+        assert.equal(panes.length,side<0?19:18);
+        for(const [,,left,right,y] of panes){
+          const [x,n]=at((left+right)/2,side*(hall.width/2+1.5));
+          const ray=new THREE.Raycaster(new THREE.Vector3(x-village[0],hall.floorGround*scale+y+.27,village[1]-n),
+            new THREE.Vector3(-side*Math.cos(az),0,-side*Math.sin(az)));
+          const depth=ray.intersectObject(batch.mesh,false)[0]?.distance;
+          assert.ok(Math.abs(depth-.992)<.002,'each dormer pane clears the roof and the lift');
+        }
+      }
+      const [u,v]=at(11.61,-hall.width/2-1.5);
+      const pipe=new THREE.Raycaster(new THREE.Vector3(u-village[0],hall.floorGround*scale+2.65,village[1]-v),
+        new THREE.Vector3(Math.cos(az),0,Math.sin(az)));
+      assert.ok(Math.abs(pipe.intersectObject(batch.mesh,false)[0].distance-1.364)<.001,'keep rain pipes between the windows');
+      if(scale===1){
+        const pair=[hall,shaft];
+        const district=new PortHawkesbury(site,{exag:scale,seaLevel:0},true,[],survey,faces);
+        let car;
+        const hits=[],opened=[];
+        const crash=new CrashSites(batch,pair,village,spans,solids,()=>car,(_point,_speed,through)=>opened.push(through),false);
+        crash.onBreach=id=>hits.push(id);
+        const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+        for(const [b,side] of [[hall,1],[shaft,-1]]){
+          const dx=side*Math.cos(az),dz=side*Math.sin(az);
+          const d=b.width/2+nose-.14;
+          const [x,y]=yardPoint({e:b.x,n:b.y,az:b.axisDeg},b===hall ? 16 : 0,side*d);
+          const start={x:x-village[0],z:village[1]-y,y:b.floorGround??b.ground,spec:GT_SPEC,
+            heading:az-side*Math.PI/2,speed:28,vx:-28*dx,vz:-28*dz,onSolidImpact(){}};
+          car={...start};
+          district.resolveSolids(car);
+          assert.ok(Math.abs(Math.hypot(car.x-start.x,car.z-start.z)-.14)<.006,'ordinary traffic meets each wall');
+          car={...start,crashDrive:{displace(){return false;}}};
+          district.resolveSolids(car);
+          assert.equal(car.x,start.x);
+          assert.equal(car.z,start.z);
+          solids.resolveSolids(car);
+          assert.equal(crash.count,1);
+        }
+        assert.deepEqual(opened,[true,true],'both walls can break');
+        assert.deepEqual(hits,[hall.id],'one property in Smash');
+        crash.reset();
+        const dx=Math.cos(az),dz=Math.sin(az);
+        const noseAt=(d)=>{
+          const [x,y]=at(-.87,hall.width/2+nose+d);
+          return {x:x-village[0],z:village[1]-y,y:hall.floorGround,spec:GT_SPEC,
+            heading:az-Math.PI/2,speed:28,vx:-28*dx,vz:-28*dz,onSolidImpact(){}};
+        };
+        for(const [u,d] of [[-.87,12.59],[-8.65,12.59],[-12.46,10.99],[2.92,11.94]]){
+          const [x,y]=at(u,d+nose-.2);
+          for(const smash of [false,true]){
+            car={...noseAt(0),x:x-village[0],z:village[1]-y};
+            if(smash)car.crashDrive={displace(){return false;}};
+            district.resolveSolids(car);
+            assert.ok(Math.abs(Math.hypot(car.x-x+village[0],car.z+y-village[1])-.2)<.006,'concrete stays solid');
+          }
+        }
+        const start=noseAt(12.59-hall.width/2-.2);
+        car={...start};
+        district.resolveSolids(car);
+        assert.ok(Math.abs(Math.hypot(car.x-start.x,car.z-start.z)-.2)<.006,'the bottom step stops the car');
+        // From inside, breach the wall at speed. The cutter should
+        // open the sill and leave the cast concrete beyond it intact.
+        const [doorE,doorN]=at(-.87,4.7);
+        car={x:doorE-village[0],z:village[1]-doorN,y:hall.floorGround,spec:GT_SPEC,
+          heading:az+Math.PI/2,speed:28,vx:28*dx,vz:28*dz,onSolidImpact(){},crashDrive:{displace(){return false;}}};
+        for(let i=0;i<4 && !crash.count;i++){
+          car.x+=car.vx/120;
+          car.z+=car.vz/120;
+          district.resolveSolids(car);
+          solids.resolveSolids(car);
+        }
+        assert.equal(crash.count,1);
+        const [a,b]=at(-.645,7.951);
+        const down=new THREE.Raycaster(new THREE.Vector3(a-village[0],hall.floorGround+1.5,village[1]-b),
+          new THREE.Vector3(0,-1,0));
+        const deck=down.intersectObject(batch.mesh,true)[0]?.distance;
+        assert.ok(Math.abs(deck-.293)<.002,'door breach leaves concrete under the landing contact');
+        const [x,y]=at(-.42,hall.width/2+2.5);
+        const ray=new THREE.Raycaster(new THREE.Vector3(x-village[0],hall.floorGround+1.663,village[1]-y),
+          new THREE.Vector3(-dx,0,-dz));
+        assert.ok(ray.intersectObject(batch.mesh,false)[0].distance>16.2,'no buried gable across the opening');
+        crash.reset();
+      }
+      batch.mesh.geometry.dispose();
+      batch.mesh.material.dispose();
+      if(low && scale===1){
+        const before=faces.filter(b=>b!==shaft);
+        assert.ok(provincialShaft(before,survey,roads));
+        assert.equal(provincialShaft(faces,survey,roads),undefined);
+        for(const patch of [{y:hall.y+1},{floorGround:undefined},{axisDeg:121},{eave:7},{id:10},{width:14.4}]){
+          const change=list=>list.map(b=>b.id===hall.id?{...b,...patch}:b);
+          assert.equal(provincialShaft(change(before),survey,roads),undefined);
+          assert.equal(provincialShaft(before,change(survey),roads),undefined);
+        }
+        assert.equal(provincialShaft(before,survey.concat(hall),roads),undefined);
+        assert.equal(provincialShaft(before,[],roads),undefined);
+        const turn={kind:4,halfWidth:1.5,pts:[at(-14,11.43),at(-10,11.43)]};
+        assert.equal(provincialShaft(before,survey,roads.concat(turn)).steps.length,0,'omit the entire ramp for a later driveway');
+        const road={halfWidth:1.5,pts:[at(-8,-9),at(10,-9)]};
+        assert.equal(provincialShaft(before,survey,roads.concat(road)),undefined);
+        assert.equal(site.trades.provincialWalls(before).length,0);
+        assert.equal(site.trades.provincialWalls(faces.filter(b=>b!==hall)).length,0);
+        for(const [u,w,d] of [[-28,28,8],[17,23,-7.8],[-2,3,10.16]]){
+          const cut={kind:3,halfWidth:2.6,pts:[at(u,d),at(w,d)]};
+          assert.equal(provincialShaft(before,survey,roads.concat(cut)),undefined,'a road cut would leave a detached lift');
+        }
+      }
+    }
+    {
+      const mall=faces.find(b=>b.id===37);
+      const row=fronts.get(mall);
+      const pieces=faces.filter(b=>b.buildingId===mall.id);
+      const corner=pieces.find(b=>Math.abs(b.axisDeg-69.96)<.03);
+      assert.ok(corner && corner.id!==mall.id && !survey.some(b=>b.id===corner.id));
+      assert.equal(pieces.length,8);
+      const cornerFront=fronts.get(corner);
+      assert.equal(fronts.get(pieces.find(b=>b.id===3180)).panels.filter(p=>p[6]===null).length,8);
+      assert.equal(fronts.get(pieces.find(b=>b.id===3183)).panels.filter(p=>p[6]===null).length,3);
+      const dock=fronts.get(pieces.find(b=>b.id===3181));
+      assert.equal(dock.panels.filter(p=>p[0] && p[1]===-1 && p[6]==='#c6b89b').length,2);
+      assert.equal(cornerFront.panels.filter(p=>p[6]===null).length,4);
+      const joined=roofHeights(site.trades.porchRoofs,village,scale,0);
+      const [roofE,roofN]=yardPoint({e:corner.x,n:corner.y,az:corner.axisDeg},0,-5.7);
+      assert.ok(Math.abs(joined(roofE-village[0],village[1]-roofN)-corner.ground*scale-corner.ridge)<.002);
+      const perimeter=new BuildingSolids(pieces,village);
+      assert.equal(perimeter.solids.length,pieces.length);
+      if(low && scale===1){
+        const off=[];
+        marketWalk(survey,()=>false,{quad(){off.push(1);}},low);
+        assert.equal(off.length,0,'no market walk over missing tiles');
+        for(const quality of [true,false]){
+          let emitted=0;
+          marketWalk(survey,([e])=>e>=628364,{quad(points){
+            assert.ok(points.every(([e])=>e>=628364),'a missing tile behind the curb breaks the slab');
+            emitted++;
+          }},quality);
+          assert.ok(emitted>30,'keep the rest of the market walk');
+        }
+        const colour=new Set();
+        marketWalk(survey,()=>true,{quad(points,c){assert.equal(points.length,4);colour.add(c);}},low);
+        assert.equal(colour.size,2);
+        const blocks=site.trades.shopWalls(faces);
+        assert.equal(blocks.length,5);
+        assert.equal(site.trades.shopWalls(faces.filter(b=>b!==corner)).length,0);
+        const before=faces.filter(b=>b!==corner);
+        const old=marketCorner(before,survey,roads);
+        assert.ok(old && old.corner.buildingId===mall.id);
+        assert.equal(marketCorner(faces,survey,roads),undefined,'a second entrance would overlap');
+        assert.equal(marketCorner(before.filter(b=>b.id!==3180),survey,roads),undefined,'need both wings');
+        assert.equal(marketCorner(before,survey.concat([mall]),roads),undefined,'ambiguous mall');
+        const duplicate=list=>list.map(b=>b.id===3181?{...b,id:3178}:b);
+        assert.equal(marketCorner(duplicate(before),duplicate(survey),roads),undefined,'separate dock and market');
+        for(const id of [3178,3181]){
+          const lifted=before.map(b=>b.id===id ? {...b,floorGround:50} : b);
+          assert.equal(marketCorner(lifted,survey,roads),undefined,'keep missing or changed wings clear');
+        }
+        // A change behind the shop can suppress the corner. The
+        // arcade posts must never outlive the contacts of the row.
+        const verifyArcade=(list,expected)=>{
+          const trial=new TradeBuildings();
+          const live=trial.complete(list,roads,survey);
+          const lit=trial.fronts(live,low,scale);
+          const present=live.find(b=>b.id===mall.id);
+          const fitted=!!lit.get(present)?.arcade;
+          assert.equal(fitted,expected);
+          assert.equal(fitted,trial.shopWalls(live).includes(present));
+          if(expected){
+            const trimmed=live.filter(b=>b.buildingId!==mall.id || Math.abs(b.axisDeg-69.96)>.03);
+            assert.equal(trial.shopWalls(trimmed).length,0);
+            assert.ok(!trial.fronts(trimmed,low,scale).get(present)?.arcade);
+            assert.ok(trial.fronts(live,low,scale).get(present)?.arcade);
+          }
+        };
+        verifyArcade(before,true);
+        verifyArcade(before.map(b=>b.id===3181?{...b,floorGround:50}:b),false);
+        const street={halfWidth:1.5,pts:[[corner.x-15,corner.y],[corner.x+15,corner.y]]};
+        assert.equal(marketCorner(before,survey,roads.concat([street])),undefined,'keep a later street clear');
+      }
+      assert.equal(row.arcade.depth,2.71);
+      assert.equal(row.blocks.filter(([l,r])=>r-l<.13).length,36);
+      assert.ok(row.panels.filter(p=>p[6]===null && p[7]<-2.5).length>=30);
+      assert.equal(row.panels.filter(p=>p[6]===null && p[4]>mall.eave).length,16);
+      const plan=roofHeights(site.trades.porchRoofs,village,scale,0);
+      const point=(u,w)=>yardPoint({e:mall.x,n:mall.y,az:mall.axisDeg},u,w);
+      const [mx,my]=point(33,9);
+      assert.ok(Math.abs(plan(mx-village[0],village[1]-my)-mall.ground*scale-7.492)<.002);
+      const spans=new Map();
+      const body=new Buildings([mall],village,scale,0,{styles,study:'wall-shadows',low},
+        undefined,{value:.3},spans,low?10:undefined,fronts);
+      const buffer=body.mesh.geometry.attributes;
+      assert.equal(spans.get(mall).end,buffer.position.count);
+      for(const key of ['position','snowHeight'])assert.ok(buffer[key].array.every(Number.isFinite));
+      assert.ok(body.triangles<(low ? 1400 : 3200),'plaza cost '+body.triangles);
+      const az=mall.axisDeg*Math.PI/180;
+      const [x,n]=point(-3.53,mall.width/2+1);
+      const ray=new THREE.Raycaster(new THREE.Vector3(x-village[0],mall.ground*scale+1.49,village[1]-n),
+        new THREE.Vector3(-Math.cos(az),0,-Math.sin(az)));
+      const contact=ray.intersectObject(body.mesh,false)[0]?.distance;
+      assert.ok(contact>3.59 && contact<3.74,'glass behind the footway '+contact);
+      ray.ray.origin.y=mall.ground*scale+3.75;
+      assert.ok(ray.intersectObject(body.mesh,false)[0].distance<1,'fascia over the footway');
+      const [officeE,officeN]=point(20.62,mall.width/2+1);
+      ray.ray.origin.set(officeE-village[0],mall.ground*scale+5.84,village[1]-officeN);
+      const upstairs=ray.intersectObject(body.mesh,false)[0]?.distance;
+      assert.ok(upstairs>3.59 && upstairs<3.66,'the upper panes are visible behind the sign '+upstairs);
+      const original=buffer.position.array.slice();
+      for(const u of [-3.53,row.arcade.left+17*(row.arcade.right-row.arcade.left)/37,77.3]){
+        const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+        const [cx,cn]=point(u,mall.width/2+nose-.12);
+        const car={x:cx-village[0],z:village[1]-cn,y:mall.ground*scale,heading:az-Math.PI/2,
+          vx:-28*Math.cos(az),vz:-28*Math.sin(az),speed:28,spec:GT_SPEC,crashDrive:{},onSolidImpact(){}};
+        const grid=new BuildingSolids([mall],village);
+        const impact=new CrashSites(body,[mall],village,spans,grid,()=>car,()=>{},true);
+        const [pe,pn]=point(u,mall.width/2+1);
+        ray.ray.origin.set(pe-village[0],car.y+1.49,village[1]-pn);
+        ray.far=4.1;
+        const glass=()=>ray.intersectObject(body.mesh,true).length;
+        assert.ok(glass()>0);
+        grid.resolveSolids(car);
+        assert.equal(impact.count,1);
+        assert.equal(glass(),0,'arcade glass and inner wall open with the posts');
+        impact.reset();
+        assert.ok(glass()>0);
+        assert.deepEqual(buffer.position.array,original);
+      }
+      // Exercise the cutter alone at glancing angles. The last
+      // approach starts in the car park with all eight pieces present.
+      for(const [u,turn,full] of [[-3.53,33],[row.arcade.left-.5,33],[row.arcade.right+.5,-33],[-54,0,true]]){
+        const ground=mall.ground*scale,dt=1/120;
+        const terrain={withContactHeight:(_,f)=>f(),heightAt:()=>ground,
+          surfaceAt:()=>({ground,level:8,roadDist:0,halfWidth:7,kind:2,paved:true})};
+        const roads={roads:[],nearest:()=>null,deckHeight:()=>null};
+        const prior=globalThis.document;
+        globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
+        let car;
+        try { car=new RecoveryVehicle(buildGT(low),terrain,roads,0,GT_SPEC); }
+        finally { if(prior)globalThis.document=prior;else delete globalThis.document; }
+        const theta=turn*Math.PI/180,heading=az-Math.PI/2+theta;
+        const [e,n]=point(u-5*Math.tan(theta),mall.width/2+5);
+        assert.ok(car.restart(e-village[0],village[1]-n,heading));
+        car.assist=0;
+        car.vx=28*Math.sin(heading);car.vz=-28*Math.cos(heading);car.speed=28;
+        const scene=new THREE.Scene();
+        const drive=car.crashDrive=new CrashDrive(car,scene,low,false,false,()=>ground);
+        const list=full ? pieces : [mall];
+        const ranges=full ? new Map() : spans;
+        const group=full ? new Buildings(list,village,scale,0,styles,undefined,{value:.3},ranges,
+          low?10:undefined,fronts) : body;
+        const saved=full ? group.mesh.geometry.attributes.position.array.slice() : original;
+        const grid=new BuildingSolids(list,village);
+        const probe={x:car.x,z:car.z,heading,vx:0,vz:0,speed:0,spec:GT_SPEC};
+        grid.resolveSolids(probe);
+        assert.equal(Math.hypot(probe.x-car.x,probe.z-car.z),0,'clear start');
+        const crash=new CrashSites(group,list,village,ranges,grid,()=>car,drive.hit,true);
+        const coast={throttle:0,steer:0,handbrake:false};
+        let crossed=false;
+        for(let i=0;i<85;i++){
+          const last=new THREE.Vector3(car.x,ground+1.08,car.z);
+          car.update(dt,coast);grid.resolveSolids(car);drive.step(dt);
+          const step=new THREE.Vector3(car.x,ground+1.08,car.z).sub(last);
+          if(crash.count && step.length()>.0001){
+            const segment=new THREE.Raycaster(last,step.clone().normalize(),0,step.length());
+            assert.equal(segment.intersectObject(group.mesh,true).length,0,'continuous passage through the opening');
+          }
+          const x=car.x+village[0]-mall.x,z=car.z-village[1]+mall.y;
+          const at=x*Math.sin(az)-z*Math.cos(az),d=x*Math.cos(az)+z*Math.sin(az);
+          if(d>mall.width/2-row.arcade.depth+.055)continue;
+          assert.ok(at>row.arcade.left && at<row.arcade.right,'travels behind the covered walk');
+          ray.ray.origin.set(car.x,ground+1.08,car.z);
+          ray.ray.origin.addScaledVector(ray.ray.direction,d-mall.width/2-1);
+          ray.far=4.1;
+          assert.equal(ray.intersectObject(group.mesh,true).length,0,'no intact glass behind the posts');
+          crossed=true;break;
+        }
+        assert.ok(crossed && crash.count===1,'GT reaches the shop interior');
+        crash.reset();
+        assert.deepEqual(group.mesh.geometry.attributes.position.array,saved);
+        if(full){group.mesh.geometry.dispose();group.mesh.material.dispose();}
+      }
+      body.mesh.geometry.dispose();body.mesh.material.dispose();
+      const extra=new TradeBuildings();
+      for(const change of [{axisDeg:115.1},{floorGround:40},{width:29.7},{shape:undefined},{buildingId:16}]){
+        assert.equal(extra.fronts([{...mall,...change}],low,scale).size,0);
+        assert.equal(extra.porchRoofs.length,0);
+      }
+      assert.equal(extra.fronts([mall,{...mall}],low,scale).size,0);
+    }
     {
       const [station,office,hall,store]=[686,687,749,750].map(id=>faces.find(b=>b.id===id));
       const fitted=[station,office,hall,store];
@@ -1514,7 +1851,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,18);
+    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,25);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');
@@ -2183,6 +2520,13 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
       }
     }
   }
+  if(roads.length===5 && roads.every(r=>r.name===null && r.kind===4)){
+    // Both ends of these bends used to keep the dirt tracks.
+    assert.ok(clearance(628242.57,5053046.01)>.49,'bend behind the provincial building');
+    assert.ok(clearance(629268.78,5053523.51)>.87,'west end of the school road');
+    assert.ok(clearance(629228.72,5052276.72)>.68,'south end behind the workshops');
+    return;
+  }
   if(roads.some(r=>r.name==='Ryans Road' || r.name==='Water Street'))return;
   if(roads.some(r=>r.name==='Waye Crt')){
     for(let i=0;i<360;i++){
@@ -2313,6 +2657,75 @@ function checkWilson(kit,data,village,low,origin) {
 
 async function checkUpperRoads(kit,data,load,village,low,origin) {
   checkWilson(kit,data,village,low,origin);
+  const accessIds=[386,758,356,676,281];
+  const access=data.roads.filter(r=>accessIds.includes(r.id));
+  assert.ok(access.length===5 && access.every(r=>r.kind===4 && r.halfWidth===1.5));
+  const original=JSON.stringify(access);
+  const drawn=access.slice();
+  kit.applyToRoads(drawn);
+  assert.equal(JSON.stringify(access),original,'keep original access traces for the land pass');
+  const planned=new Map([[386,3.22],[758,2.14],[356,3.42],[676,2.91],[281,3.1]]);
+  for(const r of drawn){
+    const before=access.find(p=>p.id===r.id);
+    assert.equal(r.halfWidth,planned.get(r.id));
+    assert.equal(r.kind,4,'retain the access class in the route graph');
+    assert.deepEqual([r.pts[0],r.pts.at(-1)],[before.pts[0],before.pts.at(-1)]);
+    for(let i=1;i<r.pts.length;i++){
+      assert.ok(Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1])>2.4);
+    }
+  }
+  await checkCourtPavement(land,load('manifest'),kit.streetFinish,drawn,null,low?7:8,kit.sites);
+  const fit=roads=>{
+    const lots=[],paint=[],signs=[],lamps=[];
+    const pieces=fitLaneways(roads,new StreetField(village),lots,paint,signs,lamps);
+    return {pieces,lots,paint,signs,lamps};
+  };
+  // Paint Street crosses the commercial lane at a skew. Keep
+  // both wires on the grassy plots, including the outer shoulder.
+  const poles=load('props').poles,workshop=drawn.find(r=>r.id===281);
+  const moves=kit.movePoles(poles);
+  for(const [peg,e,n] of [[1,629261.42,5052387.52],[2,629311.83,5052354.15]]){
+    const i=poles.findIndex(p=>p.road===174 && p.n===peg);
+    const move=moves.find(p=>p.index===i);
+    assert.ok(move && Math.hypot(move.to[0]-e,move.to[1]-n)<.075);
+    assert.ok(workshop.pts.every(([x,y])=>Math.hypot(x-e,y-n)>19));
+  }
+  const complete=fit(data.roads);
+  assert.equal(complete.pieces.size,5);
+  assert.equal(complete.lamps.length,5);
+  assert.equal(complete.signs.length,2);
+  assert.deepEqual(complete.signs.map(q=>q.unnamedRoad).sort(),[281,356]);
+  assert.equal(complete.paint.length,59);
+  assert.equal(new Set(complete.paint.map(p=>p.street)).size,3,'a separate paint group for each lane');
+  const nonRail=fit(data.roads.map(r=>({...r,railway:'no'})));
+  assert.equal(nonRail.pieces.size,5);
+  const flipped=fit(data.roads.map(r=>({...r,pts:[...r.pts].reverse()})));
+  assert.equal(flipped.pieces.size,5);
+  for(const r of drawn)assert.deepEqual([...flipped.pieces.get(r.id).pts].reverse(),r.pts);
+  for(const key of ['paint','signs','lamps','lots'])assert.deepEqual(flipped[key],complete[key]);
+  for(const item of access){
+    for(const patch of [{name:'new'},{bridge:true},{kind:2},{washboard:true},{halfWidth:1.9},
+        {pavement:'gravel'},{correction:'width:access'},{taper:[1,2]},
+        {openRange:[0,12]},{railway:'rail'},{tags:{railway:true}},
+        {pts:item.pts.map(([x,y],i)=>i===12?[x+.075,y]:[x,y])}]){
+      const updated=data.roads.map(r=>r===item?{...r,...patch}:r);
+      assert.ok(!fit(updated).pieces.has(item.id),'stale access '+item.id);
+    }
+    for(const variant of [{},{kind:3},{washboard:true},{bridge:true}]){
+      const duplicate={...item,...variant,id:9009,pts:[...item.pts].reverse()};
+      assert.ok(!fit(data.roads.concat([duplicate])).pieces.has(item.id));
+    }
+    assert.ok(!fit(data.roads.concat([{...item,name:'other'}])).pieces.has(item.id));
+  }
+  for(const [id,omit] of [[129,[386,758]],[130,[386,758]],[132,[386,758]],[261,[356,676]],[174,[281]]]){
+    const source=data.roads.find(p=>p.id===id);
+    for(const altered of [data.roads.filter(p=>p.id!==id),data.roads.concat([{...source,id:9009,bridge:true}]),
+        ...[{correction:'width:access'},{openRange:[0,12]},{railway:true},{tags:{railway:'rail'}}].map(patch=>
+          data.roads.map(p=>p===source?{...p,...patch}:p))]){
+      const stale=fit(altered);
+      for(const key of omit)assert.ok(!stale.pieces.has(key));
+    }
+  }
   const lined=data.roads.slice();kit.applyToRoads(lined);
   const street=id=>lined.find(r=>r.id===id);
   const hill=street(19), west=street(96), end=roadLength(west);

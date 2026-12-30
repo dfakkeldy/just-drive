@@ -1,3 +1,6 @@
+import { provincialFronts, provincialShaft } from './hawkesbury-provincial';
+import { marketCorner, marketFronts } from './hawkesbury-market';
+import { plazaFront } from './hawkesbury-arcade';
 import { harbourKiosks, kioskFronts } from './hawkesbury-kiosks';
 import { waterBuildings, waterFronts, type WaterObstacle } from './hawkesbury-station';
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
@@ -52,6 +55,8 @@ export class TradeBuildings {
     return [...decks,...this.detached];
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
+  private shaft?:ReturnType<typeof provincialShaft>;
+  private stores?:ReturnType<typeof marketCorner>;
   private huts:ReturnType<typeof harbourKiosks>=new Map();
   private waterfront:ReturnType<typeof waterBuildings>['styles']=new Map();
   private platforms:WaterObstacle[]=[];
@@ -61,6 +66,20 @@ export class TradeBuildings {
   }
   private lofts:ReturnType<typeof splitFronts>=[];
   private ryans:ReturnType<typeof ryansFronts>=[];
+  // The grocery has its own solid already. Give the adjacent shops
+  // normal contact only when all their fitted pieces survived the road cut.
+  shopWalls(list:readonly Building[]) {
+    const m=this.stores;
+    if(!m || !Object.values(m).every(b=>list.includes(b)))return [];
+    return [m.main,m.side,m.door,m.loading,m.corner];
+  }
+  provincialWalls(list:readonly Building[]) {
+    const q=this.shaft;
+    return q && list.includes(q.hall) && list.includes(q.shaft) ? [q.hall,q.shaft,q.entry] : [];
+  }
+  provincialSteps(list:readonly Building[]) {
+    return this.shaft && this.provincialWalls(list).length ? this.shaft.steps : [];
+  }
   get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.lofts]; }
   get detached() {
     return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b).concat([...this.huts.keys()]);
@@ -75,6 +94,8 @@ export class TradeBuildings {
     this.waterfront.clear();
     this.platforms=[];
     this.huts.clear();
+    this.stores=undefined;
+    this.shaft=undefined;
     this.lofts=[];
     this.ryans=[];
     if(!roads.length || !survey.length)return list;
@@ -110,7 +131,11 @@ export class TradeBuildings {
     const landmarks=new Set(fitted.styles.values());
     if(landmarks.has('station') && landmarks.has('gallery'))
       this.huts=harbourKiosks(fitted.buildings,roads,survey);
-    return fitted.buildings.concat([...this.huts.keys()]);
+    const row=fitted.buildings.concat([...this.huts.keys()]);
+    this.stores=marketCorner(row,survey,roads);
+    const shops=this.stores ? row.concat(this.stores.corner) : row;
+    this.shaft=provincialShaft(shops,survey,roads);
+    return this.shaft ? shops.concat(this.shaft.shaft) : shops;
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
@@ -122,7 +147,11 @@ export class TradeBuildings {
     this.lofts=splitFronts(list,fronts,low,exag);
     this.platforms=[];
     this.lofts.push(...waterFronts(list,this.waterfront,fronts,low,exag,this.platforms),
-      ...kioskFronts(list,this.huts,fronts,low,exag));
+      ...kioskFronts(list,this.huts,fronts,low,exag),
+      // The arcade uses the same full set of buildings as the shop contacts.
+      ...(this.shopWalls(list).length ? plazaFront(list,fronts,low) : []),
+      ...marketFronts(list,this.stores,fronts,low),
+      ...provincialFronts(list,this.shaft,fronts,low,exag));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {

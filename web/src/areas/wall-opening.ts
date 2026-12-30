@@ -81,7 +81,13 @@ export class WallOpening {
     const piece=(u:number,h:number,w:number,t:number,d:number,angle:number,colour:RGB)=>{
       // Keep the tips of tilted boards below the roof on low sheds.
       const rise=(Math.abs(Math.sin(angle))*w+Math.abs(Math.cos(angle))*t)/2;
-      trim.at(wall.x+ax*(at+u),Math.min(height+h,eave-rise),wall.z+az*(at+u),Math.PI/2-wall.heading,0,angle);
+      // A broken shop door sits behind the posts. Fit the broken
+      // trim to that door, including cuts across the end of the walk.
+      const alcove=this.range.recess;
+      const inset=alcove && Math.abs(alcove.heading-wall.heading)<1e-8 &&
+        at+u>alcove.left && at+u<alcove.right ? alcove.depth-wall.halfWidth : 0;
+      trim.at(wall.x+ax*(at+u)+az*inset,Math.min(height+h,eave-rise),
+        wall.z+az*(at+u)-ax*inset,Math.PI/2-wall.heading,0,angle);
       trim.box(0,0,0,w,t,d,colour,false);
     };
     for(const side of [-1,1]) {
@@ -117,7 +123,11 @@ export class WallOpening {
       // Reach past the end only to take away the outside corner trim.
       const lo=from===-wall.half ? from-.25 : from;
       const hi=to===wall.half ? to+.25 : to;
-      const planes: Plane[]=[p=>hi-u(p),p=>u(p)-lo,p=>CUT_DEPTH-v(p),p=>CUT_DEPTH+v(p),
+      // Reach the glazing behind the posts on this face alone.
+      const alcove=this.range.recess;
+      const back=alcove && Math.abs(alcove.heading-wall.heading)<1e-8 &&
+        hi>alcove.left && lo<alcove.right ? Math.max(CUT_DEPTH,alcove.depth) : CUT_DEPTH;
+      const planes: Plane[]=[p=>hi-u(p),p=>u(p)-lo,p=>CUT_DEPTH-v(p),p=>back+v(p),
         p=>p.y-bottom+1.1,p=>Math.min(top,eave)-p.y];
       const keep:Point[][]=[];
       for(const face of next) subtract(face,planes,keep);
