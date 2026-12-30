@@ -1,3 +1,4 @@
+import { officeParking } from '../web/src/hawkesbury-civiclot.ts';
 import { schoolYard } from '../web/src/hawkesbury-schoolyard.ts';
 import { parkedSolid } from '../web/src/parked.ts';
 import { schoolRear } from '../web/src/hawkesbury-crosshall.ts';
@@ -791,6 +792,75 @@ async function checkIslandDoors(land,load,village,roads,walls,styles,place) {
   }
 }
 
+function checkOfficeLot(faces,roads,village,origin,low){
+  const survey=(list,source)=>{
+    const lots=[],paint=[],cars=[],lamps=[],trees=[],posts=[],mown=[];
+    officeParking(source,list,village,origin,low,lots,paint,cars,lamps,trees,posts,(e,n)=>mown.push([e,n]));
+    return {lots,paint,cars,lamps,trees,posts,mown};
+  };
+  const lot=survey(faces,roads);
+  assert.deepEqual(lot.cars.map(row=>row.length),[10,7,7,5,5,6,6,4]);
+  assert.equal(lot.lamps.length,5);
+  assert.equal(lot.trees.length,4);
+  assert.equal(lot.posts.length,3);
+  const set=townStreets(roads,village,low,origin,faces);
+  assert.ok(lot.paint.every(p=>p.points.length>=3 && p.points.flat().every(Number.isFinite)));
+  assert.ok(lot.trees.every(p=>set.planting.some(b=>p.x===b.x && p.z===b.z)));
+  assert.ok(lot.lamps.every(p=>set.lamps.some(b=>p.east===b.east && p.north===b.north)));
+  assert.ok(lot.mown.every(p=>set.lawnAt(...p)));
+  assert.deepEqual(set.surfaces.filter(s=>s.street==='Office stalls'),lot.paint.filter(s=>s.street==='Office stalls'));
+  const paving=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
+    side:128,tiles:[]},'',village,()=>0,lot.lots);
+  const paved=([e,n])=>{
+    const x=Math.floor((e-origin[0])/2),z=Math.floor((origin[1]-n)/2);
+    const bytes=paving.local.get(Math.floor(x/128)+'_'+Math.floor(z/128)+'.r8');
+    return bytes?.[z%128*128+x%128]===1;
+  };
+  let blue=0,lines=0;
+  for(const {street,points} of lot.paint){
+    if(street==='Provincial parking fixtures')continue;
+    const area=points.reduce((q,[x,y],i)=>{
+      const [u,v]=points[(i+1)%points.length];
+      return q+((x-village[0])*(v-village[1])-(u-village[0])*(y-village[1]))/2;
+    },0);
+    assert.ok(area>0,'face up after cutting on the terrain grid');
+    if(street==='Office access')blue+=area;
+    if(street==='Office stalls')lines+=area;
+    if(street==='Office connector')continue;
+    for(const [i,[x,y]] of points.entries()){
+      const [u,v]=points[(i+1)%points.length];
+      for(let j=0;j<=8;j++)assert.ok(paved([x+(u-x)*j/8,y+(v-y)*j/8]),'paint on pavement');
+    }
+  }
+  assert.ok(Math.abs(blue-8*1.78*1.7)<.001);
+  assert.ok(Math.abs(lines-115.322)<.001);
+  const cars=lot.cars.flat().map(parkedSolid);
+  const objects=[...lot.posts,...lot.trees,...lot.lamps.map(p=>({x:p.east-village[0],z:village[1]-p.north}))];
+  for(const [i,car] of cars.entries()){
+    const frame={e:car.x+village[0],n:village[1]-car.z,az:car.heading*180/Math.PI};
+    for(const x of [-1,1])for(const z of [-1,1])assert.ok(paved(yardPoint(frame,x*car.half,z*car.halfWidth)));
+    const c=Math.cos(car.heading),s=Math.sin(car.heading);
+    for(const item of cars.slice(0,i).concat(objects)){
+      const x=car.x-item.x,z=car.z-item.z;
+      assert.ok(Math.abs(s*x-c*z)>car.half+(item.half??.27)+.12 ||
+        Math.abs(c*x+s*z)>car.halfWidth+(item.halfWidth??.27)+.12,'free of posts, trunks and other cars');
+    }
+  }
+  paving.texture.dispose();
+  if(low)return;
+  const road=roads.find(q=>q.id===386);
+  const next={...road,id:99990,pts:[[628184,5053008],[628213,5052988]]};
+  const wall={...faces[0],id:99993,x:628191,y:5053000,width:12,length:9};
+  const [x,y]=yardPoint({e:628257.97,n:5053010.49,az:143},-13,29.25);
+  const obstruction={...wall,x,y,width:1.8,length:1.8,axisDeg:143};
+  for(const q of [survey(faces.concat(obstruction),roads),survey(faces.filter(b=>b.id!==84),roads),survey(faces.map(b=>({...b})),roads),
+    survey(faces,roads.concat(next)),survey(faces.concat(wall),roads)])for(const values of Object.values(q)){
+    assert.equal(values.length,0,'leave a changed lot alone');
+  }
+  const clipped=townStreets(roads.filter(r=>r!==road),village,false,origin,faces);
+  assert.ok(!clipped.surfaces.some(p=>p.street==='Office stalls'));
+}
+
 function checkServiceYard(roads,buildings,village,origin,low){
   function make(lines,list){
     const walls=[],lots=[],bays=[],paint=[],mown=[];
@@ -1104,6 +1174,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     if(scale===1)checkProvincialWalks(faces,roads,village,origin,low);
     if(scale===1)checkServiceYard(roads,faces,village,origin,low);
+    if(scale===1)checkOfficeLot(faces,roads,village,origin,low);
     const fronts=site.trades.fronts(faces,low,scale);
     assert.equal(fronts.size,123,'shops, hillside, Waye, Ryans, Bourinot, waterfront, plaza, provincial and school fronts');
     checkSchoolRear(site,faces,roads,village,survey,styles,fronts,low,scale);

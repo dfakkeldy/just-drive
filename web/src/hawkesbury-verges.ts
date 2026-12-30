@@ -162,6 +162,31 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     panel(valve(-.21),valve(.21),.53,.66,silver);
     panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
   }
+  if (street==='Provincial parking') {
+    for(const [u,v] of [[-5.98,29.63],[-25.57,30.23],[-38.16,29.57]]){
+      const here=(x:number,z:number)=>point(u+x,v+z);
+      post(here(0,0),.036,1.69,iron);
+      panel(here(-.206,-.046),here(.206,-.046),1.21,1.86,white);
+      if(low)continue;
+      // The upper panel has a barred P. The smaller plaque sits below it.
+      const stroke=(x:number,y:number,s:number,t:number,width:number,tint:Tone,depth:number)=>{
+        const r=width/(2*Math.hypot(s-x,t-y)),a=(t-y)*r,b=(x-s)*r;
+        mark([here(x-a,depth),here(x+a,depth),here(s+a,depth),here(s-a,depth)],
+          [y-b,y+b,t+b,t-b],tint);
+      };
+      stroke(.047,1.52,.047,1.756,.033,iron,-.067);
+      stroke(.047,1.74,-.064,1.74,.031,iron,-.067);
+      stroke(-.058,1.754,-.058,1.625,.031,iron,-.067);
+      stroke(.047,1.64,-.066,1.64,.031,iron,-.067);
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6,b=(i+1)*Math.PI/6;
+        stroke(.161*Math.cos(a),1.64+.161*Math.sin(a),.161*Math.cos(b),1.64+.161*Math.sin(b),.031,red,-.079);
+      }
+      stroke(.121,1.75,-.121,1.53,.029,red,-.096);
+      for(const y of [1.29,1.36])panel(here(-.118,-.073),here(.118,-.073),y,y+.027,iron);
+    }
+    return;
+  }
   if (street==='School service drive'){
     hydrantAt(-44.73,-71.91);
     for(const offset of [-64.31,-59.97,-56.74])post(point(-33.29,offset),.081,.94,[.054,.236,.218]);

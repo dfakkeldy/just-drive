@@ -1,3 +1,4 @@
+import { officeParking } from './hawkesbury-civiclot';
 import { schoolYard } from './hawkesbury-schoolyard';
 import { shopGrounds, type ShopLane } from './hawkesbury-thicket';
 import { paintPath } from './hawkesbury-paint-path';
@@ -1240,6 +1241,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   };
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
+  if(schoolDrive!==undefined)officeParking(roads,buildings,village,origin,low,lots,surfaces,bays,lamps,garden,walls,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   if(schoolDrive!==undefined)schoolYard(roads,buildings,schoolDrive,village,origin,low,surfaces,lots,bays,walls,lamps,
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   if(shopLane)shopGrounds(shopLane,roads,buildings,village,origin,lots,surfaces,bays,garden,
