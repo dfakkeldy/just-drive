@@ -10,6 +10,8 @@ export type Profile = {
   wear: readonly [number, number][];
   highway?: boolean;
   asphaltTone?: number;
+  /** Older lane beside the dark strip of new pavement. */
+  leftOverlay?: readonly [from:number,to:number,tone:number];
   trackBed?: boolean;
   plain?: boolean;
   plainFrom?: number;
@@ -107,9 +109,11 @@ export class StreetField implements Site {
   readonly maxTexel = 2;
   readonly box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
   private cells = new Map<number, Segment[]>();
+  private split=false;
   constructor(private village: readonly [number, number]) {}
 
   add(pts: Point[], distances: number[], profile: Profile, direction: number) {
+    if(profile.leftOverlay)this.split=true;
     const extent = Math.max(...profile.edges.flatMap(([, l, r]) => [-l, r])) + 5;
     for (let k = 1; k < pts.length; k++) {
       const x = pts[k - 1][0] - this.village[0], z = this.village[1] - pts[k - 1][1];
@@ -195,6 +199,13 @@ export class StreetField implements Site {
         pavementTone = 0.141;
     }`;
     }
+    // One street has new asphalt on just the uphill lane. Blend four
+    // surveyed tones across the seam, never a coverage byte or the verge.
+    const seam=this.split?`if (rkind == 2.0) {
+        vec4 tones = vec4(qa.a, qb.a, qc.a, qd.a);
+        if (all(greaterThan(tones, vec4(0.03))) && all(lessThan(tones, vec4(0.22))))
+          pavementTone = mix(mix(qa.a, qb.a, rw.x), mix(qc.a, qd.a, rw.x), rw.y);
+      }`:'';
     const initial = '    vec3 surface = asphalt;';
     material.fragmentShader = material.fragmentShader.replace(initial,`#if !defined(SITE_GRAVEL) && !defined(CAUSEWAY_RIPRAP)
     // On a surveyed road the spare texture channel is the brightness
@@ -202,6 +213,7 @@ export class StreetField implements Site {
     float pavementTone = rk.a;
     ${through}
     if (rkind <= 2.0 && pavementTone > 0.03 && pavementTone < 0.22) {
+      ${seam}
       float grain = 0.83 + 0.29 * speck + 1.85 * (asphalt.r - 0.04);
       vec3 stone = vec3(1.035, 1.0, 0.895) * (pavementTone * grain);
       // The later wear pass raises the dry base by about a third.
@@ -283,8 +295,10 @@ export class StreetField implements Site {
     if (found.profile.trackBed) return { kind:3, half, dist, signedDist, replaceRoad:true };
     const curb = this.drawCurbs && found.profile.curbs.some(([a, b]) => a <= m && m <= b);
     const wornAsphalt = found.profile.wear.some(([a, b]) => a <= m && m <= b);
+    const older=found.profile.leftOverlay;
+    const tone=older && m>=older[0] && m<=older[1] && offset<(l+r)/2 ? older[2] : found.profile.asphaltTone;
     return { kind: found.profile.highway ? 1 : 2, half, dist, signedDist, replaceRoad: true,
-      asphaltTone:found.profile.asphaltTone,
+      asphaltTone:tone,
       matchBakedOnly: outside, bakedStreetKind: found.profile.refit,
       bakedStreetDistance: refit ? Math.sign(found.direction * offset) * Math.sqrt(best) : undefined,
       plainPaint: found.profile.plain || m >= (found.profile.plainFrom ?? Infinity), curb, wornAsphalt };

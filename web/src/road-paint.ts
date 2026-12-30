@@ -160,12 +160,15 @@ export class RoadPaint {
   private disposed = false;
 
   constructor(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string,
-    surfaces: PaintShape[] = [], replacedApproaches?: ReadonlySet<string>, replacedEnd?: ReplacedEnd) {
+    surfaces: PaintShape[] = [], replacedApproaches?: ReadonlySet<string>, replacedEnd?: ReplacedEnd,
+    replacedLines?: ReadonlySet<string>) {
     artTag(this.material, 'lanePaint');
     this.range = low ? 300 : 500;
     if (era === '1884') return;
     const batches = new Map<string, PaintShape[]>();
-    const mapped = paintShapes(data.streets, roads, area, low);
+    // When the road moves, draw its fitted stripe and stop bar once.
+    const streets=replacedLines?.size ? data.streets.filter(s=>!replacedLines.has(s.name)) : data.streets;
+    const mapped = paintShapes(streets, roads, area, low);
     // A fitted approach can replace the narrow taper at either end.
     // Keep the rest of the original stripes up to the join.
     const layers = replacedApproaches?.size || replacedEnd ? mapped.filter(s =>
@@ -194,8 +197,9 @@ export class RoadPaint {
 
   /** The paint of one area and era, or null when the land has no matching street. */
   static forArea(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string,
-    surfaces?: PaintShape[], replacedApproaches?: ReadonlySet<string>, replacedEnd?: ReplacedEnd): RoadPaint | null {
-    const paint = new RoadPaint(roads, area, origin, low, era, surfaces, replacedApproaches, replacedEnd);
+    surfaces?: PaintShape[], replacedApproaches?: ReadonlySet<string>, replacedEnd?: ReplacedEnd,
+    replacedLines?: ReadonlySet<string>): RoadPaint | null {
+    const paint = new RoadPaint(roads, area, origin, low, era, surfaces, replacedApproaches, replacedEnd, replacedLines);
     if (paint.chunks.length) return paint;
     paint.dispose();
     return null;

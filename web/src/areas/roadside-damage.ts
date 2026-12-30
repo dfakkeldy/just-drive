@@ -56,8 +56,9 @@ export class RoadsideDamage {
       }}));
     props?.sites.forEach(({x,z,heading},i)=>add({kind:'cabinet',cabinet:i,x,z,heading:heading*Math.PI/180,
       half:.42,halfWidth:.92,height:1.7,resistance:4,tip:t=>props.tip(i,true,t)}));
-    signs?.placed.forEach(s=>s.poleIndex===undefined && add({kind:'sign',x:s.x,z:s.z,heading:-s.yaw,half:.1,
-      halfWidth:s.width>1.6?s.width*.32:.1,height:s.assembledHeight??(s.height+s.bottomY),
+    signs?.placed.forEach(s=>s.poleIndex===undefined && add({kind:'sign',x:s.x,z:s.z,heading:-s.yaw,
+      half:s.frame?.half??.1,halfWidth:s.frame?.halfWidth??(s.width>1.6?s.width*.32:.1),
+      height:s.assembledHeight??(s.height+s.bottomY),
       resistance:2.6,tip:t=>signs.tip(s,t)}));
     for(const cluster of Array.isArray(lamps)?lamps:lamps?[lamps]:[]){
       cluster.lamps.forEach(({x,z,postHeight},i)=>add({kind:'lamp',x,z,heading:0,half:.135,halfWidth:.135,
@@ -144,7 +145,9 @@ export class RoadsideDamage {
       const speed=Math.hypot(v.vx,v.vz);
       const approach=-(v.vx*hit.nx+v.vz*hit.nz);
       if(approach<=0)continue;
-      if(speed<o.resistance*1.3){pushOut(v,[o]);continue;}
+      // The first contact can be at the far post of a wide board.
+      // Include both dimensions in the push-out distance check.
+      if(speed<o.resistance*1.3){pushOut(v,[o],true);continue;}
       const dx=v.vx/speed,dz=v.vz/speed;
       const ground=this.terrain.heightAt(o.x+dx*o.height,o.z+dz*o.height)??y;
       const rest=Math.PI/2-THREE.MathUtils.clamp((ground-y+.1)/o.height,-.4,.45);
