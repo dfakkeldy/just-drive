@@ -8,7 +8,7 @@ import { Roads } from '../web/src/roads.ts';
 
 const NEW_KINDS = ['no-entry', 'no-left-turn', 'crosswalk', 'crosswalk-ahead', 'school-zone', 'school-end', 'town-guide', 'highway-guide', 'bus-stop', 'island-board'];
 const VALID_KINDS = new Set(['stop', 'yield', 'speed', 'warning', 'regulatory', 'arrow-left', 'arrow-right', 'arrow-both', 'chevron-left', 'chevron-right', 'hazard-left', 'hazard-right', 'street-name', 'guide', 'route', 'rail-crossbuck', ...NEW_KINDS]);
-const VALID_SYMBOLS = new Set(['pavement-ends', 'fire-truck', 'curve-left', 'curve-right', 'turn-left', 'turn-right', 'winding', 'reverse-curve', 'hill', 'bump', 'narrow-bridge', 'one-lane-bridge', 'stop-ahead', 'yield-ahead', 'signal-ahead', 'side-road-left', 'side-road-right', 'crossroad', 't-junction', 'merge', 'dead-end', 'deer', 'moose', 'school', 'pedestrian', 'playground', 'truck', 'slippery', 'railway-ahead', 'checker', 'split']);
+const VALID_SYMBOLS = new Set(['pavement-ends', 'fire-truck', 'curve-left', 'curve-right', 'turn-left', 'turn-right', 'winding', 'reverse-curve', 'hill', 'bump', 'narrow-road', 'narrow-bridge', 'one-lane-bridge', 'stop-ahead', 'yield-ahead', 'signal-ahead', 'side-road-left', 'side-road-right', 'crossroad', 't-junction', 'merge', 'dead-end', 'deer', 'moose', 'school', 'pedestrian', 'playground', 'truck', 'slippery', 'railway-ahead', 'checker', 'split']);
 const ALLOWED_KEYS = new Set(['road', 'at', 'bearing', 'side', 'kind', 'text', 'symbol', 'exact', 'size', 'bottom', 'colour']);
 // Pinned baselines from origin/main (133 older signs) and Reeves Street (23 exact signs in Point Tupper).
 const OLD_COUNT = 133, OLD_133_SYNTH_HASH = '7b5e26f1e2ba3b81037eae31cfee8e2c5101112d6aec179d934f5a2f3fcb980f';

@@ -10,6 +10,7 @@ import { FUTURE_PH, futureExcludesTree } from '../web/src/port-hastings-future-r
 import { PointTupperIndustry } from '../web/src/pt-industry.ts';
 import { Stockpiles, parseStockpiles } from '../web/src/stockpiles.ts';
 import { TroyTrailheadSite } from '../web/src/troy-trailhead.ts';
+import { townStreets } from '../web/src/hawkesbury-streets.ts';
 import { WaterTowers } from '../web/src/water-towers.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url)), EXAG = 1.5, SEA = -0.2;
@@ -33,7 +34,7 @@ const VILLAGE = { pointtupper: [628151.016, 5052750.5], cansocauseway: [623862.8
 }
 
 // The rule list as main.ts writes it, on the real sites.
-const NAMES = ['stockpiles', 'causewaySite', 'canalLockSite', 'troyTrailheadSite', 'waterTowers', 'ptIndustry', 'futureInterchange', 'manifest'];
+const NAMES = ['stockpiles', 'causewaySite', 'canalLockSite', 'troyTrailheadSite', 'waterTowers', 'ptIndustry', 'futureInterchange', 'townStreets', 'manifest'];
 const list = readFileSync(`${root}web/src/main.ts`, 'utf8').match(/terrain\.canopyExcludes = composeCanopyRules\(\[\n([\s\S]*?)\n\]\);/);
 assert.ok(list, 'main.ts composes the canopy rules');
 const rulesOf = new Function('mapCanopyBox', 'FUTURE_PH', ...NAMES, `return [${list[1]}];`);
@@ -49,6 +50,7 @@ function sites(area, future, low) {
     canalLockSite: CanalLockSite.forArea(area, village, EXAG, SEA),
     troyTrailheadSite: TroyTrailheadSite.forArea(area, village, manifest.mid),
     waterTowers: WaterTowers.forArea(area, village, EXAG, SEA, low),
+    townStreets: roads && area === 'pointtupper' ? townStreets(roads, village, low, manifest.origin) : null,
     ptIndustry: area === 'pointtupper' ? new PointTupperIndustry(village, EXAG, SEA, low, false, false) : null,
     futureInterchange: future ? { excludesTree: futureExcludesTree } : null,
   };

@@ -1155,6 +1155,7 @@ terrain.canopyExcludes = composeCanopyRules([
   waterTowers && { boxes: waterTowers.canopyBoxes, test: waterTowers.excludesCanopy },
   ptIndustry && { boxes: ptIndustry.canopyBoxes, test: ptIndustry.excludesCanopy },
   futureInterchange && { boxes: [FUTURE_PH.boundsEN], test: futureInterchange.excludesTree },
+  townStreets?.walkCanopy ?? null,
 ]);
 
 const history = historyLand ? await (async () => {
