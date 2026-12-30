@@ -6072,6 +6072,29 @@ if (existsSync(land + '/roads.json')) {
       const throat=roadLines.filter(r=>r.id>=1531 && r.id<=1537);
       const local=(x,z)=>yardPoint({e:629035.91,n:5052262.14,az:42},x,z);
       const mapped=([x,z])=>({x:x-village[0],z:village[1]-z});
+      const lights=mapped(local(0,0));
+      for(const wet of [true,false])for(const paved of [true,false]){
+        const ground=weatherTerrainFragment(summerCanopy(TERRAIN_FRAG),false,wet);
+        const source=paved?pavedGroundShader(ground):ground;
+        const mat={fragmentShader:source};
+        kit.streetFinish.applyGround(mat);
+        const code=mat.fragmentShader;
+        assert.equal(code.split('vec3 atLights(').length,2);
+        assert.ok(code.includes('vec2 a = p - vec2('+lights.x.toFixed(2)+', '+lights.z.toFixed(2)+');'));
+        const tint=code.indexOf('if (rkind <= 2.0) asphalt = atLights(');
+        assert.ok(tint>code.indexOf('vec3 atLights(') && tint<code.indexOf('vec3 surface = asphalt;'));
+        assert.equal(code.includes('return atLights(p, road*1.045, speck);'),paved);
+        assert.ok(code.indexOf('pothole(p, density)')>tint);
+        if(paved){
+          const drift={fragmentShader:source.replace('return road*1.045;','return road;')};
+          kit.streetFinish.applyGround(drift);
+          assert.ok(!drift.fragmentShader.includes('atLights('),'skip both parts if the infill shader changes');
+        }
+      }
+      const missingLeg=townStreets(data.roads.filter(r=>r.id!==238),village,low,origin);
+      const originalRoad={fragmentShader:pavedGroundShader(TERRAIN_FRAG)};
+      missingLeg.streetFinish.applyGround(originalRoad);
+      assert.ok(!originalRoad.fragmentShader.includes('atLights('),'no grey patch without the junction');
       const entry=kit.surfaces.filter(s=>s.street==='Reeves approach');
       assert.equal(entry.filter(s=>s.worn).length,48,'four rows of three arrows');
       const slabs=entry.filter(s=>s.heights?.every(h=>h>0));

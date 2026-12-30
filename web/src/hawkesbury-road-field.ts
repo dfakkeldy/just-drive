@@ -37,6 +37,7 @@ export class StreetField implements Site {
   drawCurbs = false;
   walkClear?: (east:number,north:number)=>boolean;
   infield?: Point;
+  reevesJunction?: Point;
   turningRing?: {
     box: readonly [number,number,number,number];
     surface(x:number,z:number,curb:boolean,level:number|undefined,through:SiteSurface|null):SiteSurface|null;
@@ -111,6 +112,35 @@ export class StreetField implements Site {
         '    if (rkind == 2.0 && rflags >= 128.0) {\n' +
         '      shoulder *= 1.0 - smoothstep(rhalf + 0.16, rhalf + 0.76 + aa, rdist);\n' +
         '      gravel *= vec3(0.40, 0.45, 0.49);\n    }\n' + shoulder);
+    if(this.reevesJunction){
+      // The main lanes and the paved infill between the ramps share
+      // the same grey aggregate. Fade back to the usual surface up
+      // Reeves and along both arms of the highway, before road paint.
+      const [e,n]=this.reevesJunction;
+      const x=(e-this.village[0]).toFixed(2),z=(this.village[1]-n).toFixed(2);
+      const finish=`vec3 atLights(vec2 p, vec3 road, float speck) {
+  vec2 a = p - vec2(${x}, ${z});
+  if (dot(a,a)>26000.0) return road;
+  // Along Highway 4 at 42 degrees, then across towards the water.
+  float u = abs(dot(a, vec2(0.66913, -0.743145)));
+  float v = dot(a, vec2(0.743145, 0.66913));
+  float across = (1.0-smoothstep(16.0, 23.0, abs(v))) * (1.0-smoothstep(65.0, 152.0, u));
+  float up = (1.0-smoothstep(16.0, 23.0, u)) * (1.0-smoothstep(74.0, 156.0, -v)) * (1.0-smoothstep(12.0, 18.0, v));
+  vec3 aggregate = vec3(0.151, 0.157, 0.150) * (0.84 + 0.32 * speck);
+  return mix(road, aggregate, 0.92 * max(across, up));
+}`;
+      const lot='vec3 pavedLotAsphalt(vec2 p) {';
+      const exit='return road*1.045;';
+      const surface='    vec3 surface = asphalt;';
+      const paved=source.includes(lot);
+      const at=paved?lot:'void main() {';
+      let code=material.fragmentShader;
+      if(code.includes(at) && code.includes(surface) && (!paved || code.includes(exit))){
+        if(paved)code=code.replace(exit,'return atLights(p, road*1.045, speck);');
+        material.fragmentShader=code.replace(at,finish+'\n'+at)
+          .replace(surface,'    if (rkind <= 2.0) asphalt = atLights(p, asphalt, speck);\n'+surface);
+      }
+    }
     if (this.infield) {
       // Compact grey-brown fines on the playing surface. Keep the loose
       // sand in other parts of the map and the underlying tyre contact.

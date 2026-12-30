@@ -222,6 +222,7 @@ export function reevesApproach(roads:readonly Road[], entry:Road,field:StreetFie
       for(let x=-r+(r-q)*t;x< -l+(l-p)*t;x+=1.2)clear(...map(x,v));
     }
   }
+  field.reevesJunction=map(0,0);
   field.walkClear=concrete;
   approachMarks(paint);
   // The final guardrail follows the widened outside lane and the sidewalk.
