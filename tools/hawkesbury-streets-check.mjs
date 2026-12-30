@@ -91,7 +91,7 @@ import { readWalkPlan, restoreSelectedWalk } from '../web/src/sidewalks-cache.ts
 import { RoadPaint } from '../web/src/road-paint.ts';
 import { campusFronts, churchFronts, neighbourhoodFronts, blockFronts, reevesFronts } from '../web/src/hawkesbury-shopfronts.ts';
 import { Kit } from '../web/src/site-kit.ts';
-import { resolveObservedSigns, OBSERVED_ROAD_SIGNS } from '../web/src/road-signs.ts';
+import { RoadSigns, resolveObservedSigns, OBSERVED_ROAD_SIGNS } from '../web/src/road-signs.ts';
 import { aimDrops, PortHawkesburySite, PH_ITEMS, GARAGE_APRON } from '../web/src/port-hawkesbury-site.ts';
 import { waterfrontHouses } from '../web/src/hawkesbury-waterfront-data.ts';
 import { paintFronts } from '../web/src/hawkesbury-industrial.ts';
@@ -3739,6 +3739,14 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const moves = kit.movePoles(original,(plan.plan ?? plan.plans[0]).poleMoves);
   const poles = kit.addSupports(original,moves,skip);
   const added = poles.slice(original.length);
+  const warning=kit.signs.filter(p=>p.onPole);
+  assert.equal(warning.length,1);
+  assert.equal(warning[0].road,'MacSween Street');
+  assert.equal(warning[0].text,'DANGEROUS\nINTERSECTION');
+  const postIndex=original.findIndex(p=>p.road===132 && p.n===5);
+  const moved=moves.find(p=>p.index===postIndex);
+  assert.ok(moved && Math.hypot(moved.to[0]-warning[0].at[0],moved.to[1]-warning[0].at[1])<.025);
+  assert.ok(!skip(moved.to[0],moved.to[1],132));
   const hill=added.filter(p=>p.road===257);
   assert.equal(added.length-hill.length,67);
   assert.deepEqual(hill.map(p=>p.n),[.5]);
@@ -3758,6 +3766,15 @@ function checkSupports(kit, load, village, terrain, low, roads) {
     checkFeeder(read('props'),read('manifest').village,low,[],(x,y)=>cem.some(c=>inCemetery([x,y],c.ring)),undefined,false);
   }
   const props = new Props({...data,poles},village,terrain,quiet,moves,splitRoadLines(roads),buried);
+  const warningSigns=new RoadSigns(new Roads(roads,village,terrain),terrain,village,low,true,warning,props);
+  assert.equal(warningSigns.placed.length,1);
+  const [diamond]=warningSigns.placed;
+  assert.equal(diamond.entry.side,1);
+  assert.equal(diamond.roadId,132);
+  assert.ok(diamond.poleIndex>=0);
+  const peg=props.poleSites[diamond.poleIndex];
+  assert.deepEqual([diamond.x,diamond.z],[peg.x,peg.z]);
+  warningSigns.dispose();
   const wires = [...props.cells.values()].flatMap(c=>c.wires);
   const visible = props.poleSites;
   for (const p of added) {

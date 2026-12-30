@@ -1136,10 +1136,6 @@ const culvertMouths = ERA.modern && terrain.streams
     () => terrain.dataRevision + roads.bridgeRevision, roads.bridgeRuns())
   : null;
 if (culvertMouths) scene.add(culvertMouths.group);
-const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
-  townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS)) : null;
-if (import.meta.env.DEV) expose({ roadSigns }, false);
-if (roadSigns) scene.add(roadSigns.group);
 scene.add(roads.group);
 // Null where no sourced junction stands (every area but Point Tupper, and 1884): no registry entry, no draws.
 const trafficSignals = TrafficSignals.forArea(AREA.id, manifest.village, roads, terrain, ERA.id === '1884', townStreets?.signals);
@@ -1284,6 +1280,10 @@ const props = await (async () => {
   catch (e) { console.warn('props', e); return null; }
 })();
 if (props) { scene.add(props.group); roads.guardrails?.setObstacles(props.railObstacles); }
+const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
+  townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS), props) : null;
+if (import.meta.env.DEV) expose({ roadSigns }, false);
+if (roadSigns) scene.add(roadSigns.group);
 // Optional scenery starts after a drawn frame and Start; it never delays boot.
 const rootBounds = [manifest.origin[0], manifest.origin[1] - manifest.size, manifest.origin[0] + manifest.size, manifest.origin[1]];
 const sameRoot = (root: readonly number[] | undefined) => Array.isArray(root) && root.length === 4 && root.every((n, i) => n === rootBounds[i]);

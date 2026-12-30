@@ -150,6 +150,33 @@ export class Props {
     .multiply(new THREE.Matrix4().makeScale(1.12, .65, .9)).multiply(new THREE.Matrix4().makeTranslation(0, -1.05, 0));
   private nextUpdate = 0;
 
+  /** Look up the final position, after sidewalk moves and quiet-place exclusions. */
+  signPole(road:number,x:number,z:number) {
+    let found;
+    for(const [index,p] of this.poles.entries()){
+      if(Math.hypot(p.x-x,p.z-z)>=.025)continue;
+      if(found || this.data.poles[index].road!==road)return;
+      found={index,x:p.x,z:p.z};
+    }
+    return found;
+  }
+
+  private readonly poleUpdates=new Set<()=>void>();
+  onPoleUpdate(sync:()=>void) {
+    this.poleUpdates.add(sync);
+    return ()=>this.poleUpdates.delete(sync);
+  }
+
+  /** A pole stays hidden until its own cell has painted it on local terrain. */
+  signGround(index:number) {
+    const post=this.poles[index];
+    if(!post || !this.group.visible)return null;
+    const cell=this.cell(post);
+    if(!cell.group?.visible)return null;
+    const item=cell.pending.find(p=>p.position===post);
+    return item && item.level>=6 ? item.y : null;
+  }
+
   /** Physical roadside objects that need a clear opening through a rail. */
   /** Every pole at its world place, with the bake's street-lamp and transformer marks (night.ts lights some). */
   get poleSites(): (WorldPosition & { height: number; light: boolean; transformer: boolean })[] {
@@ -490,7 +517,8 @@ export class Props {
       const angle = m.angle + Math.sin(m.rock * 24) * m.rock * .13;
       this.axis.set(m.dz, 0, -m.dx);
       this.rotation.setFromAxisAngle(this.axis, angle);
-      const ground = this.terrain.heightAt(m.x, m.z,y) ?? y;
+      // A pole or cabinet tips about its own painted foot. Grouped mailboxes share a pivot.
+      const ground = this.fallen.has(p) ? y : this.terrain.heightAt(m.x, m.z,y) ?? y;
       this.fall.makeRotationFromQuaternion(this.rotation);
       this.fall.setPosition(m.x, ground, m.z);
       this.matrix.makeTranslation(-m.x, -ground, -m.z);
@@ -536,6 +564,7 @@ export class Props {
       }
       this.updateWires(c);
     }
+    for(const sync of this.poleUpdates)sync();
   }
 
   private cell(p: WorldPosition): Cell {

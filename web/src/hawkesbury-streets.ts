@@ -813,6 +813,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       band(9.29,10.2,4.88,6.19,'tactile',.069,point);
       signs.push({road:street.name,at:point(10.73,-6.67),exact:true,side:1,kind:'stop',bearing:142.54,
         streetBlades:[['NOVA CRT',322.54]]});
+      signs.push({road:'MacSween Street',at:[627738.42,5052748.83],side:1,kind:'warning',
+        bearing:224,exact:true,onPole:true,text:'DANGEROUS\nINTERSECTION',size:[.63,.63],bottom:1.83});
       driveway({surface:2,ring:[point(91.21,-2.96),point(92.19,2.15),
         point(100.96,2.16),point(100.96,-5.06)]});
       band(20.64,21.76,5.87,14.13,'paleStone',.03,point);
