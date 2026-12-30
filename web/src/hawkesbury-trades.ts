@@ -8,6 +8,7 @@ import { harbourKiosks, kioskFronts } from './hawkesbury-kiosks';
 import { waterBuildings, waterFronts, type WaterObstacle } from './hawkesbury-station';
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
 import { splitFronts } from './hawkesbury-splits';
+import { fieldFront, fieldWalls } from './hawkesbury-pavilion';
 import { endGarage } from './hawkesbury-crandall';
 import { grantsPorches } from './hawkesbury-porches';
 import { courtPairs } from './hawkesbury-duplex';
@@ -58,6 +59,7 @@ export class TradeBuildings {
   private yard?: ReturnType<typeof serviceTerrace>;
   private additions:Building[]=[];
   private garage?:Building;
+  private fieldHouse?:Building;
   private homes:ReturnType<typeof unlistedHomes>=new Map();
   get outsideRoofs() {
     const decks=this.additions.map(p=>({...p,ridge:p.axisDeg===137 ? 1.19 : 4.58}));
@@ -130,6 +132,7 @@ export class TradeBuildings {
     this.additions=[];
     this.homes.clear();
     this.garage=undefined;
+    this.fieldHouse=undefined;
     this.waterfront.clear();
     this.platforms=[];
     this.huts.clear();
@@ -163,10 +166,15 @@ export class TradeBuildings {
         shape:'block',kind:'large',confidence:1,...(connected ? {buildingId:anchor.id} : {})};
       this.added.set(b,kind);
     }
-    // The ambulance bays face the road on a gable, across the short
-    // dimension of the survey. Keep the four wall positions unchanged.
-    const drawing=list.map(b=>matches(b,ambulance) && Math.abs(b.eave-4.11)<.04 ?
-      {...b,length:b.width,width:b.length,axisDeg:b.axisDeg+90} : b);
+    const field=fieldWalls(list,survey,roads);
+    this.fieldHouse=field?.walls;
+    const drawing=list.map(b=>{
+      if(field && b===field.source)return field.walls;
+      // The ambulance bays face the road on a gable, across the short
+      // dimension of the survey. Keep the four wall positions unchanged.
+      return matches(b,ambulance) && Math.abs(b.eave-4.11)<.04 ?
+        {...b,length:b.width,width:b.length,axisDeg:b.axisDeg+90} : b;
+    });
     this.yard=serviceTerrace(drawing,roads,survey,id);
     const result=drawing.filter(b=>b!==this.yard?.old).concat(this.roofs);
     this.additions=hillsideParts(result,roads,survey,id+(this.yard?.parts.size??0)+1);
@@ -212,6 +220,7 @@ export class TradeBuildings {
     this.hill=hillFronts(list,fronts,low,exag,this.roads);
     this.pairs=courtPairs(list,fronts,low,exag,this.roads);
     this.grants=grantsPorches(list,fronts,low,exag,this.roads);
+    if(this.fieldHouse && list.includes(this.fieldHouse))fronts.set(this.fieldHouse,fieldFront(this.fieldHouse,low));
     if(this.garage)fronts.set(this.garage,draw('doubleGarage',this.garage,low));
     return fronts;
   }

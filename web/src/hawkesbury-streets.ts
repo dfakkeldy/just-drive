@@ -433,6 +433,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       buriedServices.add(pieces[2].id);
       sites.push(pineRidgeField(village, lamps, lots));
       field.ridgeStone=!!pine;
+      if(pine)clearTree(628165,5053295);
       for (let x = 628158; x <= 628320; x += 2) for (let y = 5053244; y <= 5053326; y += 2) lawnAt(x, y, true);
     }
     function onLine(s: number): Point {
@@ -723,6 +724,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
           const [east, north] = point(m + row * 2, side * (setback + row * 4 + rand() * 1.35));
           const height = scale * (.58 + .59 * rand()), spruce = rand() < .62;
           const radius=Math.min(4.8,height*(spruce ? .25 : .44));
+          // The bank stops at the mown strip above the ball field.
+          if(pine && street===pine.street && east>628162 && east<628180 &&
+              north>5053293 && north<5053314)continue;
           // The original row followed the old bend across the open
           // approach. Use the fitted brush up to the end of pavement.
           // Consume the same draws to keep the trees beyond it in place.
