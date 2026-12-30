@@ -682,6 +682,18 @@ function checkPair(low,pair,walks,surveyed,place){
     }
     assert.equal(panes(39,180,1.44,4.03).length,19,'cream section upper windows');
     assert.equal(panes(39,180,1.26,4.13).length,6,'brick section upper windows');
+    const sign=faces.filter(g=>local(39,90,vertices(g)).every(p=>close(p[2],.476)));
+    checkSpacing(sign);
+    const letters=sign.map(g=>local(39,90,vertices(g)));
+    const lines=letters.filter(p=>p[1][0]-p[0][0]>7);
+    assert.equal(lines.length,2,'blue rules either side of the name');
+    assert.ok(lines.some(p=>p[0][0]>5) && lines.some(p=>p[1][0]<-5));
+    for(const [bottom,h,span] of [[6.045,1.029,9.35],[5.19,.55,6.31]]){
+     const text=letters.filter(p=>p.every(([,y])=>y>=bottom-.001 && y<=bottom+h+.001));
+     const xs=text.flat().map(p=>p[0]);
+     assert.ok(text.length>24 && close(Math.min(...xs),-span/2) && close(Math.max(...xs),span/2));
+    }
+    assert.ok(sign.every(g=>g.attributes.snowHeight.array.every(y=>y===0)),'snow stays off the lettering');
     assert.equal(solids.length,35,'posts, marker, plinths and landings');
    }
    const glass=faces.filter(g=>local(id,id===39?180:0,vertices(g)).every(p=>close(p[2],0.2)));
