@@ -11,6 +11,7 @@ import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
 import { lookouts } from './hawkesbury-boardwalk';
 import { kioskFixtures } from './hawkesbury-kiosks';
+import { fitsStraitview, straitview } from './hawkesbury-straitview';
 import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
 import { apronPanels } from './hawkesbury-concrete';
 import { gardenTrees } from './hawkesbury-gardens';
@@ -255,6 +256,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const [r]=match.pieces;
       if(r.kind!==2 || r.halfWidth!==3 || r.washboard || roads.filter(q=>q.id===r.id).length!==1)continue;
     }
+    if(match && street===straitview && !fitsStraitview(roads,match.pieces[0],match.pts,buildings))continue;
     if(match)active.push(match);
   }
   // The two halves share the same join. Draw both walks together,
@@ -322,6 +324,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
   for (const {street, pieces, pts, along, end} of active) {
+    const finish=end+(street.apronExtension??0);
     if (street.underground) for (const piece of pieces) buriedServices.add(piece.id);
     if (street.replacesWalks) for (const piece of pieces) replacedWalks.add(piece.id);
     if (street.throughTaper) replacedApproaches.add(street.name);
@@ -367,6 +370,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
           field.add(pts.slice(22),along.slice(22),profile,direction);
         }else if(street!==waye?.entry.street){
           field.add(pts, along, refit ? { ...profile, refit: 2 } : profile, forward ? 1 : -1);
+          if(finish>end)field.add([pts.at(-1)!,onLine(finish)],[end,finish],profile,forward ? 1 : -1);
         }
       }
       if (street.name === 'Granville Street') granville = true;
@@ -404,7 +408,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       for (let x = 628158; x <= 628320; x += 2) for (let y = 5053244; y <= 5053326; y += 2) lawnAt(x, y, true);
     }
     function onLine(s: number): Point {
-      const d = Math.max(0, Math.min(s, end));
+      const d = Math.max(0, Math.min(s, finish));
       let i = 1, hi = along.length - 1;
       while (i < hi) {
         const mid = (i + hi) >>> 1;
@@ -490,7 +494,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       for (const p of pieces) polePlacement.set(p.id, place);
     }
     function band(a: number, b: number, u: number, v: number, tone: keyof typeof tones, lift = 0, project = at) {
-      a = Math.max(a, 0); b = Math.min(end, b);
+      a = Math.max(a, 0); b = Math.min(finish, b);
       if (a >= b) return;
       const left = Math.min(u, v), right = Math.max(u, v);
       // A long chord cuts the inside of the tight return on Elm.
@@ -498,7 +502,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const count = Math.ceil((b - a) / step);
       for (let i = 0; i < count; i++) {
         const from = a + (b - a) * i / count, to = a + (b - a) * (i + 1) / count;
-        surfaces.push({ street: street.name, baseEnd: end, station: (from + to) / 2,
+        surfaces.push({ street: street.name, baseEnd: finish, station: (from + to) / 2,
           colour: 'white', tint: tones[tone], lift,
           points: [project(from, right), project(to, right), project(to, left), project(from, left)] });
       }
@@ -606,13 +610,13 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     collectSpans(spans, street, point);
     for(const [e,n,m,x] of street.poles ?? []){
-      if(waterStreet.includes(street))anchoredMoves.push([pieces[0].id,[e,n],point(m,x)]);
+      if(street===straitview || waterStreet.includes(street))anchoredMoves.push([pieces[0].id,[e,n],point(m,x)]);
       else sidePoles.push([[e,n],point(m,x)]);
     }
     // Keep a continuous hedge on the grade, with separate openings at
     // the drives. Use the game's low shrubs, including their winter shape.
     for(const [from,to,side,setback,height] of street.hedges ?? []) {
-      if(from<0 || to>end || to<=from)continue;
+      if(from<0 || to>finish || to<=from)continue;
       const count=Math.ceil((to-from)/.92);
       for(let j=0;j<count;j++) {
         const m=from+(j+.5)*(to-from)/count;
@@ -627,7 +631,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     roadsideWalls(street, end, point, village, surfaces, walls, low);
-    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt','Ryans Road','Bourinot Drive'].includes(street.name))
+    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt','Ryans Road','Bourinot Drive','Straitview Street'].includes(street.name))
       estateDetails(street.name,point,village,surfaces,walls,low,lamps);
     if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
       cornerBoards(village, surfaces, walls, low);
@@ -768,7 +772,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         const endPoint=(v:number):Point=>[p[0]+v*(b[0]-a[0])/length,p[1]+v*(b[1]-a[1])/length];
         const sill=street.name==='Charles MacLean Road' && s===112.71 ? garageSill(buildings) : undefined;
         const ring=[
-          at(Math.max(0,s-w-1),edge),at(Math.min(end,s+w+1),edge),sill?.[0]??endPoint(shift+w),sill?.[1]??endPoint(shift-w),
+          at(Math.max(0,s-w-1),edge),at(Math.min(finish,s+w+1),edge),sill?.[0]??endPoint(shift+w),sill?.[1]??endPoint(shift-w),
         ];
         driveway({surface:gravel ? 2 : 1,ring});
         if(!gravel && street.concreteDrives?.includes(s))
@@ -799,6 +803,21 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (street.name==='Charles MacLean Road') {
       // The stop bar is skew to the centre line at the foot of the hill.
       band(18.02,18.58,-8.03,-4.16,'white',0,(s,x)=>point(s-.3*(x+4.16),x));
+    }
+    if(street===straitview) {
+      // The short apron on Prince continues up the hill beside the
+      // sidewalk, stopping at the hedge behind the white gable.
+      driveway({surface:1,ring:[point(2.22,8.19),point(1.55,10.94),
+        point(21.1,10.12),point(21.04,7.78)]});
+      // The sidewalk on Prince crosses obliquely. The white stop line
+      // covers only the descending lane.
+      const cross=(m:number,x:number)=>point(m-.328*x,x);
+      for(const m of [4.61,6.91])band(m-.081,m+.081,-4.12,5.04,'white',0,cross);
+      for(const x of [-3.11,-1.77,-.42,.94,2.3,3.65])
+        band(4.63,6.89,x-.077,x+.077,'white',0,cross);
+      band(7.94,8.46,-4.04,.13,'white',0,cross);
+      signs.push({road:street.name,at:point(6.85,-5.65),side:1,exact:true,kind:'stop',bearing:328.8,backNoExit:true,
+        streetBlades:[['STRAITVIEW ST',148.8],['PRINCE ST',81.8]]});
     }
     const bars = street.bars ?? [];
     for (const [m, side] of approach ? bars.concat(approach.bars) : bars) band(m - .24, m + .24, 0, 2.94 * side, 'white');

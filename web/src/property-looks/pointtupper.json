@@ -13172,16 +13172,16 @@
         627444.1,
         5053214.81
       ],
-      "wall": "#e3e4e1",
-      "roof": "#616865",
-      "trim": "#eeeae2",
-      "shutters": true,
+      "wall": "#eeeeea",
+      "roof": "#756f66",
+      "trim": "#fcfbef",
+      "shutters": false,
       "chimney": true,
       "roofMaterial": "shingle",
       "entrance": "small steps",
       "front": {
-        "end": true,
-        "side": 1
+        "end": false,
+        "side": -1
       },
       "windowColumns": 3
     },
@@ -13192,10 +13192,10 @@
         627484.12,
         5053227.24
       ],
-      "wall": "#52504d",
-      "roof": "#797671",
+      "wall": "#9ba6b7",
+      "roof": "#716d66",
       "trim": "#f2f2e7",
-      "door": "#f9f6ef",
+      "door": "#e8ebeb",
       "chimney": true,
       "entrance": "small steps",
       "front": {
@@ -29099,6 +29099,223 @@
       "front": {
         "end": true,
         "side": 1
+      }
+    },
+    "1331": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627497.94,
+        5053207.53
+      ],
+      "wall": "#8d4d47",
+      "roof": "#524c48",
+      "trim": "#ebe7da",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "door": "#bd9841",
+      "eave": 3.65,
+      "ridge": 5.91
+    },
+    "1332": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627501.92,
+        5053193.11
+      ],
+      "wall": "#46515b",
+      "roof": "#505451",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "door": "#efece5"
+    },
+    "1333": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627512.49,
+        5053178.47
+      ],
+      "wall": "#e7e7d8",
+      "roof": "#69675e",
+      "trim": "#f6f4e8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4
+    },
+    "1334": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627521.34,
+        5053163.88
+      ],
+      "wall": "#b99889",
+      "roof": "#6b655a",
+      "trim": "#efeee5",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": true,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 2,
+      "door": "#fff8f0"
+    },
+    "1335": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627529.21,
+        5053149.6
+      ],
+      "wall": "#e3e2d9",
+      "roof": "#696056",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      }
+    },
+    "1260": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627456.69,
+        5053192.2
+      ],
+      "wall": "#a0a08d",
+      "roof": "#66675e",
+      "trim": "#f8f4e5",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 2
+    },
+    "1261": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627471.54,
+        5053177.39
+      ],
+      "wall": "#ecebe1",
+      "roof": "#706c61",
+      "trim": "#f9f7ec",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3
+    },
+    "1268": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627475.09,
+        5053162.36
+      ],
+      "wall": "#b5b2a5",
+      "roof": "#716d66",
+      "trim": "#fcfaf1",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 2,
+      "front": {
+        "end": false,
+        "side": -1
+      }
+    },
+    "1269": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627484.59,
+        5053147.94
+      ],
+      "wall": "#e1e5da",
+      "roof": "#625c55",
+      "trim": "#f7f6e9",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3
+    },
+    "1272": {
+      "group": "straitview-street",
+      "road": "Straitview Street",
+      "at": [
+        627494.59,
+        5053130.7
+      ],
+      "wall": "#a6a49c",
+      "roof": "#5b584e",
+      "trim": "#fffaf3",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 2,
+      "front": {
+        "end": false,
+        "side": -1
       }
     }
   }

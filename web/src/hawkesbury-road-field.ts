@@ -52,6 +52,7 @@ export function pavementTone(name:string,east:number):number|undefined {
     case 'Bourinot Drive': return .105;
     case 'Tupper Crt':
     case 'MacQuarrie Drive Extension':
+    case 'Straitview Street':
     case 'Prince Street':
     case 'Queen Street':
     case 'Napean Street':

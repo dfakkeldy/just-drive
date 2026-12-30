@@ -77,6 +77,10 @@ export interface ObservedRoadSign {
   readonly text?: string;
   /** Supplementary plate sharing the main sign's post. */
   readonly plaque?: string;
+  /** A cream No Exit board on the far side of the stop post. */
+  readonly backNoExit?: true;
+  /** Two street names mounted on the same pole, with bearings along the streets. */
+  readonly streetBlades?: readonly [readonly [string, number], readonly [string, number]];
   /** Use the surveyed panel position and bearing instead of the road shoulder. */
   readonly exact?: true;
   readonly size?: readonly [number, number];
@@ -111,6 +115,8 @@ export interface PlacedRoadSign {
   readonly width: number;
   readonly height: number;
   readonly bottomY: number;
+  /** Height above the post foot when extra boards project above this panel. */
+  readonly assembledHeight?: number;
   readonly twoPost: boolean;
 }
 
@@ -127,12 +133,16 @@ const POST_D = 0.055;
 const BACK_THICK = 0.02;
 
 /** Physical panel dimensions (metres) and mounting height above ground for each sign kind. */
-export function signDimensions(entry: ObservedRoadSign): { width: number; height: number; bottomY: number; twoPost: boolean } {
+export function signDimensions(entry: ObservedRoadSign): { width: number; height: number; bottomY: number; twoPost: boolean; assembledHeight?: number } {
   const defaults = defaultDimensions(entry);
   const [width, height] = entry.size ?? [defaults.width, defaults.height];
   // At the mill turn the narrow top board and wider lower one share a post.
   const twoPost = millTurn(entry) ? false : defaults.twoPost || (entry.size !== undefined && width >= 1.35);
-  return { width, height, bottomY: entry.bottom ?? defaults.bottomY, twoPost };
+  const bottomY=entry.bottom ?? defaults.bottomY;
+  const dims={width,height,bottomY,twoPost};
+  if(!entry.streetBlades)return dims;
+  const assembledHeight=bottomY+height+BLADE_GAP+BLADE_STEP+BLADE_HEIGHT;
+  return {...dims,assembledHeight};
 }
 
 function defaultDimensions(entry: ObservedRoadSign) {
@@ -177,7 +187,7 @@ function defaultDimensions(entry: ObservedRoadSign) {
       return { width: 0.32, height: 0.92, bottomY: 0.58, twoPost: false };
     case 'street-name': {
       const len = (entry.text ?? entry.road).length;
-      return { width: Math.max(0.85, Math.min(1.55, 0.35 + len * 0.065)), height: 0.24, bottomY: 2.35, twoPost: false };
+      return { width: Math.max(0.85, Math.min(1.55, 0.35 + len * 0.065)), height: BLADE_HEIGHT, bottomY: 2.35, twoPost: false };
     }
     case 'guide': {
       const lines = (entry.text ?? '').split('\n');
@@ -332,6 +342,34 @@ function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
   return {...sign,width:.63,height,bottomY,entry:{...sign.entry,kind:'regulatory',size:[.63,height],
     symbol:undefined,text:sign.entry.plaque,plaque:undefined}};
 }
+// Street names sit across the post above the stop. Give each blade a
+// face in both directions. All four faces share the stop's ground and tilt.
+const BLADE_STEP=.266, BLADE_HEIGHT=.24, BLADE_GAP=.04;
+function panelsOnPost(sign:PlacedRoadSign) {
+  const panels=sign.entry.plaque ? [sign,lowerPlate(sign)] : [sign];
+  const names=sign.entry.streetBlades;
+  if(!names && !sign.entry.backNoExit)return panels;
+  const pole=POST_D*.5+BACK_THICK;
+  const x=sign.x-pole*Math.sin(sign.yaw), z=sign.z-pole*Math.cos(sign.yaw);
+  if(sign.entry.backNoExit){
+    const bearing=(sign.entry.bearing+180)%360, yaw=sign.yaw+Math.PI;
+    const entry:ObservedRoadSign={road:sign.entry.road,at:sign.entry.at,bearing,
+      side:1,exact:true,kind:'regulatory',text:'NO\nEXIT'};
+    panels.push({...sign,entry,...signDimensions(entry),yaw,
+      x:x+pole*Math.sin(yaw),z:z+pole*Math.cos(yaw)});
+  }
+  if(!names)return panels;
+  for(const [i,[text,axis]] of names.entries())for(const face of [-90,90]){
+    const bearing=(axis+face+360)%360, yaw=-bearing*Math.PI/180;
+    const entry:ObservedRoadSign={road:sign.entry.road,at:sign.entry.at,bearing,
+      side:1,exact:true,kind:'street-name',text,colour:'blue'};
+    const bottomY=sign.bottomY+sign.height+BLADE_GAP+i*BLADE_STEP;
+    panels.push({...sign,entry,...signDimensions(entry),bottomY,yaw,
+      x:x+.048*Math.sin(yaw),z:z+.048*Math.cos(yaw)});
+  }
+  return panels;
+}
+
 function signKey(e: ObservedRoadSign): string {
   const size = ONE_SHAPE.has(e.kind) ? '' : e.size ?? '';
   return `${e.kind}|${e.symbol ?? ''}|${e.text ?? ''}|${size}|${e.colour ?? ''}`;
@@ -1246,7 +1284,7 @@ export class RoadSigns {
 
     const keyIndex = new Map<string, number>();
     const uniqueEntries: ObservedRoadSign[] = [];
-    for (const sign of this.placed) for (const p of sign.entry.plaque ? [sign,lowerPlate(sign)] : [sign]) {
+    for (const sign of this.placed) for (const p of panelsOnPost(sign)) {
       const k = signKey(p.entry);
       if (!keyIndex.has(k)) {
         keyIndex.set(k, uniqueEntries.length);
@@ -1358,13 +1396,14 @@ export class RoadSigns {
 
     // A lower island board uses the post of the split warning above it.
     const splitPosts = new Set(cell.signs.filter(s => s.entry.symbol === 'split').map(s => `${s.x},${s.z}`));
-    for (const post of cell.signs) for(const sign of post.entry.plaque ? [post,lowerPlate(post)] : [post]) {
+    for (const post of cell.signs) for(const sign of panelsOnPost(post)) {
       const start = positions.length / 3;
       const topY = sign.bottomY + sign.height;
       const top = shapedTop(sign.entry.kind, sign.width * 0.475, sign.height * 0.475);
       // The post stays below the plate where it stands, so it never shows above a shaped top.
       const lowTop = top ? sign.bottomY + sign.height * 0.5 + top[top.length >> 1][1] - 0.04 : topY;
-      const postH = Math.min(topY - 0.08, lowTop) + POST_FOOT;
+      const supportTop = sign.assembledHeight!==undefined ? sign.assembledHeight - .044 : Math.min(topY - 0.08, lowTop);
+      const postH = supportTop + POST_FOOT;
       const postMidY = -POST_FOOT + postH * 0.5;
       const shared = post!==sign || sign.entry.kind === 'island-board' && splitPosts.has(`${sign.x},${sign.z}`);
       const postXs = shared ? [] : sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];

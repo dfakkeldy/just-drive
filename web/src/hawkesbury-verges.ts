@@ -249,6 +249,11 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     }
     return;
   }
+  if (street==='Straitview Street') {
+    hydrantAt(8.54,-6.37);
+    hydrantAt(110.09,-8.39);
+    return;
+  }
   if (street==='Bourinot Drive') {
     hydrantAt(83.44,4.47);
     hydrantAt(164.09,-4.29);
