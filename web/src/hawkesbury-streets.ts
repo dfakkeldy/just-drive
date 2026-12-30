@@ -54,6 +54,7 @@ import { pierCrossing } from './hawkesbury-pier';
 import { supplyCourt } from './hawkesbury-court';
 import { sydneyStops } from './hawkesbury-harbour';
 import { reevesBend, sydneyPaths } from './hawkesbury-reeves-bend';
+import { townCentreLot } from './hawkesbury-townlot';
 import { westSydney, southReynolds, westSydneyLanes, westSydneyCrossings, sydneyApron, westSydneyMatch } from './hawkesbury-sydneywest';
 import { sydneyCorner, sydney } from './hawkesbury-sydney';
 import { eastEntrance } from './hawkesbury-entrances';
@@ -222,11 +223,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const active: { street: Street; pieces: Road[]; pts: Point[]; along: number[]; end: number }[] = [];
   const profiles = community ? [...streets, ...courts] : streets;
   const pair=hasSydney ? westSydneyMatch(roads) : undefined;
-  if(pair){
-    active.push(pair.match,pair.arm);
-    const ramp=sydneyApron(roads,village);
-    if(ramp)sites.push(ramp);
-  }
+  const townEnd=pair && sydneyApron(roads,village);
+  if(pair)active.push(pair.match,pair.arm);
+  if(townEnd)sites.push(townEnd);
   for (const street of hasSydney && !pair ? [...profiles, sydney] : profiles) {
     const match=matchedStreet(street,roads);
     if(match && (street.name==='Ryans Road' || street.name==='Bourinot Drive' || waterStreet.includes(street))){
@@ -1258,6 +1257,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   };
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
+  if(townEnd && pair)townCentreLot(roads,pair.match.pieces[0].id,buildings,village,origin,lots,surfaces,bays,lamps,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   if(campus)busWalk(campus[0],campus[1],roads,buildings,village,origin,low,surfaces,garden,walls,lamps,
     (e,n,mow)=>{if(mow)lawnAt(e,n,true);clearTree(e,n);});
   if(campus)schoolPoles=schoolParking(campus[0],campus[1],roads,buildings,village,origin,low,lots,surfaces,bays,signs,garden,

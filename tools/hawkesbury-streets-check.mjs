@@ -1,3 +1,4 @@
+import { townCentreLot } from '../web/src/hawkesbury-townlot.ts';
 import { bakeParked } from '../web/src/parked.ts';
 import { ensureSnowHeight } from '../web/src/weather-surfaces.ts';
 import { sydneyApron, westSydneyMatch } from '../web/src/hawkesbury-sydneywest.ts';
@@ -1197,6 +1198,75 @@ function checkMotorWindows(faces,village,low){
   }
 }
 
+function checkTownCentre(roads,faces,village,origin,kit) {
+  const build=(walls,lines=roads)=>{
+    const lots=[],paint=[],bays=[],lamps=[],mown=[];
+    townCentreLot(lines,259,walls,village,origin,lots,paint,bays,lamps,(x,y)=>mown.push([x,y]));
+    return {lots,paint,bays,lamps,mown};
+  };
+  const mall=faces.find(b=>b.id===39);
+  const {lots,paint,bays,lamps,mown}=build(faces);
+  assert.deepEqual(bays.map(q=>q.length),[1,3,3,2,1]);
+  assert.equal(lamps.length,1);
+  assert.equal(lots.length,4);
+  assert.ok(paint.length>240 && paint.length<360 && mown.length>1000);
+  assert.deepEqual(kit.surfaces.filter(p=>p.street==='Town Centre'),paint);
+  for(const row of bays)assert.ok(kit.bays.some(p=>p[0].x===row[0].x && p[0].z===row[0].z));
+  const land='data/baked/areas/pointtupper/paved/',tiles=new Map();
+  const index=JSON.parse(readFileSync(land+'index.json'));
+  const layer=new Paved(index,'',village,()=>0,lots);
+  function cover(e,n){
+    const x=Math.floor((e-index.origin[0])/2),z=Math.floor((index.origin[1]-n)/2);
+    const key=Math.floor(x/128)+'_'+Math.floor(z/128)+'.r8';
+    if(!tiles.has(key))tiles.set(key,layer.correct(readFileSync(land+key),key));
+    return tiles.get(key)[128*(z%128)+x%128];
+  }
+  for(const p of bays.flat()){
+    const q=parkedSolid(p),s=Math.sin(p.heading),c=Math.cos(p.heading);
+    const track=p.type===1 ? .84 : .79;
+    for(const side of [-track,track])for(const axle of (p.type===1?[1.5,-1.45]:[1.4,-1.35])){
+      const x=p.x+s*axle+c*side,z=p.z-c*axle+s*side;
+      assert.equal(cover(x+village[0],village[1]-z),1,'parked wheels on asphalt');
+      const field=kit.streetFinish.surface(x,z);
+      assert.ok(!field||field.dist>field.half+1);
+    }
+    for(const other of bays.flat()){
+      if(other===p)continue;
+      const dx=other.x-p.x,dz=other.z-p.z,r=parkedSolid(other);
+      assert.ok(Math.abs(s*dx-c*dz)>q.half+r.half || Math.abs(c*dx+s*dz)>q.halfWidth+r.halfWidth);
+    }
+  }
+  const frame={e:mall.x,n:mall.y,az:mall.axisDeg};
+  const at=(u,v)=>yardPoint(frame,-mall.length/2-v,u);
+  const [x0,y0]=at(7.355,6.02),white=bays[0][0];
+  assert.ok(Math.hypot(white.x+village[0]-x0,village[1]-white.z-y0)<.01,'white SUV on the level bay');
+  for(const mid of [-20.28,12.22])for(const side of [-1,1]){
+    let joined=false;
+    for(let v=9;v<=34;v+=.1){
+      const [e,n]=at(mid+side*CAR_SPEC.track/2,v),edge=kit.streetFinish.surface(e-village[0],village[1]-n);
+      if(edge && edge.dist<=edge.half){
+        assert.ok(v>(mid<0?20:28));
+        joined=true;
+        break;
+      }
+      assert.equal(cover(e,n),1,'both tyre paths reach Sydney at '+[mid,side,v]);
+    }
+    assert.ok(joined);
+  }
+  assert.equal(cover(...at(-3,24.65)),0,'grass on the lip of the lot');
+  layer.texture.dispose();
+  const rest=faces.filter(q=>q!==mall);
+  const [x,y]=at(-4,10),[a,b]=at(12.22,26.5),[u,v]=at(-20.28,20.74);
+  for(const change of [build([]),build(rest),build(faces.concat(mall)),build(rest.concat({...mall,width:32.8})),
+      build(faces.concat({...mall,id:9876,x,y,length:3,width:3})),
+      ...[[a,b],[u,v]].flatMap(([x,y])=>[
+        build(faces.concat({...mall,id:9876,x,y,length:3,width:3})),
+        build(faces,roads.concat({id:9876,pts:[[x-.7,y],[x+.7,y]],halfWidth:2}))]),
+      build(faces,roads.concat({pts:[[x-40,y],[x+40,y]],halfWidth:3}))]){
+    assert.ok(Object.values(change).every(q=>!q.length),'a changed site gets no partial parking layout');
+  }
+}
+
 function checkHaulage(roads,faces,village,origin,low,kit){
   const create=(list=roads,blocks=faces)=>{
     const lots=[],bars=[],bays=[],lights=[],lawn=[];
@@ -1378,6 +1448,7 @@ function checkShopYard(roads,walls,village,origin,low,shop,store) {
   assert.deepEqual(kit.surfaces.filter(s=>s.street==='Auto parts stalls'),plan.paint);
   assert.deepEqual(kit.bays.at(-1),plan.rows[0]);
   checkHaulage(roads,walls,village,origin,low,kit);
+  checkTownCentre(roads,walls,village,origin,kit);
   checkMotorWindows(walls,village,low);
   assert.deepEqual(kit.partsDisplay,plan.parts);
   const {van,sign}=plan.parts;
@@ -3266,6 +3337,56 @@ function checkFeeder(data,village,low,moves,quiet,buried,town) {
     assert.equal(strikes,1);
     assert.ok(Math.abs(probe-height)<.0001);
   }
+  if(town){
+    const incoming=new Map(),outgoing=new Map();
+    let links=0;
+    for(const cell of p.cells.values()){
+      const run=cell.wires.filter(({a,b})=>b!==undefined && p.data.poles[a].road===259 && p.data.poles[a].n>=9);
+      if(!run.length)continue;
+      cell.group=new THREE.Group();p.updateWires(cell);
+      for(const {a,b,vertices:v} of run){
+        assert.equal(v.length,240);
+        incoming.set(b,v);
+        outgoing.set(a,v);
+        // The centre strand meets the top insulator. The two outer
+        // strands and the lower lead must both miss the trunk.
+        for(const pole of [sites[a],sites[b]])for(const start of [0,120,180]){
+          for(let j=start;j<start+60;j+=6){
+            const dx=v[j+3]-v[j],dz=v[j+5]-v[j+2],x=pole.x-v[j],z=pole.z-v[j+2];
+            const t=Math.max(0,Math.min(1,(x*dx+z*dz)/(dx*dx+dz*dz)));
+            assert.ok(Math.hypot(x-dx*t,z-dz*t)>.123,'clear the pole on Sydney Road');
+          }
+        }
+        links++;
+      }
+      cell.line?.geometry.dispose();
+    }
+    assert.equal(links,5);
+    // In plan each top strand is straight. Test every segment from
+    // one crossarm to the next even where the two spans turn sharply.
+    const end=(v,i)=>new THREE.Vector3(v[i],0,v[i+2]);
+    const top=(v,i)=>new THREE.Line3(end(v,i),end(v,i+57));
+    const distance=(s,p)=>s.closestPointToPoint(p,true,new THREE.Vector3()).distanceTo(p);
+    const side=({start:a,end:b},p)=>(p.x-a.x)*(b.z-a.z)-(p.z-a.z)*(b.x-a.x);
+    let bends=0;
+    for(const [i,v] of incoming){
+      const next=outgoing.get(i);
+      if(!next)continue;
+      bends++;
+      for(const a of [0,60,120])for(const b of [0,60,120]){
+        const u=top(v,a),w=top(next,b);
+        if(a===b){
+          assert.ok(u.end.distanceTo(w.start)<.002,'the same conductor keeps its own insulator');
+          continue;
+        }
+        const cross=(s,t)=>side(s,t.start)*side(s,t.end)<0;
+        assert.ok(!cross(u,w) || !cross(w,u),'two wires cross beside the pole');
+        assert.ok(Math.min(distance(u,w.start),distance(u,w.end),distance(w,u.start),distance(w,u.end))>.45,
+          'adjacent conductors stay apart around the corner');
+      }
+    }
+    assert.equal(bends,4);
+  }
   const seen=new Set();let spans=0;
   for(const cell of p.cells.values()){
     const links=cell.wires.filter(w=>p.data.poles[w.a].road<0 ||
@@ -3311,7 +3432,8 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const moves = kit.movePoles(original,(plan.plan ?? plan.plans[0]).poleMoves);
   const poles = kit.addSupports(original,moves,skip);
   const added = poles.slice(original.length);
-  assert.equal(added.length,64);
+  assert.equal(added.length,67);
+  assert.deepEqual(added.filter(p=>p.road===259).map(p=>p.n),[10.25,10.5,10.75]);
   assert.deepEqual(added.filter(p=>p.road===9).map(p=>p.n),[.5,1.5,2.5,3.5]);
   assert.equal(added.filter(p=>p.road===38).length,10);
   assert.deepEqual(added.filter(p=>p.road===104).map(p=>p.n),[-5,-4,-3,-2,-1]);
@@ -5098,8 +5220,8 @@ if (existsSync(land + '/roads.json')) {
         'keep shop parking clear of hedges at '+root);
     }
     const shopRows=[38,6,6,8,2,2,2,24];
-    assert.deepEqual(occupied.bays.map(row=>row.length),[8,10,6,...shopRows,12,13]);
-    assert.deepEqual(surveyedLots.bays.map(row=>row.length),[10,6,...shopRows,12,13]);
+    assert.deepEqual(occupied.bays.map(row=>row.length),[8,10,6,...shopRows,12,13,1,3,3,2,1]);
+    assert.deepEqual(surveyedLots.bays.map(row=>row.length),[10,6,...shopRows,12,13,1,3,3,2,1]);
     assert.deepEqual(kit.bays.map(row=>row.length),[10]);
     const unityRow=standing.find(b=>b.id===144);
     const withoutShed=standing.filter(b=>b!==unityRow);

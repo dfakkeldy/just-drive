@@ -96,6 +96,10 @@ export const westSydney:Street={
       [265.73,284.42],[299.69,364.92],[392.86,414.23],[445.53,474.21],[480.74,521.32],
       [536.38,540.06],[545.66,582.27],[597.45,618.26],[625.28,638.7]],
   ],
+  // The feeder crosses at the edge of the two car parks. The light
+  // on the narrow island is between the drive and the first stall.
+  poles:[[628571.872,5052392.069,507.06,-6.931],[628614.655,5052440.126,552.88,-14.18],
+    [628669.338,5052484.321,644.19,19.68]],
   signs:[...sydney.signs!,
     [160.88,1,'crosswalk',4.02],[154.39,-1,'crosswalk',5.28],
     [300.89,1,'crosswalk',4.26],[294.94,-1,'crosswalk',5.26],

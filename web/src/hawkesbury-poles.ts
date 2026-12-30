@@ -1,7 +1,7 @@
 import type { Point, Street } from './hawkesbury-survey';
 
 type MappedPole = { x: number; y: number; heading: number; road: number; n: number; light: boolean; transformer: boolean };
-type Post = [station: number, right: number, light?: boolean, transformer?: boolean];
+type Post = [station: number, right: number, light?: boolean, transformer?: boolean, heading?: number];
 type Support = Omit<MappedPole, 'road' | 'n'>;
 type Anchor = { source: Point; position: Point };
 export type Span = { from: Anchor; to: Anchor; supports: Support[] };
@@ -94,6 +94,10 @@ const measured: Record<string, [start: number, end: number, ...posts: Post[]][]>
     [110.1,184.05,[134.48,6.34,true]],
     [184.05,255.62,[224.19,7.19,true]],
     [255.62,314.93,[277.15,7.24,true]],
+    // This run crosses the road and turns twice. Align the heads
+    // with the wires, so the outer conductors clear the posts.
+    [552.88,644.19,[586.36,-13.98,false,false,96.4],[578.38,7.18,false,false,98.6],
+      [620.83,10.74,true,false,53]],
   ],
   'Prince Street': [
     [486, 610, [552.69, 7.12]],
@@ -117,13 +121,13 @@ export function collectSpans(spans: Span[], street: Street, point: (station: num
   for (const [a, b, ...posts] of measured[street.name] ?? []) {
     const from = anchor(a), to = anchor(b);
     if (!from || !to) continue;
-    const supports = posts.map(([station, right, light = false, transformer = false]) => {
+    const supports = posts.map(([station, right, light = false, transformer = false, surveyedHeading]) => {
       const [x, y] = point(station, right), [e, n] = point(station, 0);
       // The unlit supports on Bourinot carry the crossarms across
       // the span. Facing them towards the road puts a wire in the trunk.
-      const heading = street.name==='Bourinot Drive'
+      const heading = surveyedHeading ?? (street.name==='Bourinot Drive'
         ? Math.atan2(to.position[0]-from.position[0],to.position[1]-from.position[1])*180/Math.PI
-        : Math.atan2(e - x, n - y) * 180 / Math.PI;
+        : Math.atan2(e - x, n - y) * 180 / Math.PI);
       return { x, y, heading, light, transformer };
     });
     spans.push({ from, to, supports });
