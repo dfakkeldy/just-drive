@@ -304,6 +304,8 @@ export type BuildingRange = {first: number; end: number; base:number;
 // metres above its floor. A null colour uses the regular window glass.
 export type Facade = {
   wall?:string; roof?:string; profile?:Building['roof']|'gambrel'|'hip';
+  /** Roof over the full footprint when a second storey occupies only part of it. */
+  lowerRoof?:{eave:number;ridge:number} & Pick<Facade,'blocks'|'sheets'>;
   /** Half lengths of the hipped roof above an open platform, before the drip edge. */
   hipCover?:readonly [number,number];
   /** Platform blocks and sheets stay intact when a car opens a hole in the wall. */
@@ -461,7 +463,7 @@ export class Buildings {
       const shape = fitted?.profile ?? style?.roofShape ?? (b.buildingId !== undefined && b.roof !== 'flat' ? 'gable' : b.roof);
       const flat = shape === 'flat';
       const shed = shape === 'shed';
-      const e = b.eave, r = b.ridge;
+      const e = fitted?.lowerRoof?.eave ?? b.eave, r = fitted?.lowerRoof?.ridge ?? b.ridge;
       const storefront = primary && b.kind === 'house' && !!style?.storefront && style.front?.end === true && shape === 'gable' && e >= 2.8 && r - e > 0.8 && W >= 3;
       const sfSide = storefront ? style.front!.side : 1;
       const sfParapetH = storefront ? Math.min(r - 0.24, Math.max(e + 0.4, r - (r - e) * 0.22)) : e;
@@ -671,16 +673,18 @@ export class Buildings {
         }
       }
       if (fitted) {
-        const first=pos.length/3;
-        const fittings=()=>{
-          for(const [u0,u1,v0,v1,h0,h1,tint] of fitted.blocks ?? []) {
+        const fittings=(detail:Pick<Facade,'blocks'|'sheets'>)=>{
+          for(const [u0,u1,v0,v1,h0,h1,tint] of detail.blocks ?? []) {
             outwardBox(u0,u1,v0,v1,h0,h1,as(rgb(tint),ART_PART.trim));
           }
-          for(const [[a,b,c,d],tint] of fitted.sheets ?? []) {
+          for(const [[a,b,c,d],tint] of detail.sheets ?? []) {
             quadP(...a,...b,...c,...d,as(rgb(tint),ART_PART.trim));
           }
         };
-        if(!fitted.fixedPlatform)fittings();
+        if(fitted.lowerRoof)fittings(fitted.lowerRoof);
+        // Keep both storeys when distant trim leaves the draw.
+        const first=pos.length/3;
+        if(!fitted.fixedPlatform)fittings(fitted);
         for (const [end,sign,lo,hi,bot,top,tint,offset] of fitted.panels) {
           panel(end,sign,lo,hi,bot,top,tint===null ? glass : as(rgb(tint),ART_PART.trim),offset);
         }
@@ -693,7 +697,7 @@ export class Buildings {
         }
         const recess=arcade && flat ? {heading:a,left:arcade.left,right:arcade.right,depth:arcade.depth} : undefined;
         spans?.set(b,{first:firstVertex,end:pos.length/3,base,...(recess ? {recess} : {})});
-        if(fitted.fixedPlatform)fittings();
+        if(fitted.fixedPlatform)fittings(fitted);
         nearPaint?.(first);
         this.clear.push(...clearBoxes(b,village,2.5));
         continue;

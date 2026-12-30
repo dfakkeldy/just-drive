@@ -8,6 +8,7 @@ import { harbourKiosks, kioskFronts } from './hawkesbury-kiosks';
 import { waterBuildings, waterFronts, type WaterObstacle } from './hawkesbury-station';
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
 import { splitFronts } from './hawkesbury-splits';
+import { grantsPorches } from './hawkesbury-porches';
 import { courtPairs } from './hawkesbury-duplex';
 import type { YardProp } from './yard-props-rules';
 import { hillFronts } from './hawkesbury-hillfronts';
@@ -82,15 +83,16 @@ export class TradeBuildings {
   /** Prune generated fence runs only after placement. The original
    * spacing, ornaments, bin days and colour choices then stay intact. */
   openLawns(items:YardProp[]){
-    const owners=this.hill.unfenced;
+    const owners=new Set([...this.hill.unfenced,...this.grants.unfenced]);
     if(!owners.size)return items;
     const keep=items.filter(p=>!owners.has(p.owner) || (p.kind!=='railFence' && p.kind!=='picketFence'));
     // A prop ID is the index in the live list on this land.
     return keep.map((p,id)=>p.id===id?p:{...p,id,scatterSeed:p.scatterSeed??p.id});
   }
+  private grants:ReturnType<typeof grantsPorches>={steps:[],cover:[],unfenced:new Set()};
   private pairs:ReturnType<typeof courtPairs>={steps:[],cover:[]};
   stepObstacles(village:readonly [number,number],gone:ReadonlySet<number>):Solid[]{
-    return [...this.hill.steps,...this.pairs.steps].filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth})=>
+    return [...this.hill.steps,...this.pairs.steps,...this.grants.steps].filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth})=>
       ({x:east-village[0],z:village[1]-north,heading,half,halfWidth}));
   }
   // The grocery has its own solid already. Give the adjacent shops
@@ -111,7 +113,7 @@ export class TradeBuildings {
   provincialSteps(list:readonly Building[]) {
     return this.shaft && this.provincialWalls(list).length ? this.shaft.steps : [];
   }
-  get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.hill.cover,...this.pairs.cover,...this.lofts]; }
+  get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.hill.cover,...this.pairs.cover,...this.grants.cover,...this.lofts]; }
   get detached() {
     return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b).concat([...this.huts.keys()]);
   }
@@ -137,6 +139,7 @@ export class TradeBuildings {
     this.roads=survey.length ? roads : [];
     this.hill={steps:[],cover:[],unfenced:new Set()};
     this.pairs={steps:[],cover:[]};
+    this.grants={steps:[],cover:[],unfenced:new Set()};
     if(!roads.length || !survey.length)return list;
     let id=0;
     const walls=survey.concat(list);
@@ -202,6 +205,7 @@ export class TradeBuildings {
       ...classroomFronts(list,this.campus,fronts,low,exag));
     this.hill=hillFronts(list,fronts,low,exag,this.roads);
     this.pairs=courtPairs(list,fronts,low,exag,this.roads);
+    this.grants=grantsPorches(list,fronts,low,exag,this.roads);
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {
