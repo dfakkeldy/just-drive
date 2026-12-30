@@ -42,6 +42,8 @@ export function pavementTone(name:string,east:number):number|undefined {
     case 'Davis Drive':
     case 'Grant Street':
     case 'Charles MacLean Road': return .168;
+    case 'Crandall Drive':
+    case 'Grants Crt':
     case 'Nova Crt':
     case 'MacSween Street':
     case 'Pitt Street':

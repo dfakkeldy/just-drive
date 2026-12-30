@@ -463,6 +463,12 @@
       "roads": [
         "Davis Drive"
       ]
+    },
+    "grants-crt": {
+      "label": "Grants Crt",
+      "roads": [
+        "Grants Crt"
+      ]
     }
   },
   "overrides": {
@@ -2168,7 +2174,14 @@
       "wall": "#8eacc4",
       "roof": "#6a7278",
       "trim": "#f4f6f8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "entrance": "none",
+      "chimney": true,
+      "windowColumns": 3
     },
     "1422": {
       "group": "crandall-drive",
@@ -2180,7 +2193,18 @@
       "wall": "#c9d7e4",
       "roof": "#8a9298",
       "trim": "#f4f6f8",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "roofShape": "gable",
+      "storeys": 2,
+      "eave": 5.49,
+      "ridge": 7.17,
+      "shutters": true,
+      "entrance": "none",
+      "windowColumns": 4
     },
     "1427": {
       "group": "crandall-drive",
@@ -2192,7 +2216,14 @@
       "wall": "#c4a46c",
       "roof": "#3a322c",
       "trim": "#3e342e",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "chimney": false,
+      "entrance": "small steps",
+      "windowColumns": 3
     },
     "1432": {
       "group": "crandall-drive",
@@ -2207,7 +2238,23 @@
       "door": "#a6a6a1",
       "roofMaterial": "shingle",
       "kind": "house",
-      "entrance": "none"
+      "entrance": "none",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "roofShape": "hip",
+      "chimney": true,
+      "shutters": true,
+      "windowColumns": 4,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "width": 3.1,
+        "offset": 6.72,
+        "door": "#e6e6e0"
+      }
     },
     "1138": {
       "group": "reynolds-street",
@@ -3941,7 +3988,14 @@
       ],
       "wall": "#b2c2cc",
       "roof": "#72787e",
-      "trim": "#f2f1ec"
+      "trim": "#f2f1ec",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "roofShape": "hip",
+      "entrance": "none",
+      "windowColumns": 4
     },
     "27": {
       "group": "old-victoria-road",
@@ -29474,6 +29528,658 @@
       },
       "door": "#f5f2ee",
       "storeys": 2
+    },
+    "1426": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628022.68,
+        5053022.95
+      ],
+      "wall": "#c3c3b4",
+      "roof": "#535452",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "storeys": 2,
+      "eave": 4.78,
+      "ridge": 6.6
+    },
+    "1425": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628009.49,
+        5053032.49
+      ],
+      "wall": "#d4d4cf",
+      "roof": "#666865",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "storeys": 2,
+      "eave": 4.46,
+      "ridge": 6.41,
+      "door": "#ecebe3"
+    },
+    "1424": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        627991.15,
+        5053040.73
+      ],
+      "wall": "#c5c0a9",
+      "roof": "#6b6964",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "eave": 3.75,
+      "ridge": 5.45,
+      "door": "#efece0"
+    },
+    "1417": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        627957.15,
+        5053138.9
+      ],
+      "wall": "#e8e6dd",
+      "roof": "#867766",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 3.12,
+      "ridge": 5.01
+    },
+    "1416": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        627975.91,
+        5053166.75
+      ],
+      "wall": "#d6d4ca",
+      "roof": "#747470",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 3.74,
+      "ridge": 5.86
+    },
+    "1412": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        627994.9,
+        5053177.25
+      ],
+      "wall": "#e8e8e1",
+      "roof": "#918170",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 4.05,
+      "ridge": 6.17,
+      "door": "#f3f2ec",
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "width": 3.1,
+        "offset": -5.21,
+        "door": "#444342"
+      }
+    },
+    "1411": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628006.05,
+        5053192.35
+      ],
+      "wall": "#d3c4a8",
+      "roof": "#8d7760",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 5,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 3.52,
+      "ridge": 5.51
+    },
+    "1410": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628025.42,
+        5053199.96
+      ],
+      "wall": "#53565c",
+      "roof": "#484b52",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 5.16,
+      "ridge": 7.04,
+      "storeys": 2,
+      "door": "#ece5d4",
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "width": 3.1,
+        "offset": 4.52,
+        "door": "#e6e6e0"
+      }
+    },
+    "1430": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628078.62,
+        5053034.87
+      ],
+      "wall": "#e3e5e1",
+      "roof": "#686960",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 5.43,
+      "ridge": 7.82,
+      "storeys": 2,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "width": 3.1,
+        "offset": -4.62,
+        "door": "#e6e6e0"
+      }
+    },
+    "1428": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628066.87,
+        5053048.8
+      ],
+      "wall": "#704d3d",
+      "roof": "#79736b",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "door": "#654532"
+    },
+    "1429": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628049.24,
+        5053057.61
+      ],
+      "wall": "#e6e4dc",
+      "roof": "#8a8175",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "eave": 3.9,
+      "ridge": 5.88,
+      "door": "#e4e8e7"
+    },
+    "1423": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628029.35,
+        5053068.51
+      ],
+      "wall": "#535958",
+      "roof": "#414443",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 2,
+      "eave": 4.41,
+      "ridge": 6.24,
+      "door": "#8c674d"
+    },
+    "1420": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628012.47,
+        5053081.92
+      ],
+      "wall": "#d8dcd7",
+      "roof": "#77786d",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 2,
+      "eave": 4.31,
+      "ridge": 6.47,
+      "door": "#f4f0e9"
+    },
+    "1419": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628001.03,
+        5053098.99
+      ],
+      "wall": "#d4d7d2",
+      "roof": "#6f706d",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "door": "#e2d8c8"
+    },
+    "1414": {
+      "group": "crandall-drive",
+      "road": "Crandall Drive",
+      "at": [
+        628006.21,
+        5053126.71
+      ],
+      "wall": "#b4ad9c",
+      "roof": "#777a74",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 5,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "eave": 3.27,
+      "ridge": 5.14
+    },
+    "1413": {
+      "group": "grants-crt",
+      "road": "Grants Crt",
+      "at": [
+        628027.48,
+        5053139.6
+      ],
+      "wall": "#455c7e",
+      "roof": "#565c62",
+      "trim": "#f1efe8",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "eave": 4.38,
+      "ridge": 6.03,
+      "door": "#dde5e1",
+      "attachedGarage": {
+        "end": true,
+        "side": -1,
+        "doors": 1,
+        "width": 3.1,
+        "offset": -2.16,
+        "door": "#e6e6e0"
+      }
+    },
+    "1406": {
+      "group": "grants-crt",
+      "road": "Grants Crt",
+      "at": [
+        628064.28,
+        5053163.85
+      ],
+      "wall": "#e2e2df",
+      "roof": "#595e64",
+      "trim": "#f1efe8",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 5.52,
+      "ridge": 7.25,
+      "storeys": 2,
+      "door": "#eee9da",
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 2,
+        "width": 5.31,
+        "offset": 4.03,
+        "door": "#e6e6e0"
+      }
+    },
+    "1400": {
+      "group": "grants-crt",
+      "road": "Grants Crt",
+      "at": [
+        628080.26,
+        5053143.72
+      ],
+      "wall": "#e7e7dd",
+      "roof": "#505050",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": true,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 5.69,
+      "ridge": 7.64,
+      "storeys": 2,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "width": 5.31,
+        "offset": 3.91,
+        "door": "#e6e6e0"
+      }
+    },
+    "1399": {
+      "group": "grants-crt",
+      "road": "Grants Crt",
+      "at": [
+        628096.46,
+        5053123.09
+      ],
+      "wall": "#e8e9e3",
+      "roof": "#666861",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "door": "#343630",
+      "eave": 3.01,
+      "ridge": 4.85
+    },
+    "1404": {
+      "group": "grants-crt",
+      "road": "Grants Crt",
+      "at": [
+        628084.89,
+        5053096.98
+      ],
+      "wall": "#c7b08b",
+      "roof": "#7d746d",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "door": "#533520",
+      "eave": 3.1,
+      "ridge": 5.12
+    },
+    "1403": {
+      "group": "grants-crt",
+      "road": "Grants Crt",
+      "at": [
+        628055.1,
+        5053092.32
+      ],
+      "wall": "#e2e5e0",
+      "roof": "#636765",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "eave": 5.46,
+      "ridge": 7.06,
+      "storeys": 2
+    },
+    "1415": {
+      "group": "grants-crt",
+      "road": "Grants Crt",
+      "at": [
+        628038.32,
+        5053109.42
+      ],
+      "wall": "#854836",
+      "roof": "#696966",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 5,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "eave": 5.65,
+      "ridge": 7.16,
+      "storeys": 2,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "width": 5.31,
+        "offset": 5.0,
+        "door": "#e6e6e0"
+      }
     }
   }
 }

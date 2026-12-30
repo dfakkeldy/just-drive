@@ -16,7 +16,7 @@ type Style = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 interface Position { x: number; y: number; heading: number }
 interface Mailbox extends Position { style: Style; tilt: number; group: number | null; parcelBox: boolean }
 interface Community extends Position { modules: number }
-interface Pole extends Position { extension?: number; road: number; n: number; transformer: boolean; light: boolean }
+interface Pole extends Position { wireHeading?: number; extension?: number; road: number; n: number; transformer: boolean; light: boolean }
 interface ServiceDrop { building: number; road: number; n: number; x: number; y: number; height: number;
   ground: number | null; groundX: number; groundY: number }
 interface PropsData { mailboxes: Mailbox[]; communityBoxes: Community[]; poles: Pole[]; serviceDrops: ServiceDrop[] }
@@ -84,10 +84,11 @@ function parse(data: unknown): PropsData {
     }),
     poles: list(d.poles).map((r) => {
       const pole = { ...position(r), road: number(r.road), n: number(r.n), transformer: boolean(r.transformer), light: boolean(r.light) };
-      if (r.extension === undefined) return pole;
+      const head = r.wireHeading === undefined ? pole : { ...pole, wireHeading: number(r.wireHeading) };
+      if (r.extension === undefined) return head;
       const extension = number(r.extension);
       if (extension < 0) throw new Error('Invalid pole extension');
-      return { ...pole, extension };
+      return { ...head, extension };
     }),
     serviceDrops: list(d.serviceDrops ?? []).map((r) => ({ building: number(r.building), road: number(r.road), n: number(r.n),
       x: number(r.x), y: number(r.y), height: number(r.height), ground: r.ground === null ? null : number(r.ground),
@@ -267,7 +268,8 @@ export class Props {
       }
     }
     for (const [a,b] of crossings) {
-      const reverse=Math.cos(rad(this.poles[b].heading-this.poles[a].heading))<0;
+      const pa=this.data.poles[a], pb=this.data.poles[b];
+      const reverse=Math.cos(rad((pb.wireHeading??pb.heading)-(pa.wireHeading??pa.heading)))<0;
       this.cell(this.poles[a]).wires.push({a,b,reverse,levels:'',vertices:[]});
     }
     // References survive quiet-site filtering: a removed pole cannot reassign a drop to another pole.
@@ -707,6 +709,12 @@ export class Props {
         !this.templates.has('transformer') ? new THREE.CylinderGeometry(.5, .5, 1, 12) : undefined);
       this.part(parts, 'transformer', 0x686f6c, .33, 7.69+rise, 0, .46, .055, .46);
     }
+    // Some crossarms turn along the bend while the light still
+    // points across the verge. Turn the pins with their conductors.
+    if (p.wireHeading !== undefined) {
+      const turn = new THREE.Matrix4().makeRotationY(rad(p.heading - p.wireHeading));
+      for (const part of parts) if (part.key !== 'pole') part.matrix.premultiply(turn);
+    }
     if (p.light) {
       this.part(parts, 'lamp', 0x797d77, 0, 7.9+rise, .75, .07, .07, 1.5);
       this.part(parts, 'lamp', 0xc6bd97, 0, 7.82+rise, 1.5, .25, .13, .40);
@@ -793,8 +801,9 @@ export class Props {
     if (!c.group) return;
     let changed = c.low !== this.terrain.low;
     c.low = this.terrain.low;
-    const offset = (p: WorldPosition, cross: number) => {
-      const h = rad(p.heading);
+    const offset = (index: number, cross: number) => {
+      const p = this.poles[index];
+      const h = rad(this.data.poles[index].wireHeading ?? p.heading);
       return [p.x - Math.cos(h) * cross, p.z - Math.sin(h) * cross];
     };
     for (const w of c.wires) {
@@ -820,7 +829,7 @@ export class Props {
       const riseB=w.b===undefined ? 0 : this.data.poles[w.b].extension??0;
       const wires = drop ? [[.38, 6.71, drop.height]] : [[-.85, 8.92, 8.92], [0, 8.92, 8.92], [.85, 8.92, 8.92], [.38, 6.71, 6.71]];
       for (const [cross, ah, bh] of wires) {
-        const [ax, az] = offset(a, cross), [bx, bz] = drop ? [b.x, b.z] : offset(b, w.reverse && ah===8.92 ? -cross : cross);
+        const [ax, az] = offset(w.a, cross), [bx, bz] = drop ? [b.x, b.z] : offset(w.b!, w.reverse && ah===8.92 ? -cross : cross);
         const point = (t: number) => [ax + (bx - ax) * t,
           ya + ah + riseA + (yb + bh + riseB - ya - ah - riseA) * t - 4 * t * (1 - t) * Math.min(drop ? .65 : 1.25, length * .018),
           az + (bz - az) * t];
