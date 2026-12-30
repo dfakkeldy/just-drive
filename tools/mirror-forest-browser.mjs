@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // Matched runtime before/after: only the mirror canopy LOD expression changes.
 // Run through tools/yard-shots.sh. GPU timers are opt-in for the reserved Mac window only.
+import {farLand} from './frame-budget-far.mjs';
 import {cdp,cdpFetch,exitCheck} from './cdp.mjs';
 import {writeFileSync} from 'node:fs';
 const [outDir,first]=process.argv.slice(2),base=new URL(first).origin,port=process.env.CDP_PORT;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const far=farLand()==='after';
 let failed=false;
 const check=(ok,name)=>{console.log(`${ok?'ok':'FAIL'} ${name}`);if(!ok)failed=true;};
 async function open(query, dpr = 1) {
@@ -27,6 +29,23 @@ async function open(query, dpr = 1) {
   // Startup deadline only: allow other threads to use this Mac's GPU. No timing threshold is relaxed.
   for (let i = 0; i < 400; i++) { await sleep(300); if (String(await read('document.title') ?? '').startsWith('settled')) { settled = true; break; } }
   check(settled, `settled: ${query}`);
+  // Like the frame budget, compare the full far scene in both passes.
+  // Hidden land and turbines are tested again five times a second.
+  // Those probes can fall in different frames, even with a fixed camera.
+  if(far){
+    const deadline=Date.now()+60000;
+    while(!await read('!!(window.mmm && mmm.farVisibility && mmm.farLand && mmm.tall && mmm.farTurbines)')){
+      if(Date.now()>=deadline)throw Error('Far views did not finish loading');
+      await sleep(200);
+    }
+    check(await read(`(()=>{
+      const v=mmm.farVisibility;
+      if(!v.records.length)return false;
+      v.update=()=>{};
+      for(const r of v.records)r.mesh.visible=true;
+      return true;
+    })()`),'draw every far visibility mesh for both samples');
+  }
   await sleep(800);
   check(!errors.length, `no script or shader console errors: ${errors.join(' ').slice(0, 300)}`);
   check(await read('mmm.renderer.info.programs.every(p => !p.diagnostics || p.diagnostics.runnable)'), 'all WebGL programs compile');
@@ -54,6 +73,8 @@ for(const [name,query] of [
    }
    return changed>0;
   })()`),'mirror materials selected for '+variant);
+  if(far)check(await p.read('mmm.farVisibility.records.length>0 && mmm.farVisibility.records.every(r=>r.mesh.visible)'),
+    'all far meshes visible before '+variant);
   // Warm both programs equally. These GPU samples do not measure cold startup.
   await p.read('new Promise(resolve=>{let n=0;const tick=()=>{if(++n>=30)resolve(true);else requestAnimationFrame(tick);};requestAnimationFrame(tick);})');
   const stats=await p.read(`new Promise(resolve=>{
@@ -87,6 +108,8 @@ for(const [name,query] of [
   // Only 'before' needs the swap; a material built during 'after' already carries the branch shader.
   if(variant==='before')check(stats?.unswapped===0,'no mirror material appeared mid-sample without the before shader: '+stats?.unswapped);
   if(process.env.MMM_MIRROR_TIMING==='1')check(stats?.gpuMs?.length>=18,'native GPU timer samples available and not disjoint');
+  if(far)check(await p.read('mmm.farVisibility.records.length>0 && mmm.farVisibility.records.every(r=>r.mesh.visible)'),
+    'all far meshes visible after '+variant);
   results.push({name,variant,...stats});
   await p.shot(name+'-'+variant);
  }

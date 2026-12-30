@@ -1,3 +1,6 @@
+import { weatherTerrainFragment } from '../web/src/weather-surfaces.ts';
+import { weatherSettings } from '../web/src/weather.ts';
+import { summerCanopy, summerFoliage } from '../web/src/hawkesbury-summer.ts';
 import { provincialShaft } from '../web/src/hawkesbury-provincial.ts';
 import { fitLaneways } from '../web/src/hawkesbury-laneways.ts';
 import { marketCorner, marketWalk } from '../web/src/hawkesbury-market.ts';
@@ -290,7 +293,41 @@ for (const flags of [0, 1, 3, 4, 5, 18, 66, 130]) {
   const untouched = new Uint8Array([128, 60, flags, 0]);
   assert.equal(drawnRoadBytes(untouched)[2], flags);
 }
-for (const source of [TERRAIN_FRAG, pavedGroundShader(TERRAIN_FRAG)]) {
+const startup=readFileSync('web/src/main.ts','utf8');
+const foliage=startup.indexOf('const autumn =');
+const canopy=startup.indexOf('summerLeaves: autumn && summerLeaves');
+for(const pin of ["crownTest.lobed = params.get('crowns')","treeLook.leafy = params.get('leaves')"]){
+  const chosen=startup.indexOf(pin);
+  assert.ok(chosen>=0 && chosen<foliage && foliage<canopy,'apply tree selections before the first tile');
+}
+assert.ok(startup.includes('!!hawkesburySite && summerFoliage(monthNumber, weather.season)'));
+for(const [query,expected] of [['',true],['&season=off',false],['&season=winter',false]]){
+  const params=new URLSearchParams('playerDate=2026-07-15&playerTime=12:00'+query);
+  const weather=weatherSettings(params,{modern:true});
+  assert.equal(summerFoliage(+weather.date.slice(5,7),weather.season),expected,'July '+weather.season);
+}
+for(const month of [5,6,9,10])assert.equal(summerFoliage(month,'date'),month===6 || month===9);
+const green=summerCanopy(TERRAIN_FRAG);
+assert.notEqual(green,TERRAIN_FRAG);
+assert.equal(summerCanopy(TERRAIN_FRAG),green);
+for(const active of [true,false])for(const wet of [true,false]){
+  const uniforms=wet?{rainWet:{value:.2}}:{};
+  const mat={fragmentShader:TERRAIN_FRAG};
+  Terrain.prototype.applyWeather.call({summerLeaves:active,uniforms},mat);
+  assert.equal(mat.fragmentShader,weatherTerrainFragment(active ? green : TERRAIN_FRAG,false,wet));
+  assert.equal(pavedGroundShader(mat.fragmentShader).includes('vec3(0.0380, 0.0671, 0.0495)'),active);
+}
+assert.throws(()=>summerCanopy(TERRAIN_FRAG.replace('vec3 FAR_RED =','vec3 noRed =')));
+assert.throws(()=>summerCanopy(TERRAIN_FRAG+'\nvec3 brown = vec3(0.0);'));
+const golden=source=>source.split('\n').filter(line=>line.includes('vec3 FAR_RED =') || line.includes('vec3 FAR_YELLOW ='));
+assert.equal(golden(green).length,2);
+for(const line of golden(green)){
+  const [,r,g,b]=line.match(/ = vec3\(([.0-9]+), ([.0-9]+), ([.0-9]+)\)/).map(Number);
+  assert.ok(g>r && g>b,'the far hardwoods stay green in summer');
+}
+const original=TERRAIN_FRAG.split('\n');
+assert.equal(green.split('\n').filter((line,i)=>line!==original[i]).length,6);
+for (const source of [TERRAIN_FRAG, pavedGroundShader(TERRAIN_FRAG), green, pavedGroundShader(green)]) {
   const mat = { fragmentShader: source };
   field.applyGround(mat);
   assert.match(mat.fragmentShader, /bool curb = rkind == 14\.0 \|\| rkind == 15\.0;/);

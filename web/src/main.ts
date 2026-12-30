@@ -173,6 +173,7 @@ import { chooseYardLights, nightPalette } from './night-rules';
 import { Night, NightShading, nightSkyMaterial } from './night';
 import { HarbourLights } from './harbour-lights';
 import { Terrain, placeBoxes, type Manifest } from './terrain';
+import { summerFoliage } from './hawkesbury-summer';
 import { createTitle } from './title';
 import { mountPauseModeSwitch, mountPlacesAreaSwitch, mountReportModeSwitch, mountSettingsModeSwitch, mountTitleModeSwitch } from './mode-switch';
 import { cameraById, shouldShowCameraBack } from './highway-cameras';
@@ -259,6 +260,7 @@ const touchDevice = matchMedia('(pointer: coarse)').matches || params.get('touch
 const quality = startTouchQuality(touchDevice, params.get('q'));
 const LOW = quality.low;
 // A test of a richer look (?leaves=1): leaf clumps on the trees.
+crownTest.lobed = params.get('crowns') === '1';   // a test: lobed far crowns, off by default
 treeLook.leafy = params.get('leaves') === '1';
 treeLook.oneSample = FINISH.oneSample;
 treeLook.art = ART !== null;
@@ -900,9 +902,16 @@ const driveInSpecs = driveInEnabled(AREA.id, ERA.modern, params) ? driveInSitesF
 const driveInSites = driveInSpecs.map(spec => new DriveInSite(spec, manifest.village));
 const driveInSite: DriveInSite | null = driveInSites[0] ?? null;
 for (const s of driveInSites) clear.push(...s.clear);
+// Share the Highway 19 foliage wherever the same daylight, non-winter look
+// is in use. Keep bare branches, night lighting and the other art styles.
+const fullTrees = params.get('trees') !== 'far';
+const autumn = ERA.modern && !ART && !calendarWinter && !nightLook && !lightStudy.active &&
+  !treeLook.leafy && !crownTest.lobed && fullTrees;
+const summerLeaves = !!hawkesburySite && summerFoliage(monthNumber, weather.season);
 // Known before the first tile. Phones: fine tiles and single trees reach less far, and past 600 m, land outside the view is
 // read later, in the background (terrain.ts lazyRange). Desktop: sun shadows, unless ?shadows=0 or a night (it has no sun).
 const terrain = new Terrain(manifest, base, shared, EXAG, SEA_LEVEL, clear, { ground: groundRead, night: nightShading, cartRoads: ERA.cartRoads,
+  summerLeaves: autumn && summerLeaves,
   ...(LOW ? { split: AREA.quarry ? 1 : 1.15, low: true, lazyRange: 600 } : {}), shadows: !LOW && params.get('shadows') !== '0' && !nightLook });
 const crossingArrival = ERA.modern && !mailMode && !tourConfig && !droneVehicle ? readCrossingHandoff(AREA.id, params) : null;
 if (crossingArrival && !params.has('at') && params.has('driveAt')) {
@@ -985,7 +994,6 @@ terrain.streams = streamsRead && wantBrooks
   ? await streamsRead.take().then((d: StreamFile) => new Streams(d, manifest.village)).catch((e: unknown) => { console.warn('streams', e); return null; })
   : null;
 if (buildings) scene.add(buildings.mesh);
-crownTest.lobed = params.get('crowns') === '1';   // a test: lobed far crowns, off by default
 // Lane lines and turn arrows on streets whose real width is in the land.
 const roadPaint = RoadPaint.forArea(roadData.roads, AREA.id, manifest.village, LOW, ERA.modern ? 'today' : '1884',
   townStreets?.surfaces, townStreets?.replacedApproaches);
@@ -1040,12 +1048,6 @@ const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite
   ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!canalLockSite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n) || !!futureInterchange?.excludesTree(e, n)
     || !!townStreets?.streetFinish?.excludesTree(e, n)
   : undefined;
-// Share the Highway 19 foliage wherever the same daylight, non-winter look
-// is in use. Keep bare branches, night lighting and the other art styles.
-const fullTrees = params.get('trees') !== 'far';
-const autumn = ERA.modern && !ART && !calendarWinter && !nightLook && !lightStudy.active &&
-  !treeLook.leafy && !crownTest.lobed && fullTrees;
-const summerLeaves = !!townStreets && monthNumber >= 6 && monthNumber <= 9;
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, fullTrees, treeExcludes, calendarWinter,
   autumn ? autumnTrees(LOW, sunColor, skyColor, summerLeaves, !!villageSite) : undefined,
   townStreets?.addTrees, townStreets?.planting ?? villageSite?.planting) : null;

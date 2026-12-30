@@ -4,6 +4,7 @@ import type { NightShading } from './night';
 import type {HistoryBridgeApproaches} from './eras/history-approaches';
 import type {EraRoadRestore} from './eras/era-road-restore';
 import type { EarlyRead } from './boot-tasks';
+import { summerCanopy } from './hawkesbury-summer';
 import { CART_TERRAIN_FRAG, CART_WATER_MASK_FRAG } from './eras/cart-shaders';
 import * as THREE from 'three';
 import {STUNT_TERRAIN_FRAG} from './stunt-ground-style';
@@ -379,6 +380,7 @@ export function drawnRoadBytes(road: Uint8Array | Uint8ClampedArray, bridgePaint
 
 /** The settings main.ts knows before the first tile is built. Each one left out keeps its field's default. */
 export interface TerrainOptions {
+  summerLeaves?: boolean;
   night?: NightShading | null; cartRoads?: boolean; split?: number; low?: boolean; lazyRange?: number; shadows?: boolean;
   /** The ground class file, already being read with the other boot reads (main.ts). Without it, readGroundCover fetches it. */
   ground?: EarlyRead<ArrayBuffer> | null;
@@ -460,7 +462,9 @@ export class Terrain {
   }
   readonly uniforms: Record<string, THREE.IUniform>;
 
+  private readonly summerLeaves: boolean;
   private applyWeather(material: THREE.ShaderMaterial): void {
+    if(this.summerLeaves)material.fragmentShader=summerCanopy(material.fragmentShader);
     if (!this.cartRoads && (this.uniforms.winterCover || this.uniforms.rainWet)) {
       material.fragmentShader = weatherTerrainFragment(material.fragmentShader, !!this.uniforms.winterCover, !!this.uniforms.rainWet);
     }
@@ -799,6 +803,7 @@ export class Terrain {
       coverRect: { value: new THREE.Vector4(c.xmin - vx, vy - c.ymax, 1 / (c.xmax - c.xmin), 1 / (c.ymax - c.ymin)) },
     };
     // Game code sets these fields only through TerrainOptions. The node checks (plain .mjs) still write them on a terrain they made.
+    this.summerLeaves = !!options.summerLeaves && !options.cartRoads;
     this.night = options.night ?? this.night; this.cartRoads = options.cartRoads ?? this.cartRoads; this.split = options.split ?? this.split;
     this.low = options.low ?? this.low; this.lazyRange = options.lazyRange ?? this.lazyRange; this.shadows = options.shadows ?? this.shadows;
     this.groundEarly = options.ground ?? null;
