@@ -1,3 +1,4 @@
+import { BoxGeometry } from 'three';
 import { parkApartments } from './hawkesbury-apartments';
 import type { Kit } from './port-hawkesbury';
 import type { waterfrontHouses } from './hawkesbury-waterfront-data';
@@ -5,6 +6,17 @@ import { v } from './site-kit';
 
 const white = 0xe9e7dd, cream = 0xd6d3c7, slate = 0x414549, blue = 0x516a83;
 const sash = 0xf2f1ea, pane = 0x384f59, stoneGrey = 0x857f76;
+// Two stacked boxes share a hidden pair of faces. Keep every outer
+// triangle in its original position, including the bottom on slopes.
+function joinedBox(k: Kit, width:number, height:number, depth:number,
+    x:number, y:number, z:number, colour:number, seam:'top'|'bottom') {
+  const g=new BoxGeometry(width,height,depth);
+  const normal=seam==='top'?1:-1;
+  g.setIndex(Array.from(g.index!.array).filter(i=>g.attributes.normal.getY(i)!==normal));
+  g.clearGroups();
+  k.add(g,colour,null,k.matrix(x,y,z,{}));
+}
+
 export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHouses>, exag: number, sea: number) {
   if (!Number.isFinite(exag + sea)) return;
   const panel = (x: number, bottom: number, z: number, w: number, h: number, colour: number) =>
@@ -46,8 +58,8 @@ export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHous
     const [body, wing, porch] = house.rects;
     const wall = (r: number[], h: number, colour: number) => {
       const [a,b,c,d] = r;
-      k.box(b-a, .12-base,d-c,(a+b)/2,(base+.12)/2,(c+d)/2,0x817e76);
-      k.box(b-a,h-.12,d-c,(a+b)/2,(h+.12)/2,(c+d)/2,colour);
+      joinedBox(k,b-a,.12-base,d-c,(a+b)/2,(base+.12)/2,(c+d)/2,0x817e76,'top');
+      joinedBox(k,b-a,h-.12,d-c,(a+b)/2,(h+.12)/2,(c+d)/2,colour,'bottom');
     };
     if (house.style==='chiavari') {
       // A recessed, stepped entrance between a double garage and a window bay.
@@ -177,7 +189,9 @@ export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHous
           k.box(.2,2.98,.2,side*3.41,1.69,z-.13,sash);
           k.box(.17,2.98,.17,side*1.08,1.69,z-.13,sash);
           k.box(2.19,.095,.12,side*2.25,1.1,z-.11,sash);
-          if(!k.low)for(let j=0;j<9;j++)k.box(.047,.83,.057,side*(1.32+j*.228),.65,z-.11,sash);
+          // Each spindle ends inside the handrail above it.
+          if(!k.low)for(let j=0;j<9;j++)
+            joinedBox(k,.047,.83,.057,side*(1.32+j*.228),.65,z-.11,sash,'top');
         }
         for(let j=0;j<3;j++){
           const step=.16-j*.118;
