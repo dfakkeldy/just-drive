@@ -76,13 +76,21 @@ function rod(body: Batch, a: THREE.Vector3, b: THREE.Vector3, sides: number, rad
 
 function lantern(body: Batch, glass: Batch, height: number, colour: number | null, sides: number) {
   const rim = height - 0.16;
-  body.add(new THREE.CylinderGeometry(0.05, 0.07, 5.15, sides).translate(0, 2.575, 0), BLACK);
+  // Keep the crown above the shorter waterfront shafts.
+  const short=colour===null && height<5.7;
+  const stem=short ? height-.55 : 5.15;
+  body.add(new THREE.CylinderGeometry(0.05, 0.07, stem, sides).translate(0, stem/2, 0), BLACK);
+  if(short){
+    body.add(new THREE.CylinderGeometry(.174,.232,.173,sides).translate(0,.062,0),BLACK);
+    body.add(new THREE.CylinderGeometry(.079,.133,.423,sides).translate(0,.346,0),BLACK);
+    body.add(new THREE.CylinderGeometry(.116,.112,.064,sides).translate(0,.554,0),BLACK);
+  }
   body.add(new THREE.CylinderGeometry(0.045, 0.25, 0.16, sides).translate(0, rim + 0.08, 0), BLACK);
   glass.add(new THREE.CylinderGeometry(0.18, 0.18, 0.04, sides).translate(0, rim - 0.02, 0), LENS);
   const thin = sides === 4 ? 3 : 4;
   for (let i = 0; i < 4; i++) {
     const x = Math.cos(i * Math.PI / 2), z = Math.sin(i * Math.PI / 2);
-    rod(body, new V(0.04 * x, 5.14, 0.04 * z), new V(0.175 * x, rim - 0.03, 0.175 * z), thin);
+    rod(body, new V(0.04 * x, stem-.01, 0.04 * z), new V(0.175 * x, rim - 0.03, 0.175 * z), thin);
   }
   if (colour === null) return;
   for (const y of [3.3, 4.65]) rod(body, new V(0, y, 0), new V(0.65, y, 0), thin);

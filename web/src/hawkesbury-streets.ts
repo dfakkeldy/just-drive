@@ -1,3 +1,4 @@
+import { lookouts } from './hawkesbury-boardwalk';
 import { kioskFixtures } from './hawkesbury-kiosks';
 import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
 import { apronPanels } from './hawkesbury-concrete';
@@ -223,6 +224,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for(const entry of harbour)active.splice(active.indexOf(entry),1);
     harbour.length=0;
   }
+  const viewpoints=harbour.length===2 ? lookouts(roads,buildings,village,surfaces,walls,low) : null;
   const waye=wayeCourt(roads,village);
   if(waye){
     active.push(waye.entry);
@@ -353,7 +355,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     // The standard section extends three metres each way. Keep the curb, walk and
     // lights at their actual distance from the edge as the road widens.
-    if(waterStreet.includes(street))harbourEdge(street,point,end,origin,surfaces,lots,lamps);
+    if(viewpoints && waterStreet.includes(street))
+      harbourEdge(street,point,end,origin,surfaces,lots,lamps,viewpoints.has(street));
     function at(s: number, offset: number): Point {
       if (!profile) return point(s, offset);
       const [l, r] = edgesAt(profile, s);

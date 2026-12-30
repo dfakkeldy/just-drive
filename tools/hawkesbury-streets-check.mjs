@@ -2765,6 +2765,64 @@ if (existsSync(land + '/roads.json')) {
         assert.ok(reverse.walkCanopy.test(e,n));
       }
       assert.ok(!normal.walkCanopy.test(627615,5052374),'leave the rail bank alone');
+      for(const night of [false,true]){
+        const lamp=normal.lamps[0];
+        const [run]=StreetLanterns.clusters([lamp],village,{heightAt:()=>0},night,low);
+        const centre=run.lamps[0];
+        run.update(centre);
+        const p=run.group.children[0].geometry.attributes.position;
+        let high=-Infinity,foot=0,head=0;
+        for(let i=0;i<p.count;i++){
+          const y=p.getY(i),r=Math.hypot(p.getX(i)-centre.x,p.getZ(i)-centre.z);
+          high=Math.max(high,y);
+          if(y<.18)foot=Math.max(foot,r);
+          if(y>lamp.height-.61 && y<lamp.height-.31)head++;
+        }
+        assert.ok(Math.abs(high-lamp.height)<.001 && foot>.22 && head>=12,
+          'short lantern shaft and brackets below the cap');
+        run.dispose();
+      }
+      const platforms=normal.surfaces.filter(p=>p.street==='Water Street outlooks');
+      assert.deepEqual(platforms,kit.surfaces.filter(p=>p.street==='Water Street outlooks'));
+      const seats=normal.walls.filter(b=>b.half===.437 && b.halfWidth===.601);
+      assert.equal(seats.length,6);
+      for(const station of [227.4,41.46]){
+        const pieces=platforms.filter(p=>p.station===station);
+        assert.ok(pieces.length>100 && pieces.length<250);
+        const [e,n]=pieces[0].levelAt;
+        const x=e-village[0],z=village[1]-n;
+        assert.ok(pieces.every(p=>p.levelAt[0]===e && p.levelAt[1]===n));
+        const layer=new RoadPaint([],'blank',village,low,'today',pieces);
+        assert.equal(layer.group.children.length,1);
+        const mesh=layer.group.children[0];
+        for(const factor of [1,1.5,3]){
+          let probes=0;
+          layer.update({drawnOver:()=>String(factor),meshHeightAt:(a,b)=>{
+            probes++;
+            return factor*(1.51+.42*(a-x)-.155*(b-z));
+          }},new THREE.Vector3(x,0,z));
+          assert.ok(mesh.visible);
+          assert.equal(probes,1,'one ground sample for each rigid lookout');
+          const pos=mesh.geometry.attributes.position;
+          const expected=pieces.flatMap(p=>p.heights);
+          assert.equal(pos.count,expected.length);
+          for(let i=0;i<pos.count;i++)
+            assert.ok(Math.abs(pos.getY(i)-expected[i]-factor*1.51-.028)<1e-5,'keep chairs level');
+        }
+        layer.dispose();
+        const obstruction={...line,id:90121,name:'New road',halfWidth:1.6,pts:[[e-3,n],[e+3,n]]};
+        const which=(view,m)=>view.surfaces.some(p=>p.street==='Water Street' && p.lift===.091 &&
+          (m===227.4 ? p.station>224.55 && p.station<231.12 : p.station>39.4 && p.station<44.31));
+        const other=station===227.4 ? 41.46 : 227.4;
+        const changed=build([...both,obstruction]);
+        assert.ok(!which(normal,station) && which(changed,station) && !which(changed,other));
+        const [u,v]=yardPoint({e,n,az:station===227.4?135.42:133.84},0,2.5);
+        const shed={x:u,y:v,width:1,length:1,axisDeg:0};
+        const blocked=townStreets(both,village,low,origin,[shed]);
+        assert.ok(which(blocked,station) && !which(blocked,other),'uncut edge beside a missing platform');
+        assert.ok(!changed.surfaces.some(p=>p.street==='Water Street outlooks'&&p.station===station));
+        assert.equal(changed.walls.filter(b=>b.half===.437 && b.halfWidth===.601).length,3);
+      }
       const path=normal.surfaces.filter(p=>p.lift===.032);
       for(const {points} of path)for(const [e,n] of points){
         const a=origin[0]+4*Math.floor((e-origin[0])/4),b=origin[1]+4*Math.floor((n-origin[1])/4);
@@ -3979,6 +4037,8 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.26 && span<=.421 && Math.max(...shape.heights)<=.81,'two roadside hydrants');
         } else if (shape.street==='Charles MacLean entrance') {
           assert.ok(span>.021 && span<2.04 && Math.max(...shape.heights)<=1.82,'lanterns and wood bin');
+        } else if (shape.street==='Water Street outlooks') {
+          assert.ok(shape.levelAt && span>.059 && span<5.6 && Math.max(...shape.heights)<2.9);
         } else if (shape.street==='Water Street tables') {
           assert.ok(span>.087 && span<1.88 && Math.max(...shape.heights)<.76);
         } else if (shape.street==='Wilson Drive fixtures') {

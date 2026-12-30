@@ -13,6 +13,8 @@ export type PaintShape = {
   /** Offsets at the individual ground samples of a standing face and its cap. */
   heights?: readonly number[];
   fencePost?: true;
+  /** Sample this point once for all vertices of a rigid platform and its furniture. */
+  levelAt?: Point;
   /** Each end of a retaining wall follows the road at its foot. The cap
    * must also clear the bank at both edges as Hill height changes. */
   foot?: readonly { road: Point; face: Point; back: Point; top: number }[];
