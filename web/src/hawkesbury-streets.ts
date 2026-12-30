@@ -11,7 +11,7 @@ import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
 import { lookouts } from './hawkesbury-boardwalk';
 import { kioskFixtures } from './hawkesbury-kiosks';
-import { crandall, crandallHeads, fitsCrandall, grants } from './hawkesbury-crandall';
+import { bendGardens, crandall, crandallHeads, fitsCrandall, grants } from './hawkesbury-crandall';
 import { courtGardens, fitsNova, nova } from './hawkesbury-nova';
 import { fitsStraitview, hillGardens, straitview } from './hawkesbury-straitview';
 import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
@@ -830,6 +830,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       band(18.02,18.58,-8.03,-4.16,'white',0,(s,x)=>point(s-.3*(x+4.16),x));
     }
     if(street===crandall) {
+      bendGardens(garden,village);
       band(12.19,12.63,-5.89,-1.5,'white',.007,point);
       band(314.56,315.01,-1.79,3.11,'white',.007,(m,x)=>point(m+.15*x,x));
       signs.push({road:street.name,at:point(11.68,-7.85),side:1,exact:true,kind:'stop',bearing:140.4,

@@ -3238,8 +3238,21 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     assert.ok(!grow(lanes,faces.concat(wing)).some(same));
     assert.ok(!grow(lanes.concat(cut)).some(same));
   }
+  const {bendGardens}=await import('../web/src/hawkesbury-crandall.ts');
+  const besideBend=[];
+  bendGardens(besideBend,village);
+  const positionsOnBend=new Set(besideBend.map(t=>[t.x,t.z].join(',')));
+  const bendTree=t=>positionsOnBend.has([t.x,t.z].join(','));
+  assert.equal(positionsOnBend.size,150);
+  assert.equal(besideBend.length,positionsOnBend.size);
+  for(const t of besideBend){
+    assert.ok(t.yard && [0,1,4].includes(t.kind) && t.height>0 && t.radius>0);
+    const pos=[t.x+village[0],village[1]-t.z];
+    for(const d of drives)assert.ok(!inCemetery(pos,[...d.ring,d.ring[0]]));
+  }
   function gardens(area){
     const all=area.planting.slice(area.hedges.length);
+    assert.deepEqual(all.filter(bendTree),besideBend);
     const roots=all.filter(bank);
     assert.deepEqual(all.filter(hill),hillside);
     assert.deepEqual(all.filter(courtTree),novaPlants);
@@ -3247,7 +3260,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     assert.equal(new Set(roots.map(p=>[p.x,p.z].join(','))).size,positions.size);
     const woods=all.filter(p=>banks.has([p.x,p.z].join(',')));
     assert.equal(woods.length,421);
-    return all.filter(p=>!courtTree(p) && !hill(p) && !bank(p) && !banks.has([p.x,p.z].join(',')));
+    return all.filter(p=>!bendTree(p) && !courtTree(p) && !hill(p) && !bank(p) && !banks.has([p.x,p.z].join(',')));
   }
   for(const low of [true,false]){
     const fitted=townStreets(roads,village,low,load('manifest').origin,faces,
@@ -3256,6 +3269,8 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     const visible=fitted.planting.filter(bank);
     assert.deepEqual(fitted.planting.filter(hill),hillside);
     assert.deepEqual(fitted.planting.filter(courtTree),novaPlants);
+    assert.deepEqual(fitted.planting.filter(bendTree),besideBend);
+    for(const p of besideBend)assert.ok(!fitted.streetFinish.excludesTree(p.x+village[0],village[1]-p.z));
     for(const p of novaPlants)assert.ok(!fitted.streetFinish.excludesTree(p.x+village[0],village[1]-p.z));
     for(const p of hillside)assert.ok(!fitted.streetFinish.excludesTree(p.x+village[0],village[1]-p.z));
     assert.equal(visible.length,422,'keep the banks outside buildings and drives');
@@ -5340,8 +5355,25 @@ if (existsSync(land + '/roads.json')) {
       assert.deepEqual(back.map(r=>[...r.pts].reverse()),copy.map(r=>r.pts));
       assert.deepEqual(signed(opposite),face);
       assert.deepEqual(opposite.driveways,extra.driveways);
+      const {bendGardens}=await import('../web/src/hawkesbury-crandall.ts');
+      const planned=[];
+      bendGardens(planned,village);
+      const pegs=new Set(planned.map(t=>[t.x,t.z].join(',')));
+      const alongBend=k=>k.planting.filter(p=>pegs.has([p.x,p.z].join(',')));
+      assert.deepEqual(alongBend(extra),planned);
+      assert.deepEqual(alongBend(opposite),planned);
+      const tree=planned.find(p=>p.height>6 && p.kind===1);
+      const x=tree.x+village[0],y=village[1]-tree.z;
+      const wing={id:7099,x,y,length:6,width:4,axisDeg:27};
+      const cut={...local[0],id:9998,name:'New road',pts:[[x-3,y],[x+3,y]]};
+      for(const blocked of [shape(local,[wing]),shape(local.concat(cut))]){
+        const left=alongBend(blocked);
+        assert.ok(left.length>0 && left.every(p=>p.x!==tree.x || p.z!==tree.z));
+      }
       for(const lane of local){
-        assert.equal(signed(shape(local.filter(r=>r!==lane))).length,0);
+        const incomplete=shape(local.filter(r=>r!==lane));
+        assert.equal(signed(incomplete).length,0);
+        assert.equal(alongBend(incomplete).length,0);
         const altered=change=>local.map(r=>r===lane?{...r,...change}:r);
         for(const bad of [{kind:4},{halfWidth:3.11},{washboard:true},{tags:{railway:'rail'}},
             {openRange:[1,4]},{tourRoute:false},{turnLanes:[]},{bridge:true}]){
