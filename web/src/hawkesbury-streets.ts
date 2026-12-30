@@ -221,7 +221,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const field = new StreetField(village);
   if (roads.some(r => r.name === 'Reynolds Street' && r.pts.length > 1 &&
     dist(r.pts[0], [628400.01, 5052358.34]) < 1 && dist(r.pts.at(-1)!, [628604.91, 5052792.14]) < 1)) {
-    eastEntrance(lots, surfaces, lamps);
+    eastEntrance(lots, surfaces, lamps, walls, village, low);
   }
   plazaApproach(buildings,lots);
   const widths = new Map<number, number>();

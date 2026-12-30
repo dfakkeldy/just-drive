@@ -670,6 +670,17 @@ function checkPair(low,pair,walks,surveyed,place){
     assert.equal(jambs.length,frames);
     for(const {g} of jambs)edge(vertices(g));
    }
+   const service=onWall(544,180);
+   for(const x of [-8.79,3.99]){
+    const bay=service.filter(({g,p})=>clear(g) && atDepth(p,.31) &&
+      p.every(([u,y])=>Math.abs(u-x)<.61 && y>=1 && y<2.13));
+    assert.equal(bay.length,2,'a pair of windows facing Reynolds');
+    assert.ok(service.some(({p})=>atDepth(p,.5) && close(p[0][0],x-1.25) &&
+      close(p[2][1],byId(544).ridge+.16)), 'white cap over the service window');
+   }
+   const nameplate=service.filter(({g,p})=>clear(g) && atDepth(p,.51) &&
+     p.every(([x,y])=>x>-5.5 && x<.3 && y>4 && y<4.8));
+   assert.equal(nameplate.length,34,'the restaurant name runs between both windows');
    const piers=diner.filter(({p})=>p.length===6&&p[0][1]<0.2&&close(p[1][2],0.46)&&p[2][1]>5);
    assert.equal(piers.length,6,'blade and corner pier with two returns each');
    for(const {g} of piers)edge(vertices(g));

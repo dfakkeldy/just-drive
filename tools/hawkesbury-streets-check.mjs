@@ -4556,6 +4556,42 @@ function checkFeeder(data,village,low,moves,quiet,buried,town) {
   }
 }
 
+function checkReynoldsExit(kit,props,village) {
+  // A pole on the Reynolds verge used to block the restaurant exit.
+  const restaurant = props.poleSites[props.data.poles.findIndex(p=>p.road===242 && p.n===4)];
+  assert.ok(restaurant && Math.hypot(restaurant.x+village[0]-628537.88,
+    village[1]-restaurant.z-5052634.56)<.4, 'Reynolds pole belongs on the lawn south of the exit');
+  const local=([e,n])=>[(e-628539)*.906308-(n-5052654)*.422618,
+    -(e-628539)*.422618-(n-5052654)*.906308];
+  const beds=kit.hedges.filter(p=>{
+    const [x,z]=local([p.x+village[0],village[1]-p.z]);
+    return x>5.5 && x<9 && z>18 && z<44;
+  });
+  assert.equal(beds.length,42);
+  assert.ok(beds.every(p=>p.height<1),'low shrubs keep the pickup windows in view');
+  const paint=kit.surfaces.filter(s=>s.street==='Reynolds Street' && s.baseEnd===50);
+  const heads=paint.filter(p=>p.points.length===3 && !p.levelAt).map(p=>p.points.map(local));
+  assert.equal(heads.length,4);
+  for (const [[x],[tip,z]] of heads) {
+    assert.ok(z < -12 ? tip>x : Math.abs(z)<3 && tip<x, 'separate the entrance and exit arrows');
+  }
+  const tank=kit.surfaces.find(p=>p.street==='Reynolds island' && p.levelAt && p.heights?.some(h=>h>7));
+  assert.ok(tank);
+  const pad=kit.surfaces.find(p=>p.levelAt===tank.levelAt && p.heights?.every(h=>h===.09));
+  assert.ok(pad && pad.points.length===4);
+  for (const corner of pad.points) {
+    const lot=kit.lots.findLast(p=>inCemetery(corner,[...p.ring,p.ring[0]]));
+    assert.equal(lot?.surface,2,'the entire pad stands on the gravel island');
+  }
+  const [x,z]=local(tank.levelAt);
+  assert.ok(Math.abs(x-24.65)<.1 && Math.abs(z+6.1)<.1);
+  for (const [across,material] of [[0,1],[-6.1,2],[-15.5,1]]) {
+    const at=[628539+x*.906308-across*.422618,5052654-x*.422618-across*.906308];
+    const last=kit.lots.findLast(p=>inCemetery(at,[...p.ring,p.ring[0]]));
+    assert.equal(last?.surface,material,'asphalt on either side of the gravel island');
+  }
+}
+
 function checkSupports(kit, load, village, terrain, low, roads) {
   const data = load('props'), original = data.poles;
   const cemeteries = load('cemeteries').cemeteries;
@@ -4637,6 +4673,7 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   cornerSign.dispose();
   const wires = [...props.cells.values()].flatMap(c=>c.wires);
   const visible = props.poleSites;
+  checkReynoldsExit(kit,props,village);
   // A pole can clear the surveyed curb and still land in the side street.
   const transformer = visible[props.data.poles.findIndex(p=>p.road===160 && p.n===13)];
   assert.ok(transformer);
@@ -4931,8 +4968,11 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
     return;
   }
   if(roads.length===1 && roads[0].name==='Paint Street')return;
-  if(roads.length===5 && roads.every(r=>r.name===null && r.kind===4)){
-    // Both ends of these bends used to keep the dirt tracks.
+  if(roads.length===6 && roads.every(r=>r.name===null && r.kind===4)){
+    // Pave the full track, including the transition into the shopping centre.
+    assert.ok(clearance(629753.7,5052703.5)>.7,'asphalt across the join into the parking aisle');
+    assert.ok(clearance(629755.05,5052703.66)>.7,'left tyre at the end of the lane');
+    assert.ok(clearance(629727.13,5052674.37)>2.2,'shopping lane between the two fronts');
     assert.ok(clearance(628242.57,5053046.01)>.49,'bend behind the provincial building');
     assert.ok(clearance(629268.78,5053523.51)>.87,'west end of the school road');
     assert.ok(clearance(629228.72,5052276.72)>.68,'south end behind the workshops');
@@ -5862,14 +5902,14 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
   await checkResidential(kit,data,load,village,low,origin);
   await checkHenry(kit,data,load,village,low,origin);
   await checkSydneyApproach(kit,data,load,village,low,origin);
-  const accessIds=[386,758,356,676,281];
+  const accessIds=[386,758,356,676,281,716];
   const access=data.roads.filter(r=>accessIds.includes(r.id));
-  assert.ok(access.length===5 && access.every(r=>r.kind===4 && r.halfWidth===1.5));
+  assert.ok(access.length===6 && access.every(r=>r.kind===4 && r.halfWidth===1.5));
   const original=JSON.stringify(access);
   const drawn=access.slice();
   kit.applyToRoads(drawn);
   assert.equal(JSON.stringify(access),original,'keep original access traces for the land pass');
-  const planned=new Map([[386,3.22],[758,2.14],[356,3.42],[676,2.91],[281,3.1]]);
+  const planned=new Map([[386,3.22],[758,2.14],[356,3.42],[676,2.91],[281,3.1],[716,3.65]]);
   for(const r of drawn){
     const before=access.find(p=>p.id===r.id);
     assert.equal(r.halfWidth,planned.get(r.id));
@@ -5896,16 +5936,25 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
     assert.ok(workshop.pts.every(([x,y])=>Math.hypot(x-e,y-n)>19));
   }
   const complete=fit(data.roads);
-  assert.equal(complete.pieces.size,5);
+  assert.equal(complete.pieces.size,6);
   assert.equal(complete.lamps.length,5);
-  assert.equal(complete.signs.length,2);
-  assert.deepEqual(complete.signs.map(q=>q.unnamedRoad).sort(),[281,356]);
-  assert.equal(complete.paint.length,59);
-  assert.equal(new Set(complete.paint.map(p=>p.street)).size,3,'a separate paint group for each lane');
+  assert.equal(complete.signs.length,3);
+  assert.deepEqual(complete.signs.map(q=>q.unnamedRoad).sort(),[281,356,716]);
+  assert.equal(complete.paint.length,60);
+  const plazaStop=complete.signs.find(q=>q.unnamedRoad===716);
+  assert.ok(plazaStop.exact && plazaStop.bearing>229 && plazaStop.bearing<232);
+  const [e,n]=plazaStop.at;
+  const approach=kit.streetFinish.surface(e-village[0],village[1]-n);
+  assert.ok(!approach || approach.dist>approach.half+.4,'stop post off the shopping lane');
+  const bar=complete.paint.filter(p=>p.street==='Access road 716');
+  assert.equal(bar.length,1);
+  assert.ok(bar[0].points.every(([x,y])=>(x-629697.61)*.639-(y-5052652.64)*.77<-.5),
+    'stop line on the outbound half only');
+  assert.equal(new Set(complete.paint.map(p=>p.street)).size,4,'a separate paint group for each lane');
   const nonRail=fit(data.roads.map(r=>({...r,railway:'no'})));
-  assert.equal(nonRail.pieces.size,5);
+  assert.equal(nonRail.pieces.size,6);
   const flipped=fit(data.roads.map(r=>({...r,pts:[...r.pts].reverse()})));
-  assert.equal(flipped.pieces.size,5);
+  assert.equal(flipped.pieces.size,6);
   for(const r of drawn)assert.deepEqual([...flipped.pieces.get(r.id).pts].reverse(),r.pts);
   for(const key of ['paint','signs','lamps','lots'])assert.deepEqual(flipped[key],complete[key]);
   for(const item of access){
@@ -5922,7 +5971,7 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
     }
     assert.ok(!fit(data.roads.concat([{...item,name:'other'}])).pieces.has(item.id));
   }
-  for(const [id,omit] of [[129,[386,758]],[130,[386,758]],[132,[386,758]],[261,[356,676]],[174,[281]]]){
+  for(const [id,omit] of [[129,[386,758]],[130,[386,758]],[132,[386,758]],[261,[356,676]],[174,[281]],[124,[716]]]){
     const source=data.roads.find(p=>p.id===id);
     for(const altered of [data.roads.filter(p=>p.id!==id),data.roads.concat([{...source,id:9009,bridge:true}]),
         ...[{correction:'width:access'},{openRange:[0,12]},{railway:true},{tags:{railway:'rail'}}].map(patch=>
@@ -8005,6 +8054,7 @@ if (existsSync(land + '/roads.json')) {
     }
     assert.equal(kit.surfaces.filter(q=>q.street==='Fire station mast').length,28);
     assert.ok(kit.walls.some(w=>Math.hypot(w.x+village[0]-627927.4,village[1]-w.z-5052803.28)<.01));
+    assert.equal(kit.surfaces.filter(q=>q.street==='Reynolds island').length,low?33:45);
     assert.equal(kit.surfaces.filter(q=>q.street==='Hemlock Drive fixtures').length,low?78:102);
     assert.equal(kit.surfaces.filter(q=>q.street==='Pinecrest Drive fixtures').length,low?8:28);
     const barrierSides=kit.surfaces.filter(q=>q.street==='Paint Street' && q.station===284 && q.heights?.includes(-.36));
@@ -8039,6 +8089,13 @@ if (existsSync(land + '/roads.json')) {
         } else if (shape.street === 'Paint Street' && shape.station===284) {
           assert.ok([.21,.33,.35,.54,2.95,3.66,3.94].some(v=>Math.abs(v-span)<1e-5));
           assert.ok([.78,3.56,5.77,5.82].includes(Math.max(...shape.heights)));
+        } else if (shape.street==='Reynolds island') {
+          assert.ok(shape.levelAt);
+          const [bottom, ,top]=shape.heights;
+          assert.deepEqual(shape.heights,[bottom,bottom,top,top]);
+          if (top===.09) assert.ok(bottom===-.25 && [2.68,2.36].some(w=>Math.abs(span-w)<.001));
+          else if (top===1.03) assert.ok(bottom===.09 && Math.abs(span-.108)<.001);
+          else assert.ok(bottom===.09 && top===7.37 && Math.abs(span-1.26*Math.sin(Math.PI/(low?8:14)))<.001);
         } else if (shape.street==='Fire station mast') {
           assert.ok(span>.12 && span<3.7 && Math.max(...shape.heights)<=10.37);
         } else if (shape.street==='Civic Centre') {

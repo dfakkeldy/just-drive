@@ -52,3 +52,40 @@ export function townName(k:Kit) {
     row('REEVES STREET',6.31,5.19,.55);
   });
 }
+
+
+// White letters between the two service windows. Cut each join flush
+// so the shading of one stroke cannot flicker over the next.
+export function restaurantName(k: Kit) {
+  const ink = 0xfffdf4;
+  k.withSnow('none', () => {
+    for (const [i, letter] of Array.from("MCDONALD'S").entries()) {
+      const x = -5.39 + i * .57;
+      const pt = (u: number, h: number) => v(x + u * .055, 4.11 + h * .059, .51);
+      function bar(a: number, b: number, c: number, d: number) {
+        k.facet([pt(a,c), pt(b,c), pt(b,d), pt(a,d)], ink);
+      }
+      if (letter === "'") { bar(1, 3, 7.5, 11); continue; }
+      if (letter === 'M' || letter === 'N') {
+        bar(0, 1.75, 0, 11); bar(6.25, 8, 0, 11);
+        if (letter === 'M') {
+          k.facet([pt(1.75,7.6), pt(4,3), pt(4,6.4), pt(1.75,11)], ink);
+          k.facet([pt(4,3), pt(6.25,7.6), pt(6.25,11), pt(4,6.4)], ink);
+        } else k.facet([pt(1.75,7), pt(6.25,0), pt(6.25,4), pt(1.75,11)], ink);
+      } else if (letter === 'A') {
+        bar(0, 1.75, 0, 9); bar(6.25, 8, 0, 9);
+        bar(.65, 7.35, 9, 11); bar(1.75, 6.25, 4, 6);
+      } else {
+        const end = letter === 'D' ? 6.8 : 8;
+        bar(0, end, 0, 2);
+        if (letter !== 'L') bar(0, end, 9, 11);
+        if (letter === 'S') {
+          bar(0, 1.75, 6.5, 9); bar(0, 8, 4.5, 6.5); bar(6.25, 8, 2, 4.5);
+        } else {
+          bar(0, 1.75, 2, letter === 'L' ? 11 : 9);
+          if (letter === 'D' || letter === 'O') bar(6.25, 8, 2, 9);
+        }
+      }
+    }
+  });
+}
