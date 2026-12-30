@@ -1,3 +1,6 @@
+import type { Road } from './roads';
+import type { Building } from './buildings';
+import { openSite } from './hawkesbury-court-roads';
 import type { Lamp } from './street-lanterns';
 import type { LotPaint } from './paved';
 import type { Site } from './terrain';
@@ -12,15 +15,23 @@ const boundary: Point[] = [
   [628248.1, 5053316.5], [628229.5, 5053294.1], [628226.7, 5053282.1],
   [628228.1, 5053263.1], [628271.4, 5053248.9],
 ];
-const lights: Point[] = [
-  [628242, 5053256.4], [628270.4, 5053248.1], [628302, 5053244.8],
-  [628309.8, 5053263.6], [628316.9, 5053290], [628237, 5053307.4],
+// The six narrow canopy peaks at the diamond are light standards.
+// Use the side of the fence away from the access track. A pole on
+// the old infield corner used to block the truck in both directions.
+const lights: [east:number,north:number,height:number][] = [
+  [628254.18,5053254.11,15.8],[628283.6,5053247.61,16.37],[628307.21,5053261.27,16.04],
+  [628314.23,5053290.23,15.54],[628279.32,5053329.24,15.64],[628233.82,5053304.28,15.17],
 ];
 
-export function pineRidgeField(village: readonly [number, number], lamps: Lamp[], lots: LotPaint[]): Site {
-  for (const [east, north] of lights) {
+export function pineRidgeField(village: readonly [number, number], lamps: Lamp[], lots: LotPaint[],
+    roads:readonly Road[],buildings:readonly Building[],clear:(e:number,n:number)=>void): Site {
+  const paths=roads.slice();
+  for(const r of roads)if(r.tourRoute)paths.push({...r,...r.tourRoute});
+  for (const [east, north, height] of lights) {
+    if(!openSite(paths,buildings,east,north,0,.31,.31))continue;
     const road = Math.atan2(628275 - east, 5053288 - north) * 180 / Math.PI;
-    lamps.push({ kind: 'field', east, north, height: 18, road });
+    lamps.push({kind:'diamond',east,north,height,road});
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)clear(east+i,north+j);
   }
   // The entrance fans out into a gravel parking area beside the small building.
   lots.push({ surface: 2, ring: [

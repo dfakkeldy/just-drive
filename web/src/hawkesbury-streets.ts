@@ -431,7 +431,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       // The overhead line ends at the upper subdivision. On the last
       // section, ground cabinets and stand-alone streetlights take over.
       buriedServices.add(pieces[2].id);
-      sites.push(pineRidgeField(village, lamps, lots));
+      sites.push(pineRidgeField(village, lamps, lots, roads, buildings, clearTree));
       field.ridgeStone=!!pine;
       if(pine)clearTree(628165,5053295);
       for (let x = 628158; x <= 628320; x += 2) for (let y = 5053244; y <= 5053326; y += 2) lawnAt(x, y, true);

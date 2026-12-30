@@ -5376,6 +5376,69 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   const signs=kit.signs.filter(s=>ids.some((_,i)=>s.road===list[i].name));
   const post=signs.find(s=>s.road==='Artie Reynolds Road' && s.kind==='regulatory');
   assert.deepEqual([post.text,post.colour],['NO\nEXIT','yellow']);
+  const track=data.roads.find(r=>r.id===610);
+  assert.ok(track && track.kind===4);
+  const diamonds=scene=>scene.lamps.filter(p=>p.kind==='diamond');
+  const fresh=diamonds(kit);
+  assert.equal(fresh.length,6);
+  const rows=[[254.18,254.11],[283.6,247.61],[307.21,261.27],[314.23,290.23],[279.32,329.24],[233.82,304.28]];
+  for(const [i,[e,n]] of rows.entries()){
+    const p=fresh[i];
+    assert.ok(gap([p.east,p.north],[628000+e,5053000+n])<.01);
+    for(let j=1;j<track.pts.length;j++){
+      const [x,y]=track.pts[j-1],[u,v]=track.pts[j],a=u-x,b=v-y;
+      const k=Math.max(0,Math.min(1,((p.east-x)*a+(p.north-y)*b)/(a*a+b*b)));
+      assert.ok(Math.hypot(p.east-x-a*k,p.north-y-b*k)>track.halfWidth+1.34,'truck clears floodlight');
+    }
+    // A terrain return at a pole is not another spruce.
+    const x=p.east-origin[0],z=origin[1]-p.north;
+    const a=Math.floor(x/256),b=Math.floor(z/256);
+    const hit=new DataView(new ArrayBuffer(8));
+    hit.setUint16(0,(x-a*256)*256,true);
+    hit.setUint16(2,(z-b*256)*256,true);
+    hit.setUint32(4,0x1f0c213e,true);
+    const tile=kit.addTrees(a+'_'+b,hit);
+    for(let j=0;j<tile.byteLength;j+=8){
+      assert.ok(Math.hypot(x-a*256-tile.getUint16(j,true)/256,
+        z-b*256-tile.getUint16(j+2,true)/256)>1.31);
+    }
+  }
+  for(const night of [true,false]){
+    const sets=StreetLanterns.clusters(fresh,village,{heightAt:()=>11},night,low);
+    for(const set of sets){
+      set.update(set.lamps[0]);
+      assert.ok(set.group.visible && set.group.children.length===(night ? 2 : 1));
+      for(const [i,pole]of set.lamps.entries()){
+        assert.equal(pole.y,11);
+        assert.ok(pole.postHeight>15 && pole.postHeight<17);
+        const heights=()=>set.batches.map(batch=>{
+          let h=-Infinity;
+          for(let j=batch.ranges[i];j<batch.ranges[i+1];j++)h=Math.max(h,batch.position.getY(j));
+          return h-11;
+        });
+        const tops=heights();
+        for(const h of tops)assert.ok(Math.abs(h-pole.postHeight)<.38);
+        set.tip(i,{dx:1,dz:0,angle:1.42});
+        assert.ok(heights().every(h=>h<4));
+        set.tip(i);
+        assert.deepEqual(heights(),tops);
+      }
+      set.dispose();
+    }
+  }
+  if(low){
+    const lane=[[628260,5053247.6],[628313,5053247.6]];
+    const off=[[628260,5053225],[628313,5053225]];
+    for(const [pts,tour] of [[lane,off],[off,lane]]){
+      const road={...track,id:-45,pts,tourRoute:{pts:tour}};
+      const moved=townStreets(list.concat(road),village,low,origin);
+      assert.equal(diamonds(moved).length,5);
+      assert.ok(!diamonds(moved).some(l=>l.east===fresh[1].east));
+    }
+    const wall={x:fresh[1].east,y:fresh[1].north,length:4,width:3,axisDeg:70,id:5893};
+    const cover=townStreets(list,village,low,origin,[wall]);
+    assert.equal(diamonds(cover).length,5);
+  }
   const trailParts=scene=>scene.lots.filter(p=>p.surface===2 && !p.driveway && p.ring.length===4 &&
     p.ring.every(([e,n])=>e>628095 && e<628141 && n>5053326 && n<5053342)).map(p=>p.ring);
   const trail=trailParts(kit);
