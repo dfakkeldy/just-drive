@@ -1,3 +1,4 @@
+import { Trees } from '../web/src/trees.ts';
 import { Vehicle as RecoveryVehicle } from '../web/src/vehicle.ts';
 import { roadStarts, placeAtStart } from '../web/src/start-here.ts';
 import { Paved } from '../web/src/paved.ts';
@@ -877,6 +878,68 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const court=[584,585,586,587,588,589,590,591,592,596,597,598,3089]
     .map(i=>faces.find(b=>b.id===i));
   assert.ok(court.every(b=>b?.kind==='house' && !b.shape));
+  // The precise root uses its own two-metre cell. A survey point
+  // next to it must still be suppressed across a cell or tile edge.
+  {
+    const base={manifest:{origin:[0,0],village:[0,0]},surfaceAt:()=>({level:8}),
+      low:true,groundClassAt:()=>0,clear:[],heightAt:()=>3};
+    const plant={x:12.031,z:20.2,yard:true,seed:31,kind:1,radius:2.6,height:6,colour:0x766046};
+    const fine=(mask,trees,returns=[],terrain=base)=>{
+      const layer=new Trees(['0_0','1_0'],'',terrain,false,undefined,false,undefined,undefined,trees);
+      const points=new DataView(new ArrayBuffer(8*returns.length));
+      for(const [i,x] of returns.entries()){
+        points.setUint16(i*8,Math.round(x*256),true);
+        points.setUint16(i*8+2,Math.round(20.2*256),true);
+        points.setUint8(i*8+4,30);points.setUint8(i*8+5,26);
+        points.setUint8(i*8+6,1);points.setUint8(i*8+7,123);
+      }
+      layer.pavedMasks.set('0_0',mask);
+      layer.plant('0_0',points);
+      const tile=layer.tiles.get('0_0'),count=tile.meshes.reduce((n,m)=>n+m.count,0);
+      for(const mesh of tile.meshes)mesh.dispose();
+      for(const g of layer.shapes)g.dispose();
+      for(const m of [layer.material,layer.nearMaterial,layer.farMaterial])m.dispose();
+      return count;
+    };
+    const mask=new Uint8Array(128*128),cell=10*128+6;
+    assert.equal(fine(null,[plant],[11.95,14.12]),2,'one trunk beside the return in the adjacent cell');
+    assert.equal(fine(null,[{...plant,x:256.03}],[255.95,253.84]),1,'a return just across the tile seam');
+    mask[cell-1]=1;
+    assert.equal(fine(mask,[plant]),1,'allow neighbouring pavement');
+    mask[cell]=2;
+    assert.equal(fine(mask,[plant]),0,'no plant on gravel');
+    mask.fill(1);
+    assert.equal(fine(mask,[plant]),0,'no plant on a paved pad');
+    assert.equal(fine(null,[plant],[],{...base,groundClassAt:()=>6}),0);
+    assert.equal(fine(null,[plant],[],{...base,sidewalks:{vegetationAt:()=>true}}),0);
+    assert.equal(fine(mask,[{...plant,kind:4,yard:undefined}]),1,'keep existing hedge placement');
+  }
+  const ryans=dataForGardens();
+  function dataForGardens(){
+    const roadsHere=roads.filter(r=>r.name==='Ryans Road');
+    const area=townStreets(roadsHere,village,false,load('manifest').origin,faces);
+    assert.equal(area.planting.length-area.hedges.length,10);
+    assert.equal(kit.planting.length-kit.hedges.length,10);
+    const trees=area.planting.slice(area.hedges.length);
+    for(const {x,z} of trees){
+      const pos=[x+village[0],village[1]-z];
+      for(const {ring} of drives)assert.ok(!inCemetery(pos,[...ring,ring[0]]),'driveway free of garden trees');
+      const edge=kit.streetFinish.surface(x,z);
+      assert.ok(!edge || edge.dist>edge.half+.8);
+    }
+    const pine=trees.find(p=>p.kind===0 && p.height>8);
+    assert.ok(pine);
+    const e=pine.x+village[0],n=village[1]-pine.z;
+    const cover={...faces[0],x:e,y:n,axisDeg:47,length:3,width:2};
+    const branch={...roadsHere[0],name:'Added road',id:999,pts:[[e-1,n],[e+1,n]]};
+    const visible=(lines,walls)=>townStreets(lines,village,false,load('manifest').origin,walls).planting
+      .some(p=>Math.hypot(p.x-pine.x,p.z-pine.z)<.1);
+    assert.ok(visible(roadsHere,faces));
+    assert.ok(!visible(roadsHere,[...faces,cover]));
+    assert.ok(!visible([...roadsHere,branch],faces));
+    return area;
+  }
+  assert.ok(ryans.planting.some(p=>p.colour===0x5b3035));
   const weathered=court.find(b=>b.id===598);
   for(const low of [true,false])for(const grade of [1,1.5,3]){
     const set=site.trades.fronts(faces,low,grade);

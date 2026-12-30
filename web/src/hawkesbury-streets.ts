@@ -1,3 +1,4 @@
+import { gardenTrees } from './hawkesbury-gardens';
 import { wayeCourt, wayeDetails } from './hawkesbury-waye';
 import { matchPieces, matchedStreet } from './hawkesbury-match';
 import { garageSill } from './hawkesbury-hillside';
@@ -139,6 +140,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   }
   const lots: LotPaint[] = [], sites: Site[] = [], surfaces: PaintShape[] = [], signs: ObservedRoadSign[] = [];
   const hedges: PlantedTree[] = [];
+  const garden: PlantedTree[] = [];
   const turningHeads: Site[] = [];
   const lamps: Lamp[] = [], trees: Planting[] = [], buriedServices = new Set<number>();
   const corner = sydneyCorner(source,village);
@@ -575,6 +577,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       post(m + 2, 3.69, 'crossing');
     }
     for (const [m, side] of street.banners ?? []) post(m, 4.25 * side, 'pennants');
+    for(const [m,offset,height,radius,kind,colour] of street.yardTrees ?? []){
+      const [e,n]=point(m,offset);
+      garden.push({x:e-village[0],z:village[1]-n,height,radius,kind,colour,yard:true,seed:Math.round(m*139)%256});
+    }
     for (const [m, offset, height, radius, spruce] of street.trees ?? []) {
       const [east, north] = point(m, offset);
       trees.push({ east, north, height, radius, spruce });
@@ -1174,7 +1180,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   };
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
-  return { barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
+  return { planting, barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),
     bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };

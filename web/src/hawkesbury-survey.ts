@@ -67,6 +67,7 @@ export type Street = {
   poleMargin?: number;
   yards?: Range[];
   woods?: [start: number, end: number, side: Side, setback: number, height: number][];
+  yardTrees?: [station:number, offset:number, height:number, radius:number, kind:0|1|4, colour:number][];
   trees?: [station: number, offset: number, height: number, radius: number, spruce?: boolean][];
   rails?: [from: number, to: number, side: Side, offset: number][];
   signs?: [station: number, travel: Side, kind: ObservedRoadSign['kind'], offset: number, text?: string, symbol?: ObservedRoadSign['symbol'], colour?: ObservedRoadSign['colour']][];

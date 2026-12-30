@@ -357,6 +357,8 @@ if (winterCover > 0.0) {
 
 /** Individually positioned trees on landscaped ground. Use the same tile, seasons and contact as the survey. */
 export interface PlantedTree {
+  /** A measured lawn tree. Retain the road, walk and paved cell checks. */
+  yard?: true;
   x: number; z: number; height: number; radius: number;
   kind: number; seed: number; colour: number;
 }
@@ -366,6 +368,7 @@ export class Trees {
   readonly group = new THREE.Group();
   private have = new Set<string>();
   private planting = new Map<string, PlantedTree[]>();
+  private readonly nearby = new Map<string,PlantedTree[]>();
   private tiles = new Map<string, TreeTile | 'loading'>();
   private decoded = new Map<string, DataView>();   // Keep late files until their fine ground is ready; never fetch twice.
   private retry = new Map<string, { at: number; tries: number }>();   // failed tiles and when to ask again
@@ -411,6 +414,18 @@ export class Trees {
       const key = `${i}_${j}`, row = this.planting.get(key) ?? [];
       row.push(tree);
       this.planting.set(key, row);
+      if(tree.yard){
+        // Catch another return from the same tree across a tile seam.
+        const x=village[0]+tree.x-origin[0], z=origin[1]-village[1]+tree.z;
+        for(let a=Math.floor((x-1.4)/TILE);a<=Math.floor((x+1.4)/TILE);a++){
+          for(let b=Math.floor((z-1.4)/TILE);b<=Math.floor((z+1.4)/TILE);b++){
+            if(a===i && b===j)continue;
+            const adjacent=a+'_'+b,neighbours=this.nearby.get(adjacent)??[];
+            neighbours.push(tree);
+            this.nearby.set(adjacent,neighbours);
+          }
+        }
+      }
     }
     this.material = autumn?.material ?? new THREE.MeshLambertMaterial({ vertexColors: true });
     this.material.onBeforeCompile = (shader) => {
@@ -687,6 +702,18 @@ export class Trees {
     // otherwise appear through facades when a newly measured building is added.
     const clear = this.terrain.clear.filter(([left, near, right, far]) =>
       right >= x0 && left <= x0 + TILE && far >= z0 && near <= z0 + TILE);
+    const plants=this.planting.get(key)?.filter(p=>{
+      if(!p.yard)return true;
+      const {x,z,radius}=p, ground=this.terrain.groundClassAt(x,z);
+      if(ground===6 || ground===8 || this.excludes?.(x+m.village[0],m.village[1]-z) ||
+          this.terrain.sidewalks?.vegetationAt(x,z,radius))return false;
+      // Apply the class at the surveyed trunk. Only unverified
+      // returns need the extra two metres beside paved ground.
+      return !pavedMask?.[Math.floor((z-z0)/2)*128+Math.floor((x-x0)/2)];
+    });
+    const nearby=this.nearby.get(key);
+    const roots=plants?.filter(p=>p.yard)??[];
+    if(nearby)roots.push(...nearby);
     const records: number[] = [];
     const grounded = new Map<number,number>();
     const audit={checked:0,rejected:0,grounded:0};
@@ -698,6 +725,7 @@ export class Trees {
       if (this.excludes?.(x + m.village[0], m.village[1] - z)) continue;
       if (this.terrain.sidewalks?.vegetationAt(x,z,Math.min(20,data.getUint8(o+5)*.1))) continue;
       if (pavedTreeCell(pavedMask,x-x0,z-z0)) continue;
+      if (roots.length && roots.some(p=>(p.x-x)**2+(p.z-z)**2<1.4**2)) continue;
       if (clear.some(([left, near, right, far]) => x >= left && x <= right && z >= near && z <= far)) continue;
       if(this.terrain.coast?.contains(x,z)){
         audit.checked++;
@@ -720,7 +748,7 @@ export class Trees {
       counts[this.autumn?.species(kind) ?? variantFor(kind, data.getUint8(o + 7), data.getUint8(o + 4) * 0.2)]++;
     }
     // The authored trees belong inside the same clearings that suppress stray roof and lawn returns.
-    const plants = this.planting.get(key);
+
     if (plants) for (const {kind, seed, height} of plants) {
       counts[this.autumn?.species(kind, true) ?? variantFor(kind, seed, height)]++;
     }
