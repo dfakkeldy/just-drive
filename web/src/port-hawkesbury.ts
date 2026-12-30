@@ -1,3 +1,4 @@
+import { drawPartsDisplay } from './hawkesbury-motorvan';
 import { drawFleet } from './hawkesbury-haulage';
 import { centreBlocks } from './hawkesbury-building-centre';
 import { buildingCentreFront, yardFixtures } from './hawkesbury-storefront';
@@ -763,6 +764,7 @@ export class PortHawkesbury implements HandBuiltPlace {
       granvilleFronts(west, walls, terrain.exag, terrain.seaLevel, mark);
     });
     const eastFaces = measureFronts(east, mark => paintFronts(east, walls, terrain.exag, terrain.seaLevel, mark));
+    if(site.partsDisplay)drawPartsDisplay(east,site.partsDisplay,terrain.exag,terrain.seaLevel);
     if(site.fleet)drawFleet(east,site.fleet,terrain.exag,terrain.seaLevel);
     if(site.stock)yardFixtures(west,site.stock,terrain.exag,terrain.seaLevel);
     granvilleHouses(west, site.waterfront.filter(h => h.style !== 'office'), terrain.exag, terrain.seaLevel);

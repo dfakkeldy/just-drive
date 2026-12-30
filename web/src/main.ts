@@ -951,6 +951,7 @@ if (townStreets && hawkesburySite) {
   hawkesburySite.bays = townStreets.bays;
   hawkesburySite.stock = townStreets.stock;
   hawkesburySite.fleet = townStreets.fleet;
+  hawkesburySite.partsDisplay = townStreets.partsDisplay;
   hawkesburySite.play = townStreets.play;
 }
 // Open designated pavement (NSTDB lots): on by default in an area whose bake lists it.
