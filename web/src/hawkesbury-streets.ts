@@ -205,7 +205,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const profiles = community ? [...streets, ...courts] : streets;
   for (const street of hasSydney ? [...profiles, sydney] : profiles) {
     const match=matchedStreet(street,roads);
-    if(match && street.name==='Ryans Road'){
+    if(match && (street.name==='Ryans Road' || street.name==='Bourinot Drive')){
       const [r]=match.pieces;
       if(r.kind!==2 || r.halfWidth!==3 || r.washboard || roads.filter(q=>q.id===r.id).length!==1)continue;
     }
@@ -543,7 +543,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     roadsideWalls(street, end, point, village, surfaces, walls, low);
-    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt','Ryans Road'].includes(street.name))
+    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt','Ryans Road','Bourinot Drive'].includes(street.name))
       estateDetails(street.name,point,village,surfaces,walls,low,lamps);
     if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
       cornerBoards(village, surfaces, walls, low);

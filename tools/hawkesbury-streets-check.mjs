@@ -1197,7 +1197,10 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const connections = aimDrops(props.serviceDrops).map(d=>site.fitDrop(d,roofs));
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
-  assert.equal(routed.size,53);
+  assert.equal(routed.size,54);
+  assert.equal(routed.get(568).road,9);
+  assert.equal(routed.get(568).n,1);
+  assert.ok(Math.abs(routed.get(568).height-3.39)<.001,'below the fascia on the bend');
   const nearCorner=fitted.find(d=>d.building===576);
   assert.ok(Math.hypot(nearCorner.x-628946.29,nearCorner.y-5052511.56)<.02,'do not run across the porch');
   assert.deepEqual([routed.get(569).road,routed.get(569).n],[244,4],'short line from Ryans');
@@ -1356,7 +1359,8 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const moves = kit.movePoles(original,(plan.plan ?? plan.plans[0]).poleMoves);
   const poles = kit.addSupports(original,moves,skip);
   const added = poles.slice(original.length);
-  assert.equal(added.length,60);
+  assert.equal(added.length,64);
+  assert.deepEqual(added.filter(p=>p.road===9).map(p=>p.n),[.5,1.5,2.5,3.5]);
   assert.equal(added.filter(p=>p.road===38).length,10);
   assert.deepEqual(added.filter(p=>p.road===104).map(p=>p.n),[-5,-4,-3,-2,-1]);
   assert.deepEqual(poles.slice(0,original.length),original);
@@ -2290,6 +2294,62 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(!root || root.dist>root.half+.4);
       assert.ok(!front.lots.some(q=>inCemetery([e,n],[...q.ring,q.ring[0]])));
     }
+    const bourinotDrives=await (async()=>{
+      const r=data.roads.find(o=>o.id===9);
+      assert.equal(r.name,'Bourinot Drive');
+      const [a,b]=[r,{...r,pts:[...r.pts].reverse()}].map(item=>{
+        const list=[item],view=townStreets(list,village,low,origin);
+        view.applyToRoads(list);
+        return {road:list[0],view,drives:view.lots.filter(p=>p.driveway)};
+      });
+      assert.deepEqual(a.road.pts,[...b.road.pts].reverse());
+      assert.deepEqual(a.drives,b.drives);
+      assert.equal(a.drives.length,31);
+      assert.equal(a.drives.filter(p=>p.surface===2).length,23);
+      assert.equal(a.view.walls.filter(w=>w.half===.135).length,3);
+      assert.equal(a.view.signs.filter(q=>q.kind==='warning').length,1);
+      assert.equal(a.view.signs.filter(q=>q.kind==='regulatory').length,1);
+      const main=[r,data.roads.find(o=>o.id===244)];
+      kit.applyToRoads(main);
+      assert.deepEqual(main[0].pts,a.road.pts);
+      assert.deepEqual(main[0].pts[0],r.pts[0]);
+      assert.deepEqual(main[0].pts.at(-1),r.pts.at(-1));
+      assert.deepEqual(main[0].pts.at(-1),main[1].pts.at(-1));
+      assert.notDeepEqual(main[0].pts[10],r.pts[10]);
+      for(const level of [7,8])await checkCourtPavement(land,load('manifest'),kit.streetFinish,main,null,level,kit.sites);
+      const poles=load('props').poles;
+      const moved=a.view.movePoles(poles);
+      assert.deepEqual(b.view.movePoles(poles),moved);
+      const old=poles.filter(p=>p.road===9);
+      const extra=a.view.addSupports(poles,moved,()=>false).slice(poles.length);
+      const roots=[...moved.map(({to})=>to),...extra.map(({x,y})=>[x,y])];
+      assert.equal(old.length,5);
+      assert.equal(roots.length,9);
+      // Axis follows the two adjacent anchors. This keeps the
+      // non-central strands away from the trunk on both sides.
+      for(const post of extra){
+        const root=n=>moved.find(m=>poles[m.index].road===9 && poles[m.index].n===n).to;
+        const [x,y]=root(Math.floor(post.n)),[u,v]=root(Math.ceil(post.n));
+        const turn=post.heading*Math.PI/180;
+        assert.ok(Math.hypot(u-x,v-y)>20);
+        assert.ok(Math.abs((u-x)*Math.cos(turn)-(v-y)*Math.sin(turn))<.001);
+      }
+      for(const [e,n] of roots){
+        assert.ok(!a.drives.some(f=>inCemetery([e,n],[...f.ring,f.ring[0]])));
+        const pavement=kit.streetFinish.surface(e-village[0],village[1]-n);
+        assert.ok(!pavement || pavement.dist>pavement.half+.35);
+      }
+      for(const list of [[r,r],[r,{...r,name:'Another road'}],[{...r,kind:3}],[{...r,washboard:true}],
+          [{...r,halfWidth:3.1}],[{...r,bridge:true}],[{...r,pts:r.pts.map(([x,y],i)=>i===49?[x-.25,y]:[x,y])}]]){
+        const old=[...list],empty=townStreets(list,village,low,origin);
+        empty.applyToRoads(list);
+        assert.deepEqual(list,old);
+        assert.equal(empty.walls.length,0);
+        assert.equal(empty.lots.filter(p=>p.driveway).length,0);
+        assert.deepEqual(empty.movePoles(poles),[]);
+      }
+      return a.drives;
+    })();
     const ryansDrives=await (async()=>{
       const r=data.roads.find(p=>p.id===244);
       assert.equal(r.name,'Ryans Road');
@@ -2437,7 +2497,7 @@ if (existsSync(land + '/roads.json')) {
       }
       return driveways;
     })();
-    for(const {ring} of access.slice(7).concat(haroldDrives,wayeDrives,ryansDrives)) {
+    for(const {ring} of access.slice(7).concat(haroldDrives,wayeDrives,ryansDrives,bourinotDrives)) {
       assert.equal(ring.length,4);
       const corners=ring.map(([x,y],i)=>{
         const [e,n]=ring[(i+1)%4], [u,v]=ring[(i+2)%4];
@@ -3325,7 +3385,7 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.02 && span<1.53 && Math.max(...shape.heights)<=6.82,'flagstaff and hoop');
         } else if (['Hillcrest Drive fixtures','Hilltop Drive fixtures','MacKenzie Crt fixtures','Davis Drive fixtures'].includes(shape.street)) {
           assert.ok(span>.02 && span<1.34 && Math.max(...shape.heights)<=3.68,'valves and portable hoop');
-        } else if(shape.street==='Ryans Road fixtures'){
+        } else if(shape.street==='Ryans Road fixtures' || shape.street==='Bourinot Drive fixtures'){
           assert.ok(span>.269 && span<.421 && Math.max(...shape.heights)<=.81);
         } else if(shape.street==='Ryans hydrant marker'){
           assert.ok(Math.abs(span-.064)<.001 && Math.max(...shape.heights)===1.89);

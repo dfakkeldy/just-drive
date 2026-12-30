@@ -6,6 +6,7 @@ import { laneside } from './hawkesbury-laneside';
 import { eastside } from './hawkesbury-eastside';
 import { island } from './hawkesbury-island';
 import { westside } from './hawkesbury-westside';
+import { bourinot } from './hawkesbury-bourinot';
 import { ryans } from './hawkesbury-ryans';
 import { harold } from './hawkesbury-harold';
 import { westgate } from './hawkesbury-westgate';
@@ -78,7 +79,7 @@ const aprons = (side: Side, depth: number, stations: number[]): Drive[] =>
 
 // Distances follow the survey from the first end. Positive offsets go right.
 // Leave separate openings where the sidewalk turns into a side street.
-export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, ...laneside, ...eastside, ...island, ...westside, ...westgate, ...harold, ...ryans, {
+export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, ...laneside, ...eastside, ...island, ...westside, ...westgate, ...harold, ...ryans, ...bourinot, {
   name: 'Pine Ridge Drive',
   ends: [[628079.11, 5053209.34], [628186.01, 5053535.44], [628307.31, 5053625.64], [628592.12, 5053819.53]],
   profile: {

@@ -162,6 +162,12 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     panel(valve(-.21),valve(.21),.53,.66,silver);
     panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
   }
+  if (street==='Bourinot Drive') {
+    hydrantAt(83.44,4.47);
+    hydrantAt(164.09,-4.29);
+    hydrantAt(240.94,-5.68);
+    return;
+  }
   if (street==='Ryans Road') {
     hydrantAt(125.41,4.54);
     label='Ryans hydrant marker';
