@@ -4618,7 +4618,8 @@ function checkSupports(kit, load, village, terrain, low, roads) {
     checkFeeder(read('props'),read('manifest').village,low,[],(x,y)=>cem.some(c=>inCemetery([x,y],c.ring)),undefined,false);
   }
   const props = new Props({...data,poles},village,terrain,quiet,moves,splitRoadLines(roads),buried);
-  const warningSigns=new RoadSigns(new Roads(roads,village,terrain),terrain,village,low,true,warning,props);
+  const network=new Roads(roads,village,terrain);
+  const warningSigns=new RoadSigns(network,terrain,village,low,true,warning,props);
   assert.equal(warningSigns.placed.length,1);
   const [diamond]=warningSigns.placed;
   assert.equal(diamond.entry.side,1);
@@ -4627,7 +4628,7 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const peg=props.poleSites[diamond.poleIndex];
   assert.deepEqual([diamond.x,diamond.z],[peg.x,peg.z]);
   warningSigns.dispose();
-  const cornerSign=new RoadSigns(new Roads(roads,village,terrain),terrain,village,low,true,[stop],props);
+  const cornerSign=new RoadSigns(network,terrain,village,low,true,[stop],props);
   assert.equal(cornerSign.placed.length,1);
   const [board]=cornerSign.placed;
   assert.equal(board.roadId,131);
@@ -4636,6 +4637,14 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   cornerSign.dispose();
   const wires = [...props.cells.values()].flatMap(c=>c.wires);
   const visible = props.poleSites;
+  // A pole can clear the surveyed curb and still land in the side street.
+  const transformer = visible[props.data.poles.findIndex(p=>p.road===160 && p.n===13)];
+  assert.ok(transformer);
+  const entry = network.nearest(transformer.x,transformer.z,6,r=>r.name==='White Birch Drive');
+  assert.ok(entry && entry.dist>entry.road.halfWidth+.75,'keep the Napean pole out of White Birch Drive');
+  const verge = kit.streetFinish.surface(transformer.x,transformer.z);
+  assert.ok(!verge || verge.dist>verge.half+.35,'keep the transformer behind the Napean curb');
+  assert.ok(added.some(p=>p.road===160 && p.n===13.5),'keep the next Napean support connected');
   for (const p of added) {
     const i = visible.findIndex(q=>Math.hypot(q.x+village[0]-p.x,village[1]-q.z-p.y)<.02);
     assert.ok(i>=0 && !skip(p.x,p.y,p.road));

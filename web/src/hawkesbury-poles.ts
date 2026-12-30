@@ -94,7 +94,7 @@ const measured: Record<string, [start: number, end: number, ...posts: Post[]][]>
   ],
   'Napean Street': [
     [587.85, 675, [629.6, 6.64]],
-    [706.35, 809, [750.6, 6.4, true]],
+    [711.2, 809, [750.6, 6.4, true]],
   ],
   'Sydney Road': [
     [110.1,184.05,[134.48,6.34,true]],
