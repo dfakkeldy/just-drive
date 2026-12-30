@@ -11,7 +11,7 @@ import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
 import { lookouts } from './hawkesbury-boardwalk';
 import { kioskFixtures } from './hawkesbury-kiosks';
-import { fitsNova, nova } from './hawkesbury-nova';
+import { courtGardens, fitsNova, nova } from './hawkesbury-nova';
 import { fitsStraitview, hillGardens, straitview } from './hawkesbury-straitview';
 import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
 import { apronPanels } from './hawkesbury-concrete';
@@ -807,6 +807,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       band(18.02,18.58,-8.03,-4.16,'white',0,(s,x)=>point(s-.3*(x+4.16),x));
     }
     if(street===nova){
+      courtGardens(garden,village);
       // Keep the zebra on the parent road. The side street has a
       // single stop line on the way out and a short tactile ramp.
       band(10.06,10.49,-5.66,-.78,'white',.007,point);

@@ -3064,21 +3064,52 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       for(const drive of drives)assert.ok(!inCemetery(point,[...drive.ring,drive.ring[0]]));
     }
   }
+  const {courtGardens}=await import('../web/src/hawkesbury-nova.ts');
+  const novaPlants=[];
+  courtGardens(novaPlants,village);
+  const pegs=new Set(novaPlants.map(t=>[t.x,t.z].join(',')));
+  const courtTree=p=>pegs.has([p.x,p.z].join(','));
+  assert.equal(pegs.size,229);
+  assert.equal(novaPlants.length,pegs.size,'one tree per position on Nova Court');
+  {
+    const lanes=roads.filter(r=>r.id===163 || r.id===132);
+    const grow=(paths,walls=faces)=>townStreets(paths,village,false,load('manifest').origin,walls)
+      .planting.filter(courtTree);
+    assert.deepEqual(grow(lanes),novaPlants);
+    assert.deepEqual(grow(lanes.map(r=>({...r,pts:[...r.pts].reverse()}))),novaPlants);
+    for(const r of lanes)assert.equal(grow([r]).length,0);
+    const tall=novaPlants.filter(t=>t.height>6.3 && t.kind!==4);
+    assert.ok(tall.length>=24);
+    for(const p of novaPlants){
+      assert.ok(p.yard && p.radius>0 && p.height>0 && [0,1,4].includes(p.kind));
+      const pos=[p.x+village[0],village[1]-p.z];
+      for(const drive of drives)assert.ok(!inCemetery(pos,[...drive.ring,drive.ring[0]]));
+    }
+    const t=novaPlants.find(p=>p.height>5 && p.kind===1),x=t.x+village[0],y=village[1]-t.z;
+    const wing={...faces[0],x,y,length:5,width:4,axisDeg:46};
+    const cut={...lanes[0],id:9998,name:'New road',pts:[[x-3,y],[x+3,y]]};
+    const same=p=>p.x===t.x && p.z===t.z;
+    assert.ok(!grow(lanes,faces.concat(wing)).some(same));
+    assert.ok(!grow(lanes.concat(cut)).some(same));
+  }
   function gardens(area){
     const all=area.planting.slice(area.hedges.length);
     const roots=all.filter(bank);
     assert.deepEqual(all.filter(hill),hillside);
+    assert.deepEqual(all.filter(courtTree),novaPlants);
     assert.equal(roots.length,441);
     assert.equal(new Set(roots.map(p=>[p.x,p.z].join(','))).size,positions.size);
     const woods=all.filter(p=>banks.has([p.x,p.z].join(',')));
     assert.equal(woods.length,421);
-    return all.filter(p=>!hill(p) && !bank(p) && !banks.has([p.x,p.z].join(',')));
+    return all.filter(p=>!courtTree(p) && !hill(p) && !bank(p) && !banks.has([p.x,p.z].join(',')));
   }
   for(const low of [true,false]){
     const fitted=townStreets(roads,village,low,load('manifest').origin,faces,
       {styles:shared?.styles??styles,houses:site.waterfront});
     const visible=fitted.planting.filter(bank);
     assert.deepEqual(fitted.planting.filter(hill),hillside);
+    assert.deepEqual(fitted.planting.filter(courtTree),novaPlants);
+    for(const p of novaPlants)assert.ok(!fitted.streetFinish.excludesTree(p.x+village[0],village[1]-p.z));
     for(const p of hillside)assert.ok(!fitted.streetFinish.excludesTree(p.x+village[0],village[1]-p.z));
     assert.equal(visible.length,422,'keep the banks outside buildings and drives');
     for(const p of visible)assert.ok(!fitted.streetFinish.excludesTree(p.x+village[0],village[1]-p.z));
