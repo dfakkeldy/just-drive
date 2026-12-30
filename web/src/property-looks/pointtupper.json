@@ -29445,7 +29445,9 @@
         "end": false,
         "side": 1
       },
-      "storeys": 2
+      "storeys": 2,
+      "eave": 3.08,
+      "ridge": 4.47
     },
     "1249": {
       "group": "nova-crt",

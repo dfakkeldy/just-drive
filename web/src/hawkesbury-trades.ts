@@ -8,6 +8,7 @@ import { harbourKiosks, kioskFronts } from './hawkesbury-kiosks';
 import { waterBuildings, waterFronts, type WaterObstacle } from './hawkesbury-station';
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
 import { splitFronts } from './hawkesbury-splits';
+import { courtPairs } from './hawkesbury-duplex';
 import { hillFronts } from './hawkesbury-hillfronts';
 import { ryansFronts } from './hawkesbury-clapboard';
 import { courtFronts } from './hawkesbury-gables';
@@ -77,8 +78,9 @@ export class TradeBuildings {
   private ryans:ReturnType<typeof ryansFronts>=[];
   private roads:readonly Road[]=[];
   private hill:ReturnType<typeof hillFronts>={steps:[],cover:[]};
+  private pairs:ReturnType<typeof courtPairs>={steps:[],cover:[]};
   stepObstacles(village:readonly [number,number],gone:ReadonlySet<number>):Solid[]{
-    return this.hill.steps.filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth})=>
+    return [...this.hill.steps,...this.pairs.steps].filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth})=>
       ({x:east-village[0],z:village[1]-north,heading,half,halfWidth}));
   }
   // The grocery has its own solid already. Give the adjacent shops
@@ -99,7 +101,7 @@ export class TradeBuildings {
   provincialSteps(list:readonly Building[]) {
     return this.shaft && this.provincialWalls(list).length ? this.shaft.steps : [];
   }
-  get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.hill.cover,...this.lofts]; }
+  get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.hill.cover,...this.pairs.cover,...this.lofts]; }
   get detached() {
     return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b).concat([...this.huts.keys()]);
   }
@@ -124,6 +126,7 @@ export class TradeBuildings {
     this.ryans=[];
     this.roads=survey.length ? roads : [];
     this.hill={steps:[],cover:[]};
+    this.pairs={steps:[],cover:[]};
     if(!roads.length || !survey.length)return list;
     let id=0;
     const walls=survey.concat(list);
@@ -188,6 +191,7 @@ export class TradeBuildings {
       ...schoolFronts(list,this.school,fronts,low,exag),
       ...classroomFronts(list,this.campus,fronts,low,exag));
     this.hill=hillFronts(list,fronts,low,exag,this.roads);
+    this.pairs=courtPairs(list,fronts,low,exag,this.roads);
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {
