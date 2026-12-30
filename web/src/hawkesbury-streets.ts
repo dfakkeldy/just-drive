@@ -1,3 +1,4 @@
+import { planters } from './hawkesbury-riprap';
 import { lookouts } from './hawkesbury-boardwalk';
 import { kioskFixtures } from './hawkesbury-kiosks';
 import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
@@ -356,7 +357,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     // The standard section extends three metres each way. Keep the curb, walk and
     // lights at their actual distance from the edge as the road widens.
     if(viewpoints && waterStreet.includes(street))
-      harbourEdge(street,point,end,origin,surfaces,lots,lamps,viewpoints.has(street));
+      harbourEdge(street,point,end,origin,surfaces,lots,lamps,viewpoints.has(street),low);
     function at(s: number, offset: number): Point {
       if (!profile) return point(s, offset);
       const [l, r] = edgesAt(profile, s);
@@ -1213,7 +1214,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
   const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
-  if(harbour.length===2)kioskFixtures(buildings,roads,village,surfaces,walls,low);
+  if(harbour.length===2){
+    kioskFixtures(buildings,roads,village,surfaces,walls,low);
+    planters(roads,buildings,village,surfaces,walls,low);
+  }
   const walkCanopy=harbour.length===2 ? promenadeCanopy(surfaces,origin) : null;
   return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,

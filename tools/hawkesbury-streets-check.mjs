@@ -2754,7 +2754,7 @@ if (existsSync(land + '/roads.json')) {
       const both=[line,loop],normal=build(both);
       const back=both.map(r=>({...r,pts:[...r.pts].reverse()}));
       const reverse=build(back);
-      assert.equal(normal.lamps.length,12);
+      assert.equal(normal.lamps.length,13);
       assert.deepEqual(normal.lamps,reverse.lamps);
       assert.deepEqual(normal.surfaces,reverse.surfaces);
       assert.deepEqual(normal.lots,reverse.lots);
@@ -2811,7 +2811,7 @@ if (existsSync(land + '/roads.json')) {
         }
         layer.dispose();
         const obstruction={...line,id:90121,name:'New road',halfWidth:1.6,pts:[[e-3,n],[e+3,n]]};
-        const which=(view,m)=>view.surfaces.some(p=>p.street==='Water Street' && p.lift===.091 &&
+        const which=(view,m)=>view.surfaces.some(p=>p.street==='Water Street' && p.lift===.303 &&
           (m===227.4 ? p.station>224.55 && p.station<231.12 : p.station>39.4 && p.station<44.31));
         const other=station===227.4 ? 41.46 : 227.4;
         const changed=build([...both,obstruction]);
@@ -2823,6 +2823,24 @@ if (existsSync(land + '/roads.json')) {
         assert.ok(!changed.surfaces.some(p=>p.street==='Water Street outlooks'&&p.station===station));
         assert.equal(changed.walls.filter(b=>b.half===.437 && b.halfWidth===.601).length,3);
       }
+      const arms=normal.surfaces.filter(p=>p.street==='Water Street stone');
+      assert.equal(arms.length,low ? 1540 : 3696);
+      assert.ok(arms.every(p=>p.heights.every(y=>Number.isFinite(y) && y<.555) &&
+        !(p.station>=224.55 && p.station<231.12) && !(p.station>=39.4 && p.station<44.31)),
+        'clear both seating bays');
+      const boxes=normal.walls.filter(p=>p.half===.676);
+      assert.equal(boxes.length,5);
+      assert.equal(normal.walls.filter(p=>p.half===.11 && p.halfWidth===.524).length,1);
+      for(const box of boxes)for(const side of [-1,1])for(const end of [-1,1]){
+        const u=box.half*end,v=side*box.halfWidth,c=Math.cos(box.heading),s=Math.sin(box.heading);
+        const edge=kit.streetFinish.surface(box.x+u*s+v*c,box.z-u*c+v*s);
+        assert.ok(!edge || edge.dist>edge.half+.38,'flower tubs outside the traffic lane');
+      }
+      const b=boxes[0],occupied=townStreets(both,village,low,origin,[
+        {x:b.x+village[0],y:village[1]-b.z,width:.51,length:.41,axisDeg:0}]);
+      assert.equal(occupied.walls.filter(p=>p.half===.676).length,4);
+      assert.ok(!occupied.surfaces.some(p=>p.levelAt &&
+        Math.hypot(p.levelAt[0]-b.x-village[0],p.levelAt[1]+b.z-village[1])<.001));
       const path=normal.surfaces.filter(p=>p.lift===.032);
       for(const {points} of path)for(const [e,n] of points){
         const a=origin[0]+4*Math.floor((e-origin[0])/4),b=origin[1]+4*Math.floor((n-origin[1])/4);
@@ -2847,7 +2865,7 @@ if (existsSync(land + '/roads.json')) {
           boundary.set(edge,(boundary.get(edge)??0)+1);
         }
       }
-      assert.ok(area>695 && area<805,'promenade square metres '+area);
+      assert.ok(area>800 && area<835,'promenade square metres '+area);
       // Any crack between two strips would add two more outside edges.
       const rim=[...boundary].filter(([,count])=>count===1).map(([s])=>s.split(' '));
       const edges=new Map();
@@ -3302,7 +3320,7 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(Math.hypot(c.x-place.centre.x,c.z-place.centre.z) < place.reach);
       assert.ok(place.clear.some(([x,z,u,v]) => c.x>x && c.x<u && c.z>z && c.z<v));
     }
-    assert.equal(kit.lamps.filter(l => l.kind==='plain-lantern').length,25);
+    assert.equal(kit.lamps.filter(l => l.kind==='plain-lantern').length,26);
     const roadCentre = data.roads.find(r => r.id===49).pts;
     const world = new SceneRoad(roadCentre.map(([e,n]) => [e-village[0],village[1]-n]),0,1);
     for (const m of [32, 128, 276, 597, 797, 920, 1071]) {
@@ -4037,6 +4055,8 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.26 && span<=.421 && Math.max(...shape.heights)<=.81,'two roadside hydrants');
         } else if (shape.street==='Charles MacLean entrance') {
           assert.ok(span>.021 && span<2.04 && Math.max(...shape.heights)<=1.82,'lanterns and wood bin');
+        } else if (shape.street==='Water Street edging') {
+          assert.ok(span>.0019 && span<2.9 && Math.max(...shape.heights)<=2.704);
         } else if (shape.street==='Water Street outlooks') {
           assert.ok(shape.levelAt && span>.059 && span<5.6 && Math.max(...shape.heights)<2.9);
         } else if (shape.street==='Water Street tables') {

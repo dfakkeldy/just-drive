@@ -1,3 +1,4 @@
+import { armour, skirt } from './hawkesbury-riprap';
 import type { Street, Point } from './hawkesbury-survey';
 import type { PaintShape } from './road-paint-rules';
 import type { LotPaint } from './paved';
@@ -138,7 +139,7 @@ function drape(strip:Point[],origin:readonly number[]){
 // Follow the shoreline in short chords. The promenade is separate
 // from the road even where the drive and path are only a verge apart.
 function promenade(pts:Line[],road:Projection,name:string,end:number,origin:readonly number[],
-    paint:PaintShape[],lanterns:Lamp[],opening:boolean,places:readonly number[]) {
+    paint:PaintShape[],lanterns:Lamp[],opening:boolean,low:boolean,places:readonly number[]) {
   // A single normal joins the walk across the kink between the
   // main road and the turning loop. Blend from both surveys.
   const join=pts[0][0]===0 ? 0 : pts.at(-1)![0];
@@ -160,15 +161,19 @@ function promenade(pts:Line[],road:Projection,name:string,end:number,origin:read
       const t=(s-a)/(b-a);
       return l*(1-t)+u*t+((r-l)*(1-t)+(v-u)*t)*fraction;
     };
+    const platform=opening && (join===0 ? a>=39.4 && a<44.31 : a>=224.55 && a<231.12);
+    if(!platform)armour(point,a,b,s=>at(s,1),paint,low);
     const count=Math.ceil((b-a)/3.4);
     for(let j=0;j<count;j++){
       const m=a+(b-a)*j/count,n=a+(b-a)*(j+1)/count;
       for(const edge of [false,true]){
-        if(edge && opening && (join===0 ? m>=39.4 && m<44.31 : m>=224.55 && m<231.12))continue;
+        if(edge && platform)continue;
         const xy=(s:number,f:number)=>point(s,edge ? at(s,1)+.19*f : at(s,f));
-        for(const points of drape([xy(m,1),xy(n,1),xy(n,0),xy(m,0)],origin)){
+        const panel=[xy(m,1),xy(n,1),xy(n,0),xy(m,0)];
+        for(const points of drape(panel,origin)){
+          if(edge)skirt(points,panel,(m+n)/2,paint);
           paint.push({street:name,station:(m+n)/2,baseEnd:end,colour:'white',points,
-            tint:edge?[.37,.335,.28]:[.119,.126,.13],lift:edge ? .091 : .032});
+            tint:edge?[.319,.26,.176]:[.119,.126,.13],lift:edge ? .303 : .032});
         }
       }
     }
@@ -180,13 +185,14 @@ function promenade(pts:Line[],road:Projection,name:string,end:number,origin:read
 }
 
 export function harbourEdge(street:Street,point:Projection,end:number,
-    origin:readonly number[],paint:PaintShape[],lots:LotPaint[],lamps:Lamp[],opening:boolean){
+    origin:readonly number[],paint:PaintShape[],lots:LotPaint[],lamps:Lamp[],opening:boolean,low:boolean){
   if(street===waterStreet[0]){
-    promenade([[107.8,9.13,11.94],[116.7,8.05,10.82],[127,6.64,9.43],
+    promenade([[84.45,18.24,21.05],[88,17.26,20.07],[95,14.65,17.46],[102,11.84,14.65],
+      [105.32,11.36,14.17],[108,9.56,12.37],[116.7,8.05,10.82],[127,6.64,9.43],
       [140,5.93,8.75],[157,5.64,8.46],[183,5.78,8.6],[198,6.45,9.27],
       [219,8.12,10.94],[224.55,8.17,10.99],[231.12,8.24,11.06],[232,8.25,11.07],[246,7.29,10.11],[262,5.35,8.17],
       [281,5,7.82],[296,5.35,8.17],[306,5.96,8.78],[318,7.23,10.05],[324.45,7.62,10.44]],
-      point,street.name,end,origin,paint,lamps,opening,[109.76,130.38,150.93,173.19,195.92,218.17,240.31,261.84,284.91,308.05]);
+      point,street.name,end,origin,paint,lamps,opening,low,[86.23,105.21,126.56,148.51,171.04,194.68,216.63,238.31,259.8,282.91,305.8]);
     // The marina apron continues between the grey utility hut and
     // the two pale gables, all the way to the public wharf.
     lots.push({surface:2,ring:[[627488.51,5052532.08],[627500.13,5052528.25],
@@ -206,7 +212,7 @@ export function harbourEdge(street:Street,point:Projection,end:number,
     }
   } else if(street===waterStreet[1]){
     promenade([[0,7.62,10.44],[8,7.84,10.66],[19,7.52,10.34],[31,7.22,10.04],
-      [39.4,7.78,10.6],[44.31,7.99,10.81],[45,8.02,10.84]],point,street.name,end,origin,paint,lamps,opening,[10.21,31.36]);
+      [39.4,7.78,10.6],[44.31,7.99,10.81],[45,8.02,10.84]],point,street.name,end,origin,paint,lamps,opening,low,[10.21,31.36]);
     // The outer return opens directly onto the warehouse's gravel lot.
     lots.push({surface:2,ring:[[627697.73,5052259.17],[627708.41,5052254.61],
       [627716.38,5052261.1],[627721.63,5052278.12],[627746.29,5052252.43],

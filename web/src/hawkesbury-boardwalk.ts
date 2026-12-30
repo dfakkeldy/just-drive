@@ -50,7 +50,9 @@ export function lookouts(roads:readonly Road[],buildings:readonly Building[],vil
       for(const u of [a,b])face([[u,f,lo],[u,g,lo],[u,g,hi],[u,f,hi]],shade);
     };
     const deck=.114;
-    box(0,5.42,1.31,2.81,-2.22,deck,[.436,.452,.448]);
+    // The loop curves away beneath the northwest corner.
+    const toe=station===41.46 ? .182 : 0;
+    box(0,5.42,1.31-toe/2,2.81+toe,-2.22,deck,[.436,.452,.448]);
     box(0,5.49,2.67,.187,deck,.395,tan);
     for(const x of [-2.643,2.643])box(x,.158,1.285,2.534,deck,.362,tan);
     for(const [i,c] of chairs.entries()){
