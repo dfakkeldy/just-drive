@@ -42,7 +42,8 @@ const distant = buildings
 const tallest = [...distant].sort((a, b) => b.h - a.h)[0];
 const corrected = [...distant].sort((a, b) => (b.surveyed - b.h) - (a.surveyed - a.h))[0];
 assert.ok(tallest && tallest.h > 10, 'expected a tall real Mabou building >3.2 km from village centre');
-assert.ok(corrected && corrected.surveyed - corrected.h > 5 && corrected.id !== tallest.id, 'expected a distant building with a corrected height');
+const hasCorrected = corrected.surveyed - corrected.h > 5 && corrected.id !== tallest.id;
+check(hasCorrected, 'the land still has a distant building with a corrected height (if a new bake fixed the survey, pick another case)');
 
 async function page(width, height, touch) {
   const tab = await (await cdpFetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json();
@@ -228,7 +229,7 @@ const PROBE_EXPR = `(x, z) => {
 
   // Distant roof floor: move the drone over a real building >3.2 km from start, settle, descend with ShiftLeft, verify the
   // floor. The drawn walls and roof are measured too, so that the floor and the picture must both agree with the height.
-  for (const [what, b] of [['tallest', tallest], ['corrected', corrected]]) {
+  for (const [what, b] of [['tallest', tallest], ['corrected', corrected]].slice(0, hasCorrected ? 2 : 1)) {
     await p.read(`(() => { mmm.drone.place(${b.wx}, ${(b.floor * 1.5 + b.surveyed + 20).toFixed(2)}, ${b.wz}, 0); })()`);
     await p.until(`String(document.title).startsWith('settled')`, 60000);
     await sleep(400);

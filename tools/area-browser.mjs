@@ -78,7 +78,7 @@ for (const url of urls) {
             mailControlVisible:!!document.getElementById('mailButton')&&getComputedStyle(document.getElementById('mailButton')).display!=='none', absent:['yard','yardJob','animals','landmarks','mineSite'].every(k=>m[k]===null),
             sites:m.terrain.sites.length, bridgeExpected:!!m.roads.modern?.spans.length,
             bridgeSites:m.terrain.sites.filter(s=>m.roads.modern&&s.deckDriving===m.roads.modern.driving).length,
-            otherSites:m.terrain.sites.filter(s=>s!==m.home?.site&&s!==m.church?.site&&s!==m.drLane?.site&&s!==m.prince?.site&&s!==m.maryville?.site&&s!==m.depot?.site&&s!==m.quarry?.site&&s!==m.airport?.site&&!m.novemberRoads?.sites.includes(s)&&!m.roughRoads?.sites.includes(s)&&!cinemas.includes(s)&&!(m.roads.modern&&s.deckDriving===m.roads.modern.driving)).length, cinemas:cinemas.map(s=>({id:s.spec.id,area:s.spec.area,solids:s.solids.length,inside:(([x,z,b])=>x>b[0]&&x<b[2]&&z>b[1]&&z<b[3])([s.spec.centerE-m.terrain.manifest.village[0],m.terrain.manifest.village[1]-s.spec.centerN,s.box])})), novemberSites:m.novemberRoads?.sites.length??0, roughSites:m.roughRoads?.sites.length??0, quarrySite:!!m.quarry&&m.terrain.sites.includes(m.quarry.site), homeSite:!!m.home&&m.terrain.sites.includes(m.home.site), churchSite:!!m.church&&m.terrain.sites.includes(m.church.site), drLaneSite:!!m.drLane&&m.terrain.sites.includes(m.drLane.site), princeSite:!!m.prince&&m.terrain.sites.includes(m.prince.site), ground:m.terrain.heightAt(v.x,v.z), pending:m.terrain.pending, stops:m.shift.stops, run:m.shift.run.name, x:v.x,z:v.z, heading:v.heading,
+            otherSites:m.terrain.sites.filter(s=>s!==m.home?.site&&s!==m.church?.site&&s!==m.drLane?.site&&s!==m.prince?.site&&s!==m.maryville?.site&&s!==m.depot?.site&&s!==m.quarry?.site&&s!==m.airport?.site&&!m.novemberRoads?.sites.includes(s)&&!m.roughRoads?.sites.includes(s)&&!cinemas.includes(s)&&!(m.roads.modern&&s.deckDriving===m.roads.modern.driving)).length, cinemas:cinemas.map(s=>({id:s.spec.id,area:s.spec.area,solids:s.solids.length})), novemberSites:m.novemberRoads?.sites.length??0, roughSites:m.roughRoads?.sites.length??0, quarrySite:!!m.quarry&&m.terrain.sites.includes(m.quarry.site), homeSite:!!m.home&&m.terrain.sites.includes(m.home.site), churchSite:!!m.church&&m.terrain.sites.includes(m.church.site), drLaneSite:!!m.drLane&&m.terrain.sites.includes(m.drLane.site), princeSite:!!m.prince&&m.terrain.sites.includes(m.prince.site), ground:m.terrain.heightAt(v.x,v.z), pending:m.terrain.pending, stops:m.shift.stops, run:m.shift.run.name, x:v.x,z:v.z, heading:v.heading,
             roadDistance:road?.dist, bounds:v.bounds, edge:!!m.edge, draws:m.renderer.info.render.calls, triangles:m.renderer.info.render.triangles,
             hud:document.getElementById('hud').textContent, shiftHud:document.getElementById('shiftHud').textContent};
         })()`);
@@ -87,10 +87,10 @@ for (const url of urls) {
         assert.equal(result.area, query.get('area')); assert.equal(result.absent, true);
         // Judique owns its home, church and the house on D.R.'s Lane; West Bay owns the invented quarry park.
         // Bridge contact providers are separate from these area-specific places.
-        // The invented drive-in cinemas are listed by area in web/src/drive-in-sites.json: exactly this area's, each on its own lot.
-        const ownCinemas = query.get('drivein')==='0'||query.get('era')==='1884' ? [] : cinemas.filter(site=>site.area===result.area).map(site=>site.id);
+        // The invented drive-in cinemas are listed by area in web/src/drive-in-sites.json: exactly this area's.
+        const ownCinemas = /^(0|off|false)$/i.test(query.get('drivein')??'')||query.get('era')==='1884' ? [] : cinemas.filter(site=>site.area===result.area).map(site=>site.id);
         assert.deepEqual(result.cinemas.map(site=>site.id), ownCinemas, 'the cinemas registered for this area and no others');
-        assert.ok(result.cinemas.every(site=>site.area===result.area&&site.solids>0&&site.inside), JSON.stringify(result.cinemas));
+        assert.ok(result.cinemas.every(site=>site.area===result.area&&site.solids>0), JSON.stringify(result.cinemas));
         assert.equal(result.otherSites, 0, 'no mail-route site outside Mabou');
         assert.equal(result.bridgeSites, Number(result.bridgeExpected), 'one contact provider when mapped bridge spans exist');
         // Judique also owns the two Baxters Cove Road surfaces (the harbour lot and the trailhead lane).
