@@ -626,7 +626,7 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
         if (!k.low) panel(u+1.13,u+1.23,0.95,2.98,0.29,silver);
       }
     });
-    const green = 0x328069, n = k.low ? 5 : 16;
+    const green = 0x47995f, n = k.low ? 5 : 16;
     const lip = (i: number,y: number) => {
       const t = i/n;
       const arc = Math.sin(Math.PI*t);
@@ -642,6 +642,38 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
       }
     }
     for (const i of [0,n]) endFace(lip(i,h).x,0,0.58,3.2,h,green);
+    // Follow the bowed fascia. Use the same chord as the cladding
+    // under each end of a letter, including the five-panel version.
+    k.withSnow('none',()=>{
+      const start=lip(0,h).x,step=(lip(n,h).x-start)/n;
+      const at=(x:number,y:number)=>{
+        x+=y*.165;
+        const i=Math.floor((x-start)/step),f=(x-start)/step-i;
+        return v(x,4.57+y,lip(i,h).z*(1-f)+lip(i+1,h).z*f+.094);
+      };
+      for(const [i,ch] of [...'SOBEYS'].entries()){
+        const x=4.06+2.31*i;
+        const bar=(a:number,b:number,l:number,t:number,slant=0)=>
+          k.facet([at(x+a,l),at(x+b,l),at(x+b+slant,t),at(x+a+slant,t)],white);
+        if(ch==='Y'){
+          bar(.754,1.066,0,1.07);
+          bar(.569,.885,1.07,2.24,-.569);
+          bar(.935,1.251,1.07,2.24,.569);
+          continue;
+        }
+        bar(0,1.82,0,.316);
+        bar(0,1.82,1.924,2.24);
+        if(ch!=='O')bar(0,1.82,.962,1.278);
+        if(ch==='O'){
+          bar(0,.316,.316,1.924);bar(1.504,1.82,.316,1.924);
+        }else{
+          bar(0,.316,1.278,1.924);
+          if(ch!=='S')bar(0,.316,.316,.962);
+          if(ch!=='E')bar(1.504,1.82,.316,.962);
+          if(ch==='B')bar(1.504,1.82,1.278,1.924);
+        }
+      }
+    });
   }
 
   function restaurant() {

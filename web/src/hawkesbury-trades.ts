@@ -1,3 +1,4 @@
+import { marketCorner, marketFronts } from './hawkesbury-market';
 import { plazaFront } from './hawkesbury-arcade';
 import { harbourKiosks, kioskFronts } from './hawkesbury-kiosks';
 import { waterBuildings, waterFronts, type WaterObstacle } from './hawkesbury-station';
@@ -53,6 +54,7 @@ export class TradeBuildings {
     return [...decks,...this.detached];
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
+  private stores?:ReturnType<typeof marketCorner>;
   private huts:ReturnType<typeof harbourKiosks>=new Map();
   private waterfront:ReturnType<typeof waterBuildings>['styles']=new Map();
   private platforms:WaterObstacle[]=[];
@@ -62,6 +64,13 @@ export class TradeBuildings {
   }
   private lofts:ReturnType<typeof splitFronts>=[];
   private ryans:ReturnType<typeof ryansFronts>=[];
+  // The grocery has its own solid already. Give the adjacent shops
+  // normal contact only when all their fitted pieces survived the road cut.
+  shopWalls(list:readonly Building[]) {
+    const m=this.stores;
+    if(!m || !Object.values(m).every(b=>list.includes(b)))return [];
+    return [m.main,m.side,m.door,m.loading,m.corner];
+  }
   get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.lofts]; }
   get detached() {
     return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b).concat([...this.huts.keys()]);
@@ -76,6 +85,7 @@ export class TradeBuildings {
     this.waterfront.clear();
     this.platforms=[];
     this.huts.clear();
+    this.stores=undefined;
     this.lofts=[];
     this.ryans=[];
     if(!roads.length || !survey.length)return list;
@@ -111,7 +121,9 @@ export class TradeBuildings {
     const landmarks=new Set(fitted.styles.values());
     if(landmarks.has('station') && landmarks.has('gallery'))
       this.huts=harbourKiosks(fitted.buildings,roads,survey);
-    return fitted.buildings.concat([...this.huts.keys()]);
+    const row=fitted.buildings.concat([...this.huts.keys()]);
+    this.stores=marketCorner(row,survey,roads);
+    return this.stores ? row.concat(this.stores.corner) : row;
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
@@ -124,7 +136,8 @@ export class TradeBuildings {
     this.platforms=[];
     this.lofts.push(...waterFronts(list,this.waterfront,fronts,low,exag,this.platforms),
       ...kioskFronts(list,this.huts,fronts,low,exag),
-      ...plazaFront(list,fronts,low));
+      ...plazaFront(list,fronts,low),
+      ...marketFronts(list,this.stores,fronts,low));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {

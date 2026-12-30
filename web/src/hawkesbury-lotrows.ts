@@ -2,6 +2,7 @@ import type { Building } from './buildings';
 import type { LotPaint } from './paved';
 import { frameToMap } from './site-kit';
 import { lettering } from './hawkesbury-letters';
+import { coversMark, marketApron } from './hawkesbury-market';
 import { plazaBlock } from './hawkesbury-arcade';
 import type { Cell, LotLayout, P2 } from './port-hawkesbury-site';
 
@@ -84,6 +85,7 @@ export function plazaApproach(walls:readonly Building[],lots:LotPaint[]){
   if(!b)return;
   const frame={e:b.x,n:b.y,az:b.axisDeg};
   const map=(x:number,z:number)=>frameToMap(frame,x,z);
+  marketApron(walls,lots);
   // The 2 m paving mask ends short of the walk and the pharmacy return.
   lots.push({surface:1,ring:[map(-64.5,13.25),map(99.88,13.25),map(99.88,24.6),map(-64.5,24.6)]});
 }
@@ -96,15 +98,7 @@ export function plazaMarkings(walls:readonly Building[],paved:(point:P2)=>boolea
   if(!b)return;
   const frame={e:b.x,n:b.y,az:b.axisDeg};
   const map=(x:number,z:number)=>frameToMap(frame,x,z);
-  // Each tile has 2 m cells. A diagonal crossing stripe can span a
-  // missing cell without a corner in it. Test the whole bounding box.
-  const supported=(points:P2[])=>{
-    const east=points.map(p=>Math.floor(p[0]/2)),north=points.map(p=>Math.floor(p[1]/2));
-    for(let e=Math.min(...east);e<=Math.max(...east);e++){
-      for(let n=Math.min(...north);n<=Math.max(...north);n++)if(!paved([2*e+1,2*n+1]))return false;
-    }
-    return points.every(paved);
-  };
+  const supported=(points:P2[])=>coversMark(points,paved);
   const put=(...marks:P2[][])=>{
     if(marks.every(supported))for(const points of marks)draw(points,false);
   };
@@ -129,13 +123,6 @@ export function plazaMarkings(walls:readonly Building[],paved:(point:P2)=>boolea
   for(const x of [64.87,75.72,86.51,96.91]){
     arrow(x,67.97,-1,0);
     arrow(x,73.4,1,0);
-  }
-  for(const [x,z] of [[-47.41,35.9],[-47.66,53.21],[-47.57,71.49],[-47.56,90.28],[50.86,25.83]]){
-    const arms=[-1,1].map(sign=>{
-      const p=(u:number,v:number)=>map(x+(v-u)*.7071,z+sign*(v+u)*.7071);
-      return [p(-.065,-1),p(.065,-1),p(.065,1),p(-.065,1)];
-    });
-    put(...arms);
   }
   for(let i=0;i<10;i++){
     const z=21.47+i*.95;

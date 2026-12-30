@@ -250,14 +250,14 @@ for(const [ref,lot] of Object.entries(PH_LOTS)){
        checks.push(yellow);
      });
      assert.equal(checks.filter(Boolean).length,low?0:224);
-     assert.equal(checks.filter(x=>!x).length,52);
+     assert.equal(checks.filter(x=>!x).length,42,'sixteen white arrows and ten crossing stripes');
      const gap=new Map(pavedKeys(lotBox(lot)).map(k=>[k,new Uint8Array(PAVED_SIDE**2).fill(1)]));
      const tile=gap.get('144_197');
      for(const cell of [12621,12366]){
        tile[cell]=0;
        const remains=[];
        plazaMarkings(baked,pavedTest(gap),low,(_,yellow)=>{if(!yellow)remains.push(true);});
-       assert.ok(remains.length<52 && remains.length>=46,'omit the stripes above a missing interior cell');
+       assert.ok(remains.length===(cell===12621 ? 39 : 36),'omit the stripes above a missing interior cell');
        tile[cell]=1;
      }
      const bare=layoutLot(lot,site.clearance(lot,roads,baked,()=>false));
@@ -615,6 +615,8 @@ function checkPair(low,pair,walks,surveyed,place){
    assert.equal(deck.length,4,'complete ramp');
    for(const {g} of deck)assert.ok(g.attributes.snowHeight.array.every(y=>y>=2.15),'snow reaches ramp toe');
    snow(lip,low?5:16);
+   const brand=east.filter(({p,g})=>clear(g) && p.every(([x,y,z])=>x>3.9 && x<18 && y>4.5 && y<6.9 && z>2.3));
+   assert.equal(brand.length,29,'grocery name on the bowed green fascia');
    for(const [turn,count,frames] of [[90,5,2],[0,5,1],[180,1,1]]){
     const side=onWall(544,turn);
     const panes=panesAt(side,0.2,0.12);

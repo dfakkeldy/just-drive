@@ -1,3 +1,4 @@
+import { marketCorner, marketWalk } from '../web/src/hawkesbury-market.ts';
 import { isDryGround, isSurfaceWet } from '../web/src/water-bounds.ts';
 import { harbourDeck } from '../web/src/hawkesbury-moorings.ts';
 import { WHARF_SOURCES } from '../web/src/wharf-source.ts';
@@ -768,10 +769,58 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,105,'shops, hillside, Waye, Ryans, Bourinot, waterfront and plaza fronts');
+    assert.equal(fronts.size,109,'shops, hillside, Waye, Ryans, Bourinot, waterfront and plaza fronts');
     {
       const mall=faces.find(b=>b.id===37);
       const row=fronts.get(mall);
+      const pieces=faces.filter(b=>b.buildingId===mall.id);
+      const corner=pieces.find(b=>Math.abs(b.axisDeg-69.96)<.03);
+      assert.ok(corner && corner.id!==mall.id && !survey.some(b=>b.id===corner.id));
+      assert.equal(pieces.length,8);
+      const cornerFront=fronts.get(corner);
+      assert.equal(fronts.get(pieces.find(b=>b.id===3180)).panels.filter(p=>p[6]===null).length,8);
+      assert.equal(fronts.get(pieces.find(b=>b.id===3183)).panels.filter(p=>p[6]===null).length,3);
+      const dock=fronts.get(pieces.find(b=>b.id===3181));
+      assert.equal(dock.panels.filter(p=>p[0] && p[1]===-1 && p[6]==='#c6b89b').length,2);
+      assert.equal(cornerFront.panels.filter(p=>p[6]===null).length,4);
+      const joined=roofHeights(site.trades.porchRoofs,village,scale,0);
+      const [roofE,roofN]=yardPoint({e:corner.x,n:corner.y,az:corner.axisDeg},0,-5.7);
+      assert.ok(Math.abs(joined(roofE-village[0],village[1]-roofN)-corner.ground*scale-corner.ridge)<.002);
+      const perimeter=new BuildingSolids(pieces,village);
+      assert.equal(perimeter.solids.length,pieces.length);
+      if(low && scale===1){
+        const off=[];
+        marketWalk(survey,()=>false,{quad(){off.push(1);}},low);
+        assert.equal(off.length,0,'no market walk over missing tiles');
+        for(const quality of [true,false]){
+          let emitted=0;
+          marketWalk(survey,([e])=>e>=628364,{quad(points){
+            assert.ok(points.every(([e])=>e>=628364),'a missing tile behind the curb breaks the slab');
+            emitted++;
+          }},quality);
+          assert.ok(emitted>30,'keep the rest of the market walk');
+        }
+        const colour=new Set();
+        marketWalk(survey,()=>true,{quad(points,c){assert.equal(points.length,4);colour.add(c);}},low);
+        assert.equal(colour.size,2);
+        const blocks=site.trades.shopWalls(faces);
+        assert.equal(blocks.length,5);
+        assert.equal(site.trades.shopWalls(faces.filter(b=>b!==corner)).length,0);
+        const before=faces.filter(b=>b!==corner);
+        const old=marketCorner(before,survey,roads);
+        assert.ok(old && old.corner.buildingId===mall.id);
+        assert.equal(marketCorner(faces,survey,roads),undefined,'a second entrance would overlap');
+        assert.equal(marketCorner(before.filter(b=>b.id!==3180),survey,roads),undefined,'need both wings');
+        assert.equal(marketCorner(before,survey.concat([mall]),roads),undefined,'ambiguous mall');
+        const duplicate=list=>list.map(b=>b.id===3181?{...b,id:3178}:b);
+        assert.equal(marketCorner(duplicate(before),duplicate(survey),roads),undefined,'separate dock and market');
+        for(const id of [3178,3181]){
+          const lifted=before.map(b=>b.id===id ? {...b,floorGround:50} : b);
+          assert.equal(marketCorner(lifted,survey,roads),undefined,'keep missing or changed wings clear');
+        }
+        const street={halfWidth:1.5,pts:[[corner.x-15,corner.y],[corner.x+15,corner.y]]};
+        assert.equal(marketCorner(before,survey,roads.concat([street])),undefined,'keep a later street clear');
+      }
       assert.equal(row.arcade.depth,2.71);
       assert.equal(row.blocks.filter(([l,r])=>r-l<.13).length,36);
       assert.ok(row.panels.filter(p=>p[6]===null && p[7]<-2.5).length>=30);
@@ -1618,7 +1667,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,19);
+    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,20);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');
