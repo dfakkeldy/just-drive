@@ -7,6 +7,27 @@ import { contact, walls, syncSpeed, type Hit } from '../gameplay/contact';
 import { breakWall, type WallCut } from './wall-cuts';
 import { WallOpening, type Facing } from './wall-opening';
 
+// Keep the four surveyed faces for the cutter. After a breach,
+// the wall beside the hole is still solid back to the glazing.
+function recessedWalls(sides:Solid[],front:Solid,{recess}:BuildingRange) {
+  if(!recess || Math.abs(front.heading-recess.heading)>1e-8)return sides;
+  const ax=Math.sin(front.heading),az=-Math.cos(front.heading);
+  const back:Solid[]=[];
+  for(const side of sides) {
+    if(side.heading!==front.heading)continue;
+    const centre=(side.x-front.x)*ax+(side.z-front.z)*az;
+    const left=Math.max(-side.half,recess.left-centre);
+    const right=Math.min(side.half,recess.right-centre);
+    if(right-left<=1e-6)continue;
+    const u=(left+right)/2,depth=side.halfWidth+recess.depth/2;
+    back.push({x:side.x+u*ax+az*depth,z:side.z+u*az-ax*depth,heading:side.heading,
+      half:(right-left)/2,halfWidth:recess.depth/2});
+  }
+  // resolve visits these in reverse. The unbroken outside edge
+  // comes first so there is no extra corner at the end of a walk.
+  return back.concat(sides);
+}
+
 type Structure = {range: BuildingRange; owner:number; solid:Solid; roof:number; faces?:Solid[]; sides?:Solid[]; opening?: WallOpening; facing?: Facing; cuts: WallCut[]};
 
 /** The grid, the mesh and the mail shift use one record for the same surveyed property. */
@@ -51,7 +72,7 @@ export class CrashSites {
     }
     if (car.y > house.range.base+house.roof+.4) return;
     const faces=house.faces??=walls(s);
-    const sides=house.sides??=faces;
+    const sides=house.sides??=recessedWalls(faces,faces[0],house.range);
     for (let i=sides.length-1; i>=0; i--) {
       const wall=sides[i], point=contact(car,wall);
       if (!point) continue;
@@ -63,7 +84,8 @@ export class CrashSites {
       }
       const half=Math.max(car.spec.halfWidth+.75,Math.min(2.45,1.62+speed*.022));
       const height=Math.max(2.25,car.spec.height+.42);
-      house.sides=breakWall(faces,house.cuts,wall,point,half,car.y,height);
+      const remaining=breakWall(faces,house.cuts,wall,point,half,car.y,height);
+      house.sides=recessedWalls(remaining,faces[0],house.range);
       this.show(house);
       if (!this.owners.has(house.owner)) {
         this.owners.add(house.owner);

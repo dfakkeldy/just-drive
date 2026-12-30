@@ -1,3 +1,4 @@
+import { plazaFront } from './hawkesbury-arcade';
 import { harbourKiosks, kioskFronts } from './hawkesbury-kiosks';
 import { waterBuildings, waterFronts, type WaterObstacle } from './hawkesbury-station';
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
@@ -122,7 +123,8 @@ export class TradeBuildings {
     this.lofts=splitFronts(list,fronts,low,exag);
     this.platforms=[];
     this.lofts.push(...waterFronts(list,this.waterfront,fronts,low,exag,this.platforms),
-      ...kioskFronts(list,this.huts,fronts,low,exag));
+      ...kioskFronts(list,this.huts,fronts,low,exag),
+      ...plazaFront(list,fronts,low));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {

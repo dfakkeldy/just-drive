@@ -20,7 +20,8 @@ import { Buildings, applyBuildingFoundations, readBuildingStyles } from '../web/
 import { BuildingSolids, clearBuildingsForRoads } from '../web/src/building-solids.ts';
 import { TradeBuildings } from '../web/src/hawkesbury-trades.ts';
 import { CrashSites } from '../web/src/areas/crash-sites.ts';
-import { GT_SPEC } from '../web/src/gameplay/gt.ts';
+import { CrashDrive } from '../web/src/gameplay/crash-drive.ts';
+import { buildGT, GT_SPEC } from '../web/src/gameplay/gt.ts';
 import { ParkFixtures } from '../web/src/hawkesbury-park-fixtures.ts';
 import { Decals, PortHawkesbury } from '../web/src/port-hawkesbury.ts';
 import { streets as regularStreets } from '../web/src/hawkesbury-survey.ts';
@@ -767,7 +768,110 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,104,'shops, hillside, Waye, Ryans, Bourinot and waterfront fronts');
+    assert.equal(fronts.size,105,'shops, hillside, Waye, Ryans, Bourinot, waterfront and plaza fronts');
+    {
+      const mall=faces.find(b=>b.id===37);
+      const row=fronts.get(mall);
+      assert.equal(row.arcade.depth,2.71);
+      assert.equal(row.blocks.filter(([l,r])=>r-l<.13).length,36);
+      assert.ok(row.panels.filter(p=>p[6]===null && p[7]<-2.5).length>=30);
+      assert.equal(row.panels.filter(p=>p[6]===null && p[4]>mall.eave).length,16);
+      const plan=roofHeights(site.trades.porchRoofs,village,scale,0);
+      const point=(u,w)=>yardPoint({e:mall.x,n:mall.y,az:mall.axisDeg},u,w);
+      const [mx,my]=point(33,9);
+      assert.ok(Math.abs(plan(mx-village[0],village[1]-my)-mall.ground*scale-7.492)<.002);
+      const spans=new Map();
+      const body=new Buildings([mall],village,scale,0,{styles,study:'wall-shadows',low},
+        undefined,{value:.3},spans,low?10:undefined,fronts);
+      const buffer=body.mesh.geometry.attributes;
+      assert.equal(spans.get(mall).end,buffer.position.count);
+      for(const key of ['position','snowHeight'])assert.ok(buffer[key].array.every(Number.isFinite));
+      assert.ok(body.triangles<(low ? 1400 : 3200),'plaza cost '+body.triangles);
+      const az=mall.axisDeg*Math.PI/180;
+      const [x,n]=point(-3.53,mall.width/2+1);
+      const ray=new THREE.Raycaster(new THREE.Vector3(x-village[0],mall.ground*scale+1.49,village[1]-n),
+        new THREE.Vector3(-Math.cos(az),0,-Math.sin(az)));
+      const contact=ray.intersectObject(body.mesh,false)[0]?.distance;
+      assert.ok(contact>3.59 && contact<3.74,'glass behind the footway '+contact);
+      ray.ray.origin.y=mall.ground*scale+3.75;
+      assert.ok(ray.intersectObject(body.mesh,false)[0].distance<1,'fascia over the footway');
+      const [officeE,officeN]=point(20.62,mall.width/2+1);
+      ray.ray.origin.set(officeE-village[0],mall.ground*scale+5.84,village[1]-officeN);
+      const upstairs=ray.intersectObject(body.mesh,false)[0]?.distance;
+      assert.ok(upstairs>3.59 && upstairs<3.66,'the upper panes are visible behind the sign '+upstairs);
+      const original=buffer.position.array.slice();
+      for(const u of [-3.53,row.arcade.left+17*(row.arcade.right-row.arcade.left)/37,77.3]){
+        const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+        const [cx,cn]=point(u,mall.width/2+nose-.12);
+        const car={x:cx-village[0],z:village[1]-cn,y:mall.ground*scale,heading:az-Math.PI/2,
+          vx:-28*Math.cos(az),vz:-28*Math.sin(az),speed:28,spec:GT_SPEC,crashDrive:{},onSolidImpact(){}};
+        const grid=new BuildingSolids([mall],village);
+        const impact=new CrashSites(body,[mall],village,spans,grid,()=>car,()=>{},true);
+        const [pe,pn]=point(u,mall.width/2+1);
+        ray.ray.origin.set(pe-village[0],car.y+1.49,village[1]-pn);
+        ray.far=4.1;
+        const glass=()=>ray.intersectObject(body.mesh,true).length;
+        assert.ok(glass()>0);
+        grid.resolveSolids(car);
+        assert.equal(impact.count,1);
+        assert.equal(glass(),0,'arcade glass and inner wall open with the posts');
+        impact.reset();
+        assert.ok(glass()>0);
+        assert.deepEqual(buffer.position.array,original);
+      }
+      // A glancing hit can pass the outer posts before it reaches
+      // the glass. Exercise the middle and both ends at 120 Hz.
+      for(const [u,turn] of [[-3.53,33],[row.arcade.left-.5,33],[row.arcade.right+.5,-33]]){
+        const ground=mall.ground*scale,dt=1/120;
+        const terrain={withContactHeight:(_,f)=>f(),heightAt:()=>ground,
+          surfaceAt:()=>({ground,level:8,roadDist:0,halfWidth:7,kind:2,paved:true})};
+        const roads={roads:[],nearest:()=>null,deckHeight:()=>null};
+        const prior=globalThis.document;
+        globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},fillText(){}})})};
+        let car;
+        try { car=new RecoveryVehicle(buildGT(low),terrain,roads,0,GT_SPEC); }
+        finally { if(prior)globalThis.document=prior;else delete globalThis.document; }
+        const theta=turn*Math.PI/180,heading=az-Math.PI/2+theta;
+        const [e,n]=point(u-5*Math.tan(theta),mall.width/2+5);
+        assert.ok(car.restart(e-village[0],village[1]-n,heading));
+        car.assist=0;
+        car.vx=28*Math.sin(heading);car.vz=-28*Math.cos(heading);car.speed=28;
+        const scene=new THREE.Scene();
+        const drive=car.crashDrive=new CrashDrive(car,scene,low,false,false,()=>ground);
+        const grid=new BuildingSolids([mall],village);
+        const crash=new CrashSites(body,[mall],village,spans,grid,()=>car,drive.hit,true);
+        const coast={throttle:0,steer:0,handbrake:false};
+        let crossed=false;
+        for(let i=0;i<85;i++){
+          const last=new THREE.Vector3(car.x,ground+1.08,car.z);
+          car.update(dt,coast);grid.resolveSolids(car);drive.step(dt);
+          const step=new THREE.Vector3(car.x,ground+1.08,car.z).sub(last);
+          if(crash.count && step.length()>.0001){
+            const segment=new THREE.Raycaster(last,step.clone().normalize(),0,step.length());
+            assert.equal(segment.intersectObject(body.mesh,true).length,0,'continuous passage through the opening');
+          }
+          const x=car.x+village[0]-mall.x,z=car.z-village[1]+mall.y;
+          const at=x*Math.sin(az)-z*Math.cos(az),d=x*Math.cos(az)+z*Math.sin(az);
+          if(d>mall.width/2-row.arcade.depth+.055)continue;
+          assert.ok(at>row.arcade.left && at<row.arcade.right,'travels behind the covered walk');
+          ray.ray.origin.set(car.x,ground+1.08,car.z);
+          ray.ray.origin.addScaledVector(ray.ray.direction,d-mall.width/2-1);
+          ray.far=4.1;
+          assert.equal(ray.intersectObject(body.mesh,true).length,0,'no intact glass in a diagonal opening');
+          crossed=true;break;
+        }
+        assert.ok(crossed && crash.count===1,'GT reaches the shop interior');
+        crash.reset();
+        assert.deepEqual(buffer.position.array,original);
+      }
+      body.mesh.geometry.dispose();body.mesh.material.dispose();
+      const extra=new TradeBuildings();
+      for(const change of [{axisDeg:115.1},{floorGround:40},{width:29.7},{shape:undefined},{buildingId:16}]){
+        assert.equal(extra.fronts([{...mall,...change}],low,scale).size,0);
+        assert.equal(extra.porchRoofs.length,0);
+      }
+      assert.equal(extra.fronts([mall,{...mall}],low,scale).size,0);
+    }
     {
       const [station,office,hall,store]=[686,687,749,750].map(id=>faces.find(b=>b.id===id));
       const fitted=[station,office,hall,store];
@@ -1514,7 +1618,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,18);
+    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,19);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');
