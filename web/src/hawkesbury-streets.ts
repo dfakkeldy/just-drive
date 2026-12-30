@@ -18,6 +18,7 @@ import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbu
 import { apronPanels } from './hawkesbury-concrete';
 import { gardenTrees } from './hawkesbury-gardens';
 import { wayeCourt, wayeDetails } from './hawkesbury-waye';
+import { trailEntrance } from './hawkesbury-trail';
 import { pineRidge } from './hawkesbury-pine';
 import { matchPieces, matchedStreet } from './hawkesbury-match';
 import { garageSill } from './hawkesbury-hillside';
@@ -1439,6 +1440,18 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   if(harbour.length===2){
     kioskFixtures(buildings,roads,village,surfaces,walls,low);
     planters(roads,buildings,village,surfaces,walls,low);
+  }
+  if(pine && trailEntrance(roads,buildings,village,low,lots,surfaces,walls,(e,n)=>{
+    clearTree(e,n);
+    lawnAt(e,n,true);
+  })){
+    field.trail=[628121-village[0],village[1]-5053334];
+    // A second layer places rows of street trees after the land
+    // clearings. Leave the view of the directory open at the crossing.
+    for(let i=trees.length-1;i>=0;i--){
+      const {east:e,north:n}=trees[i];
+      if(e>628122 && e<628139 && n>5053332 && n<5053342 && cleared(e,n))trees.splice(i,1);
+    }
   }
   const walkCanopy=harbour.length===2 ? promenadeCanopy(surfaces,origin) : null;
   return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, fleet, partsDisplay, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearedTiles, cleared),

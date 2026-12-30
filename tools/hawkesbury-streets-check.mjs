@@ -5297,6 +5297,92 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   const signs=kit.signs.filter(s=>ids.some((_,i)=>s.road===list[i].name));
   const post=signs.find(s=>s.road==='Artie Reynolds Road' && s.kind==='regulatory');
   assert.deepEqual([post.text,post.colour],['NO\nEXIT','yellow']);
+  const trailParts=scene=>scene.lots.filter(p=>p.surface===2 && !p.driveway && p.ring.length===4 &&
+    p.ring.every(([e,n])=>e>628095 && e<628141 && n>5053326 && n<5053342)).map(p=>p.ring);
+  const trail=trailParts(kit);
+  const waymarks=kit.surfaces.filter(p=>p.street==='Hemlock Trail fixtures');
+  assert.equal(trail.length,11);
+  assert.equal(waymarks.length,low ? 45 : 75);
+  const roots=[[628118.85,5053315.85],[628114.28,5053327.47]];
+  for(const target of roots){
+    const posts=kit.walls.filter(w=>gap([w.x+village[0],village[1]-w.z],target)<.01);
+    assert.equal(posts.length,1);
+    const [wall]=posts;
+    const pieces=waymarks.filter(p=>gap(p.levelAt,target)<.001);
+    assert.ok(pieces.length>0);
+    const along=Math.sin(wall.heading),across=Math.cos(wall.heading);
+    for(const s of pieces)for(const [x,n]of s.points){
+      const a=x-target[0],b=n-target[1];
+      assert.ok(Math.abs(a*along+b*across)<=wall.half+.001 && Math.abs(a*across-b*along)<=wall.halfWidth+.001);
+    }
+  }
+  const lots=kit.lots.filter(l=>l.surface===2);
+  for(const [i,points]of trail.entries()){
+    const [a,b,c,d]=points;
+    const tri=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(r[0]-p[0])*(q[1]-p[1]);
+    assert.ok(tri(a,b,c)>.001 && tri(a,c,d)>.001);
+    assert.ok(gap(a,b)>2.2);
+    assert.ok(kit.lawnAt((a[0]+c[0])/2,(a[1]+c[1])/2));
+    if(i)assert.deepEqual(points.slice(0,2),trail[i-1].slice(2,4).reverse());
+  }
+  assert.ok(inCemetery([628137.99,5053336.03],[...trail[0],trail[0][0]]));
+  assert.ok(lots.some(p=>p.driveway && inCemetery([628137.99,5053336.03],[...p.ring,p.ring[0]])));
+  assert.ok(lots.some(p=>inCemetery([628127.04,5053338.28],[...p.ring,p.ring[0]])));
+  const index=load('paved/index');
+  const pathLayer=new Paved(index,'',village,()=>0,kit.lots),masks=new Map();
+  const gravel=(e,n)=>{
+    const x=Math.floor((e-index.origin[0])/2),z=Math.floor((index.origin[1]-n)/2);
+    const name=Math.floor(x/128)+'_'+Math.floor(z/128)+'.r8';
+    if(!masks.has(name))masks.set(name,index.tiles.includes(name) ?
+      pathLayer.correct(readFileSync(land+'/paved/'+name),name) : pathLayer.local.get(name));
+    return masks.get(name)[128*(z%128)+x%128];
+  };
+  for(const [a,b,c,d]of trail)for(let i=1;i<40;i++){
+    const t=i/40;
+    const at=k=>((a[k]+b[k])*(1-t)+(c[k]+d[k])*t)*.5;
+    if(at(0)>628099)assert.equal(gravel(at(0),at(1)),2,'continuous footpath '+[at(0),at(1)]);
+  }
+  pathLayer.texture.dispose();
+  const packed=(field,source=pavedGroundShader(TERRAIN_FRAG))=>{
+    const mat={fragmentShader:source};
+    field.applyGround(mat);
+    const fragment=mat.fragmentShader;
+    const off=fragment.indexOf('vec2 pathOffset =');
+    const start=fragment.indexOf('vec3 pavedLotGravel(vec2 p) {');
+    return start>=0 && off>start && off<fragment.indexOf('}',start) &&
+      fragment.indexOf('smoothstep(1.0,12.0,pathOffset.x)',off)>off;
+  };
+  assert.ok(packed(kit.streetFinish));
+  assert.ok(!packed(kit.streetFinish,TERRAIN_FRAG));
+  const bare=townStreets(list,village,low,origin);
+  assert.deepEqual(trailParts(bare),trail);
+  if(low){
+    const crossing=[[628118.85,5053260],[628118.85,5053360]];
+    const other=[[628085,5053260],[628085,5053360]];
+    const spur={id:3120,kind:2,halfWidth:2.8,name:'Spur'};
+    for(const [pts,detour]of [[crossing,other],[other,crossing]]){
+      const cut=townStreets([...list,{...spur,pts,tourRoute:{pts:detour}}],village,low,origin);
+      assert.ok(!packed(cut.streetFinish));
+      assert.ok(!trailParts(cut).length && !cut.surfaces.some(p=>p.street==='Hemlock Trail fixtures'));
+      assert.ok(!cut.walls.some(w=>roots.some(q=>gap([w.x+village[0],village[1]-w.z],q)<.01)));
+      assert.ok(!cut.lawnAt(...roots[0]),'no clearing for a new road or tour');
+    }
+    const away=townStreets([...list,{...spur,pts:other,tourRoute:false}],village,low,origin);
+    assert.deepEqual(trailParts(away),trail);
+  }
+  // The seat straddles two 2 m cells. A tree in either cell must
+  // disappear. A third, clear of both the post and bench, stays.
+  const samples=[[628118.85,5053315.85],[628118.57,5053316.26],[628112,5053318]];
+  const ti=Math.floor((samples[0][0]-origin[0])/256),tj=Math.floor((origin[1]-samples[0][1])/256);
+  const records=new DataView(new ArrayBuffer(samples.length*8));
+  for(const [i,[x,y]]of samples.entries()){
+    records.setUint16(i*8,(x-origin[0]-ti*256)*256,true);
+    records.setUint16(i*8+2,(origin[1]-y-tj*256)*256,true);
+    records.setUint32(i*8+4,0x09872d24+i,true);
+  }
+  const retained=kit.addTrees(ti+'_'+tj,records);
+  assert.ok(retained.byteLength>=8);
+  assert.equal(retained.getUint32(4,true),0x09872d26,'only the tree beyond the seat survives');
   const timber=signs.filter(s=>s.parkBoard);
   assert.deepEqual(timber.map(s=>s.parkBoard),['baseball','trail']);
   assert.deepEqual(timber.map(s=>s.at),[[628160.83,5053284.34],[628127.04,5053338.28]]);
@@ -5409,6 +5495,7 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   ]){
     const old=townStreets(trial,village,low,origin);
     assert.equal(old.replacedLines.size,0,'keep the earlier overlay on an unmatched junction');
+    assert.equal(trailParts(old).length,0);
     assert.ok(!old.signs.some(s=>s.parkBoard || s.road==='Artie Reynolds Road' ||
       s.road==='Crandall Road' && s.symbol==='pavement-ends'));
     assert.ok(!old.surfaces.some(s=>['Pine Ridge Drive hydrant','MacQuarrie Drive hydrant',
@@ -7578,6 +7665,8 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.0019 && span<2.9 && Math.max(...shape.heights)<=2.704);
         } else if (shape.street==='Water Street outlooks') {
           assert.ok(shape.levelAt && span>.059 && span<5.6 && Math.max(...shape.heights)<2.9);
+        } else if (shape.street==='Hemlock Trail fixtures') {
+          assert.ok(shape.levelAt && span>.006 && span<1.93 && Math.max(...shape.heights)<=1.95);
         } else if (shape.street==='Water Street tables') {
           assert.ok(span>.087 && span<1.88 && Math.max(...shape.heights)<.76);
         } else if (shape.street==='Wilson Drive fixtures') {

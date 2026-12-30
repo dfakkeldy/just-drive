@@ -99,6 +99,7 @@ export class StreetField implements Site {
   drawCurbs = false;
   walkClear?: (east:number,north:number)=>boolean;
   infield?: Point;
+  trail?: Point;
   reevesJunction?: Point;
   turningRing?: {
     box: readonly [number,number,number,number];
@@ -187,6 +188,20 @@ export class StreetField implements Site {
     // Styled roads classify lines by brightness. Keep the surveyed
     // edges but let each style mix its own stone and reflectors.
     if(artTags.on)return;
+    if(this.trail){
+      // Grey chips at the mouth give way to packed earth under the trees.
+      // Reuse the lot texture, its weather response and the soft edge.
+      const [x,z]=this.trail;
+      const name='vec3 pavedLotGravel(vec2 p) {',term='  return stone;';
+      const at=material.fragmentShader.indexOf(name);
+      const end=material.fragmentShader.indexOf(term,at);
+      if(at>=0 && end>at && material.fragmentShader.indexOf('}',at)>end){
+        const tint="  vec2 pathOffset = p - vec2("+x.toFixed(2)+", "+z.toFixed(2)+");\n"+
+          "  if (abs(pathOffset.x) < 27.0 && abs(pathOffset.y) < 8.0)\n"+
+          "    stone *= mix(vec3(0.265,0.26,0.24),vec3(0.405,0.41,0.369),smoothstep(1.0,12.0,pathOffset.x));\n";
+        material.fragmentShader=material.fragmentShader.slice(0,end)+tint+material.fragmentShader.slice(end);
+      }
+    }
     // The wide part at the shops keeps the baked taper and markings.
     // Its nearest sample still has the plain highway code and width.
     let through = '';
