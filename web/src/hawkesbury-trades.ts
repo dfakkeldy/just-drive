@@ -9,6 +9,7 @@ import { waterBuildings, waterFronts, type WaterObstacle } from './hawkesbury-st
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
 import { splitFronts } from './hawkesbury-splits';
 import { courtPairs } from './hawkesbury-duplex';
+import type { YardProp } from './yard-props-rules';
 import { hillFronts } from './hawkesbury-hillfronts';
 import { ryansFronts } from './hawkesbury-clapboard';
 import { courtFronts } from './hawkesbury-gables';
@@ -77,7 +78,16 @@ export class TradeBuildings {
   private lofts:ReturnType<typeof splitFronts>=[];
   private ryans:ReturnType<typeof ryansFronts>=[];
   private roads:readonly Road[]=[];
-  private hill:ReturnType<typeof hillFronts>={steps:[],cover:[]};
+  private hill:ReturnType<typeof hillFronts>={steps:[],cover:[],unfenced:new Set()};
+  /** Prune generated fence runs only after placement. The original
+   * spacing, ornaments, bin days and colour choices then stay intact. */
+  openLawns(items:YardProp[]){
+    const owners=this.hill.unfenced;
+    if(!owners.size)return items;
+    const keep=items.filter(p=>!owners.has(p.owner) || (p.kind!=='railFence' && p.kind!=='picketFence'));
+    // A prop ID is the index in the live list on this land.
+    return keep.map((p,id)=>p.id===id?p:{...p,id,scatterSeed:p.scatterSeed??p.id});
+  }
   private pairs:ReturnType<typeof courtPairs>={steps:[],cover:[]};
   stepObstacles(village:readonly [number,number],gone:ReadonlySet<number>):Solid[]{
     return [...this.hill.steps,...this.pairs.steps].filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth})=>
@@ -125,7 +135,7 @@ export class TradeBuildings {
     this.lofts=[];
     this.ryans=[];
     this.roads=survey.length ? roads : [];
-    this.hill={steps:[],cover:[]};
+    this.hill={steps:[],cover:[],unfenced:new Set()};
     this.pairs={steps:[],cover:[]};
     if(!roads.length || !survey.length)return list;
     let id=0;

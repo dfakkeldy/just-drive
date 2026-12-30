@@ -1946,7 +1946,7 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
     const h = roads.nearest(x, z, reach, r => kinds(r.kind));
     return h && { dist: h.dist, x: h.x, z: h.z, heading: h.heading, halfWidth: h.road.halfWidth };
   };
-  const yardList = placeYard({
+  const placedYards = placeYard({
     driveways: townStreets?.driveways,
     buildings: properties.map(b => ({ id: b.id, x: b.x - VX, z: VZ - b.y, kind: b.kind,
       openYard: !!propertyLooks?.styles[b.id]?.miniHome, axis: b.axisDeg * Math.PI / 180, length: b.length, width: b.width })),
@@ -1957,6 +1957,7 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
     excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []),
       ...detachedBoxes, ...clear.filter((b: number[]) => !houseBoxes.has(b) && !lotTreeClear.has(b)).map((b: number[]): [number, number, number, number] => [b[0], b[1], b[2], b[3]])],
   });
+  const yardList = shops?.openLawns(placedYards) ?? placedYards;
   // On touch devices, let input and painting run before building the yard meshes.
   if (touchDevice) await nextTask();
   yardProps = new YardProps(yardList, terrain, LOW || touchDevice);

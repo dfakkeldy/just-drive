@@ -4,6 +4,7 @@ import { ensureSnowHeight } from '../web/src/weather-surfaces.ts';
 import { sydneyApron, westSydneyMatch } from '../web/src/hawkesbury-sydneywest.ts';
 import { drawPartsDisplay } from '../web/src/hawkesbury-motorvan.ts';
 import { pushOut } from '../web/src/parked.ts';
+import { YardProps } from '../web/src/yard-props.ts';
 import { gardenTrees } from '../web/src/hawkesbury-gardens.ts';
 import { openSite } from '../web/src/hawkesbury-court-roads.ts';
 import { drawFleet,haulageYard } from '../web/src/hawkesbury-haulage.ts';
@@ -2752,6 +2753,45 @@ function checkHillFronts(site,faces,roads,village,kit,styles){
   const fixture=new TradeBuildings();
   fixture.complete([],roads,row);
   assert.equal(fixture.fronts(row,true,1).size,12);
+  // The two lawns are open in front of the measured stairs. Remove
+  // whole generated fence runs, including their separate end posts.
+  const yard=[
+    [1257,'railFence'],[1331,'railFence'],[1331,'railFence'],[1331,'clothesline'],
+    [1331,'garbageBin'],[1333,'picketFence'],[1333,'woodpile'],[1333,'recyclingBin'],
+    [1333,'whirligig'],[1332,'picketFence'],[1335,'railFence'],
+  ].map(([owner,kind],id)=>Object.freeze({owner,kind,id,x:10+id,z:33,yaw:id*.071,
+    daily:kind.endsWith('Bin'),end:id===2 || id===5,look:(id+1)/15}));
+  const expected=yard.filter(p=>![1,2,5].includes(p.id)).map((p,id)=>p.id===id?p:{...p,id,scatterSeed:p.id});
+  assert.deepEqual(fixture.openLawns(yard),expected);
+  assert.deepEqual(fixture.openLawns(expected),expected);
+  // Indexing must stay dense without changing how later props break.
+  const hit=(layout,id,low)=>{
+    const scene=new YardProps(layout,{},low);
+    const prop=scene.live[id];
+    prop.y=3;
+    scene.breakProp(prop,13,7,-4,false);
+    assert.ok(prop.broken && prop.pieces.length);
+    const pieces=prop.pieces.map(({x,y,z,vx,vy,vz,wx,wy,wz})=>[x,y,z,vx,vy,vz,wx,wy,wz]);
+    for(const mesh of scene.group.children){
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      mesh.dispose();
+    }
+    return pieces;
+  };
+  for(const low of [true,false]){
+    const after=fixture.openLawns(yard);
+    for(const [before,id]of [[4,2],[6,3],[9,6]])
+      assert.deepEqual(hit(after,id,low),hit(yard,before,low),'preserve the pieces after a hit');
+  }
+  const plain=new TradeBuildings();
+  assert.equal(plain.openLawns(yard),yard);
+  assert.deepEqual(yard.map(p=>p.id),yard.map((_,i)=>i));
+  const owner=row.find(b=>b.id===1331);
+  const duplicate={...owner,x:owner.x+129};
+  plain.complete([],roads,[owner,duplicate]);
+  plain.fronts([owner,duplicate],true);
+  assert.equal(plain.openLawns(yard),yard,'a reused id cannot suppress a fence elsewhere');
   for(const change of [
     b=>({x:b.x+.18}),b=>({width:b.width-.081}),b=>({floorGround:base(b)+.16}),
     b=>({ridge:b.ridge+.2}),b=>({buildingId:b.id}),b=>({site:{...b.site,id:-1}}),
@@ -2762,11 +2802,13 @@ function checkHillFronts(site,faces,roads,village,kit,styles){
     for(const b of stale)assert.ok(!bare.has(b));
     assert.equal(fixture.stepObstacles(village,new Set()).length,0);
     assert.equal(fixture.hill.cover.length,0);
+    assert.equal(fixture.openLawns(yard),yard);
   }
   let normal;
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     const fronts=list.fronts(faces,low,scale);
     const steps=list.stepObstacles(village,new Set(novaBuildings));
+    assert.deepEqual(list.openLawns(yard),expected);
     assert.equal(steps.length,22,'eleven landings and their steps');
     assert.deepEqual(steps,normal??=steps,'hold the contact fixed on the bank');
     assert.deepEqual(list.stepObstacles(village,new Set([...ids,...novaBuildings])),[]);
@@ -2859,6 +2901,7 @@ function checkHillFronts(site,faces,roads,village,kit,styles){
   test.complete([],[],row);
   assert.equal(test.stepObstacles(village,new Set()).length,0);
   assert.equal(test.hill.cover.length,0);
+  assert.equal(test.openLawns(yard),yard);
 }
 
 const novaBuildings=[1233,1234,1249,1235,1237,1241,1238,1242];
@@ -5872,12 +5915,21 @@ if (existsSync(land + '/roads.json')) {
       }
       const posts=[...lampsHere.map(p=>[p.east,p.north]),...single.walls.map(p=>[p.x+village[0],village[1]-p.z]),[e,n]];
       for(const post of posts)for(const {ring} of driveways)assert.ok(!inCemetery(post,[...ring,ring[0]]),'clear Waye approach at '+post);
+      // The two hose outlets point towards the approach and the island.
+      const outlets=[[628831.66,5052611.31,628826.39,5052603.17],[628738.91,5052583.71,...centre]];
+      assert.equal(single.walls.length,5);
       for(const w of single.walls){
-        const a=w.x+village[0],b=village[1]-w.z;
-        assert.equal(w.heading,0);
-        const base=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>[a+x*w.halfWidth,b+y*w.half]);
-        for(const {ring} of driveways)assert.ok(!overlap(base,ring),'all corners of a post must clear the drive');
+        const x=w.x+village[0],y=village[1]-w.z;
+        if(w.half===.171 && w.halfWidth===.188){
+          const i=outlets.findIndex(([a,b])=>Math.hypot(a-x,b-y)<.05);
+          assert.ok(i>=0);
+          const [[a,b,e,n]]=outlets.splice(i,1);
+          assert.ok(Math.abs(w.heading-Math.atan2(e-a,n-b))<.002);
+        }else assert.equal(w.heading,0);
+        const base=bounds({x,y,axisDeg:w.heading*180/Math.PI,length:w.half*2,width:w.halfWidth*2});
+        for(const {ring} of driveways)assert.ok(!overlap(base,ring),'clear the entire post or hydrant');
       }
+      assert.equal(outlets.length,0);
       const house=built.find(b=>b.id===590),door=pack.overrides[590].attachedGarage;
       assert.ok(!door.end && door.side===1);
       const az=house.axisDeg*Math.PI/180,u=Math.sin(az),v=Math.cos(az);

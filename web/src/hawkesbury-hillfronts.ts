@@ -19,6 +19,7 @@ type Front={
   plain?:Side;
   threshold?:boolean;
   porch?:boolean;
+  openLawn?:true;
 };
 
 const white='#f8f6f1',green='#435348',brick='#975d47',wood='#ae8054';
@@ -31,13 +32,13 @@ const plans:Front[]=[
   {fit:[627476.99,5053227.23,59,11.47,9.55,3,5,12.34],side:-1,plain:-1,
     door:[-1.24,'#ded9c4',.465],shutters:'#464d58',
     windows:[[-3.64,2.21,.86,1.49,3],[1.48,1.54,.89,1.44,2],[3.91,1.56,.89,1.44,2]]},
-  {fit:[627492.34,5053207.42,149.4,11.79,9.39,3.65,5.91,17.7],side:1,stack:-1,
+  {fit:[627492.34,5053207.42,149.4,11.79,9.39,3.65,5.91,17.7],side:1,openLawn:true,stack:-1,
     door:[.33,'#d5b16a',1.09],deck:[-1.18,1.88],
     windows:[[-3.36,3.04,.7,1.74,3],[2.82,1.32,1.49,.94,2],[4.88,1.26,1.49,.94,2]]},
   {fit:[627500.02,5053192.81,149.5,11.55,9.1,2.75,4.9,19.51],side:1,stack:-1,threshold:true,
     door:[-.06,'#ebebdf',.69],canopy:[-.06,2.4],
     windows:[[-3.24,3.18,.71,1.63,3],[2.18,1.31,.94,1.4,1],[4.38,1.26,.94,1.4,1]]},
-  {fit:[627508.46,5053178.51,149,11.77,9.12,2.76,4.7,21.75],side:1,stack:-1,
+  {fit:[627508.46,5053178.51,149,11.77,9.12,2.76,4.7,21.75],side:1,openLawn:true,stack:-1,
     door:[-.71,'#f5f3e8',.651],
     windows:[[-3.49,2.91,.54,1.84,4],[2.16,1.25,1.33,1.05,2],[4.37,1.24,1.33,1.05,2]]},
   {fit:[627517.98,5053163.8,149,12.09,9.12,2.85,4.8,23.63],side:1,stack:-1,shutters:'#494242',
@@ -79,7 +80,8 @@ function sameWall(b:Building,row:Front){
 export function hillFronts(list:readonly Building[],fronts:Map<Building,Facade>,
     low:boolean,scale:number,roads:readonly Road[]){
   const steps:Step[]=[],cover:Cover=[];
-  if(!roads.length)return {steps,cover};
+  const unfenced=new Set<number>();
+  if(!roads.length)return {steps,cover,unfenced};
   const near=list.filter(b=>b.x>627440 && b.x<627530 && b.y>5053125 && b.y<5053231);
   for(const row of plans){
     const match=near.filter(b=>sameWall(b,row));
@@ -216,7 +218,9 @@ export function hillFronts(list:readonly Building[],fronts:Map<Building,Facade>,
       }
     }
     fronts.set(b,f);
+    if(row.openLawn && !list.some(t=>t!==b && (t.id===b.id || t.buildingId===b.id)))
+      unfenced.add(b.id);
     protectFront(b,f,cover);
   }
-  return {steps,cover};
+  return {steps,cover,unfenced};
 }

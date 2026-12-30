@@ -72,6 +72,8 @@ export interface PlaceInput {
 export interface YardProp {
   /** Index in the placement list: stable for one land. */
   id: number; kind: YardKind; x: number; z: number;
+  /** Original placement index when an open lawn removes a generated fence. */
+  scatterSeed?: number;
   /** The game's heading of the prop's length: along = (sin yaw, -cos yaw). */
   yaw: number;
   /** The building whose property it is (a house, or a barn for bales). */
