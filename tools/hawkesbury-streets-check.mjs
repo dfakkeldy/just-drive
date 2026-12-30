@@ -1,3 +1,5 @@
+import { FORWARD_TURN_COS } from '../web/src/tour-rules.ts';
+import { paintPath } from '../web/src/hawkesbury-paint-path.ts';
 import { partsShop } from '../web/src/hawkesbury-workshop.ts';
 import { provincialWalks } from '../web/src/hawkesbury-forecourt.ts';
 import { weatherTerrainFragment } from '../web/src/weather-surfaces.ts';
@@ -2684,13 +2686,15 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
     for(let j=1;j<pts.length;j++) {
       const [x,y]=pts[j-1],u=pts[j][0]-x,v=pts[j][1]-y,len=Math.hypot(u,v);
       for(let i=0;i<=32;i++)for(const d of [0,lane-track,lane+track,track-lane,-lane-track]) {
-        const meetsHighway=(name==='Embree Island Road' && (j<=4 || j>=pts.length-4)) ||
+        const meetsHighway=(name==='Paint Street' && (j<=5 || j>=pts.length-5)) ||
+          (name==='Embree Island Road' && (j<=4 || j>=pts.length-4)) ||
           ((name==='Macmaster Road' || name==='Hillcrest Drive') && j<=4);
         const gap=clearance(x+u*i/32+d*v/len,y+v*i/32-d*u/len,meetsHighway);
         assert.ok(gap>(name==='Macmaster Road' ? .27 : .38),name+' level '+level+' wheel clearance '+gap);
       }
     }
   }
+  if(roads.length===1 && roads[0].name==='Paint Street')return;
   if(roads.length===5 && roads.every(r=>r.name===null && r.kind===4)){
     // Both ends of these bends used to keep the dirt tracks.
     assert.ok(clearance(628242.57,5053046.01)>.49,'bend behind the provincial building');
@@ -2826,8 +2830,65 @@ function checkWilson(kit,data,village,low,origin) {
   }
 }
 
+async function checkPaintLine(kit,data,load,village,low,origin){
+  const road=data.roads.find(r=>r.id===174),line=[road],raw=structuredClone(road);
+  kit.applyToRoads(line);
+  const [drawn]=line;
+  assert.deepEqual(road,raw);
+  assert.deepEqual(drawn.pts.slice(0,2),road.pts.slice(0,2));
+  const survey=surveyStreets.find(s=>s.name===road.name);
+  const {profile}=survey;
+  const length=[0],gap=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+  for(let i=1;i<road.pts.length;i++)length.push(length[i-1]+gap(road.pts[i],road.pts[i-1]));
+  const changed=(i)=>gap(road.pts[i],drawn.pts[i]);
+  assert.ok(changed(6)>2.96 && changed(110)>1.58);
+  for(const [i,m] of length.entries()){
+    if(!m || (m>=79 && m<=350) || m>=557)assert.equal(changed(i),0,'keep the junctions and turn pockets');
+  }
+  await checkCourtPavement('data/baked/areas/pointtupper',load('manifest'),kit.streetFinish,
+    line,null,low?7:8,kit.sites);
+  const reverse=data.roads.map(r=>r===road?{...r,pts:[...r.pts].reverse()}:r);
+  const back=[reverse.find(r=>r.id===174)];
+  townStreets(reverse,village,low,origin).applyToRoads(back);
+  assert.deepEqual(back[0].pts.slice().reverse(),drawn.pts);
+  if(!low)return;
+  const turns=list=>{
+    const graph=buildTourGraph(list.map(r=>({...r,pts:r.pts.map(([x,y])=>[x-village[0],village[1]-y])})));
+    const paintEdges=graph.edges.filter(e=>e.roadId===174);
+    return paintEdges.map(e=>{
+      const allowed=(a,b)=>a.twin!==b.id && Math.cos(b.startHeading-a.endHeading)>=FORWARD_TURN_COS;
+      const incoming=graph.edges.filter(p=>p.to===e.from && allowed(p,e)).map(p=>p.id);
+      const outgoing=graph.nodes[e.to].outEdges.filter(i=>allowed(e,graph.edges[i]));
+      return [e.from,e.to,e.inCycle,e.pts[0],e.pts.at(-1),incoming,outgoing];
+    });
+  };
+  const before=turns(data.roads);
+  assert.ok(before.length>4);
+  assert.deepEqual(turns(data.roads.map(r=>r===road?drawn:r)),before,'same connections at both ends and side roads');
+  for(const patch of [{bridge:true},{railway:'rail'},{tags:{railway:true}},{kind:3},{halfWidth:3.1},
+       {taper:[0,10]},{openRange:[1,301]},{correction:'width'},{pavement:'gravel'},{washboard:true},
+       {pts:road.pts.map(([x,y],i)=>i===91?[x+.21,y]:[x,y])}]){
+    const drift={...road,...patch};
+    assert.equal(paintPath([drift],drift,length,profile),undefined);
+  }
+  assert.equal(paintPath([road,road],road,length,profile),undefined);
+  const spur={id:1887,kind:2,halfWidth:3,pts:[[629215.686,5052417.67],[629199.719,5052389.938]]};
+  assert.equal(paintPath(data.roads.concat(spur),road,length,profile),undefined,'a spur across the old shoulder');
+  assert.equal(paintPath(data.roads.concat({...spur,pts:spur.pts.slice().reverse()}),road,length,profile),undefined);
+  for(const pts of [[],[[625000,5052525]],[[625000,5052525],[625025,5052550]]]){
+    const alternate={...spur,pts,tourRoute:{pts:spur.pts}};
+    assert.equal(paintPath(data.roads.concat(alternate),road,length,profile),undefined,'honour alternate routes');
+  }
+  for(const i of [7,108,129]){
+    const [x,y]=drawn.pts[i];
+    const extra={id:1888,pts:[[x,y],[x+3,y+16]]};
+    assert.equal(paintPath(data.roads.concat(extra),road,length,profile),undefined,'new junction on the bend');
+  }
+}
+
 async function checkUpperRoads(kit,data,load,village,low,origin) {
   checkWilson(kit,data,village,low,origin);
+  await checkPaintLine(kit,data,load,village,low,origin);
   const accessIds=[386,758,356,676,281];
   const access=data.roads.filter(r=>accessIds.includes(r.id));
   assert.ok(access.length===5 && access.every(r=>r.kind===4 && r.halfWidth===1.5));

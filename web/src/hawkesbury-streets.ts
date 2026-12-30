@@ -1,3 +1,4 @@
+import { paintPath } from './hawkesbury-paint-path';
 import { provincialWalks } from './hawkesbury-forecourt';
 import { fitLaneways } from './hawkesbury-laneways';
 import { plazaApproach } from './hawkesbury-lotrows';
@@ -290,6 +291,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       profile={...profile, edges:profile.edges.map(row=>row[0]===155 && row[2]===2.56
         ? [row[0],row[1],3.76] : row)};
     }
+    const shift=street.name==='Paint Street' && profile && pieces.length===1
+      ? paintPath(roads,pieces[0],along,profile) : undefined;
+    if(shift)centres.set(pieces[0].id,shift);
     const sealed=street.name==='Hillcrest Drive' || street.name==='Hilltop Drive' || street.name==='MacKenzie Crt';
     const western=street===west?.street;
     const north = street===town?.street;
@@ -311,7 +315,15 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         }
       } else {
         const refit = street.followEdges && pieces[0].kind === 2 && pieces[0].halfWidth === 3;
-        if(street!==waye?.entry.street)field.add(pts, along, refit ? { ...profile, refit: 2 } : profile, forward ? 1 : -1);
+        if(shift){
+          // Replace the narrow original shoulder at the west mouth.
+          // Preserve the highway and the farther side-street joins.
+          const direction=forward ? 1 : -1;
+          field.add(pts.slice(0,23),along.slice(0,23),{...profile,refit:2},direction);
+          field.add(pts.slice(22),along.slice(22),profile,direction);
+        }else if(street!==waye?.entry.street){
+          field.add(pts, along, refit ? { ...profile, refit: 2 } : profile, forward ? 1 : -1);
+        }
       }
       if (street.name === 'Granville Street') granville = true;
       let from = 0;
