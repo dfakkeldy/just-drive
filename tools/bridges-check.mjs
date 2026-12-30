@@ -148,6 +148,7 @@ async function contracts(replacements={}){
    sunDir:{value:new THREE.Vector3(0.4,0.7,0.5).normalize()},sunColor:{value:new THREE.Color(4,3.6,3.3)},
    skyColor:{value:new THREE.Color(0.3,0.44,0.72)},fogColor:{value:new THREE.Color(0.62,0.66,0.72)},
    fogDensity:{value:0.00018},seaLevel:{value:-0.2},winterCover:{value:0},rainWet:{value:0},
+   roadSnow:{value:new THREE.Vector3(.25,0,1)},
   };
   const flat={...terrain,heightAt:()=>10,surfaceAt:()=>({ground:10,level:8,canopy:0,roadDist:0,halfWidth:2.6,kind:3,bridge:true,washboard:false}),uniforms};
   const cases=[
@@ -164,6 +165,11 @@ async function contracts(replacements={}){
   M.material.onBeforeCompile(shader,{});
   assert.ok(M.material.customProgramCacheKey().includes('approach'),'approach shader sets a distinct program cache key');
   assert.equal(shader.uniforms.uBridgeSkyColor,uniforms.skyColor,'approach shader binds terrain skyColor uniform directly');
+  assert.equal(shader.uniforms.uBridgeRoadSnow,uniforms.roadSnow);
+  assert.ok(shader.fragmentShader.includes('float bRoadKeep = bKind < 2.5 ? uBridgeRoadSnow.y : uBridgeRoadSnow.z;'),
+    'paved decks and gravel approaches use separate snow depths');
+  assert.ok(shader.fragmentShader.includes('if (uBridgeWinterCover > 0.0 || bRoadKeep > 0.0)'));
+  assert.ok(shader.fragmentShader.includes('float bLaneSnow = bRoadKeep * mix(1.0, mix(0.42, 0.86, bRoadKeep), bRut);'));
   assert.equal(shader.uniforms.uBridgeSunColor,uniforms.sunColor,'approach shader binds terrain sunColor uniform directly');
   assert.match(shader.vertexShader,/attribute vec4 approach;/,'vertex shader declares approach attribute');
   assert.match(shader.fragmentShader,/bridgeNoise\(bp \* 3\.1\)[\s\S]*bDust[\s\S]*bGravel[\s\S]*uBridgeSkyColor/,'fragment shader paints gravel/dust with terrain lighting');
@@ -418,6 +424,8 @@ if(process.argv.includes('--mutations')){
   ['a hit follows no span','(h===null?!r.geometry:this.ownHeight(r,x,z)!==null)','(h===null&&!r.geometry)',/first successful read follows/],
   ['a followed span skips the burst hold','const r=this.spans[i];if(hold&&','const r=this.spans[i];if(r.followed){this.ensure(r);continue;}if(hold&&',/keeps it while the land bursts, like any other/],
   ['unpaved approach shader disabled','applyApproachShader(this.material,(terrain as {uniforms?:Record<string,THREE.IUniform>}).uniforms);','',/approach shader/],
+  ['ploughed asphalt takes gravel snow','float bRoadKeep = bKind < 2.5 ? uBridgeRoadSnow.y : uBridgeRoadSnow.z;',
+   'float bRoadKeep = uBridgeRoadSnow.z;',/paved decks and gravel approaches/],
   ['unpaved approach code zeroed','const code=deck||kind<=2?0:kind===3?(washboard?6:3):kind===5?5:4;','const code=0;',/carries code/],
   ['paved approaches shaded as gravel','const code=deck||kind<=2?0:kind===3?(washboard?6:3):kind===5?5:4;','const code=deck?0:kind===3?(washboard?6:3):kind===5?5:4;',/deck or paved vertex/],
   ['unpaved lighting discarded','outgoingLight = bDirect + bIndirect + totalEmissiveRadiance;','// discarded',/computed terrain lighting/],

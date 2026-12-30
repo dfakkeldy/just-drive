@@ -4,6 +4,7 @@ import type { Street } from './hawkesbury-survey';
 // offsets, with positive values to the right of the street's direction.
 export const neighbourhoods: Street[] = [{
   name: 'Church Street',
+  laneSurvey: [203, 809.93],
   ends: [[628059.51, 5052654.94], [628792.01, 5052309.64]],
   profile: {
     edges: [

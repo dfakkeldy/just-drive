@@ -1,3 +1,4 @@
+import { artTags } from './art-tags';
 import type { Site, SiteSurface } from './terrain';
 
 type Point = [number, number];
@@ -8,6 +9,7 @@ export type Profile = {
   curbs: readonly [number, number][];
   wear: readonly [number, number][];
   highway?: boolean;
+  asphaltTone?: number;
   trackBed?: boolean;
   plain?: boolean;
   plainFrom?: number;
@@ -19,6 +21,60 @@ type Segment = {
   x: number; z: number; dx: number; dz: number; len: number;
   along: number; profile: Profile; direction: number;
 };
+
+// Relative diffuse brightness of the asphalt under the same midday
+// light. The smooth harbour streets are darker than the coarse grey
+// surface on Reeves and the light aggregate on the hill.
+export function pavementTone(name:string,east:number):number|undefined {
+  switch(name) {
+    case 'Reeves Street': return .141;
+    case 'Highway 104': return .13;
+    case 'Highway 104 EB Exit 43 On Ramp': return .096;
+    // The older western part of Sydney Road has a lighter surface.
+    case 'Sydney Road': return east<628400 ? .116 : .05;
+    case 'Highway 4': return east>628000 ? .144 : undefined;
+    case 'Industrial Park Road': return .157;
+    case 'J D Maclean Cres': return .128;
+    case 'Embree Island Road': return .156;
+    case 'Hillcrest Drive':
+    case 'Hilltop Drive':
+    case 'MacKenzie Crt':
+    case 'Davis Drive':
+    case 'Grant Street':
+    case 'Charles MacLean Road': return .168;
+    case 'MacSween Street':
+    case 'Pitt Street':
+    case 'Granville Street':
+    case 'Church Street':
+    case 'Macdonald Street':
+    case 'MacIntosh Ave':
+    case 'Harold Street':
+    case 'Bourinot Drive': return .105;
+    case 'Tupper Crt':
+    case 'MacQuarrie Drive Extension':
+    case 'Prince Street':
+    case 'Queen Street':
+    case 'Napean Street':
+    case 'Kennedy Street':
+    case 'Bernard Street':
+    case 'Philpott Street':
+    case 'MacInnis Road':
+    case 'Embree Street': return .09;
+    case 'Paint Street':
+    case 'Hiram Street':
+    case 'Tamarac Drive':
+    case 'Oak Cres': return .084;
+    case 'Hemlock Drive':
+    case 'Reynolds Street':
+    case 'Summit Drive':
+    case 'MacQuarrie Drive':
+    case 'Spruce Street':
+    case 'Pinecrest Drive':
+    case 'Birchwood Crt': return .067;
+    case 'Water Street':
+    case 'Pine Ridge Drive': return .055;
+  }
+}
 
 export function edgesAt(profile: Profile, m: number): [number, number] {
   const { edges } = profile;
@@ -35,7 +91,9 @@ const cell = (i: number, j: number) => i * 65536 + j;
  * Keep the original elevations, intersection links and road IDs. */
 export class StreetField implements Site {
   drawCurbs = false;
+  walkClear?: (east:number,north:number)=>boolean;
   infield?: Point;
+  reevesJunction?: Point;
   turningRing?: {
     box: readonly [number,number,number,number];
     surface(x:number,z:number,curb:boolean,level:number|undefined,through:SiteSurface|null):SiteSurface|null;
@@ -74,6 +132,7 @@ export class StreetField implements Site {
   /** Keep both old and new roots out of the measured asphalt. The grass
    * verge beyond the edge and unrelated roads keep their own trees. */
   excludesTree(e: number, n: number) {
+    if(this.walkClear?.(e,n))return true;
     const surface = this.surface(e - this.village[0], this.village[1] - n);
     return !!surface && surface.dist <= surface.half + .15;
   }
@@ -116,6 +175,66 @@ export class StreetField implements Site {
       const dirt = 'if (distance(vWorld.xz, vec2(' + x.toFixed(2) + ', ' + z.toFixed(2)
         + ')) < 33.0) sand *= vec3(0.41, 0.45, 0.51);';
       material.fragmentShader = material.fragmentShader.replace(slab, dirt + '\n      ' + slab);
+    }
+    // Styled roads classify lines by brightness. Keep the surveyed
+    // edges but let each style mix its own stone and reflectors.
+    if(artTags.on)return;
+    // The wide part at the shops keeps the baked taper and markings.
+    // Its nearest sample still has the plain highway code and width.
+    let through = '';
+    if (this.reevesJunction) {
+      const [e,n]=this.reevesJunction;
+      const x=(e-this.village[0]).toFixed(2),z=(this.village[1]-n).toFixed(2);
+      through=`if (rflags == 65.0 && abs(rhalf - 7.55) < 0.02) {
+      vec2 shop = p - vec2(${x}, ${z});
+      if (shop.x > -924.0 && shop.x < -32.0 && shop.y > -540.0 && shop.y < -16.0)
+        pavementTone = 0.141;
+    }`;
+    }
+    const initial = '    vec3 surface = asphalt;';
+    material.fragmentShader = material.fragmentShader.replace(initial,`#if !defined(SITE_GRAVEL) && !defined(CAUSEWAY_RIPRAP)
+    // On a surveyed road the spare texture channel is the brightness
+    // of the aggregate. Ignore opaque and empty pixels on other roads.
+    float pavementTone = rk.a;
+    ${through}
+    if (rkind <= 2.0 && pavementTone > 0.03 && pavementTone < 0.22) {
+      float grain = 0.83 + 0.29 * speck + 1.85 * (asphalt.r - 0.04);
+      vec3 stone = vec3(1.035, 1.0, 0.895) * (pavementTone * grain);
+      // The later wear pass raises the dry base by about a third.
+      if (rkind == 2.0 && rflags >= 128.0 && mod(rflags,128.0) < 64.0) stone *= 0.79;
+      asphalt = stone;
+      if (!curb && rflags < 128.0) gravel *= vec3(0.64, 0.69, 0.73);
+    }
+#endif
+`+initial);
+    if(this.reevesJunction){
+      // The main lanes and the paved infill between the ramps share
+      // the same grey aggregate. Fade back to the usual surface up
+      // Reeves and along both arms of the highway, before road paint.
+      const [e,n]=this.reevesJunction;
+      const x=(e-this.village[0]).toFixed(2),z=(this.village[1]-n).toFixed(2);
+      const finish=`vec3 atLights(vec2 p, vec3 road, float speck) {
+  vec2 a = p - vec2(${x}, ${z});
+  if (dot(a,a)>26000.0) return road;
+  // Along Highway 4 at 42 degrees, then across towards the water.
+  float u = abs(dot(a, vec2(0.66913, -0.743145)));
+  float v = dot(a, vec2(0.743145, 0.66913));
+  float across = (1.0-smoothstep(16.0, 23.0, abs(v))) * (1.0-smoothstep(65.0, 152.0, u));
+  float up = (1.0-smoothstep(16.0, 23.0, u)) * (1.0-smoothstep(74.0, 156.0, -v)) * (1.0-smoothstep(12.0, 18.0, v));
+  vec3 aggregate = vec3(0.151, 0.157, 0.150) * (0.84 + 0.32 * speck);
+  return mix(road, aggregate, 0.92 * max(across, up));
+}`;
+      const lot='vec3 pavedLotAsphalt(vec2 p) {';
+      const exit='return road*1.045;';
+      const surface='    vec3 surface = asphalt;';
+      const paved=source.includes(lot);
+      const at=paved?lot:'void main() {';
+      let code=material.fragmentShader;
+      if(code.includes(at) && code.includes(surface) && (!paved || code.includes(exit))){
+        if(paved)code=code.replace(exit,'return atLights(p, road*1.045, speck);');
+        material.fragmentShader=code.replace(at,finish+'\n'+at)
+          .replace(surface,'    if (rkind <= 2.0) asphalt = atLights(p, asphalt, speck);\n'+surface);
+      }
     }
   }
 
@@ -161,6 +280,7 @@ export class StreetField implements Site {
     const curb = this.drawCurbs && found.profile.curbs.some(([a, b]) => a <= m && m <= b);
     const wornAsphalt = found.profile.wear.some(([a, b]) => a <= m && m <= b);
     return { kind: found.profile.highway ? 1 : 2, half, dist, signedDist, replaceRoad: true,
+      asphaltTone:found.profile.asphaltTone,
       matchBakedOnly: outside, bakedStreetKind: found.profile.refit,
       bakedStreetDistance: refit ? Math.sign(found.direction * offset) * Math.sqrt(best) : undefined,
       plainPaint: found.profile.plain || m >= (found.profile.plainFrom ?? Infinity), curb, wornAsphalt };

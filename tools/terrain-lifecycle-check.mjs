@@ -23,6 +23,9 @@ const selectionEvent = 'if(t.contactFrame!==this.frame-1||t.contactPart!==part)t
 const selectionReset = 'if (this.cartRoads) { for (let i = 0; i < this.contactSelected.length; i++) this.contactSelected[i].contactFrame = this.frame - 1; this.contactSelected.length = 0; }';
 const selectionGone = 'if(this.cartRoads)for(let i=0;i<this.contactPrevious.length;i++){const t=this.contactPrevious[i];if(t.contactFrame!==this.frame)this.contactTile(t);}';
 const mutations = {
+  'tone-lost': ['terrain', '!gravelOverlay && !coastal?.riprap', 'false', 'street-tone'],
+  'tone-over-gravel': ['terrain', '!gravelOverlay && !coastal?.riprap', '!coastal?.riprap', 'street-tone'],
+  'tone-over-rock': ['terrain', '!gravelOverlay && !coastal?.riprap', '!gravelOverlay', 'street-tone'],
   'era-no-selection-event': ['terrain', selectionEvent, '', 'era-burst'],
   'era-no-revisit-reset': ['terrain', selectionReset, '', 'era-burst'],
   // Move the loop, retaining the reset, rather than deleting both mechanisms.
@@ -465,6 +468,30 @@ async function siteTexel() {
   assert.ok(!!coarse.road && coarse.mesh.material.uniforms.tRoad.value !== open.noRoad, 'a site without maxTexel still paints coarse tiles');
   console.log('PASS site maxTexel: no road texture on 32/8/4 m tiles, painted on 2/1 m tiles; unlimited sites unchanged');
 }
+async function streetTone() {
+  // A road sample at (300,29) on the 1 m tile. Only the drawn copy can take
+  // the tone. Gravel and rock armour already use the fourth channel.
+  for (const kind of ['pavement', 'gravel', 'rock', 'cart']) {
+    const t = ground(false);
+    t.cartRoads = kind === 'cart';
+    if (kind === 'rock') t.coast = {
+      riprap: true, intersects: () => true, weights: () => [0, 0, 0, 0], treeAllowed: () => true,
+    };
+    t.sites.push({
+      box: [300, 29, 300, 29], visualGravel: kind === 'gravel', height: (x, z, h) => h,
+      surface: () => ({ kind: 2, replaceRoad: true, dist: 0, half: 3, coverage: .6, asphaltTone: .15 }),
+    });
+    const q = t.tile(5, 1, 0);
+    await load(t, q);
+    assert.ok(q.ready && q.road, kind + ' tile built');
+    const k = (29 * 257 + 300 - q.x0) * 4;
+    const drawn = q.mesh.material.uniforms.tRoad.value.image.data;
+    assert.deepEqual([...q.road.subarray(k + 1, k + 4)], [60, 2, 153], kind + ' keeps contact and coverage');
+    assert.equal(drawn[k + 3], kind === 'pavement' ? 38 : 153, kind + ' texture channel');
+    assert.equal(drawn.buffer === q.road.buffer, kind !== 'pavement', kind + ' copies only for tone');
+  }
+  console.log('PASS street tone on pavement, existing coverage on gravel, rock armour and cart roads');
+}
 async function gravelDriveway() {
   // A gravel driveway is a track (kind 4) with flag bit 64: surfaceAt says gravel, and the tile draws it as a gravel
   // road (kind 3, bridge and washboard bits kept) without ROAD_PAVEMENT, so no new program. The same bit on a paved
@@ -580,6 +607,7 @@ if (scenario === 'synthetic' || scenario === 'cache') { await cache(true); await
 if (scenario === 'synthetic') { await pathReload(true); await pathReload(false); }
 if (scenario === 'synthetic' || scenario === 'site-texel') await siteTexel();
 if (scenario === 'synthetic' || scenario === 'tree-wait') await treeWait();
+if (scenario === 'synthetic' || scenario === 'street-tone') await streetTone();
 if (scenario === 'synthetic' || scenario === 'gravel-driveway') await gravelDriveway();
 if (scenario === 'synthetic' || scenario === 'interior-quiet') interiorQuiet();
 if (scenario === 'synthetic' || scenario === 'options') terrainOptions();
@@ -647,6 +675,8 @@ async function builds(count) {
     // on the same baked tiles as before.
     ['      if (road && road[k * 4 + 2] > 0) {\n','        roadPavement ||= (road[k * 4 + 2] & 192) !== 0 && ((road[k * 4 + 2] & 15) !== 4 || (road[k * 4 + 2] & 192) === 128);\n','        // Nothing stands on a road'],
     ['...(airportMarkings ? { AIRPORT: 1 } : {})',', ...(roadPavement && !this.cartRoads ? { ROAD_PAVEMENT: 1 } : {})',' },uniforms:tileUniforms}'],
+    // Street colour is for the drawing only. Keep the deck mask in the pin.
+    ['drawnRoadBytes(drawn, this.deckPaint(t, sites, road, mpp)', ', !gravelOverlay && !coastal?.riprap', ');\n'],
     // PR #147 (reviewed): the AIRPORT shader define for tiles that overlap the airfield site; no maths change. With the
     // park's two tile programs (ordinary and STUNT_PARK) the define stands in each, so twice at most.
     ['    const gravelOverlay=sites.some(s=>s.visualGravel);\n','    const airportMarkings=sites.some(s=>s.airportMarkings);\n',''],

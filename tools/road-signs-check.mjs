@@ -272,7 +272,7 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
         for (let i = 0, cr = Math.cos(rot), sr = Math.sin(rot); i <= 16; i++) { const a = a0 + sw * i / 16, lx = Math.cos(a) * rx, ly = Math.sin(a) * ry; add(x + lx * cr - ly * sr, y + lx * sr + ly * cr); }
       };
       const fpx = () => parseFloat(/(\d+(?:\.\d+)?)px/.exec(ctx.font)?.[1] ?? '12');
-      const txt = (col, t, x, y) => { const [tx, ty] = pt(x, y); push('text', col, [tx, ty, tx, ty], { text: String(t), fontPx: fpx() * Math.hypot(m[2], m[3]), textAlign: ctx.textAlign, lx: tx }); };
+      const txt = (col, t, x, y, maxWidth) => { const [tx, ty] = pt(x, y); push('text', col, [tx, ty, tx, ty], { text: String(t), fontPx: fpx() * Math.hypot(m[2], m[3]), textAlign: ctx.textAlign, lx: tx, maxWidth }); };
       // Painting a Path2D leaves the canvas's own path alone.
       const withPath = (path, paint) => { if (!path) return paint(); const was = [pb, cur]; pb = null; for (const [name, ...v] of path.calls) ctx[name](...v); paint(); [pb, cur] = was; };
       const ctx = {
@@ -289,7 +289,7 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
         clip() { if (pb) clip = clipBox(clip, pb) ?? [0, 0, 0, 0]; }, clearRect() {},
         fill(path) { withPath(path, () => { if (pb) push('fill', ctx.fillStyle, pb); }); }, stroke(path) { withPath(path, () => { if (pb) push('stroke', ctx.strokeStyle, pb); }); },
         fillRect(x, y, w, h) { push('fillRect', ctx.fillStyle, rBox(x, y, w, h), { style: ctx.fillStyle }); }, strokeRect(x, y, w, h) { push('strokeRect', ctx.strokeStyle, rBox(x, y, w, h)); },
-        fillText(t, x, y) { txt(ctx.fillStyle, t, x, y); }, strokeText(t, x, y) { txt(ctx.strokeStyle, t, x, y); }, measureText(t) { return { width: String(t).length * fpx() * 0.6 }; },
+        fillText(t, x, y, maxWidth) { txt(ctx.fillStyle, t, x, y, maxWidth); }, strokeText(t, x, y) { txt(ctx.strokeStyle, t, x, y); }, measureText(t) { return { width: String(t).length * fpx() * 0.6 }; },
       };
       const c = { width: 0, height: 0, ops, stack, getContext: () => ctx }; canvases.push(c); return c;
     };
@@ -375,6 +375,44 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
     for (const kind of ['bus-stop', 'town-guide']) probe({ kind, text: 'TEST' });   // the shape follows the kind, with or without a measured size
     assert.ok(res.get('bus-stop||').texts.length === 0 && res.get('school-end||').texts.length >= 2, 'bus-stop no words; school-end 2 lines');
     assert.ok(probe({ kind: 'crosswalk', size: [0.6, 0.8], bottom: 1.7, text: '2' }).ops.length > res.get('crosswalk||').ops.length, 'crosswalk "2" two figures');
+    const labels=['↑  EVERWIND Terminals','Georgia Pacific Terminal  →','PORT HAWKESBURY PAPER  →'];
+    const greenBoard=probe({kind:'guide',size:[3.34,2.49],text:labels.join('\n')});
+    assert.deepEqual(greenBoard.texts.map(t=>t.text),labels);
+    for(const word of greenBoard.texts){
+      assert.ok(word.maxWidth>0 && word.lx-word.maxWidth/2>=14 && word.lx+word.maxWidth/2<=146,
+        'leave room for the border and arrows on the industrial guide');
+    }
+    const blueBoard=probe({kind:'guide',size:[3.18,1.61],colour:'blue',text:'Point Tupper\nHeavy Industrial Park'});
+    for(const name of ['Point','Tupper','Heavy','Industrial','Park'])
+      assert.ok(blueBoard.texts.some(t=>t.text===name),'industrial park board '+name);
+    {
+      const millEntry={kind:'guide',size:[1.08,.52],bottom:1.83,
+        text:'Port Hawkesbury\n← Paper',plaque:'← STRAIT SUPPLIES'};
+      const rec=makeRec();
+      globalThis.document={createElement:rec.createElement};
+      const mill=new RoadSigns({roads:[baseRoad],bridgeRevision:0},mockTerrain,[1000,2000],false,true,
+        [{...millEntry,road:'Reeves Street',at:[1008,2000],bearing:0,side:1,exact:true}]);
+      mill.update(new THREE.Vector3(0,20,0));
+      const guide=mill.placed[0], pos=mill.group.children[0].geometry.attributes.position;
+      assert.equal(guide.twoPost,false,'the two green panels use a single centre post');
+      const foot=Array.from({length:pos.count},(_,i)=>i).filter(i=>pos.getY(i)<10);
+      assert.ok(foot.length && foot.every(i=>Math.abs(pos.getX(i)-guide.x)<.04));
+      const bottom=pos.count-4;
+      assert.ok(pos.getX(bottom)<guide.x-.76 && pos.getX(bottom+1)>guide.x+.76,
+        'the wider plate spans the post');
+      assert.ok(pos.getY(bottom)>11 && pos.getY(bottom+2)<10+guide.bottomY);
+      const panels=rec.canvases[0].ops;
+      assert.deepEqual(panels.filter(o=>o.kind==='text').map(o=>o.text),['Port Hawkesbury','← Paper','← STRAIT SUPPLIES']);
+      for(const left of [0,160]){
+        const tile=panels.filter(o=>o.box[0]>=left && o.box[2]<=left+160 && o.box[3]<=160);
+        assert.ok(hasCol({ops:tile},'green') && hasCol({ops:tile},'white'));
+        for(const t of tile.filter(o=>o.kind==='text'))assert.ok(t.maxWidth<=130 && t.maxWidth>0);
+      }
+      mill.dispose();
+      const brakes=probe({kind:'regulatory',size:[.62,.91],bottom:1.75,text:'NO\nENGINE\nBRAKING'});
+      assert.deepEqual(brakes.texts.map(t=>t.text),['NO','ENGINE','BRAKING']);
+      assert.ok(brakes.ops.some(o=>o.kind==='fillRect' && o.box[1]<50 && COL.black(o.rgb)),'truck over the words');
+    }
     const hg = res.get('highway-guide||'), hgR = hg.texts.find(t => t.text.includes('4 EAST TO 104')), hgL = hg.texts.find(t => t.text.includes('Sydney')), hgRt = hg.texts.find(t => t.text.includes('Point Tupper'));
     assert.ok(!hg.texts.some(t => t.text.trim() === '-') && hgR.fontPx < hgL.fontPx && (hgL.textAlign === 'left' || hgL.textAlign === 'start' || hgL.lx < hg.w * 0.48) && (hgRt.textAlign === 'right' || hgRt.textAlign === 'end' || hgRt.lx > hgL.lx + 2), 'highway-guide divider/size/alignment');
     assert.notEqual(res.get('warning|split|').ops.length, probe({ kind: 'warning', size: [0.85, 0.85], bottom: 1.55 }).ops.length, 'warning split differs from default !');

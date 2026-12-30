@@ -998,7 +998,7 @@ terrain.streams = streamsRead && wantBrooks
 if (buildings) scene.add(buildings.mesh);
 // Lane lines and turn arrows on streets whose real width is in the land.
 const roadPaint = RoadPaint.forArea(roadData.roads, AREA.id, manifest.village, LOW, ERA.modern ? 'today' : '1884',
-  townStreets?.surfaces, townStreets?.replacedApproaches);
+  townStreets?.surfaces, townStreets?.replacedApproaches, townStreets?.replacedEnd);
 if (roadPaint) scene.add(roadPaint.group);
 const novemberRoads = ERA.modern && AREA.november
   ? new NovemberRoadDetails(roadData.roads, AREA.id, manifest.village) : null;

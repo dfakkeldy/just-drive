@@ -4,7 +4,7 @@ import type { NightShading } from './night';
 import type {HistoryBridgeApproaches} from './eras/history-approaches';
 import type {EraRoadRestore} from './eras/era-road-restore';
 import type { EarlyRead } from './boot-tasks';
-import { summerCanopy } from './hawkesbury-summer';
+import { summerCanopy, summerGround } from './hawkesbury-summer';
 import { CART_TERRAIN_FRAG, CART_WATER_MASK_FRAG } from './eras/cart-shaders';
 import * as THREE from 'three';
 import {STUNT_TERRAIN_FRAG} from './stunt-ground-style';
@@ -209,6 +209,8 @@ export interface SiteSurface {
   /** A town curb ends the asphalt without a gravel shoulder. Only affects the drawn road. */
   curb?: boolean;
   wornAsphalt?: boolean;
+  /** Linear brightness of the surveyed pavement. Drawing only. */
+  asphaltTone?: number;
   /** Original residential segment, before moving and resurfacing it. */
   bakedStreetKind?: 2 | 3 | 4;
   bakedStreetDistance?: number;
@@ -300,7 +302,9 @@ export function placeBoxes(sites: readonly Site[]): (readonly [number, number, n
 
 /** The road texture and the tyre field can share a tile buffer. A side mask follows only
  * buffers that have a curb. No new contact bits, textures or work on other roads. */
-const curbs = new WeakMap<ArrayBufferLike, Uint8Array>();
+// One byte per street sample. The low bit removes the shoulder.
+// The remaining bits store the linear pavement tone in steps of 1/255.
+const streetPaint = new WeakMap<ArrayBufferLike, Uint8Array>();
 
 /** Apply a runtime field sample. Kind 11 only paints; it cannot change a mapped road's driving samples. */
 export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,zero:number,dScale:number,wScale:number):void {
@@ -338,9 +342,11 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
     }
     // Later street or site samples may replace a curb at a junction.
     const index = (road.byteOffset + k) >> 2;
-    let mask = curbs.get(road.buffer);
-    if (f.curb && !mask) curbs.set(road.buffer, mask = new Uint8Array(Math.ceil(road.buffer.byteLength / 4)));
-    if (mask) mask[index] = f.curb ? 1 : 0;
+    let mask = streetPaint.get(road.buffer);
+    const tone = f.asphaltTone && f.asphaltTone >= .04 && f.asphaltTone <= .20 &&
+      (f.kind === 1 || f.kind === 2) ? Math.round(f.asphaltTone * 255) : 0;
+    if ((f.curb || tone) && !mask) streetPaint.set(road.buffer, mask = new Uint8Array(Math.ceil(road.buffer.byteLength / 4)));
+    if (mask) mask[index] = tone * 2 + (f.curb ? 1 : 0);
     if (f.kind === 0) { road[k] = 255; road[k + 1] = 0; road[k + 2] = 0; return; }
     const d = f.signedDist !== undefined ? f.signedDist : f.dist;
     road[k] = Math.max(1, Math.min(255, zero + Math.round(d / dScale)));
@@ -357,23 +363,29 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
  *  as a gravel road (kind 3), by the programs that already draw gravel roads, so it needs no shader variant of its own.
  *  Only the texture's copy changes: surfaceAt keeps reading the track and its gravel bit, and a tile without a gravel
  *  driveway or bridge paint mask keeps sharing its bytes. The road flags stay in the CPU data. */
-export function drawnRoadBytes(road: Uint8Array | Uint8ClampedArray, bridgePaint?: Uint8Array): Uint8Array {
+export function drawnRoadBytes(road: Uint8Array | Uint8ClampedArray, bridgePaint?: Uint8Array, useTone = false): Uint8Array {
   const bytes = new Uint8Array(road.buffer, road.byteOffset, road.byteLength);
-  const mask = curbs.get(road.buffer);
+  const mask = streetPaint.get(road.buffer);
   let out = bytes;
   for (let k = 2; k < bytes.length; k += 4) {
     const flags = bytes[k];
-    let drawn = flags;
+    let drawn = flags, tone = 0;
     if (bridgePaint?.[k >> 2]) drawn = flags & 240;
     else if ((flags & 207) === 68) drawn = (flags & 48) | 3;
     // The curb markers exist only in the drawing. Tyres still read a road (2) or highway (1).
-    else if (mask?.[(road.byteOffset + k) >> 2]) {
-      if (flags === 2 || flags === 130 || flags === 65) drawn = 14 | (flags & 128);
-      else if (flags === 1) drawn = 15;
+    else if (mask) {
+      const paint = mask[(road.byteOffset + k) >> 2];
+      if (paint & 1) {
+        if (flags === 2 || flags === 130 || flags === 65) drawn = 14 | (flags & 128);
+        else if (flags === 1) drawn = 15;
+      }
+      // Bridge paint, quarry gravel and the causeway keep their own bytes.
+      if (useTone && (flags === 2 || flags === 130 || flags === 65 || flags === 1)) tone = paint >> 1;
     }
-    if (drawn === flags) continue;
+    if (drawn === flags && !tone) continue;
     if (out === bytes) out = bytes.slice();
     out[k] = drawn;
+    if (tone) out[k+1] = tone;
   }
   return out;
 }
@@ -462,9 +474,9 @@ export class Terrain {
   }
   readonly uniforms: Record<string, THREE.IUniform>;
 
-  private readonly summerLeaves: boolean;
+  readonly summerLeaves: boolean;
   private applyWeather(material: THREE.ShaderMaterial): void {
-    if(this.summerLeaves)material.fragmentShader=summerCanopy(material.fragmentShader);
+    if(this.summerLeaves)material.fragmentShader=summerGround(summerCanopy(material.fragmentShader));
     if (!this.cartRoads && (this.uniforms.winterCover || this.uniforms.rainWet)) {
       material.fragmentShader = weatherTerrainFragment(material.fragmentShader, !!this.uniforms.winterCover, !!this.uniforms.rainWet);
     }
@@ -1282,7 +1294,7 @@ export class Terrain {
     if (road) {
       // Keep the CPU flags intact. The texture omits draped paint under decks.
       let drawn = new Uint8Array(road.buffer, road.byteOffset, road.byteLength);
-      if (!this.cartRoads) drawn = drawnRoadBytes(drawn, this.deckPaint(t, sites, road, mpp));
+      if (!this.cartRoads) drawn = drawnRoadBytes(drawn, this.deckPaint(t, sites, road, mpp), !gravelOverlay && !coastal?.riprap);
       roadTex = new THREE.DataTexture(drawn, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
       roadTex.magFilter = roadTex.minFilter = THREE.NearestFilter;   // the shader blends the samples itself
       roadTex.needsUpdate = true;

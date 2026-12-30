@@ -30,10 +30,12 @@ import type { PlantedTree } from './trees';
 import type { Road } from './roads';
 import type { Building } from './buildings';
 import observed from './observed-signals.json';
+import { henryPaint, millBanks } from './hawkesbury-tupper';
 import { industrialOverpasses } from './hawkesbury-overpasses';
 import { ShoreBarriers } from './hawkesbury-closures';
 import { granvilleLink } from './hawkesbury-inlet';
 import { northMarkings, northLanes, northJunctions } from './hawkesbury-reeves-north';
+import { reevesTurns, reevesApproach, reevesBanks } from './hawkesbury-turns';
 import { reevesLights } from './hawkesbury-reeves-lights';
 import { trunkFour, westernTrunk, westernLanes, oneOhFour, exitRamp, industrialApproach, throughLanes } from './hawkesbury-highway';
 import { civicEntrance } from './hawkesbury-civic';
@@ -45,7 +47,7 @@ import type { PaintShape } from './road-paint-rules';
 import type { Lamp } from './street-lanterns';
 import type { SignalLayout, StopBar } from './traffic-signal-rules';
 import type { Parked, Solid } from './parked';
-import { StreetField, edgesAt } from './hawkesbury-road-field';
+import { StreetField, edgesAt, pavementTone } from './hawkesbury-road-field';
 import { addSupports, collectSpans, serviceLines, type Span } from './hawkesbury-poles';
 import { recreationGrounds } from './hawkesbury-recreation';
 import { pineRidgeField } from './hawkesbury-ball-field';
@@ -54,11 +56,32 @@ import { pierCrossing } from './hawkesbury-pier';
 import { supplyCourt } from './hawkesbury-court';
 import { sydneyStops } from './hawkesbury-harbour';
 import { reevesBend, sydneyPaths } from './hawkesbury-reeves-bend';
+import { townCentreLot } from './hawkesbury-townlot';
 import { westSydney, southReynolds, westSydneyLanes, westSydneyCrossings, sydneyApron, westSydneyMatch } from './hawkesbury-sydneywest';
 import { sydneyCorner, sydney } from './hawkesbury-sydney';
 import { eastEntrance } from './hawkesbury-entrances';
 
 import { streets, type Point, type Side, type Street } from './hawkesbury-survey';
+
+// On unmarked residential streets the two kerbs can both lie well
+// to one side of the mapped centre. Keep the original road and joins.
+// Allow for the curb without following the flared corners into side roads.
+function residentialLanes(street:Street,road:Road,length:number,forward:boolean,roads:readonly Road[]){
+  const survey=street.laneSurvey;
+  if(!survey || !street.profile || street.centre || street.followEdges ||
+      road.pts.length!==survey[0] || Math.abs(length-survey[1])>.025 ||
+      road.kind!==2 || road.halfWidth!==3 || road.startDirection!==undefined ||
+      road.railway || road.tags?.railway || road.deckSection || road.openRange || road.washboard ||
+      road.tourRoute!==undefined || road.throughLanes || road.turnLanes || road.sideJunctions ||
+      roads.filter(r=>r.id===road.id).length!==1)return;
+  const edges=street.profile.edges;
+  const lanes=edges.map(([m,l,r],i):[number,number,number]=>{
+    const middle=(l+r)/2,side=Math.min(2,(r-l)*.235);
+    // Profile stations round to the nearest metre on older surveys.
+    return [!i?0:i===edges.length-1?length:m,side+middle,side-middle];
+  });
+  return forward?lanes:lanes.reverse().map(([m,a,b]):[number,number,number]=>[length-m,b,a]);
+}
 
 type Planting = { east: number; north: number; height: number; radius: number; spruce?: boolean };
 type PoleMove = { index: number; from?: readonly number[]; to: readonly number[] };
@@ -201,11 +224,12 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   let checkerPost: Point | undefined;
   const spans: Span[] = [];
   const sidePoles: [Point, Point][] = [];
-  const waterMoves: [road:number,from:Point,to:Point][]=[];
+  const anchoredMoves: [road:number,from:Point,to:Point][]=[];
   const polePlacement = new Map<number, (e: number, n: number) => Point | undefined>();
   // Two-metre cells on mown verges and front lawns, looked up for each grass root.
   const lawns = new Map<number, Uint8Array>();
   function lawnAt(e: number, n: number, add = false) {
+    if(!add && field.walkClear?.(e,n))return true;
     const i = Math.floor(e / 128), j = Math.floor(n / 128), key = i * 65536 + j;
     let cell = lawns.get(key);
     if (!cell && add) lawns.set(key, cell = new Uint8Array(64 * 64));
@@ -222,11 +246,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const active: { street: Street; pieces: Road[]; pts: Point[]; along: number[]; end: number }[] = [];
   const profiles = community ? [...streets, ...courts] : streets;
   const pair=hasSydney ? westSydneyMatch(roads) : undefined;
-  if(pair){
-    active.push(pair.match,pair.arm);
-    const ramp=sydneyApron(roads,village);
-    if(ramp)sites.push(ramp);
-  }
+  const townEnd=pair && sydneyApron(roads,village);
+  if(pair)active.push(pair.match,pair.arm);
+  if(townEnd)sites.push(townEnd);
   for (const street of hasSydney && !pair ? [...profiles, sydney] : profiles) {
     const match=matchedStreet(street,roads);
     if(match && (street.name==='Ryans Road' || street.name==='Bourinot Drive' || waterStreet.includes(street))){
@@ -260,6 +282,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   }
   const overpasses = industrialOverpasses(roads,active,field,surfaces,lots,clearTree,lawnAt,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
+  const henry=overpasses && henryPaint(roads,field,surfaces,lots,signs,anchoredMoves,refitted,clearTree);
+  if(henry)millBanks(garden,village);
   // Only upper Reynolds borders the recreation grounds.
   const recreation = recreationGrounds(active.filter(a=>a.street!==southReynolds), village, low, lots, surfaces, lamps);
   if (recreation) {
@@ -304,6 +328,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     // On the south side of Sydney, leave the bell of the Ryans
     // entrance paved across the join between the two road fields.
     let profile = street.profile;
+    const tone=pavementTone(street.name,street.ends[0][0]);
+    if(profile && tone)profile={...profile,asphaltTone:tone};
     if(profile && street.name==='Sydney Road' && street.ends[0][0]===628729.5 &&
         active.some(s=>s.street.name==='Ryans Road' && s.street.ends[0][0]===628853.41)){
       profile={...profile, edges:profile.edges.map(row=>row[0]===155 && row[2]===2.56
@@ -556,7 +582,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
             const lane = field.surface(u,v,y,level);
             if (lane && lane.dist - lane.half <= d - radius) return null;
           }
-          return { kind: 2, replaceRoad: true, dist: Math.max(0, d - radius + half), half, curb: field.drawCurbs };
+          return { kind: 2, replaceRoad: true, dist: Math.max(0, d - radius + half), half, curb: field.drawCurbs, asphaltTone: tone };
         },
       });
       for (let i = -radius; i <= radius; i++) for (let j = -radius; j <= radius; j++) {
@@ -580,7 +606,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     collectSpans(spans, street, point);
     for(const [e,n,m,x] of street.poles ?? []){
-      if(waterStreet.includes(street))waterMoves.push([pieces[0].id,[e,n],point(m,x)]);
+      if(waterStreet.includes(street))anchoredMoves.push([pieces[0].id,[e,n],point(m,x)]);
       else sidePoles.push([[e,n],point(m,x)]);
     }
     // Keep a continuous hedge on the grade, with separate openings at
@@ -670,6 +696,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (const piece of pieces) {
       const length = piece.pts.slice(1).reduce((d, p, i) => d + dist(p, piece.pts[i]), 0);
       const forward = roads.find(r => r.id === piece.id) === piece;
+      if(pieces.length===1 && street.laneSurvey){
+        const traffic=residentialLanes(street,piece,length,forward,roads);
+        if(traffic)lanes.set(piece.id,traffic);
+      }
       if (street===westSydney || street===southReynolds)lanes.set(piece.id,westSydneyLanes(street,length,forward));
       if (north) {
         lanes.set(piece.id, northLanes(length, forward));
@@ -1119,8 +1149,14 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     ? granvilleLink(roads,village,field,surfaces,signs,walls,sidePoles,buildings) : undefined;
   const barriers = link ? new ShoreBarriers(village,low,walls,link.bar) : undefined;
   const trunkLights = reevesLights(roads,field,surfaces,lots,signs,trunkJunction);
+  const turns = trunkLights && reevesTurns(roads,field,surfaces,signs,anchoredMoves);
+  // Only the active survey supplies the matching rail and lane paint.
+  // A second road in either direction invalidates that survey.
+  const arrival = turns && reeves && active.some(s=>s.street.pavement==='lane-paint' &&
+    s.pieces[0]===reeves) ? reevesApproach(roads,reeves,field,surfaces,lots,clearTree) : undefined;
   if (trunkLights) {
     surfaces.push(...trunkPaint);
+    if(arrival)reevesBanks(garden,village);
     signals.set('reeves-trunk4',trunkLights);
     // Low grass on both splitter islands. Remove the procedural trees
     // growing in front of the lights and between the two crossing ramps.
@@ -1137,7 +1173,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const placed = new Set(moved.map(p => p.index));
     // Match the road as well as the original peg. Both loops and rail
     // lines can have a pole at a shared location or an old split.
-    for(const [road,from,to] of waterMoves){
+    for(const [road,from,to] of anchoredMoves){
       const fits=(p:typeof poles[number])=>p.road===road && Math.hypot(p.x-from[0],p.y-from[1])<.021;
       const index=poles.findIndex(fits);
       if(index<0 || placed.has(index) || poles.some((p,i)=>i>index && fits(p)))continue;
@@ -1227,10 +1263,12 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       else if (lanes.has(lines[i].id)) lines[i] = { ...lines[i], throughLanes:lanes.get(lines[i].id),
         sideJunctions:junctions.get(lines[i].id) };
       if (overpasses) lines[i] = overpasses.fit(lines[i]);
+      if(henry)lines[i]=henry(lines[i]);
       if (link && lines[i].id===link.closed) lines[i] = {...lines[i],openRange:link.access};
       const route = link?.drivers.get(lines[i].id);
       if (route!==undefined) lines[i] = { ...lines[i], tourRoute:route,
         startDirection:link?.directions.get(lines[i].id) };
+      if (turns) lines[i] = turns(lines[i]);
       const continuation=joins.get(lines[i].id);
       if(continuation!==undefined)lines[i]={...lines[i],railContinuation:continuation};
       const road = lines[i], spans = rails.get(road.id);
@@ -1246,7 +1284,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
           guardrailRuns.push({ start, end, side, posts: 'metal' });
         }
       }
-      lines[i] = { ...road, railOffset, guardrailRuns };
+      if(arrival && arrival.id===road.id) {
+        delete railOffset[1];
+        lines[i]={...road,railOffset,guardrailRuns,railEdges:arrival.shoulder};
+      }else lines[i] = { ...road, railOffset, guardrailRuns };
     }
   }
   const extend=addSupports.bind(null,spans);
@@ -1258,6 +1299,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   };
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
+  if(townEnd && pair)townCentreLot(roads,pair.match.pieces[0].id,buildings,village,origin,lots,surfaces,bays,lamps,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);},driveway);
   if(campus)busWalk(campus[0],campus[1],roads,buildings,village,origin,low,surfaces,garden,walls,lamps,
     (e,n,mow)=>{if(mow)lawnAt(e,n,true);clearTree(e,n);});
   if(campus)schoolPoles=schoolParking(campus[0],campus[1],roads,buildings,village,origin,low,lots,surfaces,bays,signs,garden,
@@ -1280,5 +1323,5 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) ||
       (harbour.length===2 && openVerge(e,n,road,harbour[0].pieces[0].id)) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),
-    bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };
+    bays, replacedWalks, walkOpenings, replacedApproaches, replacedEnd:arrival?.paint, lawnAt, walls };
 }
