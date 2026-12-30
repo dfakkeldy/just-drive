@@ -5289,6 +5289,65 @@ async function checkHenry(kit,data,load,village,low,origin){
   }
 }
 
+function checkSydneyTrail(data,kit,village,low,origin,upper,crossings,stubInput){
+  // The shared path continues to Pinecrest, but the vehicle road ends
+  // at the last apron. Check the fitted route, starts and recovery.
+  assert.deepEqual(upper.openRange,[0,174]);
+  assert.deepEqual(upper.pts[173],[629336.11,5052634.64]);
+  const stub=crossings.roads.find(r=>r.id===upper.id);
+  assert.equal(stub.halfWidth,3);
+  assert.deepEqual(stub.pts,upper.pts.slice(0,174).map(([e,n])=>[e-village[0],village[1]-n]));
+  const localNetwork=crossings.roads.filter(r=>r.id===upper.id || ['Pinecrest Drive','Hemlock Drive'].includes(r.name));
+  const junctionGraph=buildTourGraph(localNetwork);
+  const leg=junctionGraph.edges.find(e=>e.roadId===upper.id);
+  assert.ok(leg && Math.abs(leg.length-661.03)<.02);
+  assert.deepEqual(junctionGraph.nodes[leg.to].outEdges,[leg.twin]);
+  assert.ok(junctionGraph.nodes.some(v=>v.outEdges.length===2 && v.outEdges.every(i=>junctionGraph.edges[i].roadId!==upper.id)));
+  for (const i of [170,277]) {
+    const [e,n]=upper.pts[i];
+    const bank=kit.hedges.filter(t=>t.yard && Math.hypot(t.x+village[0]-e,village[1]-t.z-n)<20);
+    assert.ok(bank.length>=8 && bank.every(t=>!kit.streetFinish.excludesTree(t.x+village[0],village[1]-t.z)));
+  }
+  for (const [i,open] of [[120,true],[171,true],[173,true],[185,false],[234,false],[276,false]]) {
+    const [e,n]=upper.pts[i];
+    assert.equal(!!crossings.nearest(e-village[0],village[1]-n,3,r=>r.id===upper.id),open);
+    assert.equal(roadStarts({e,n},village,[stub])[0].distance<.1,open);
+  }
+  for (const level of [7,8]) for (let i=175;i<=279;i++) {
+    const [e,n]=upper.pts[i],field=kit.streetFinish;
+    const q=field.surface(e-village[0],village[1]-n,3,level);
+    assert.ok(q?.kind===2 && Math.abs(q.half-1.5)<.001,'three metre path '+i);
+    const original=new Uint8ClampedArray([128,60,2,0]);
+    paintSiteSurface(original,0,q,128,.1,.05);
+    assert.equal(original[1],30,'retire the old full width '+i);
+    const trunk=new Uint8ClampedArray([128,72,1,0]);
+    paintSiteSurface(trunk,0,q,128,.1,.05);
+    assert.deepEqual([...trunk],[128,72,1,0],'keep the adjacent highway');
+  }
+  for(const change of [
+    {pts:stubInput.pts.map((p,i)=>i===202?[p[0]+.09,p[1]]:p)},
+    {halfWidth:3.3},{washboard:true},{tourRoute:false},{openRange:[10,26]},
+  ]){
+    const lines=data.roads.map(r=>r===stubInput?{...r,...change}:r);
+    const fallback=townStreets(lines,village,low,origin);
+    fallback.applyToRoads(lines);
+    assert.deepEqual(lines.find(r=>r.id===stubInput.id).openRange,change.openRange);
+    const [e,n]=stubInput.pts[231];
+    assert.equal(fallback.streetFinish.surface(e-village[0],village[1]-n),null);
+  }
+  const branch={...stubInput,id:9010,name:'New junction',pts:[stubInput.pts[213],[629480,5052750]]};
+  // The endpoint of Sydney would snap to this parallel road 7.72 m away.
+  // Neither end of the other road is near the path.
+  const parallel=[[629300,5052660],[629320,5052640.45],[629352,5052644.36],[629375,5052667]];
+  const far=[[629272,5052410],[629250,5052415]];
+  for(const other of [branch, {...branch,pts:parallel}, {...branch,pts:far,tourRoute:{pts:parallel}},
+      {...branch,pts:[...far,...parallel,...far],openRange:[2,6]}]){
+    const joined=[...data.roads,other];
+    townStreets(joined,village,low,origin).applyToRoads(joined);
+    assert.equal(joined.find(r=>r.id===upper.id).openRange,undefined);
+  }
+}
+
 async function checkSydneyApproach(kit,data,load,village,low,origin){
   const roads=data.roads,raw=[259,241].map(id=>roads.find(r=>r.id===id));
   const start=sydneyCorner(roads,village).updated;
@@ -7812,6 +7871,7 @@ if (existsSync(land + '/roads.json')) {
     assert.deepEqual(upper.pts[0],[628729.5,5052474.5]);
     assert.ok(newBend.reeves.pts.includes(upper.pts[0]));
     assert.deepEqual(upper.pts.slice(30),newBend.road.pts.slice(28));
+    checkSydneyTrail(data,kit,village,low,origin,upper,crossings,newBend.road);
     assert.equal(reevesBend([...data.roads,newBend.road],village),undefined);
     assert.equal(reevesBend(roadLines,village),undefined);
     for(const pts of [upper.pts,[...upper.pts].reverse()]) {

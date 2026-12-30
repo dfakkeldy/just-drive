@@ -1,8 +1,12 @@
+import { railwayRoad } from './railway-road';
+import { boundaryDistance } from './cemetery-rules';
+import { edgesAt, type Profile } from './hawkesbury-road-field';
 import type { Road } from './roads';
 import type { Point } from './hawkesbury-survey';
 import type { Site } from './terrain';
 import type { PaintShape } from './road-paint-rules';
 import type { LotPaint } from './paved';
+import type { PlantedTree } from './trees';
 
 // Sydney Road now meets Reeves opposite the strip mall. Keep its original
 // identity and all the junctions beyond the first bend.
@@ -55,6 +59,113 @@ export function reevesBend(roads: readonly Road[], village: readonly [number,num
     },
   };
   return {road, reeves, updated, clearing};
+}
+
+// The vehicle road stops at the paved apron. Only the shared path
+// continues through the woods to the Pinecrest and Hemlock crossing.
+// Keep the survey line for rendering. Limit vehicle routes separately.
+const firstPin = 162, pathStart = 170;
+const trail: Point[] = [
+  [629292.26,5052632.79], [629296.25,5052632.52], [629300.24,5052632.38], [629304.23,5052632.33],
+  [629308.23,5052632.38], [629312.22,5052632.51], [629316.22,5052632.71], [629320.2,5052632.98],
+  [629324.19,5052633.32], [629328.17,5052633.71], [629332.14,5052634.16], [629336.11,5052634.64],
+  [629340.07,5052635.16], [629344.03,5052635.72], [629347.99,5052636.32], [629351.93,5052636.95],
+  [629355.87,5052637.63], [629359.8,5052638.36], [629363.71,5052639.18], [629367.61,5052640.06],
+  [629371.49,5052641.02], [629375.34,5052642.07], [629379.15,5052643.24], [629382.91,5052644.57],
+  [629386.6,5052646.06], [629390.25,5052647.67], [629393.87,5052649.38], [629397.46,5052651.14],
+  [629401.04,5052652.92], [629404.61,5052654.71], [629408.18,5052656.51], [629411.76,5052658.31],
+  [629415.33,5052660.11], [629418.9,5052661.91], [629422.47,5052663.7], [629426.05,5052665.5],
+  [629429.62,5052667.3], [629433.19,5052669.1], [629436.76,5052670.9], [629440.34,5052672.69],
+  [629443.91,5052674.49], [629447.49,5052676.27], [629451.08,5052678.03], [629454.69,5052679.75],
+  [629458.33,5052681.4], [629462.0,5052682.97], [629465.71,5052684.45], [629469.45,5052685.87],
+  [629473.2,5052687.26], [629476.95,5052688.63], [629480.71,5052690.0], [629484.47,5052691.36],
+  [629488.23,5052692.73], [629491.99,5052694.1], [629495.75,5052695.46], [629499.51,5052696.83],
+  [629503.27,5052698.19], [629507.03,5052699.56], [629510.78,5052700.93], [629514.54,5052702.29],
+  [629518.3,5052703.66], [629522.06,5052705.03], [629525.82,5052706.39], [629529.58,5052707.76],
+  [629533.34,5052709.13], [629537.1,5052710.49], [629540.85,5052711.86], [629544.61,5052713.22],
+  [629548.37,5052714.59], [629552.13,5052715.96], [629555.89,5052717.32], [629559.65,5052718.69],
+  [629563.41,5052720.06], [629567.17,5052721.42], [629570.93,5052722.79], [629574.68,5052724.16],
+  [629578.44,5052725.52], [629582.2,5052726.89], [629585.96,5052728.25], [629589.72,5052729.62],
+  [629593.48,5052730.98], [629597.24,5052732.33], [629601.01,5052733.69], [629604.76,5052735.06],
+  [629608.46,5052736.52], [629612.09,5052738.13], [629615.57,5052739.99], [629618.84,5052742.14],
+  [629621.82,5052744.64], [629624.47,5052747.49], [629626.73,5052750.65], [629628.61,5052754.07],
+  [629630.13,5052757.69], [629631.37,5052761.44], [629632.46,5052765.27], [629633.49,5052769.12],
+  [629634.56,5052772.97], [629635.67,5052776.81], [629636.81,5052780.64], [629637.96,5052784.47],
+  [629639.12,5052788.3], [629640.28,5052792.12], [629641.44,5052795.95], [629642.6,5052799.78],
+  [629643.76,5052803.61], [629644.91,5052807.44], [629646.07,5052811.26], [629647.23,5052815.09],
+  [629648.39,5052818.92], [629649.55,5052822.75], [629650.71,5052826.58], [629651.86,5052830.4],
+  [629653.02,5052834.23], [629654.18,5052838.06], [629655.34,5052841.89], [629656.5,5052845.72],
+  [629657.66,5052849.54], [629658.81,5052853.37], [629659.97,5052857.2], [629661.71,5052862.94],
+];
+
+export function sydneyTrail(roads: readonly Road[], road: Road, along: number[], street: Profile) {
+  if (road.kind !== 2 || road.halfWidth !== 3 || road.bridge || railwayRoad(road) ||
+      road.openRange || road.tourRoute !== undefined || road.startDirection !== undefined ||
+      road.deckSection || road.washboard || road.correction || road.taper || road.pavement ||
+      road.throughLanes || road.turnLanes || road.sideJunctions ||
+      roads.filter(r => r.id === road.id).length !== 1 ||
+      road.pts.length !== firstPin + trail.length ||
+      !(Math.abs(along[pathStart] - 649.04) < .03) ||
+      !trail.every(([e,n],i) => {
+        const [x,y] = road.pts[firstPin + i];
+        return Math.hypot(x-e,y-n) < .031;
+      })) return;
+  // A new junction on this reach needs a new end for motor traffic.
+  // The tour can also join the apron to the middle of a road up to
+  // 14 m away. The full line includes any shorter open range.
+  const apron = 173;
+  for (const r of roads) {
+    if (r === road) continue;
+    if (boundaryDistance(road.pts[apron],r.pts) <= 14 ||
+        (r.tourRoute && boundaryDistance(road.pts[apron],r.tourRoute.pts) <= 14)) return;
+    if (r.pts.length < 2) continue;
+    const ends = [r.pts[0], r.pts.at(-1)!];
+    if (r.tourRoute && r.tourRoute.pts.length>1) ends.push(r.tourRoute.pts[0],r.tourRoute.pts.at(-1)!);
+    if (r.openRange) {
+      const run = r.pts.slice(...r.openRange);
+      if (run.length>1) ends.push(run[0],run.at(-1)!);
+    }
+    for (const [e,n] of ends) {
+      if (e<629275 || e>629680 || n<5052615 || n>5052880) continue;
+      if ((r.name==='Hemlock Drive' || r.name==='Pinecrest Drive') && near([e,n],trail.at(-1)!)) continue;
+      if (trail.some(([x,y]) => Math.hypot(e-x,n-y) < 15)) return;
+    }
+  }
+
+  const start = along[pathStart];
+  // The path takes the left side of the old pavement. It curves back
+  // across the centre before the water tank access. Allow three metres
+  // between the grassy shoulders and flare the mouth beside Pinecrest.
+  const profile: Profile = {
+    refit: 2, asphaltTone: street.asphaltTone, curbs: [[666,1086]], wear: [],
+    edges: [
+      [start,...edgesAt(street,start)], [655,-2.4,3.7], [661.5,-2.2,4.48],
+      [664,-2.1,.9], [673,-1.3,1.7], [683,-.56,2.44], [695,-.45,2.55],
+      [705,-1.59,1.41], [716,-3.55,-.55], [726,-4.3,-1.3], [748,-4.35,-1.35],
+      [764,-3.86,-.86], [782,-2.36,.64], [812,-2.51,.49], [851,-3.05,-.05],
+      [884,-2.89,.11], [924,-3.52,-.52], [960,-3.66,-.66], [972,-2.44,.56],
+      [1000,-1.5,1.5], [1047,-2.45,.55], [1066,-4.1,-1.1], [1086,-3.56,-.56],
+      // Leave the last seven metres to the two intersecting streets.
+      [1087,-3.8,1.2],
+    ],
+  };
+  return { start: pathStart, openRange: [0,apron + 1] as const, profile };
+}
+
+// Low brush screens the bank on both sides of the apron. At Pinecrest
+// the woods stop short of the lawn and the pedestrian crossing.
+export function trailBrush(point: (m:number,d:number)=>Point, village: readonly [number,number]) {
+  const shrubs: PlantedTree[] = [];
+  for (const [from,to,offset] of [[620,710,-5.7],[622,650,5.2],[655,663,7.4],[665,706,5.5],
+      [1030,1082,-6.7],[1038,1060,4.7]]) {
+    for (let i=0; from+i*1.4<to; i++) {
+      const seed=(from*37+i*83)%256;
+      const [e,n]=point(from+i*1.4+seed/600,offset+Math.sin(i*1.8)*.73);
+      shrubs.push({x:e-village[0],z:village[1]-n,kind:4,seed,yard:true,
+        radius:.85+seed/800,height:1.12+seed/173,colour:[0x56713c,0x72843f,0x526734][seed%3]});
+    }
+  }
+  return shrubs;
 }
 
 export function sydneyPaths(lots: LotPaint[], paint: PaintShape[]) {
