@@ -1,3 +1,4 @@
+import { sydneyApron, westSydneyMatch } from '../web/src/hawkesbury-sydneywest.ts';
 import { drawPartsDisplay } from '../web/src/hawkesbury-motorvan.ts';
 import { pushOut } from '../web/src/parked.ts';
 import { gardenTrees } from '../web/src/hawkesbury-gardens.ts';
@@ -3068,7 +3069,13 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const connections = aimDrops(props.serviceDrops).map(d=>site.fitDrop(d,roofs));
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
-  assert.equal(routed.size,54);
+  assert.equal(routed.size,61);
+  for(const [id,road,n] of [[1124,241,3],[1131,241,2],[1136,49,31],[1106,259,8],
+      [1126,259,3],[1086,5,8.5],[1087,5,8.5],[1089,5,8.5]]){
+    const d=routed.get(id);
+    assert.deepEqual([d?.road,d?.n],[road,n],'clear the next roof on the lower approaches '+id);
+    assert.ok(supports.some(p=>p.road===road && p.n===n));
+  }
   assert.equal(routed.get(568).road,9);
   assert.equal(routed.get(568).n,1);
   assert.ok(Math.abs(routed.get(568).height-3.39)<.001,'below the fascia on the bend');
@@ -3476,7 +3483,7 @@ for (const low of [true, false]) {
 
 // Apply the installed road bytes in the same order as the tile builder, then
 // use the game's bilinear tyre query. Raw geometry alone misses old pavement.
-async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[field]) {
+async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[field],survey) {
   const {origin,village,roads:{encoding:enc}}=manifest;
   const [e,n]=village, dx=e-origin[0],dz=origin[1]-n;
   const spacing=2**(8-level),size=256*spacing,blank=new Float32Array(257*257);
@@ -3511,6 +3518,7 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
     assert.ok(surface.kind===2 || (onReeves && surface.kind===1),'paved street sample at '+[east,north]);
     return surface.halfWidth-surface.roadDist;
   }
+  if(survey)return survey(clearance);
   for(const {pts,halfWidth,name} of roads) {
     const lane=tourLaneOffset(halfWidth,CAR_SPEC.halfWidth),track=CAR_SPEC.track/2;
     for(let j=1;j<pts.length;j++) {
@@ -3660,6 +3668,77 @@ function checkWilson(kit,data,village,low,origin) {
   }
 }
 
+async function checkSydneyApproach(kit,data,load,village,low,origin){
+  const roads=data.roads,raw=[259,241].map(id=>roads.find(r=>r.id===id));
+  const start=sydneyCorner(roads,village).updated;
+  const pair=[start,raw[1]],drawn=raw.slice(),saved=structuredClone(raw);
+  kit.applyToRoads(drawn);
+  assert.deepEqual(raw,saved);
+  assert.ok(kit.recreation,'lower Reynolds is separate from the street at the diamond');
+  const stripes=kit.surfaces.filter(p=>p.street==='Sydney Road' && p.lift===.029);
+  assert.equal(stripes.length,low?42:84);
+  assert.equal(kit.signs.filter(s=>s.road==='Sydney Road' && s.kind==='crosswalk').length,8);
+  assert.ok(westSydneyMatch(drawn),'recognize the same two roads on a second pass');
+  const flipped=pair.map(r=>({...r,pts:[...r.pts].reverse()}));
+  const back=flipped.slice();
+  townStreets(flipped,village,low,origin).applyToRoads(back);
+  const track=CAR_SPEC.track/2,level=low?7:8;
+  await checkCourtPavement('data/baked/areas/pointtupper',load('manifest'),kit.streetFinish,
+    drawn,null,level,kit.sites,clearance=>{
+      // The old three-metre shoulder can survive under the narrowed
+      // edge. Exercise both shoulders independently of the tour line.
+      assert.ok(clearance(628610.6,5052422.4)>.44);
+      assert.ok(clearance(628615.1,5052427.7)>.52);
+      assert.ok(clearance(628353.6,5052248.4)>.57);
+      assert.ok(clearance(628347.1,5052233.7)>.53);
+      assert.ok(clearance(628674.852,5052488.978,true)>.18);
+      for(const [i,{name,pts,halfWidth,throughLanes:lanes}] of drawn.entries()){
+        assert.deepEqual(pts,pair[i].pts);
+        assert.equal(halfWidth,3);
+        assert.ok(lanes.length>20 && lanes.every(([s],j)=>!j || s>lanes[j-1][0]));
+        const length=lanes.at(-1)[0];
+        let start=0;
+        for(let j=1;j<pts.length;j++){
+          const [x,y]=pts[j-1],u=pts[j][0]-x,v=pts[j][1]-y,len=Math.hypot(u,v);
+          for(let k=0;k<=32;k++){
+            const m=start+len*k/32,f=laneAt(lanes,m,false),r=laneAt(lanes,m,true);
+            assert.ok(Math.abs(f-laneAt(back[i].throughLanes,length-m,true))<.0001);
+            assert.ok(Math.abs(r-laneAt(back[i].throughLanes,length-m,false))<.0001);
+            for(const d of [0,f-track,f+track,-r-track,-r+track]){
+              const x0=x+u*k/32+v*d/len,y0=y+v*k/32-u*d/len;
+              assert.ok(clearance(x0,y0,i===0 && m>641)>.38,name+' wheel at '+m+' on level '+level);
+            }
+          }
+          start+=len;
+        }
+        assert.equal(start,length);
+      }
+    });
+  if(!low)return;
+  for(const [i,road] of pair.entries()){
+    const pts=structuredClone(road.pts);
+    pts[pts.length-3][0]+=.12;
+    for(const patch of [{pts},{halfWidth:3.1},{bridge:true},{railway:true},{tags:{railway:'rail'}},
+        {openRange:[1,7]},{taper:[3,4]},{washboard:true},{kind:3},{pavement:'worn'},{tourRoute:false},
+        {throughLanes:[[0,1.5,1.5]]},{turnLanes:[[0,1.5,1.5]]},{sideJunctions:[]}]){
+      const changed=pair.slice();changed[i]={...road,...patch};
+      assert.equal(westSydneyMatch(changed),undefined,'changed survey '+JSON.stringify(Object.keys(patch)));
+    }
+    assert.equal(westSydneyMatch([...pair,road]),undefined);
+    assert.equal(westSydneyMatch([...pair,{...road,name:null}]),undefined);
+  }
+  const main=roads.find(r=>r.id===1530),reverse={...main,pts:[...main.pts].reverse()};
+  const ramp=r=>sydneyApron([r],village);
+  const corner=f=>f.surface(628668-village[0],village[1]-5052494,0,level);
+  assert.ok(corner(ramp(main))?.plainPaint);
+  assert.deepEqual(corner(ramp(main)),corner(ramp(reverse)));
+  assert.equal(ramp(main).surface(628671-village[0],village[1]-5052501,0,level),null);
+  const pts=structuredClone(main.pts);pts[75][0]+=.06;
+  for(const patch of [{pts},{kind:2},{taper:[3,4]},{halfWidth:8},{bridge:true},{correction:undefined},
+      {pavement:'worn'},{openRange:[1,4]}])assert.equal(ramp({...main,...patch}),undefined);
+  assert.equal(sydneyApron([main,reverse],village),undefined);
+}
+
 async function checkPaintLine(kit,data,load,village,low,origin){
   const road=data.roads.find(r=>r.id===174),line=[road],raw=structuredClone(road);
   kit.applyToRoads(line);
@@ -3719,6 +3798,7 @@ async function checkPaintLine(kit,data,load,village,low,origin){
 async function checkUpperRoads(kit,data,load,village,low,origin) {
   checkWilson(kit,data,village,low,origin);
   await checkPaintLine(kit,data,load,village,low,origin);
+  await checkSydneyApproach(kit,data,load,village,low,origin);
   const accessIds=[386,758,356,676,281];
   const access=data.roads.filter(r=>accessIds.includes(r.id));
   assert.ok(access.length===5 && access.every(r=>r.kind===4 && r.halfWidth===1.5));
