@@ -35,6 +35,7 @@ const cell = (i: number, j: number) => i * 65536 + j;
  * Keep the original elevations, intersection links and road IDs. */
 export class StreetField implements Site {
   drawCurbs = false;
+  walkClear?: (east:number,north:number)=>boolean;
   infield?: Point;
   turningRing?: {
     box: readonly [number,number,number,number];
@@ -74,6 +75,7 @@ export class StreetField implements Site {
   /** Keep both old and new roots out of the measured asphalt. The grass
    * verge beyond the edge and unrelated roads keep their own trees. */
   excludesTree(e: number, n: number) {
+    if(this.walkClear?.(e,n))return true;
     const surface = this.surface(e - this.village[0], this.village[1] - n);
     return !!surface && surface.dist <= surface.half + .15;
   }

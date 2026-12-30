@@ -5,6 +5,7 @@ import { paintShapes, type PaintShape } from './road-paint-rules';
 import type { Road } from './roads';
 import type { Terrain } from './terrain';
 
+type ReplacedEnd = { street:string; baseEnd:number };
 type Box = [number, number, number, number];
 type Piece = [x: number, z: number][];
 /** 50 m of one mesh: its corners, its pieces and the pieces of other spans that touch them, its box on the land, the
@@ -159,14 +160,17 @@ export class RoadPaint {
   private disposed = false;
 
   constructor(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string,
-    surfaces: PaintShape[] = [], replacedApproaches?: ReadonlySet<string>) {
+    surfaces: PaintShape[] = [], replacedApproaches?: ReadonlySet<string>, replacedEnd?: ReplacedEnd) {
     artTag(this.material, 'lanePaint');
     this.range = low ? 300 : 500;
     if (era === '1884') return;
     const batches = new Map<string, PaintShape[]>();
     const mapped = paintShapes(data.streets, roads, area, low);
-    const layers = replacedApproaches?.size
-      ? mapped.filter(s => s.station >= 0 || !replacedApproaches.has(s.street)) : mapped;
+    // A fitted approach can replace the narrow taper at either end.
+    // Keep the rest of the original stripes up to the join.
+    const layers = replacedApproaches?.size || replacedEnd ? mapped.filter(s =>
+      !(s.station < 0 && replacedApproaches?.has(s.street)) &&
+      !(s.station > s.baseEnd && replacedEnd?.street===s.street && Math.abs(replacedEnd.baseEnd-s.baseEnd)<.01)) : mapped;
     for (const shape of layers.concat(surfaces)) {
       // In town one large square would draw even the curbs and stair
       // details a kilometre away. Let distant blocks leave the frame.
@@ -190,8 +194,8 @@ export class RoadPaint {
 
   /** The paint of one area and era, or null when the land has no matching street. */
   static forArea(roads: readonly Road[], area: string, origin: readonly [number, number], low: boolean, era: string,
-    surfaces?: PaintShape[], replacedApproaches?: ReadonlySet<string>): RoadPaint | null {
-    const paint = new RoadPaint(roads, area, origin, low, era, surfaces, replacedApproaches);
+    surfaces?: PaintShape[], replacedApproaches?: ReadonlySet<string>, replacedEnd?: ReplacedEnd): RoadPaint | null {
+    const paint = new RoadPaint(roads, area, origin, low, era, surfaces, replacedApproaches, replacedEnd);
     if (paint.chunks.length) return paint;
     paint.dispose();
     return null;

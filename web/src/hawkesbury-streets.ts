@@ -34,7 +34,7 @@ import { industrialOverpasses } from './hawkesbury-overpasses';
 import { ShoreBarriers } from './hawkesbury-closures';
 import { granvilleLink } from './hawkesbury-inlet';
 import { northMarkings, northLanes, northJunctions } from './hawkesbury-reeves-north';
-import { reevesTurns } from './hawkesbury-turns';
+import { reevesTurns, reevesApproach } from './hawkesbury-turns';
 import { reevesLights } from './hawkesbury-reeves-lights';
 import { trunkFour, westernTrunk, westernLanes, oneOhFour, exitRamp, industrialApproach, throughLanes } from './hawkesbury-highway';
 import { civicEntrance } from './hawkesbury-civic';
@@ -208,6 +208,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   // Two-metre cells on mown verges and front lawns, looked up for each grass root.
   const lawns = new Map<number, Uint8Array>();
   function lawnAt(e: number, n: number, add = false) {
+    if(!add && field.walkClear?.(e,n))return true;
     const i = Math.floor(e / 128), j = Math.floor(n / 128), key = i * 65536 + j;
     let cell = lawns.get(key);
     if (!cell && add) lawns.set(key, cell = new Uint8Array(64 * 64));
@@ -1120,6 +1121,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const barriers = link ? new ShoreBarriers(village,low,walls,link.bar) : undefined;
   const trunkLights = reevesLights(roads,field,surfaces,lots,signs,trunkJunction);
   const turns = trunkLights && reevesTurns(roads,field,surfaces,signs,anchoredMoves);
+  // Only the active survey supplies the matching rail and lane paint.
+  // A second road in either direction invalidates that survey.
+  const arrival = turns && reeves && active.some(s=>s.street.pavement==='lane-paint' &&
+    s.pieces[0]===reeves) ? reevesApproach(roads,reeves,field,surfaces,lots,clearTree) : undefined;
   if (trunkLights) {
     surfaces.push(...trunkPaint);
     signals.set('reeves-trunk4',trunkLights);
@@ -1248,7 +1253,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
           guardrailRuns.push({ start, end, side, posts: 'metal' });
         }
       }
-      lines[i] = { ...road, railOffset, guardrailRuns };
+      if(arrival && arrival.id===road.id) {
+        delete railOffset[1];
+        lines[i]={...road,railOffset,guardrailRuns,railEdges:arrival.shoulder};
+      }else lines[i] = { ...road, railOffset, guardrailRuns };
     }
   }
   const extend=addSupports.bind(null,spans);
@@ -1284,5 +1292,5 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) ||
       (harbour.length===2 && openVerge(e,n,road,harbour[0].pieces[0].id)) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),
-    bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };
+    bays, replacedWalks, walkOpenings, replacedApproaches, replacedEnd:arrival?.paint, lawnAt, walls };
 }

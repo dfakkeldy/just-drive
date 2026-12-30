@@ -62,10 +62,13 @@ function surface(field:StreetField,r:Road,edges:Profile['edges'],curbs:Profile['
   field.add(r.pts,along,{edges,highway:true,plain:true,curbs,wear:[]},1);
 }
 
-function path(out:PaintShape[], points:Point[], width:number, walk=false) {
+function path(out:PaintShape[], points:Point[], width:number, walk=false,
+    colour:'white'|'yellow'='white', approach=false) {
   const band=(i:number):[Point,Point]=>{
     const [x,y]=points[i], [a,b]=points[Math.max(0,i-1)], [e,n]=points[Math.min(points.length-1,i+1)];
     const dx=e-a, dy=n-b, k=width*.5/Math.hypot(dx,dy);
+    // The inner and outer corners meet the last installed concrete slab.
+    if(walk && approach && i===0)return [map(-11.2562,-141.0411),map(-9.75648,-141.07017)];
     return [map(x-dy*k,y+dx*k),map(x+dy*k,y-dx*k)];
   };
   const mix=(a:Point,b:Point,t:number):Point=>[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
@@ -76,10 +79,10 @@ function path(out:PaintShape[], points:Point[], width:number, walk=false) {
     for(let j=0;j<count;j++){
       const u=j/count, v=(j+1)/count;
       const quad=[mix(a,c,u),mix(a,c,v),mix(b,d,v),mix(b,d,u)];
-      const row={street:'Reeves Street',station:i,baseEnd:61,colour:'white' as const};
+      const row={street:approach?'Reeves approach':'Reeves Street',station:i,baseEnd:approach?110:61,colour};
       if(walk){
-        const h=i===points.length-1 ? .021 : .113;
-        const start=i===points.length-1 ? .113 : h;
+        const h=!approach && i===points.length-1 ? .021 : .113;
+        const start=approach && i===1 ? .004 : .113;
         const z=(t:number)=>start+(h-start)*t;
         out.push({...row,points:quad,tint:[.55,.52,.45],heights:[z(u),z(v),z(v),z(u)]});
         for(const [p,q] of [[0,1],[2,3]]) {
@@ -90,6 +93,143 @@ function path(out:PaintShape[], points:Point[], width:number, walk=false) {
     }
     a=c;b=d;
   }
+}
+
+// Keep grass and tree roots off the walk, including trees added back to
+// an empty tile by the roadside planting pass. Test only its small box.
+const upperWalk:Point[]=[[-10.506,-141.056],[-11.23,-136.48],[-12.66,-125.63],[-13.07,-111.28],
+    [-13.44,-88.69],[-13.46,-82.1],[-13.39,-69],[-13.24,-55]];
+const lowerWalk:Point[]=[[-13.24,-55],[-13.09,-41],[-12.99,-33],[-13.12,-28.5],[-13.51,-23.98],
+    [-14.46,-20.85],[-15.63,-18.9],[-16.82,-17.35],[-17.64,-16.23]];
+const walk=[...upperWalk,...lowerWalk.slice(1)].map(([u,v])=>map(u,v));
+const west=Math.min(...walk.map(p=>p[0]))-1.2, east=Math.max(...walk.map(p=>p[0]))+1.2;
+const south=Math.min(...walk.map(p=>p[1]))-1.2, north=Math.max(...walk.map(p=>p[1]))+1.2;
+function concrete(e:number,n:number) {
+  if(e<west || e>east || n<south || n>north)return false;
+  for(let i=1;i<walk.length;i++){
+    const p=walk[i-1],q=walk[i];
+    const x=e-p[0],y=n-p[1],dx=q[0]-p[0],dy=q[1]-p[1];
+    const t=Math.max(0,Math.min(1,(x*dx+y*dy)/(dx*dx+dy*dy)));
+    if((x-t*dx)**2+(y-t*dy)**2<=1.18**2)return true;
+  }
+  return false;
+}
+
+// The seven map pieces narrow from four lanes to two. On the ground
+// this is the widest part of the approach. Keep all traffic links.
+const endStreet:Point[]=[
+  [628911.47,5052372.7], [628917.83,5052367.56], [628924.11,5052362.29],
+  [628930.32,5052356.95], [628936.51,5052351.59], [628942.7,5052346.23],
+  [628948.87,5052340.85], [628955.04,5052335.48], [628961.21,5052330.1],
+  [628967.38,5052324.72], [628973.55,5052319.35], [628979.73,5052313.97],
+  [628985.91,5052308.61], [628992.08,5052303.24],
+];
+const endTaper:Point[]=[
+  [628992.08,5052303.24], [628994.752,5052300.749], [628997.292,5052298.106],
+  [628999.756,5052295.376], [629002.193,5052292.613], [629004.654,5052289.88],
+  [629007.2,5052287.243], [629009.87,5052284.75],
+];
+function same(a:Point,b:Point) { return Math.hypot(a[0]-b[0],a[1]-b[1])<.012; }
+
+function approachMarks(out:PaintShape[]) {
+  const white=(...p:Point[])=>path(out,p,.138,false,'white',true);
+  const yellow=(...p:Point[])=>path(out,p,.135,false,'yellow',true);
+  // Connect to the lane paint on the last wide section. The two
+  // left-turn lanes stop at different distances from the crossing.
+  white([-6.066,-60.08],[-6.85,-49],[-7.29,-38],[-7.14,-25],[-7.31,-15.2]);
+  white([-8.47,-140.1],[-9.84,-130.62],[-11.04,-118.25],[-11.27,-99.4],[-11.1,-85.1],[-11.46,-67],[-11.43,-41]);
+  white([-6.61,-141.2],[-6.98,-117.06],[-6.87,-89.3],[-6.066,-60.08]);
+  white([-3.34,-59.9],[-3.54,-45],[-3.58,-25.9],[-3.96,-12.03]);
+  white([6.916,-60.076],[7.48,-49],[7.95,-40.6],[8.41,-35.44]);
+  for(let v=-38.2;v<-16;v+=6)white([6.94,v],[6.74,v+2.11]);
+  yellow([.715,-60.078],[.02,-45],[-.08,-25.9],[-.22,-18]);
+  yellow([2.815,-60.077],[2.16,-45],[1.48,-32],[-.02,-18]);
+  for(const [v,x] of [[-57,2.6],[-51,2.29],[-45,2.04],[-39,1.71],[-33,1.5],[-27,.92],[-21,.34]]){
+    path(out,[[Math.max(-.13,.52-(v+57)*.039),v+1.17],[x,v-.8]],.27,false,'yellow',true);
+  }
+  // The hatched yellow divider continues up the hill towards town.
+  for(let i=0;i<12;i++){
+    const v=-129+i*5.92;
+    const left=v< -123 ? -.05 : v< -75 ? -.03+(v+123)*.011 : .48;
+    const right=2.04+(v+129)*.011;
+    path(out,[[left+.11,v+1],[right-.1,v-.82]],.25,false,'yellow',true);
+  }
+  const arrow=(x:number,v:number,dir:number)=>{
+    const paint=(pairs:Point[])=>{
+      const points=pairs.map(([a,b])=>map(x+a*dir,v+b));
+      if(dir<0)points.reverse();
+      out.push({street:'Reeves approach',station:100+v,baseEnd:110,colour:'white',points,worn:true});
+    };
+    paint([[-.14,-1.44],[-.14,.22],[.14,.22],[.14,-1.44]]);
+    paint([[-.14,.22],[.29,.81],[.45,.56],[.14,.06]]);
+    paint([[.29,.81],[.96,.81],[.96,.56],[.45,.56]]);
+    paint([[.84,1.32],[1.53,.67],[.84,.04]]);
+  };
+  for(const v of [-101.4,-76.8,-45.7,-25.35]){
+    arrow(-9.31,v,-1);
+    arrow(-5.39,v,1);
+    arrow(-1.87,v,1);
+  }
+  path(out,upperWalk,1.48,true,'white',true);
+}
+
+// Local distances are measured along Highway 4 and across it toward
+// the water. The sidewalk continues behind the outside right turn.
+export function reevesApproach(roads:readonly Road[], entry:Road,field:StreetField,paint:PaintShape[],
+    lots:import('./paved').LotPaint[],clear:(e:number,n:number)=>void) {
+  const family=(r:Road)=>r.name==='Reeves Street' && !r.bridge && r.kind===1 &&
+    r.correction==='width:Reeves Street' && r.pavement==='lane-paint';
+  const tail=entry.pts.slice(-endStreet.length);
+  if(!family(entry)||entry.halfWidth!==7.55||entry.taper||entry.pts.length!==123 ||
+      roads.filter(r=>r.id===entry.id || r.name===entry.name && r.pts.length &&
+        same(r.pts[0],entry.pts[0]) && same(r.pts.at(-1)!,endTaper[0])).length!==1 ||
+      !tail.every((pt,i)=>same(pt,endStreet[i])))return;
+  let baseEnd=0;
+  for(let j=1;j<entry.pts.length;j++)baseEnd+=Math.hypot(entry.pts[j][0]-entry.pts[j-1][0],entry.pts[j][1]-entry.pts[j-1][1]);
+  if(Math.abs(baseEnd-981.19447)>.005)return;
+  for(let i=1;i<endTaper.length;i++){
+    const pair=roads.filter(r=>r.name===entry.name && r.pts.length===2 &&
+      (same(r.pts[0],endTaper[i-1]) && same(r.pts[1],endTaper[i]) ||
+       same(r.pts[1],endTaper[i-1]) && same(r.pts[0],endTaper[i])));
+    const r=pair[0];
+    if(pair.length!==1 || !family(r) || roads.some(o=>o!==r&&o.id===r.id) ||
+        !r.taper || !same(r.pts[0],endTaper[i-1]) ||
+        Math.abs(r.taper[0]-(7.55-(i-1)*3.95/7))>.001 || Math.abs(r.taper[1]-(7.55-i*3.95/7))>.001)return;
+  }
+  // Offsets from the same straight survey line through all the tapers.
+  // Positive is the side beside the walk.
+  const stations:[number,number,number][]=[
+    [-156,-6.93,8.16],[-142,-7.12,9.24],[-136,-7.35,9.92],[-126,-7.52,11.14],
+    [-114,-7.86,11.48],[-99,-8.18,11.61],[-92,-8.26,11.61],[-87,-8.43,11.51],
+    [-69,-8.57,11.62],[-56,-9.54,11.61],[-46,-9.89,11.58],
+    [-37,-10.49,11.57],[-31,-10.96,11.58],[-28.8,-11.06,11.71],
+  ];
+  const along=stations.map(([v])=>v+156);
+  field.add(stations.map(([v])=>map(0,v)),along,{highway:true,plain:true,curbs:[[15,127.2]],
+    wear:[],edges:stations.map(([,l,r],i)=>[along[i],l,r])},1);
+  // The asphalt is continuous across the seams with the slip roads.
+  // The map centre of the turn runs into Industrial Park Road.
+  // Keep the through lanes paved up to the original island masks.
+  lots.unshift({surface:1,ring:[map(-52,-3.64),map(-18.97,-3.45),map(-10.88,-2.88),
+    map(-8.31,9.61),map(-40.2,9.87),map(-52,9.63)]});
+  lots.push({surface:1,ring:stations.map(([v,l])=>map(-l+.84,v))
+    .concat([...stations].reverse().map(([v,,r])=>map(-r+.84,v)))});
+  for(let i=1;i<stations.length;i++){
+    const [a,l,r]=stations[i-1], [b,p,q]=stations[i];
+    for(let v=a;v<b;v+=1.2){
+      const t=(v-a)/(b-a);
+      for(let x=-r+(r-q)*t;x< -l+(l-p)*t;x+=1.2)clear(...map(x,v));
+    }
+  }
+  field.walkClear=concrete;
+  approachMarks(paint);
+  // The final guardrail follows the widened outside lane and the sidewalk.
+  const shoulder:NonNullable<Road['railEdges']>={
+    reach:14.55,at:(m,side)=>side<0 ? -entry.halfWidth :
+      m<885 ? entry.halfWidth : m<908 ? 7.55+(m-885)*4.41/23 :
+      m<923 ? 11.96+(m-908)*1.67/15 : m<954 ? 13.63+(m-923)*.92/31 : 14.55,
+  };
+  return {id:entry.id,paint:{street:entry.name!,baseEnd},shoulder};
 }
 
 /** Run only with both signal approaches and all three Reeves legs.
@@ -105,8 +245,7 @@ export function reevesTurns(roads:readonly Road[],field:StreetField,paint:PaintS
     [20,-4.64,3.58],[24,-5.1,3.12],[28,-5.21,3.03],[32,-4.32,3.38],
     [36,-4.58,3.83],[40,-4.76,4.52],[44,-4.66,5.62],[48,-4.3,6.95],
     [52,-4.6,8.34],[56,-4.86,10.66],[60.87,-4.26,13.12]],[]);
-  path(paint,[[-13.24,-55],[-13.09,-41],[-12.99,-33],[-13.12,-28.5],[-13.51,-23.98],
-    [-14.46,-20.85],[-15.63,-18.9],[-16.82,-17.35],[-17.64,-16.23]],1.48,true);
+  path(paint,lowerWalk,1.48,true);
   path(paint,[[-11.43,-41],[-11.4,-33],[-11.58,-28.5],[-12.06,-24],[-13.29,-20.45],[-14.57,-18.51]],.136);
   path(paint,[[-18.32,-14.78],[-20.32,-13.61],[-24.87,-11.58],[-29.86,-10.12],[-35.64,-9.22],[-42.6,-8.67]],.136);
   path(paint,[[33.94,-6.3],[29.81,-7.42],[24.56,-9.41],[20.88,-11.37],[18.57,-13.14]],.136);

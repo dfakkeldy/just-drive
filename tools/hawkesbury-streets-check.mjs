@@ -6044,6 +6044,80 @@ if (existsSync(land + '/roads.json')) {
         assert.equal(build([...raw,{...r,id:9987}]),0);
       }
     }
+    {
+      // Test the individual one-lane pieces as well as the full width
+      // immediately uphill. The old taper pinched the two outside lanes.
+      const inlet=roadLines.find(r=>r.id===1530);
+      const throat=roadLines.filter(r=>r.id>=1531 && r.id<=1537);
+      const local=(x,z)=>yardPoint({e:629035.91,n:5052262.14,az:42},x,z);
+      const mapped=([x,z])=>({x:x-village[0],z:village[1]-z});
+      const entry=kit.surfaces.filter(s=>s.street==='Reeves approach');
+      assert.equal(entry.filter(s=>s.worn).length,48,'four rows of three arrows');
+      const slabs=entry.filter(s=>s.heights?.every(h=>h>0));
+      assert.ok(slabs.length>=78);
+      const curb=kit.surfaces.find(s=>s.street==='Reeves Street' && s.baseEnd===61 && s.heights?.every(h=>h>0));
+      for(const [a,b] of [[slabs.at(-1).points[1],curb.points[0]],[slabs.at(-1).points[2],curb.points[3]]])
+        assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<.002,'continuous concrete at the ramp');
+      const installed=JSON.parse(gunzipSync(Buffer.from(load(low?'sidewalks-low':'sidewalks-desktop').payload,'base64')));
+      const end=(installed.plan??installed.plans[0]).pieces.find(p=>p[3]===1530 && Math.abs(p.at(-1)-1182.21)<.01);
+      for(const [a,k] of [[slabs[0].points[0],-4],[slabs[0].points[3],-6]])
+        assert.ok(Math.hypot(a[0]-end.at(k),a[1]-end.at(k+1))<.002,'meet the installed walkway');
+      const field=kit.streetFinish;
+      for(const p of slabs)for(const [e,n] of p.points)
+        assert.ok(field.excludesTree(e,n) && kit.lawnAt(e,n),'keep every corner clear of grass and tree roots');
+      for(const [x,z] of [[-13.41,-76.82],[-13.22,-85.84],[-12.73,-91.19],[-13.75,-110.45]])
+        assert.ok(field.excludesTree(...local(x,z)),'no replanted tree on the slab');
+      assert.ok(!field.excludesTree(...local(-18,-80)),'keep trees on the bank');
+      const beam=roads.roads.find(r=>r.id===1530);
+      const steel=planRails(beam,()=>30,railAccess(roads,()=>30,village)).filter(s=>s.side===1 && s.b.along>908);
+      assert.equal(steel.length,39);
+      for(const {a,b} of steel){
+        const x=b.x-a.x,z=b.z-a.z;
+        for(const q of slabs)for(const point of q.points){
+          const p=mapped(point), u=p.x-a.x,w=p.z-a.z, t=Math.max(0,Math.min(1,(u*x+w*z)/(x*x+z*z)));
+          assert.ok(Math.hypot(u-t*x,w-t*z)>.38,'rail behind the concrete');
+        }
+      }
+      assert.equal(railOffset(beam,1,530),beam.halfWidth+1.2);
+      assert.ok(kit.replacedEnd && Math.abs(kit.replacedEnd.baseEnd-roadLength(beam))<.01);
+      const count=finish=>{
+        const layer=RoadPaint.forArea(data.roads,'pointtupper',village,low,'today',[],undefined,finish);
+        const n=layer.chunks.reduce((sum,c)=>sum+c.mesh.geometry.attributes.position.count,0);
+        layer.dispose();return n;
+      };
+      const initial=count();
+      assert.equal(initial-count(kit.replacedEnd),low ? 128 : 256,'remove only the four obsolete taper lines');
+      assert.equal(initial,count({...kit.replacedEnd,baseEnd:942}));
+      assert.equal(initial,count({...kit.replacedEnd,street:'Highway 4'}));
+      const sample=[...throat,{pts:inlet.pts.slice(-13)}];
+      await checkCourtPavement(land,load('manifest'),kit.streetFinish,sample,null,low?7:8,kit.sites,clearance=>{
+        for(let y=-56;y<=-42;y+=.125)for(const middle of [-9.22,-5.68,-2.08,4.85,8.07]){
+          for(const d of [-1.03,0,1.03])
+            assert.ok(clearance(...local(middle+d,y),true)>.18,'all lanes cross the taper on pavement');
+        }
+      });
+      const pieces=data.roads.filter(r=>[91,105,237,238,239].includes(r.id)||r.id>=1530&&r.id<=1537);
+      const fits=ls=>townStreets(ls,village,low,origin).replacedEnd;
+      assert.deepEqual(fits(pieces),kit.replacedEnd);
+      const wide=pieces.find(r=>r.id===1530);
+      for(const pts of [[...wide.pts].reverse(),wide.pts.map(([x,y])=>[x+.12,y])]){
+        const test=[...pieces,{...wide,id:6814,pts}];
+        const plan=townStreets(test,village,low,origin);
+        assert.equal(plan.streetFinish?.walkClear,undefined,'keep the old ground');
+        assert.equal(plan.replacedEnd,undefined,'no arrival without a unique active Reeves profile');
+        assert.ok(!plan.surfaces.some(s=>s.street==='Reeves approach'));
+        plan.applyToRoads(test);
+        assert.equal(test.find(r=>r.id===wide.id).railEdges,undefined,'no detached shoulder');
+      }
+      for(const moved of pieces){
+        assert.equal(fits(pieces.filter(p=>p!==moved)),undefined,'missing approach '+moved.id);
+        if(moved.id<1530)continue;
+        assert.equal(fits([...pieces,{...moved,id:6101}]),undefined,'ambiguous approach');
+        const changed=pieces.map(p=>p!==moved ? p : {...p,pts:p.pts.map(([x,z],i)=>
+          i===p.pts.length-1?[x+.12,z]:[x,z])});
+        assert.equal(fits(changed),undefined,'moved join');
+      }
+    }
     const trunk = signals.stops.filter(s=>s.junction.id==='reeves-trunk4');
     assert.equal(trunk.length,3);
     const fromTown=trunk.find(s=>s.phase===0);
