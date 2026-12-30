@@ -46,9 +46,10 @@ export function openSite(roads:readonly Road[], walls:readonly Building[], e:num
   for(const road of roads) {
     const margin=(road.halfWidth||3)+.65, reach=r+margin;
     for(let i=1;i<road.pts.length;i++){
-      const [x,y]=road.pts[i-1],[u,v]=road.pts[i];
-      if(Math.max(x,u)<e-reach || Math.min(x,u)>e+reach ||
-         Math.max(y,v)<n-reach || Math.min(y,v)>n+reach)continue;
+      const a=road.pts[i-1],b=road.pts[i];
+      if(Math.max(a[0],b[0])<e-reach || Math.min(a[0],b[0])>e+reach ||
+         Math.max(a[1],b[1])<n-reach || Math.min(a[1],b[1])>n+reach)continue;
+      const [x,y]=a,[u,v]=b;
       const steps=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)));
       for(let j=0;j<=steps;j++)if(inside(x+(u-x)*j/steps,y+(v-y)*j/steps,margin))return false;
     }

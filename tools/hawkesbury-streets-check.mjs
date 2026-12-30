@@ -1,3 +1,5 @@
+import { gardenTrees } from '../web/src/hawkesbury-gardens.ts';
+import { openSite } from '../web/src/hawkesbury-court-roads.ts';
 import { schoolParking } from '../web/src/hawkesbury-dropoff.ts';
 import { busWalk } from '../web/src/hawkesbury-buswalk.ts';
 import { schoolDrive } from '../web/src/hawkesbury-tamarac.ts';
@@ -1118,6 +1120,33 @@ function checkSchoolRear(site,faces,roads,village,survey,styles,fronts,low,scale
   batch.mesh.geometry.dispose();
   batch.mesh.material.dispose();
 }
+
+// A tree near the middle of a long road or lot can be close to
+// its edge even though all the input vertices are a long way off.
+function checkPlantingEdges(){
+  const village=[680000,5000000];
+  const at=(x,z)=>[village[0]+x,village[1]-z];
+  const field=new StreetField(village);
+  const places=[0,2.71,2.73,5.47,5.49,55,101.53].map((z,i)=>({x:0,z,radius:1,seed:i}));
+  const ids=(roads,lots)=>gardenTrees(places,village,field,roads,lots,[]).map(t=>t.seed);
+  const p=[at(-800,0),at(800,0)];
+  const ring=[at(-400,6),at(400,6),at(400,101),at(-400,101)];
+  for(const pts of [p,[...p].reverse()]){
+    const road={pts,halfWidth:2};
+    assert.deepEqual(ids([road],[]),[2,3,4,5,6]);
+    const lot={surface:1,ring};
+    assert.deepEqual(ids([road],[lot]),[2,3,6]);
+    assert.deepEqual(ids([road],[{...lot,surface:0}]),[2,3,4,5,6]);
+    assert.equal(openSite([road],[],...at(0,1),1.04,3,2),false);
+    assert.equal(openSite([road],[],...at(0,8),1.04,3,2),true);
+  }
+  const moving={halfWidth:1,pts:[at(-70,20),at(0,30),at(70,20)]};
+  assert.deepEqual(ids([moving],[]),[0,1,2,3,4,5,6]);
+  moving.pts[1]=at(0,0);
+  assert.deepEqual(ids([moving],[]),[1,2,3,4,5,6],'remeasure after a road moves');
+  assert.deepEqual(ids([],[{surface:1,ring:[]}]),[0,1,2,3,4,5,6]);
+}
+checkPlantingEdges();
 
 function checkShopYard(roads,walls,village,origin,low,shop,store) {
   const measure=(source,list)=>{
