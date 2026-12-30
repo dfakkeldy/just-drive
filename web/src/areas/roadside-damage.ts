@@ -47,8 +47,8 @@ export class RoadsideDamage {
     signs?.placed.forEach(s=>add({kind:'sign',x:s.x,z:s.z,heading:-s.yaw,half:.1,
       halfWidth:s.width>1.6?s.width*.32:.1,height:s.height+s.bottomY,resistance:2.6,tip:t=>signs.tip(s,t)}));
     for(const cluster of Array.isArray(lamps)?lamps:lamps?[lamps]:[]){
-      cluster.lamps.forEach(({x,z},i)=>add({kind:'lamp',x,z,heading:0,half:.135,halfWidth:.135,
-        height:8,resistance:5.5,tip:t=>cluster.tip(i,t)}));
+      cluster.lamps.forEach(({x,z,postHeight},i)=>add({kind:'lamp',x,z,heading:0,half:.135,halfWidth:.135,
+        height:postHeight??8,resistance:5.5,tip:t=>cluster.tip(i,t)}));
     }
     if(trees)trees.onPlant=t=>{
       if(Math.abs(this.x-t.x-128)<150 && Math.abs(this.z-t.z-128)<150)this.x=Infinity;

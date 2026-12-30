@@ -1,3 +1,4 @@
+import { wayeCourt, wayeDetails } from './hawkesbury-waye';
 import { matchPieces, matchedStreet } from './hawkesbury-match';
 import { garageSill } from './hawkesbury-hillside';
 import { wilsonEntrances } from './hawkesbury-access';
@@ -204,6 +205,20 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const match=matchedStreet(street,roads);
     if(match)active.push(match);
   }
+  const waye=wayeCourt(roads,village);
+  if(waye){
+    active.push(waye.entry);
+    buriedServices.add(waye.loop.id);
+    field.turningRing=waye.ring;
+    const [west,top,east,bottom]=waye.ring.box;
+    field.box[0]=Math.min(field.box[0],west);
+    field.box[1]=Math.min(field.box[1],top);
+    field.box[2]=Math.max(field.box[2],east);
+    field.box[3]=Math.max(field.box[3],bottom);
+    sites.push(waye.clearing);
+    wayeDetails(lamps,surfaces,lots,driveway,(e,n)=>{clearTree(e,n);lawnAt(e,n,true);},
+      (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
+  }
   const overpasses = industrialOverpasses(roads,active,field,surfaces,lots,clearTree,lawnAt,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   const recreation = recreationGrounds(active, village, low, lots, surfaces, lamps);
@@ -262,7 +277,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         }
       } else {
         const refit = street.followEdges && pieces[0].kind === 2 && pieces[0].halfWidth === 3;
-        field.add(pts, along, refit ? { ...profile, refit: 2 } : profile, forward ? 1 : -1);
+        if(street!==waye?.entry.street)field.add(pts, along, refit ? { ...profile, refit: 2 } : profile, forward ? 1 : -1);
       }
       if (street.name === 'Granville Street') granville = true;
       let from = 0;
@@ -514,8 +529,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     roadsideWalls(street, end, point, village, surfaces, walls, low);
-    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road'].includes(street.name))
-      estateDetails(street.name,point,village,surfaces,walls,low);
+    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt'].includes(street.name))
+      estateDetails(street.name,point,village,surfaces,walls,low,lamps);
     if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
       cornerBoards(village, surfaces, walls, low);
     }
@@ -617,7 +632,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       if (!low) band(a, b, edge - 0.1 * side, edge, 'edge');
       if (surface === 'curb') continue;
       const material = surface === 'trail' ? 'asphalt' : surface === 'boulevard' ? 'concrete' : surface;
-      const inside = surface === 'trail' ? 4.75 * side : surface === 'boulevard' ? 4.6 * side : lip;
+      const inside = surface === 'trail' ? 4.75 * side : surface === 'boulevard' ? (3.28 + (street.vergeWidth ?? 1.32)) * side : lip;
       const outside = inside + (material === 'asphalt' ? 2.17 : 1.6) * side;
       band(a, b, inside, outside, material, 0.05);
       if (!low && material === 'concrete') {
@@ -1100,6 +1115,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       if (corner && lines[i].id === corner.road.id) lines[i] = { ...lines[i], pts:corner.updated.pts };
       if(entrances && lines[i].id===entrances.id)lines[i]={...lines[i],pts:entrances.pts,halfWidth:3.24};
       if(entrances && lines[i].id===entrances.hill)lines[i]={...lines[i],railEdges:entrances.edges};
+      if(waye && lines[i].id===waye.loop.id && lines[i].name===waye.loop.name){
+        lines[i]={...lines[i],pts:waye.points};
+      }
       const lane = community?.get(lines[i].id);
       if (lane && lines[i].kind === 4 && lines[i].name === lane.name) {
         lines[i] = { ...lines[i], kind:lane.kind, pts:lane.pts };
@@ -1146,6 +1164,6 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     vergeMail(boxes,surveyedRoads,excludes);
   return { barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
-    excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),
+    excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),
     bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };
 }

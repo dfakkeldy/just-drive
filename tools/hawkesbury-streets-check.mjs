@@ -763,7 +763,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,37);
+    assert.equal(fronts.size,65,'shops, hillside and the Harold and Waye houses');
     const door=fronts.get(deck).panels.find(p=>p[3]-p[2]>3.34 && p[3]-p[2]<3.36 && p[6]==='#f7f5ed');
     assert.ok(door && Math.abs(deck.ground*scale+door[4]-17.66*scale)<.001,'garage door stays down at the lower drive');
     const porch=fronts.get(houses.find(b=>b.id===437));
@@ -820,6 +820,162 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const complete=site.trades.complete(shared?.buildings ?? active.buildings,roads,buildings);
   const faces = clearBuildingsForRoads(complete, village, roads);
   await checkIslandDoors(land,load,village,roads,faces,shared?.styles ?? styles,site);
+  const homes=[608,609,610,613,614,615,616,637,638,643,644,650,651,652,653]
+    .map(id=>faces.find(b=>b.id===id));
+  assert.ok(homes.every(b=>b?.kind==='house' && !b.shape));
+  const corner=homes.at(-1);
+  const drives=kit.lots.filter(p=>p.driveway);
+  assert.ok(drives.some(p=>p.surface===2 && p.ring.some(([x,y])=>Math.hypot(x-628878,y-5052747.2)<.1)));
+  for(const a of drives)assert.ok(!inCemetery([corner.x,corner.y],[...a.ring,a.ring[0]]));
+  for(const low of [true,false])for(const grade of [1,1.5,3]){
+    const fronts=site.trades.fronts(faces,low,grade);
+    const top=fronts.get(corner);
+    assert.ok(top.blocks.some(([a,b,d,e])=>e>corner.width/2+1.7 && b-a>4),'deck faces Harold');
+    assert.ok(fronts.get(homes[4]).panels.some(p=>p[6]==='#e4cf9b' && p[0]===false));
+    assert.equal(fronts.get(homes[5]).panels.filter(p=>p[6]===null && !p[0] && p[4]<.55 && p[5]<1.15).length,4);
+    const hip=homes.find(b=>b.id===613);
+    const chimney=fronts.get(hip).blocks.find(b=>b[6]==='#874936');
+    const shellSpans=new Map();
+    const shell=new Buildings([hip],village,grade,0,shared?.styles??styles,undefined,undefined,
+      shellSpans,undefined,new Map([[hip,{panels:[],strokes:[]}]]));
+    shell.mesh.material.side=THREE.DoubleSide;
+    const bottom=shellSpans.get(hip).base;
+    const az=hip.axisDeg*Math.PI/180;
+    for(const u of chimney.slice(0,2))for(const v of chimney.slice(2,4)){
+      const p=new THREE.Vector3(hip.x-village[0]+u*Math.sin(az)+v*Math.cos(az),bottom+chimney[5],
+        village[1]-hip.y-u*Math.cos(az)+v*Math.sin(az));
+      const ray=new THREE.Raycaster(p,new THREE.Vector3(0,-1,0),0,chimney[5]-chimney[4]);
+      const hit=ray.intersectObject(shell.mesh,false)[0];
+      assert.ok(hit && hit.point.y>bottom+hip.eave,'chimney must meet the hip at all four corners');
+    }
+    shell.mesh.geometry.dispose();
+    shell.mesh.material.dispose();
+    for(const b of homes){
+      const front=fronts.get(b);
+      assert.ok(front && front.panels.some(p=>p[6]===null && !p[0]));
+      for(const [end,,a,c,d,e] of front.panels){
+        const half=(end?b.width:b.length)/2;
+        assert.ok(a<c && d<e && Math.max(-a,c)<=half+.001 && e<=b.eave+.001,'window or trim outside wall '+b.id);
+      }
+      for(const [u,v,x,y,h,t] of front.blocks){
+        assert.ok(u<v && x<y && h<t && t<=b.ridge+1);
+        if(h<0)assert.ok(h<=-.79*grade,'support reaches below lower corner');
+      }
+    }
+    const spans=new Map();
+    const batch=new Buildings(homes,village,grade,0,shared?.styles??styles,undefined,{value:.5},spans,low?10:undefined,fronts);
+    assert.equal(spans.size,15);
+    assert.ok(batch.triangles<(low?2950:4030));
+    assert.ok(batch.mesh.geometry.attributes.position.array.every(Number.isFinite));
+    assert.ok(batch.mesh.geometry.attributes.snowHeight.array.every(Number.isFinite));
+    batch.mesh.geometry.dispose();
+    batch.mesh.material.dispose();
+  }
+  const stale=homes.map(h=>({...h,eave:h.eave+.19}));
+  const generic=site.trades.fronts(faces.concat(stale),false);
+  assert.ok(stale.every(b=>!generic.has(b)),'changed walls use the regular finish');
+  const court=[584,585,586,587,588,589,590,591,592,596,597,598,3089]
+    .map(i=>faces.find(b=>b.id===i));
+  assert.ok(court.every(b=>b?.kind==='house' && !b.shape));
+  const weathered=court.find(b=>b.id===598);
+  for(const low of [true,false])for(const grade of [1,1.5,3]){
+    const set=site.trades.fronts(faces,low,grade);
+    const target=id=>set.get(court.find(b=>b.id===id));
+    assert.equal(target(589).strokes.length,low?20:40,'circular vent in the projecting gable');
+    const vents=target(589).strokes.flatMap(s=>s[2].map(p=>p[0]));
+    const window=target(589).panels.find(p=>p[0] && p[6]===null && p[3]-p[2]>3);
+    assert.ok(Math.abs(Math.max(...vents)+Math.min(...vents)-window[2]-window[3])<.001,
+      'the vent sits above the three-part window');
+    const posts=target(596).blocks.filter(([a,b,x,y,h,t])=>h===.96 && t===3.24);
+    assert.equal(posts.length,2);
+    for(const [l,r,d,v,h] of posts)assert.ok(target(596).blocks.some(([a,b,x,y,base,t])=>
+      a<=l && b>=r && x<=d && y>=v && base<h && t>=h),'portico post rests on the landing');
+    for(const [id,walls] of [[585,3.012],[588,2.882],[587,2.91],[591,3.43]]) {
+      const canopies=target(id).sheets.filter(([corners,paint])=>paint==='#444042' && corners[0][2]===corners[1][2] &&
+        corners[0][2]>corners[2][2] && Math.abs(corners[0][0]-corners[1][0])>3);
+      assert.equal(canopies.length,id===588?2:1);
+      for(const [corners] of canopies)assert.ok(corners[0][2]<walls,'canopy below eaves and trim '+id);
+    }
+    for(const id of [584,586]){
+      const ends=target(id).sheets.filter(([p])=>p.every(a=>a[1]===p[0][1]) &&
+        p[2][2]-p[0][2]>.5 && Math.abs(p[3][0]-p[2][0])<.01);
+      assert.equal(ends.length,2,'both ends of a projecting gable are closed');
+      assert.ok(Math.abs(ends[0][0][0][1]-ends[1][0][0][1])>3);
+      // Sample both sloping joints. A raised tile can leave a slit
+      // above a complete rear wall even when both ends are present.
+      const [l,r,peak]=ends[1][0],middle=(l[0]+r[0])/2;
+      const edges=target(id).sheets.filter(([p])=>p.every(a=>a[1]===l[1]) &&
+        Math.abs(p[0][0]-p[3][0])<.001 && Math.abs(p[1][0]-p[2][0])<.001);
+      assert.equal(edges.length,2,'both back edges have fascia');
+      for(const [[a,b,c,d]] of edges){
+        assert.ok(target(id).sheets.some(([p])=>p[2][1]!==a[1] &&
+          p[0].every((x,i)=>x===a[i]) && p[1].every((x,i)=>x===b[i])),'fascia meets the roof');
+        for(const t of [0,.25,.5,.75,1]){
+          const t0=t*(r[0]-middle)/Math.abs(c[0]-middle);
+          const top=peak[2]*(1-t)+l[2]*t;
+          assert.ok(d[2]*(1-t0)+c[2]*t0<=top && a[2]*(1-t0)+b[2]*t0>=top,'close the rear slope');
+        }
+      }
+    }
+    assert.ok(target(590).panels.some(p=>p[0] && p[1]===1 && p[4]<.1 && p[5]>2),'entry on side wall');
+    for(const [id,n] of [[590,1],[597,2],[598,2]]){
+      const lights=target(id).panels.filter(p=>p[6]===null && p[7]<0);
+      assert.equal(lights.length,n,'dormer glazing '+id);
+      const house=court.find(b=>b.id===id);
+      for(const [end,,l,r,y,h,,offset] of lights){
+        assert.ok(!end && y>house.eave-offset*(house.ridge-house.eave)/(house.width/2) &&
+          h<house.ridge && r-l>1,'dormer window clears the slope');
+      }
+    }
+    for(const b of court){
+      const f=set.get(b);
+      assert.ok(f && f.panels.some(p=>p[6]===null),'front glazing '+b.id);
+      for(const [end,,l,r,y,h,,offset] of f.panels){
+        const half=(end?b.width:b.length)/2;
+        assert.ok(l<r && y<h && l>=-half-.005 && r<=half+.005 && h<b.ridge &&
+          Number.isFinite(offset),'window or trim fits '+b.id);
+      }
+      for(const [u,v,x,y,h,t] of f.blocks){
+        assert.ok(u<v && x<y && h<t && t<=b.ridge+1.1,'box dimensions '+b.id);
+      }
+      for(const [corners] of f.sheets){
+        assert.equal(corners.length,4);
+        assert.ok(corners.flat().every(Number.isFinite));
+      }
+    }
+    for(const id of [584,588,590,596,597,598]){
+      const b=court.find(b=>b.id===id),az=b.axisDeg*Math.PI/180;
+      const sill=target(id).blocks.filter(a=>a[6]==='#8c8883');
+      assert.equal(sill.length,id===596 || id===598 ? 2 : 1,'garage bays '+id);
+      for(const [l,r,a,c,base] of sill){
+        assert.ok(base<=-grade && r-l>2.6);
+        const d=Math.abs(a)>Math.abs(c)?a:c;
+        const apron=target(id).sheets.find(([p,colour])=>colour==='#a5a099' &&
+          Math.abs((p[0][0]+p[1][0])-(l+r))<.01)?.[0];
+        assert.ok(apron && apron[0][2]===apron[1][2] && Math.abs(apron[2][1]-d)<.01);
+        const floor=apron[0][2], top=target(id).panels.find(p=>p[6]==='#dadbd9' &&
+          Math.abs(p[2]+p[3]-l-r)<.01);
+        assert.ok(top && Math.abs(top[4]-floor-.022)<.001,'garage reaches apron '+id);
+        if(id===596)assert.ok(floor<-.51*grade+.05,'twin garage follows the lower drive');
+        if(id===584)assert.ok(floor<-.41*grade+.05,'garage follows the lower drive');
+        for(const u of [l+.29,(l+r)/2,r-.29]){
+          const p=[b.x+u*Math.sin(az)+d*Math.cos(az),b.y+u*Math.cos(az)-d*Math.sin(az)];
+          assert.ok(drives.some(f=>inCemetery(p,[...f.ring,f.ring[0]])),'drive meets the sill '+id);
+        }
+      }
+    }
+    const spans=new Map();
+    const batch=new Buildings(court,village,grade,0,shared?.styles??styles,undefined,{value:.5},spans,low?10:undefined,set);
+    assert.equal(spans.size,court.length);
+    assert.ok(batch.triangles<5200,'court triangles '+batch.triangles);
+    for(const a of ['position','snowHeight'])assert.ok(batch.mesh.geometry.attributes[a].array.every(Number.isFinite));
+    batch.mesh.geometry.dispose();
+    batch.mesh.material.dispose();
+  }
+  const wrong=[{...weathered,axisDeg:weathered.axisDeg+.1},{...weathered,x:weathered.x+.12},
+    {...weathered,eave:weathered.eave+.28},{...weathered,buildingId:weathered.id}];
+  const fallback=site.trades.fronts(faces.concat(wrong),false);
+  assert.ok(wrong.every(b=>!fallback.has(b)),'keep the regular front if the walls change');
   const fronts=site.trades.shopFronts(faces,false);
   assert.equal(fronts.size,30);
   checkHillside(site,faces,roads,village,buildings,shared?.styles ?? styles,load('manifest').origin);
@@ -917,6 +1073,14 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
   assert.equal(routed.size,51);
+  // The two connections behind Harold share the rear Summit post.
+  assert.ok(Math.abs(routed.get(652).height-2.52)<.001);
+  for(const id of [651,652]){
+    const lead=fitted.find(d=>d.building===id);
+    assert.equal(lead.road,258);
+    assert.equal(lead.n,5);
+    assert.ok(lead.y>faces.find(q=>q.id===id).y+1.9);
+  }
   assert.equal(routed.get(437)?.n,2);
   assert.equal(routed.get(438)?.n,0);
   assert.deepEqual(kit.serviceLines(fitted,supports,fixes,faces,()=>false),fitted);
@@ -1353,6 +1517,21 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
         assert.ok(gap>(name==='Macmaster Road' ? .27 : .38),name+' level '+level+' wheel clearance '+gap);
       }
     }
+  }
+  if(roads.some(r=>r.name==='Waye Crt')){
+    for(let i=0;i<360;i++){
+      const t=i*Math.PI/180;
+      const gap=r=>clearance(628756.04+r*Math.cos(t),5052586.02+r*Math.sin(t));
+      assert.ok(gap(3)<-.78 && gap(5)>.72 && gap(12.3)>.69,'preserve the circular grass island');
+    }
+    // Reading a signed sample from the approach next to an
+    // unsigned sample on the loop used to put asphalt on the lawn.
+    for(const [a,b] of [[628779,5052586],[628779.1,5052587.5],[628765,5052570.25],[628820.5,5052599.1]]){
+      const sample=Terrain.prototype.surfaceAt.call(query,a-e,n-b);
+      assert.ok(!sample.kind || sample.roadDist>sample.halfWidth+1,'outside Waye curb at '+[a,b]);
+    }
+    assert.ok(clearance(628856.4,5052559.65)>.25,'through road keeps its shoulder at Waye');
+    return;
   }
   if(roads.some(r=>r.name==='Hilltop Drive')) {
     assert.ok(clearance(626912.763,5054821.112)<-.92,'former gravel road inside the new verge');
@@ -1915,7 +2094,163 @@ if (existsSync(land + '/roads.json')) {
       const p=a.map(project), q=b.map(project);
       return Math.max(...p)>=Math.min(...q) && Math.max(...q)>=Math.min(...p);
     }));
-    for(const {ring} of access.slice(7)) {
+    // Follow Harold in either file order. Keep both joins and the one
+    // concrete walk on the Summit-bound side of the bend.
+    const harold=data.roads.find(r=>r.id===61);
+    const local=pts=>townStreets([{...harold,pts}],village,low,origin);
+    const front=local(harold.pts), back=local([...harold.pts].reverse());
+    const street=front.surfaces.filter(s=>s.street==='Harold Street');
+    const lamps=front.lamps.filter(l=>l.kind==='timber');
+    assert.equal(lamps.length,4);
+    assert.deepEqual(lamps,back.lamps.filter(l=>l.kind==='timber'));
+    const stake=front.surfaces.filter(s=>s.street==='Harold hydrant marker');
+    assert.equal(stake.length,8);
+    assert.ok(stake.every(p=>Math.min(...p.heights)<0));
+    for(const night of [false,true]){
+      let grade=0;
+      const ground={heightAt:x=>grade+x*.002};
+      const chains=StreetLanterns.clusters(lamps,village,ground,night,low);
+      assert.equal(chains.length,1);
+      const run=chains[0];
+      run.update(run.lamps[1]);
+      assert.equal(run.group.children.length,night?2:1);
+      const position=run.group.children[0].geometry.attributes.position;
+      const check=(down=[])=>{
+        assert.deepEqual(run.leads.filter(w=>w.b!==undefined).map(w=>[w.a,w.b]),[[0,1],[1,2],[2,3]]);
+        assert.deepEqual(run.leads.filter(w=>w.anchor).map(w=>w.a),[0,2,3]);
+        for(const {a,b,first,end} of run.leads){
+          const hidden=down.includes(a)||down.includes(b);
+          for(let i=first;i<end;i++){
+            const y=position.getY(i);
+            assert.ok(hidden ? y<-85 : y>grade-.25 && y<grade+10,'a wire follows both anchors');
+          }
+        }
+      };
+      check();
+      const tilt={dx:1,dz:0,angle:1.35};
+      run.tip(2,tilt);check([2]);
+      run.tip(1,tilt);check([1,2]);
+      grade=12;
+      run.nextGround=0;
+      run.update(run.lamps[1]);check([1,2]);
+      run.tip(2);check([1]);
+      run.tip(1);check();
+      run.dispose();
+    }
+    assert.equal(front.walls.filter(q=>q.half===.135).length,2);
+    assert.ok(front.excludesPole(628578.7,5052705.866,harold.id));
+    const walk=street.filter(s=>s.lift===.05);
+    assert.ok(walk.length>80);
+    const m=walk.find(s=>s.station>201 && s.station<209);
+    const [a,,,b]=m.points;
+    assert.ok(a[1]<b[1] && Math.abs(Math.hypot(a[0]-b[0],a[1]-b[1])-1.6)<.001);
+    const haroldLine=[harold];front.applyToRoads(haroldLine);
+    assert.deepEqual(haroldLine[0].pts[0],harold.pts[0]);
+    assert.deepEqual(haroldLine[0].pts.at(-1),harold.pts.at(-1));
+    assert.notDeepEqual(haroldLine[0].pts[54],harold.pts[54]);
+    const changed=local(harold.pts.map(([e,n],i)=>i===49?[e+.17,n]:[e,n]));
+    assert.ok(!changed.excludesPole(628578.7,5052705.866,harold.id));
+    assert.ok(!changed.lamps.some(l=>l.kind==='timber'));
+    assert.ok(!changed.surfaces.some(s=>s.street.startsWith('Harold')));
+    const haroldDrives=front.lots.filter(l=>l.driveway);
+    assert.equal(haroldDrives.length,23);
+    assert.deepEqual(back.lots.filter(l=>l.driveway),haroldDrives);
+    for(const {east:e,north:n} of lamps) {
+      const root=front.streetFinish.surface(e-village[0],village[1]-n);
+      assert.ok(!root || root.dist>root.half+.4);
+      assert.ok(!front.lots.some(q=>inCemetery([e,n],[...q.ring,q.ring[0]])));
+    }
+    const wayeDrives=await (async()=>{
+      const waye=data.roads.filter(o=>o.name==='Waye Crt');
+      const turnBack=waye.find(q=>q.id===274);
+      assert.equal(waye.length,2);
+      const shaped=waye.slice();
+      kit.applyToRoads(shaped);
+      const ring=shaped.find(q=>q.id===274),approach=shaped.find(q=>q.id===273);
+      assert.deepEqual(ring.pts[0],approach.pts.at(-1));
+      assert.deepEqual(ring.pts.at(-1),ring.pts[0]);
+      assert.equal(turnBack.pts.length,19);
+      assert.equal(ring.pts.length,37);
+      const centre=[628756.04,5052586.02];
+      const lampsHere=kit.lamps.filter(q=>q.kind==='capped');
+      assert.equal(lampsHere.length,3);
+      // A jump over a short cap must clear it. The taller wooden
+      // shaft still takes the same hit near the top and falls uphill.
+      for(const light of [lampsHere[0],kit.lamps.find(l=>l.kind==='timber' && l.circuit)]){
+        for(const night of [false,true]){
+          const base=6,terrain={heightAt:(_x,z)=>base+(z-anchor)*.11};
+          const anchor=village[1]-light.north;
+          const [group]=StreetLanterns.clusters([light],village,terrain,night,low);
+          const pole=group.lamps[0];
+          group.update(pole);
+          let hits=0;
+          const damage=new RoadsideDamage(terrain,null,null,null,[group],{smash:()=>hits++});
+          const car={x:pole.x,z:pole.z-2.37,y:base+light.height+.36,heading:0,
+            vx:0,vz:16,speed:16,spec:CAR_SPEC};
+          damage.step(1/60,car);
+          assert.equal(hits,0,'clear the '+light.height+' m post');
+          car.y=base+light.height-.04;
+          damage.step(1/60,car);
+          assert.equal(hits,1,'strike the '+light.height+' m post');
+          const fall=group.fallen.get(0).tilt;
+          assert.ok(Math.abs(fall.duration-(.27+light.height*.044))<.0001);
+          assert.ok(Math.abs(fall.rest-(Math.PI/2-.11-.1/light.height))<.0001);
+          damage.reset();
+          assert.equal(group.fallen.size,0);
+          group.dispose();
+        }
+      }
+      assert.equal(lampsHere.filter(p=>Math.hypot(p.east-centre[0],p.north-centre[1])<1).length,1);
+      assert.ok(!kit.buriedServices.has(273) && kit.buriedServices.has(274));
+      assert.ok(kit.excludesPole(628785.126,5052605.23,273));
+      assert.ok(!kit.excludesPole(628854.168,5052566.336,273));
+      assert.ok(!kit.excludesPole(628785.126,5052605.23,2740));
+      const pole={road:273,x:628854.168,y:5052566.336};
+      const [[e,n]]=kit.movePoles([pole]).map(p=>p.to);
+      assert.ok(Math.hypot(e-628838.78,n-5052563.12)<.044);
+      const measure=(e,n)=>kit.streetFinish.surface(e-village[0],village[1]-n);
+      const margin=(a,r)=>{ const s=measure(centre[0]+r*Math.sin(a),centre[1]+r*Math.cos(a));return s.half-s.dist; };
+      for(let j=0;j<180;j++) {
+        const a=j*Math.PI/90;
+        assert.ok(margin(a,3)<-1 && margin(a,5)>.8 && margin(a,12)>.97,'curb, green and lane');
+      }
+      for(const [ea,no] of ring.pts)assert.ok(Math.hypot(ea-centre[0],no-centre[1])>8.38);
+      for(const level of [7,8])await checkCourtPavement(land,load('manifest'),kit.streetFinish,shaped,null,level,kit.sites);
+      const single=townStreets(waye,village,low,origin);
+      const rev=waye.map(q=>({...q,pts:[...q.pts].reverse()}));
+      const mirrored=townStreets(rev,village,low,origin);
+      mirrored.applyToRoads(rev);
+      assert.deepEqual(shaped.map(q=>q.pts),rev.map(q=>[...q.pts].reverse()));
+      assert.deepEqual(single.lots.filter(p=>p.driveway),mirrored.lots.filter(p=>p.driveway));
+      for(const group of [waye.slice(1), [...waye,turnBack],
+          waye.map(q=>q.id!==273?q:{...q,halfWidth:3.02}),
+          waye.map(q=>q.id!==274?q:{...q,pts:q.pts.map(([x,y],i)=>i===12?[x+.2,y]:[x,y])}),
+          [...waye,{...turnBack,id:9000,name:'Other',pts:[[628731,5052586],[628786,5052586]]}]]){
+        const stale=townStreets(group,village,low,origin);
+        assert.ok(!stale.lamps.some(q=>q.kind==='capped') && !stale.streetFinish?.turningRing);
+        assert.ok(!stale.buriedServices.has(273) && !stale.buriedServices.has(274));
+      }
+      const driveways=single.lots.filter(p=>p.driveway);
+      assert.equal(driveways.length,14);
+      const posts=[...lampsHere.map(p=>[p.east,p.north]),...single.walls.map(p=>[p.x+village[0],village[1]-p.z]),[e,n]];
+      for(const post of posts)for(const {ring} of driveways)assert.ok(!inCemetery(post,[...ring,ring[0]]),'clear Waye approach at '+post);
+      for(const w of single.walls){
+        const a=w.x+village[0],b=village[1]-w.z;
+        assert.equal(w.heading,0);
+        const base=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>[a+x*w.halfWidth,b+y*w.half]);
+        for(const {ring} of driveways)assert.ok(!overlap(base,ring),'all corners of a post must clear the drive');
+      }
+      const house=built.find(b=>b.id===590),door=pack.overrides[590].attachedGarage;
+      assert.ok(!door.end && door.side===1);
+      const az=house.axisDeg*Math.PI/180,u=Math.sin(az),v=Math.cos(az);
+      for(const shift of [-1.32,0,1.32])for(const distance of [.25,1.25,2.25,3.25,4.25]){
+        const a=door.offset+shift,b=house.width/2+distance;
+        const xy=[house.x+a*u+b*v,house.y+a*v-b*u];
+        assert.ok(driveways.some(p=>inCemetery(xy,[...p.ring,p.ring[0]])),'paving to the garage at '+xy);
+      }
+      return driveways;
+    })();
+    for(const {ring} of access.slice(7).concat(haroldDrives,wayeDrives)) {
       assert.equal(ring.length,4);
       const corners=ring.map(([x,y],i)=>{
         const [e,n]=ring[(i+1)%4], [u,v]=ring[(i+2)%4];
@@ -1930,6 +2265,11 @@ if (existsSync(land + '/roads.json')) {
     // The rendered landings project beyond the wall, sometimes on
     // the side of the home that runs parallel to the whole driveway.
     const dressed=applyPropertyLookPack(pack,fitted);
+    for(const id of [600,601,602,603,605,606,607,637,649]){
+      assert.equal(walls.find(w=>w.id===id).kind,'shed');
+      assert.equal(dressed.buildings.find(w=>w.id===id).kind,'house');
+      assert.equal(dressed.styles[id].front.side,id>=637?1:-1);
+    }
     const mini=Object.entries(dressed.styles).filter(([,v])=>v.miniHome);
     assert.equal(mini.length,85);
     let entrances=0;
@@ -2798,6 +3138,12 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.02 && span<1.53 && Math.max(...shape.heights)<=6.82,'flagstaff and hoop');
         } else if (['Hillcrest Drive fixtures','Hilltop Drive fixtures','MacKenzie Crt fixtures','Davis Drive fixtures'].includes(shape.street)) {
           assert.ok(span>.02 && span<1.34 && Math.max(...shape.heights)<=3.68,'valves and portable hoop');
+        } else if(shape.street==='Waye Crt fixtures'){
+          assert.ok(span>.063 && span<.95 && Math.max(...shape.heights)<=1.82);
+        } else if(shape.street==='Harold Street fixtures'){
+          assert.ok(span>.26 && span<=.421 && Math.max(...shape.heights)<=.81);
+        } else if(shape.street==='Harold hydrant marker'){
+          assert.ok(span>.057 && span<.059 && Math.max(...shape.heights)===1.94);
         } else if (shape.street==='Charles MacLean Road fixtures') {
           assert.ok(span>.26 && span<=.421 && Math.max(...shape.heights)<=.81,'two roadside hydrants');
         } else if (shape.street==='Charles MacLean entrance') {

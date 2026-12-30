@@ -36,6 +36,10 @@ const cell = (i: number, j: number) => i * 65536 + j;
 export class StreetField implements Site {
   drawCurbs = false;
   infield?: Point;
+  turningRing?: {
+    box: readonly [number,number,number,number];
+    surface(x:number,z:number,curb:boolean,level:number|undefined,through:SiteSurface|null):SiteSurface|null;
+  };
   readonly roadField = false;
   readonly roadPaint = true;
   readonly maxTexel = 2;
@@ -75,6 +79,8 @@ export class StreetField implements Site {
   }
 
   affectsTile(x: number, z: number, size: number) {
+    const box=this.turningRing?.box;
+    if(box && x+size>=box[0] && z+size>=box[1] && x<=box[2] && z<=box[3])return true;
     for (let i = Math.floor(x / 16); i <= Math.floor((x + size) / 16); i++) {
       for (let j = Math.floor(z / 16); j <= Math.floor((z + size) / 16); j++) {
         if (this.cells.has(cell(i, j))) return true;
@@ -114,6 +120,12 @@ export class StreetField implements Site {
   }
 
   surface(x: number, z: number, _height?: number, level?: number): SiteSurface | null {
+    const base=this.streetSurface(x,z,level),turn=this.turningRing;
+    if(!turn || x<turn.box[0] || z<turn.box[1] || x>turn.box[2] || z>turn.box[3])return base;
+    return turn.surface(x,z,this.drawCurbs,level,base);
+  }
+
+  private streetSurface(x:number, z:number, level?:number):SiteSurface|null {
     const near = this.cells.get(cell(Math.floor(x / 16), Math.floor(z / 16)));
     if (!near) return null;
     let best = Infinity, found: Segment | undefined, m = 0, offset = 0;
