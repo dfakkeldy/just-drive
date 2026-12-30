@@ -1,4 +1,5 @@
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
+import { splitFronts } from './hawkesbury-splits';
 import { ryansFronts } from './hawkesbury-clapboard';
 import { courtFronts } from './hawkesbury-gables';
 import { bungalowFronts } from './hawkesbury-bungalows';
@@ -49,7 +50,8 @@ export class TradeBuildings {
     return [...decks,...this.detached];
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
-  get porchRoofs() { return porchRoofs(this.homes); }
+  private lofts:ReturnType<typeof splitFronts>=[];
+  get porchRoofs() { return [...porchRoofs(this.homes),...this.lofts]; }
   get detached() { return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b); }
   get rail() { return this.yard?.railing; }
   keepRoof(b:Building){return b.id!==this.yard?.old.id;}
@@ -58,6 +60,7 @@ export class TradeBuildings {
     this.yard=undefined;
     this.additions=[];
     this.homes.clear();
+    this.lofts=[];
     if(!roads.length || !survey.length)return list;
     let id=0;
     const walls=survey.concat(list);
@@ -95,6 +98,7 @@ export class TradeBuildings {
     courtFronts(list,fronts,low,exag);
     ryansFronts(list,fronts,low,exag);
     bayFronts(list,this.homes,fronts,low,exag);
+    this.lofts=splitFronts(list,fronts,low,exag);
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {

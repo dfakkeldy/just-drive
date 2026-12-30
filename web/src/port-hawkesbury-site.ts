@@ -485,7 +485,7 @@ const setbacks = [
   { x:628963.51, y:5052444.49, l:12.56, w:9.24, bearing:130, kind:'house',
     e:628962.83, n:5052444.02, az:127, length:11.64, width:10.23, corner:2, bottom:35.11 },
   { x:628977.04, y:5052431.96, l:12.42, w:8.07, bearing:135, kind:'house',
-    e:628975.41, n:5052431.73, az:132, length:13.35, width:8.71, corner:3, bottom:35.08 },
+    e:628975.41, n:5052431.73, az:132, length:13.35, width:8.71, corner:2, bottom:35.08 },
   { x:628994.64, y:5052422.39, l:13.25, w:10.47, bearing:39, kind:'house',
     e:628995.53, n:5052421.25, az:39, length:13.14, width:10.74, corner:1, bottom:34.64 },
   { x:629005.51, y:5052407.91, l:14.33, w:8.32, bearing:130, kind:'house',

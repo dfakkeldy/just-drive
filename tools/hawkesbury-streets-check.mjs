@@ -764,7 +764,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,78,'shops, hillside, Waye, Ryans and Bourinot fronts');
+    assert.equal(fronts.size,98,'shops, hillside, Waye, Ryans and Bourinot fronts');
     const door=fronts.get(deck).panels.find(p=>p[3]-p[2]>3.34 && p[3]-p[2]<3.36 && p[6]==='#f7f5ed');
     assert.ok(door && Math.abs(deck.ground*scale+door[4]-17.66*scale)<.001,'garage door stays down at the lower drive');
     const porch=fronts.get(houses.find(b=>b.id===437));
@@ -1178,7 +1178,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length,8);
+    assert.equal(site.trades.porchRoofs.length,12);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');
@@ -1224,6 +1224,74 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       assert.equal(spans.size,5);
       assert.ok(mesh.triangles<2250,'bay triangles '+mesh.triangles);
       for(const a of ['position','snowHeight'])assert.ok(mesh.mesh.geometry.attributes[a].array.every(Number.isFinite));
+      mesh.mesh.geometry.dispose();
+      mesh.mesh.material.dispose();
+    }
+  }
+  {
+    const ids=[549,550,551,552,553,554,555,556,557,558,560,561,562,563,564,565,566,567,568,573];
+    const row=faces.filter(b=>ids.includes(b.id));
+    assert.equal(row.length,20);
+    const trades=new TradeBuildings();
+    const changed=row.flatMap(b=>[{...b,x:b.x+.14},{...b,axisDeg:b.axisDeg+.12},
+      {...b,length:b.length+.18},{...b,site:undefined},{...b,roof:'flat'},
+      {...b,buildingId:b.id},{...b,floorGround:b.ground+4}]);
+    assert.equal(trades.fronts(changed,false).size,0,'leave changed and split houses alone');
+    for(const low of [true,false])for(const grade of [1,1.5,3]){
+      const view=trades.fronts(row,low,grade);
+      assert.equal(view.size,20);
+      const at=id=>view.get(row.find(b=>b.id===id));
+      for(const [b,f] of view){
+        assert.ok(f.profile==='gable');
+        for(const [a,c,e,g,h,y] of f.blocks)assert.ok(a<c && e<g && h<y && y<b.ridge+.94,'steps at '+b.id);
+        for(const [end,,a,c,y,h,,d] of f.panels){
+          const half=(end?b.width:b.length)/2;
+          assert.ok(a>=-half-.001 && c<=half+.001 && y<h && a<c && Number.isFinite(d) && h<b.ridge,
+            'opening inside the wall '+b.id);
+        }
+        if(b.id===573 || b.id===565)continue;
+        const doors=f.panels.filter(a=>a[7]===.099);
+        const paired=[550,551,552,560,561,562,563].includes(b.id);
+        assert.equal(doors.length,paired?2:1,'ground entrances '+b.id);
+        if(paired){
+          assert.ok(doors[0][2]*doors[1][2]<0);
+          assert.equal(f.panels.filter(p=>p[6]===null && !p[0] && p[7]===.078 && p[5]-p[4]<.63).length,2);
+        }
+        for(const [end,side,l,r,y] of doors){
+          assert.ok(!end && f.blocks.some(([a,c,v,w,,top])=>Math.abs(a+c-l-r)<.002 &&
+            Math.abs(y-top)<.001 && side*(side>0?w:v)>b.width/2+.6),'landing at door '+b.id);
+        }
+      }
+      for(const id of [554,555,566,567]){
+        const d=at(id).panels.find(p=>p[7]===.099);
+        assert.ok(d[4]<.22-grade,'do not put a floating door at '+id);
+      }
+      const high=at(565),loft=row.find(b=>b.id===565);
+      const floor=roofHeights(trades.porchRoofs,village,grade,0);
+      assert.equal(trades.porchRoofs.length,4);
+      for(const id of [553,557]){
+        const home=row.find(b=>b.id===id);
+        for(const [a,c,x,z,,top] of at(id).blocks)for(const v of [x,z]){
+          if(Math.abs(v)<=home.width/2+1)continue;
+          for(const u of [a,c]){
+            const [e,n]=yardPoint({e:home.x,n:home.y,az:home.axisDeg},u,v);
+            assert.ok(floor(e-village[0],village[1]-n)>=(home.floorGround??home.ground)*grade+top-.001);
+          }
+        }
+      }
+      for(const [d,w,y] of [[1.009,2.018,4.077],[1.886,3.14,1.277]])for(const offset of [-w,0,w]){
+        const [x,n]=yardPoint({e:loft.x,n:loft.y,az:loft.axisDeg},-loft.length/2-d,offset);
+        assert.ok(floor(x-village[0],village[1]-n)>=(loft.floorGround??loft.ground)*grade+y-.001,
+          'drone above the projecting handrails');
+      }
+      assert.equal(high.panels.filter(p=>p[6]===null && p[7]===.09).length,4);
+      assert.ok(high.blocks.some(([,,v,w,,h])=>v<-3.4 && w<-3.2 && h<.185),'loft steps at the open end');
+      assert.equal(at(573).panels.filter(p=>p[7]===.064).length,13,'timber shed doors');
+      const spans=new Map();
+      const mesh=new Buildings(row,village,grade,0,shared?.styles??styles,undefined,{value:.5},spans,low?10:undefined,view);
+      assert.equal(spans.size,20);
+      assert.ok(mesh.triangles<6000,'split-entry triangles '+mesh.triangles);
+      for(const name of ['position','snowHeight'])assert.ok(mesh.mesh.geometry.attributes[name].array.every(Number.isFinite));
       mesh.mesh.geometry.dispose();
       mesh.mesh.material.dispose();
     }
