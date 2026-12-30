@@ -35,6 +35,14 @@ function wings(list:readonly Building[]){
   return pieces;
 }
 
+const drives=new WeakMap<Building,Building[]>();
+export function schoolDrive(list:readonly Building[]){
+  const doors=list.filter(p=>drives.has(p));
+  if(doors.length!==1)return;
+  const all=drives.get(doors[0])!;
+  return all.every(b=>list.includes(b) && list.filter(p=>p.id===b.id).length===1) ? all : undefined;
+}
+
 export function tamaracSchool(list:readonly Building[],survey:readonly Building[],roads:readonly Road[]){
   const base=wings(list),source=wings(survey);
   if(!roads.length || !source || !base || source.some((b,i)=>b.id!==base[i].id))return;
@@ -64,6 +72,7 @@ export function tamaracSchool(list:readonly Building[],survey:readonly Building[
   const all=base.concat(added);
   const kept=clearBuildingsForRoads(all,[base[0].x,base[0].y],roads);
   if(kept.length!==all.length || kept.some((v,i)=>v!==all[i]))return;
+  drives.set(added[2],all);
   return {base,added,all};
 }
 

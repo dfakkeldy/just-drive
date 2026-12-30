@@ -1,3 +1,4 @@
+import type { SchoolLane } from './hawkesbury-buswalk';
 import type { ShopLane } from './hawkesbury-thicket';
 import { railwayRoad } from './railway-road';
 import type { Road } from './roads';
@@ -124,7 +125,8 @@ function junction(roads:readonly Road[],name:string,size:number,kind:number,trac
 }
 
 export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPaint[],
-  paint:PaintShape[],signs:ObservedRoadSign[],lamps:Lamp[],grounds?:(drive:number)=>void,workshop?:(point:ShopLane)=>void){
+  paint:PaintShape[],signs:ObservedRoadSign[],lamps:Lamp[],grounds?:(drive:number)=>void,workshop?:(point:ShopLane)=>void,
+  schoolPaths?:(entry:SchoolLane,bus:SchoolLane)=>void){
   const fitted=new Map<number,{pts:Point[];half:number}>();
   function fit(lane:Lane) {
     const {trace,half}=lane;
@@ -158,7 +160,7 @@ export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPain
       const points=[point(a,l),point(a,r),point(b,r),point(b,l)];
       paint.push({street:'Access road '+road.id,station:a,baseEnd:along.at(-1)!,points,colour:'white',lift:.024});
     };
-    return {id:road.id,point,stripe};
+    return {id:road.id,point,stripe,edge:(m:number)=>edgesAt(profile,m)[1]};
   }
   if(junction(roads,'MacQuarrie Drive Extension',32,2,[[628312.09,5053018.84],[628315.58,5053016.84],[628320.81,5053013.84]]) &&
       junction(roads,'MacQuarrie Drive Extension',107,3,[[628320.81,5053013.84],[628324.78,5053013.45],[628328.64,5053012.76]]) &&
@@ -178,7 +180,9 @@ export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPain
     const entry=fit(school);
     if(entry){
       const {point,stripe,id}=entry;
-      if(fit(bus)){
+      const loop=fit(bus);
+      if(loop){
+        schoolPaths?.(entry,loop);
         // Patch the western end where the two mapped traces stop short.
         lots.push({surface:1,ring:[point(-23,-1.6),point(-15,-3.2),point(1,-3.9),
           point(1,5.68),point(-10,6.23),point(-18,8.69),point(-24,7.4)]});

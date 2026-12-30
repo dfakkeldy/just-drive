@@ -162,6 +162,40 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     panel(valve(-.21),valve(.21),.53,.66,silver);
     panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
   }
+  if (street==='Tamarac fence'){
+    // Mesh along the open part of the yard and boards behind the screen of trees.
+    const run=(a:Point,b:Point,slats:boolean,start=false)=>{
+      const dx=b[0]-a[0],dy=b[1]-a[1],distance=Math.hypot(dx,dy);
+      const p=(s:number):Point=>[a[0]+s*dx,a[1]+s*dy];
+      const count=Math.ceil(distance/2.73),h=slats ? 1.54 : 1.89;
+      for(let j=0;j<count;j++){
+        const u=j/count,v=(j+1)/count,x=p(u),y=p(v);
+        for(const z of [.13,h-.076])panel(x,y,z,z+.061,iron);
+        if(start && j===0)post(x,.05,h+.043,iron);
+        post(y,.05,h+.043,iron);
+        if(slats) {
+          const slots=low ? 6 : 12;
+          for(let i=0;i<slots;i++){
+            const a=u+i*(v-u)/slots,b=u+(i+.91)*(v-u)/slots;
+            panel(p(a),p(b),.04,h,[.236,.224,.197]);
+          }
+        } else if(!low){
+          for(let i=0;i<5;i++){
+            const l=p(u+i*(v-u)/5),r=p(u+(i+1)*(v-u)/5);
+            panel(l,r,.16,.18,silver,h-.25);
+            panel(r,l,.16,.18,silver,h-.25);
+          }
+        }
+        const [e,n]=p((u+v)*.5);
+        solids.push({x:e-village[0],z:village[1]-n,heading:Math.atan2(dx,dy),half:distance/count/2,halfWidth:.022});
+      }
+    };
+    const corner=point(119.52,11.84),end=point(108.94,11.84);
+    run(point(108.94,26.54),end,false,true);
+    run(end,corner,false);
+    run(corner,point(128.74,11.84),true);
+    return;
+  }
   if (street==='Provincial parking') {
     for(const [u,v] of [[-5.98,29.63],[-25.57,30.23],[-38.16,29.57]]){
       const here=(x:number,z:number)=>point(u+x,v+z);

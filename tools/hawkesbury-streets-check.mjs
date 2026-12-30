@@ -1,3 +1,5 @@
+import { busWalk } from '../web/src/hawkesbury-buswalk.ts';
+import { schoolDrive } from '../web/src/hawkesbury-tamarac.ts';
 import { tamaracSchool } from '../web/src/hawkesbury-tamarac.ts';
 import { officeParking } from '../web/src/hawkesbury-civiclot.ts';
 import { schoolYard } from '../web/src/hawkesbury-schoolyard.ts';
@@ -1186,6 +1188,83 @@ function checkShopYard(roads,walls,village,origin,low,shop,store) {
   }
 }
 
+function checkBusWalk(faces,roads,village,origin,low){
+  const group=schoolDrive(faces);
+  assert.equal(group.length,14);
+  const make=(list=roads,parts=faces)=>{
+    const plants=[],walls=[],paint=[],lamps=[],mown=[];
+    let lane,loop;
+    fitLaneways(list,new StreetField(village),[],[],[],[],undefined,undefined,(entry,bus)=>{
+      lane=entry;loop=bus;
+      busWalk(entry,bus,list,parts,village,origin,low,paint,plants,walls,lamps,(e,n,mow)=>{if(mow)mown.push([e,n]);});
+    });
+    return {lane,loop,plants,walls,paint,lamps,mown};
+  };
+  const raw=make(),{lane,loop}=raw;
+  assert.equal(lane.id,356);
+  assert.equal(loop.id,676);
+  const slabs=raw.paint.filter(p=>p.street==='Bus loop walk');
+  const curbs=raw.paint.filter(p=>p.street==='Bus loop curb');
+  assert.ok(curbs.length>440);
+  let length=0;
+  for(const {points:[a,b,c,d],heights:[bottom,end,z,y]} of curbs){
+    assert.equal(a,d);
+    assert.equal(b,c);
+    assert.ok(bottom<0 && end<0 && z>0 && y>0);
+    length+=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    for(const [p,h] of [[a,y],[b,z]]){
+      const [x,n]=lane.point(77.82,5.82),dist=Math.hypot(p[0]-x,p[1]-n);
+      if(dist<.97)assert.ok(h<.043,'drop at the crossing');
+    }
+  }
+  assert.ok(length>430 && length<463);
+  const joints=raw.paint.filter(p=>p.street==='Bus loop joint');
+  const area=points=>points.reduce((sum,[x,y],i)=>{
+    const [a,b]=points[(i+1)%points.length];
+    return sum+((x-village[0])*(b-village[1])-(a-village[0])*(y-village[1]))*.5;
+  },0);
+  const covers=([e,n])=>slabs.some(({points})=>points.every(([x,y],i)=>{
+    const [a,b]=points[(i+1)%points.length];
+    return (a-x)*(n-y)-(b-y)*(e-x)>=-1e-8;
+  }));
+  const total=slabs.reduce((m,p)=>m+area(p.points),0);
+  assert.ok(total>550.1 && total<550.45);
+  assert.equal(joints.length>0,!low);
+  for(const p of [...slabs,...joints])assert.ok(area(p.points)>.000001,'concrete faces up');
+  for(const [a,places] of [[lane,[76,79,98,110,125,142,155,167]],[loop,[9,24,38,45,63,77,83,121,134]]]){
+    for(const m of places){
+      assert.ok(covers(a.point(m,a.edge(m)+.93)),'walking line follows the kerb');
+      assert.ok(!covers(a.point(m,0)),'centre of the lane stays clear');
+    }
+  }
+  for(const m of [84,87,91,94])assert.ok(!covers(lane.point(m,lane.edge(m)+.68)),'driveway opening');
+  assert.equal(raw.lamps.length,1);
+  assert.equal(raw.walls.length,29);
+  assert.equal(raw.plants.length,166);
+  for(const p of raw.plants)assert.ok(!covers([p.x+village[0],village[1]-p.z]));
+  for(const axis of [lane.id,loop.id]){
+    const flip=roads.map(r=>r.id===axis?{...r,pts:[...r.pts].reverse()}:r);
+    const reverse=make(flip);
+    for(const key of ['walls','paint','lamps','plants'])assert.deepEqual(reverse[key],raw[key]);
+    const stale=make(roads.map(r=>r.id===axis?{...r,halfWidth:2.3}:r));
+    assert.ok(!stale.paint.length && !stale.walls.length && !stale.plants.length);
+  }
+  const [x,y]=lane.point(122,5);
+  const added={...group[0],id:9100,x,y,width:2,length:2};
+  for(const parts of [faces.filter(p=>p!==group[0]),faces.concat(group[1]),faces.concat(added),
+      faces.map(b=>b===group[10]?{...b}:b)]){
+    const q=make(roads,parts);
+    assert.ok(!q.paint.length && !q.walls.length && !q.plants.length && !q.mown.length && !q.lamps.length);
+  }
+  const crossing={...roads[0],id:97301,halfWidth:2.4,name:null,pts:[[x-320,y],[x+320,y]]};
+  const blocked=make(roads.concat(crossing));
+  assert.ok(!blocked.paint.length && !blocked.plants.length,'a long crossing still blocks the walk');
+  const plan=townStreets(roads,village,low,origin,faces);
+  assert.ok(raw.plants.every(p=>plan.planting.some(t=>t.x===p.x && t.z===p.z)));
+  assert.ok(raw.mown.every(([x,y])=>plan.lawnAt(x,y)));
+  assert.deepEqual(plan.surfaces.filter(p=>p.street==='Bus loop walk'),slabs);
+}
+
 function checkProvincialWalks(faces,roads,village,origin,low){
   const make=(walls,list=roads)=>{
     const grass=[],paint=[],lights=[],trees=[];
@@ -1277,6 +1356,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     if(scale===1)checkProvincialWalks(faces,roads,village,origin,low);
+    if(scale===1)checkBusWalk(faces,roads,village,origin,low);
     if(scale===1)checkServiceYard(roads,faces,village,origin,low);
     if(scale===1)checkOfficeLot(faces,roads,village,origin,low);
     const fronts=site.trades.fronts(faces,low,scale);
