@@ -5125,10 +5125,58 @@ async function checkResidential(kit,data,load,village,low,origin){
   assert.deepEqual(raw,source);
   const through=lines.filter(r=>ids.includes(r.id));
   const [e,n]=village,track=CAR_SPEC.track/2,level=low?7:8;
+  // Near these edges the old 6 m road was still visible in alternating
+  // texels. Only replace samples from that road with its original offset.
+  for(const [id,i,side] of [[175,11,1],[175,14,-1],[175,148,1],[133,15,1],[68,40,-1],[68,76,1]]){
+    const {pts}=data.roads.find(r=>r.id===id);
+    const [x,y]=pts[i],[u,v]=pts[i+1],d=2.7*side/Math.hypot(u-x,v-y);
+    const hit=kit.streetFinish.surface((x+u)/2+(v-y)*d-e,n-(y+v)/2+(u-x)*d,0,level);
+    assert.ok(hit?.kind===2 && hit.dist>hit.half,'outside the surveyed edge on road '+id);
+    for(const [delta,width,flags] of [[0,60,2],[2,60,2],[0,59,2],[0,60,3],[0,60,18]]){
+      const bytes=new Uint8Array([128+27*side+delta, width, flags, 0]),old=bytes.slice();
+      paintSiteSurface(bytes,0,hit,128,.1,.05);
+      if(delta || width!==60 || flags!==2)assert.deepEqual(bytes,old);
+      else{
+        assert.ok(Math.abs(bytes[0]-128)*.1>bytes[1]*.05,'clear the original edge on road '+id);
+        assert.equal(drawnRoadBytes(bytes,undefined,true)[3],Math.round(hit.asphaltTone*255));
+      }
+    }
+  }
   const world=lines.map(r=>({...r,pts:r.pts.map(([x,y])=>[x-e,n-y])}));
   const graph=buildTourGraph(world),driver=new TourPlanner(graph);
+  const philpott=lines.find(r=>r.id===175),original=data.roads.find(r=>r.id===175);
+  assert.equal(philpott.pts,original.pts);
+  const opposite=[{...original,pts:[...philpott.pts].reverse()}];
+  townStreets(opposite,village,low,origin).applyToRoads(opposite);
+  const run=roadLength(philpott),lanes=philpott.throughLanes;
+  assert.ok(lanes && lanes.every(([,f,b])=>f+b>=1.95-1e-6));
+  for(const [m,f,b] of lanes){
+    assert.ok(Math.abs(f-laneAt(opposite[0].throughLanes,run-m,true))<.0001);
+    assert.ok(Math.abs(b-laneAt(opposite[0].throughLanes,run-m,false))<.0001);
+  }
+  const legs=graph.edges.filter(t=>t.roadId===philpott.id);
+  assert.equal(legs.length,2);
   await checkCourtPavement('data/baked/areas/pointtupper',load('manifest'),kit.streetFinish,
-    through,null,level,kit.sites,clearance=>{
+    [...through,philpott],null,level,kit.sites,clearance=>{
+    // Test the centre used for handling, then all four wheels. A coarser
+    // sweep missed the reverse tour clipping the verge near the railway.
+    for(const edge of legs){
+      driver.setEdge(edge.id,0);
+      for(let i=0;i<=Math.ceil(edge.length*100);i++){
+        const m=Math.min(i/100,edge.length);
+        const p=driver.sampleChain(m,CAR_SPEC.halfWidth,{});
+        const c=Math.cos(p.heading),s=Math.sin(p.heading);
+        // The signed distance switches to Reeves at the join. Retain
+        // at least 8 cm of the 40 cm contact allowance there.
+        const atReeves=(edge.id>edge.twin ? m : edge.length-m)<9;
+        const minimum=atReeves ? -.32 : .08;
+        if(!(clearance(e+p.x,n-p.z,true)>minimum))assert.fail('Philpott centre at '+[edge.id,m,level]);
+        for(const along of [-CAR_SPEC.wheelbase/2,CAR_SPEC.wheelbase/2])for(const side of [-track,track]){
+          const margin=clearance(e+p.x+along*s+side*c,n-p.z+along*c-side*s,true);
+          if(!(margin>minimum))assert.fail('Philpott wheel at '+[edge.id,m,level,margin]);
+        }
+      }
+    }
     for(const [i,r] of through.entries()){
       const {id,pts,throughLanes:lanes}=r,length=roadLength(r);
       assert.equal(pts,raw[i].pts,'retain the original street junctions');
@@ -5143,10 +5191,8 @@ async function checkResidential(kit,data,load,village,low,origin){
           assert.ok(Math.abs(b-laneAt(other[i].throughLanes,length-m,false))<.0001);
           for(const offset of [f,f-track,f+track,-b,-b-track,-b+track]){
             const margin=clearance(x+u*k/32+v*offset/len,y+v*k/32-u*offset/len,true);
-            // At Philpott the two-metre texture changes signed distance
-            // fields mid-crossing. Keep at least 30 cm of the 40 cm contact allowance.
-            const joint=low && id===103 && m>139 && m<142;
-            assert.ok(margin>(joint?-.10:0),r.name+' survey at '+m+' level '+level);
+            const joint=id===103 && m>139 && m<142;
+            assert.ok(margin>(joint ? .50 : 0),r.name+' survey at '+m+' level '+level);
           }
         }
         start+=len;
