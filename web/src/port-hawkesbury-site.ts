@@ -491,7 +491,7 @@ const setbacks = [
   { x:628994.45, y:5052503.81, l:29.07, w:16.15, bearing:119, kind:'barn',
     e:628993.72, n:5052501.66, az:114.13, length:27.23, width:10.69, corner:3, bottom:40.01 },
   { x:628954.44, y:5052516.75, l:14.66, w:9.21, bearing:31, kind:'house',
-    e:628952.23, n:5052514.99, az:30.04, length:11.89, width:6.84, corner:2, bottom:38.92 },
+    e:628952.23, n:5052514.99, az:30.04, length:11.89, width:6.84, corner:1, bottom:38.92 },
   { x:628898.86, y:5052552.59, l:16.31, w:11.13, bearing:129, kind:'house',
     e:628899.11, n:5052550.94, az:125.55, length:13.28, width:9.72, corner:2, bottom:37.97 },
   // Waye Court. Fit the garage sides and the houses around the central lawn.

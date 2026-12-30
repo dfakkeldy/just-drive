@@ -1,3 +1,4 @@
+import { ryansFronts } from './hawkesbury-clapboard';
 import { courtFronts } from './hawkesbury-gables';
 import { bungalowFronts } from './hawkesbury-bungalows';
 import { hillsideParts, hillsideFronts } from './hawkesbury-hillside';
@@ -84,6 +85,7 @@ export class TradeBuildings {
     hillsideFronts(list,this.additions,fronts,low,exag);
     bungalowFronts(list,fronts,low,exag);
     courtFronts(list,fronts,low,exag);
+    ryansFronts(list,fronts,low,exag);
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {

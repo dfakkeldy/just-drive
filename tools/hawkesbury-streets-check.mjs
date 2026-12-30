@@ -764,7 +764,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,65,'shops, hillside and the Harold and Waye houses');
+    assert.equal(fronts.size,73,'shops, hillside and the Harold, Waye and Ryans houses');
     const door=fronts.get(deck).panels.find(p=>p[3]-p[2]>3.34 && p[3]-p[2]<3.36 && p[6]==='#f7f5ed');
     assert.ok(door && Math.abs(deck.ground*scale+door[4]-17.66*scale)<.001,'garage door stays down at the lower drive');
     const porch=fronts.get(houses.find(b=>b.id===437));
@@ -1039,6 +1039,68 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     {...weathered,eave:weathered.eave+.28},{...weathered,buildingId:weathered.id}];
   const fallback=site.trades.fronts(faces.concat(wrong),false);
   assert.ok(wrong.every(b=>!fallback.has(b)),'keep the regular front if the walls change');
+  {
+    const row=faces.filter(b=>[569,570,571,572,574,575,576,577].includes(b.id));
+    assert.equal(row.length,8);
+    const trades=new TradeBuildings();
+    const alt=row.find(b=>b.id===576);
+    const changed=[{...alt,roof:'shed'},{...alt,axisDeg:alt.axisDeg+.5},{...alt,floorGround:alt.ground-.9},
+      {...alt,site:undefined},{...alt,length:alt.length+1},{...alt,buildingId:alt.id}];
+    assert.equal(trades.fronts(changed,false).size,0,'leave an unmatched roof alone');
+    for(const low of [true,false])for(const grade of [1,1.5,3]){
+      const view=trades.fronts(row,low,grade);
+      assert.equal(view.size,8);
+      for(const [b,f] of view){
+        assert.ok(f.panels.some(p=>p[6]===null));
+        for(const [end,,a,c,l,h,,d] of f.panels){
+          const span=(end?b.width:b.length)/2;
+          assert.ok(a<c && a>=-span-.001 && c<=span+.001 && l<h && h<b.ridge && Number.isFinite(d),
+            'opening fits the wall '+b.id);
+        }
+        for(const [l,u,v,k,a,c] of f.blocks)assert.ok(l<u && v<k && a<c && c<=b.ridge+1.1);
+        for(const [corners] of f.sheets)assert.ok(corners.length===4 && corners.flat().every(Number.isFinite));
+      }
+      for(const id of [570,575]){
+        const b=row.find(x=>x.id===id),f=view.get(b),angle=b.axisDeg*Math.PI/180;
+        const doors=f.panels.filter(p=>p[6]==='#dadbd9');
+        assert.equal(doors.length,2);
+        const aprons=f.sheets.filter(s=>s[1]==='#a5a099');
+        assert.equal(aprons.length,2);
+        for(const [corners] of aprons){
+          const [[x,,y],[z]]=corners;
+          assert.ok(doors.some(p=>Math.abs(p[2]+p[3]-x-z)<.001 && Math.abs(p[4]-y-.022)<.001),
+            'door meets its own apron');
+          if(id===575)assert.ok(y<.05-.65*grade,'garage opens onto the lower drive');
+          const [a,v]=corners[2],[c]=corners[3];
+          for(const u of [a-.295,(a+c)/2,c+.295]){
+            const p=[b.x+u*Math.sin(angle)+v*Math.cos(angle),b.y+u*Math.cos(angle)-v*Math.sin(angle)];
+            assert.ok(drives.some(f=>inCemetery(p,[...f.ring,f.ring[0]])),'paved to the entrance '+id);
+          }
+        }
+      }
+      for(const id of [569,574,576])assert.equal(view.get(row.find(b=>b.id===id)).profile,'gable');
+      const white=row.find(b=>b.id===571),porch=view.get(white).blocks;
+      const [left,right,inner,outer,threshold,lintel]=porch.find(p=>p[6]==='#61514f');
+      const [start,stop,back,edge,,height]=porch.find(p=>p[6]==='#918073');
+      assert.ok(right-left<.1 && outer-inner>1 && lintel-threshold>1.82);
+      assert.ok(start<left && right<stop && back<inner && outer<edge && height===threshold,
+        'door opens onto the deck on the short side of the bay');
+      const rail=porch.find(p=>p[6]==='#695142' && p[1]-p[0]>4);
+      assert.ok(rail[3]<inner-.06 && rail[2]>back,'rail clears the doorway and stays over the deck');
+      const side=view.get(alt),ramp=side.blocks.filter(p=>p[2]>alt.width/2-.09 && p[5]<.102);
+      assert.ok(ramp.length>=4 && ramp.at(-1)[5]<-.6*grade,'steps down to the side drive');
+      const canopy=side.sheets.filter(([p])=>p.some(([u])=>u<-alt.length/2-1.4));
+      assert.equal(canopy.length,3);
+      for(const [p] of canopy)assert.ok(p.every(c=>c[2]<2.56),'flashing below the blue eave');
+      const spans=new Map();
+      const homes=new Buildings(row,village,grade,0,shared?.styles??styles,undefined,{value:.5},spans,low?10:undefined,view);
+      assert.equal(spans.size,8);
+      assert.ok(homes.triangles<3250,'Ryans front triangles '+homes.triangles);
+      for(const a of ['position','snowHeight'])assert.ok(homes.mesh.geometry.attributes[a].array.every(Number.isFinite));
+      homes.mesh.geometry.dispose();
+      homes.mesh.material.dispose();
+    }
+  }
   const fronts=site.trades.shopFronts(faces,false);
   assert.equal(fronts.size,30);
   checkHillside(site,faces,roads,village,buildings,shared?.styles ?? styles,load('manifest').origin);
@@ -1136,6 +1198,8 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
   assert.equal(routed.size,53);
+  const nearCorner=fitted.find(d=>d.building===576);
+  assert.ok(Math.hypot(nearCorner.x-628946.29,nearCorner.y-5052511.56)<.02,'do not run across the porch');
   assert.deepEqual([routed.get(569).road,routed.get(569).n],[244,4],'short line from Ryans');
   assert.deepEqual([routed.get(577).road,routed.get(577).n],[260,3],'the corner house uses the Sydney pole');
   // The two connections behind Harold share the rear Summit post.
