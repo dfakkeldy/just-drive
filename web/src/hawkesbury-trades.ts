@@ -1,3 +1,4 @@
+import { tamaracSchool, campusWalls, classroomFronts } from './hawkesbury-tamarac';
 import { schoolRear, schoolWalls, schoolFronts } from './hawkesbury-crosshall';
 import { partsFronts, partsShop } from './hawkesbury-workshop';
 import { provincialFronts, provincialShaft } from './hawkesbury-provincial';
@@ -57,6 +58,8 @@ export class TradeBuildings {
     return [...decks,...this.detached];
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
+  private campus?:ReturnType<typeof tamaracSchool>;
+  campusWalls(list:readonly Building[]){return campusWalls(list,this.campus);}
   private school?:ReturnType<typeof schoolRear>;
   rearWalls(list:readonly Building[]) { return schoolWalls(list,this.school); }
   private parts?:ReturnType<typeof partsShop>;
@@ -109,6 +112,7 @@ export class TradeBuildings {
     this.shaft=undefined;
     this.parts=undefined;
     this.school=undefined;
+    this.campus=undefined;
     this.lofts=[];
     this.ryans=[];
     if(!roads.length || !survey.length)return list;
@@ -152,7 +156,9 @@ export class TradeBuildings {
     this.parts=partsShop(blocks,survey,roads);
     const rowEnd=this.parts ? blocks.concat(this.parts.store) : blocks;
     this.school=schoolRear(rowEnd,survey,roads);
-    return this.school?.buildings ?? rowEnd;
+    const nearCampus=this.school?.buildings ?? rowEnd;
+    this.campus=tamaracSchool(nearCampus,survey,roads);
+    return this.campus ? nearCampus.concat(this.campus.added) : nearCampus;
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
@@ -170,7 +176,8 @@ export class TradeBuildings {
       ...marketFronts(list,this.stores,fronts,low),
       ...provincialFronts(list,this.shaft,fronts,low,exag),
       ...partsFronts(list,this.parts,fronts,low,exag),
-      ...schoolFronts(list,this.school,fronts,low,exag));
+      ...schoolFronts(list,this.school,fronts,low,exag),
+      ...classroomFronts(list,this.campus,fronts,low,exag));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {

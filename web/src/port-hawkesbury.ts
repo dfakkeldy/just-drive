@@ -719,7 +719,7 @@ export class PortHawkesbury implements HandBuiltPlace {
     });
     this.solids.push(...site.solids, ...frontBoxSolids(site, walls));
     for(const b of [...site.trades.shopWalls(walls),...site.trades.provincialWalls(walls),...site.trades.partsWalls(walls),
-      ...site.trades.rearWalls(walls)]){
+      ...site.trades.rearWalls(walls),...site.trades.campusWalls(walls)]){
       this.tradeWalls.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
         half:b.length/2,halfWidth:b.width/2});
     }

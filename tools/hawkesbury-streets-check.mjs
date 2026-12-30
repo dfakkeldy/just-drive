@@ -1,3 +1,4 @@
+import { tamaracSchool } from '../web/src/hawkesbury-tamarac.ts';
 import { officeParking } from '../web/src/hawkesbury-civiclot.ts';
 import { schoolYard } from '../web/src/hawkesbury-schoolyard.ts';
 import { parkedSolid } from '../web/src/parked.ts';
@@ -792,6 +793,109 @@ async function checkIslandDoors(land,load,village,roads,walls,styles,place) {
   }
 }
 
+function checkTamarac(site,faces,roads,village,survey,styles,fronts,low,scale){
+  const campus=site.trades.campusWalls(faces);
+  assert.equal(campus.length,14);
+  const [core,west,east,short]=campus;
+  const [upper,lower,door,turn,tail]=campus.slice(9);
+  const original=survey.filter(b=>b.buildingId===core.id);
+  assert.equal(original.length,9);
+  assert.ok(campus.every(b=>b.buildingId===core.id));
+  assert.equal(new Set(campus.map(b=>b.id)).size,14);
+  const panes=b=>fronts.get(b).panels.filter(p=>p[6]===null);
+  assert.equal(panes(west).length,26);
+  assert.equal(panes(short).length,4);
+  assert.equal(panes(door).length,21);
+  assert.equal(panes(upper).length,18);
+  for(const b of campus)for(const [end,,a,c,h,k] of fronts.get(b)?.panels??[]){
+    assert.ok(a<c && h<k && Math.max(Math.abs(a),Math.abs(c))<=(end?b.width:b.length)/2+.001);
+    assert.ok(k<=b.ridge+.001,'wall details below the roof edge');
+  }
+  const spans=new Map();
+  const mesh=new Buildings(campus,village,scale,0,styles,undefined,{value:.5},spans,low?10:undefined,fronts);
+  const grid=new BuildingSolids(campus,village);
+  assert.equal(spans.size,14);
+  assert.equal(grid.solids.length,14);
+  assert.ok(mesh.triangles<(low?1280:1850));
+  const roof=roofHeights(original.concat(site.trades.porchRoofs),village,scale,0);
+  const pos=mesh.mesh.geometry.attributes.position;
+  const raw=pos.array.slice();
+  for(let i=0;i<pos.count;i++)assert.ok(roof(pos.getX(i),pos.getZ(i))>=pos.getY(i)-.002);
+  const vRay=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+  for(const [x,y] of [[629316.16,5053451.95],[629316.1,5053452.23],[629316.02,5053451.81]]){
+    vRay.ray.origin.set(x-village[0],200,village[1]-y);
+    assert.ok(vRay.intersectObject(mesh.mesh,false).length,'join the entrance roof to the angled return');
+  }
+  const mark=spans.get(door).recess;
+  assert.equal(mark.depth,1.86);
+  const at=(b,u,v)=>yardPoint({e:b.x,n:b.y,az:b.axisDeg},u,v);
+  const angle=door.axisDeg*Math.PI/180;
+  for(const u of [-4.32,-1.44,0,1.44,4.32]){
+    const [e,n]=at(door,u-.42,door.width/2+2);
+    const ray=new THREE.Raycaster(new THREE.Vector3(e-village[0],door.ground*scale+1.49,village[1]-n),
+      new THREE.Vector3(-Math.cos(angle),0,-Math.sin(angle)));
+    const hits=ray.intersectObject(mesh.mesh,false);
+    assert.ok(Math.abs(hits[0].distance-(2+mark.depth-.081))<.004,'glass clear of the older wing');
+  }
+  // The long angled wall meets the upper classroom block beside its
+  // last pair of windows. Check both edges of every pane for overlap.
+  for(const b of campus)if(fronts.has(b))for(const [end,sign,a,c,y,z,,offset] of panes(b)){
+    const yaw=b.axisDeg*Math.PI/180+(end?0:Math.PI/2);
+    const dir=new THREE.Vector3(-sign*Math.sin(yaw),0,sign*Math.cos(yaw));
+    for(const t of [.08,.92]){
+      const along=a+t*(c-a),out=sign*((end?b.length:b.width)/2+offset+2);
+      const [e,n]=at(b,end?out:along,end?along:out);
+      const start=new THREE.Vector3(e-village[0],(b.floorGround??b.ground)*scale+(y+z)/2,village[1]-n);
+      const hit=new THREE.Raycaster(start,dir).intersectObject(mesh.mesh,false);
+      assert.ok(hit.length && Math.abs(hit[0].distance-2)<.004,'window hidden at '+b.id+' '+a+' '+t+' '+hit[0]?.distance);
+    }
+  }
+  if(scale===1){
+    const model=new PortHawkesbury(site,{exag:1,seaLevel:0},low,[],survey,faces);
+    const front=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+    for(const [b,side,end] of [[upper,-1,false],[lower,-1,false],[door,1,false],[turn,1,true],
+      [tail,-1,true],[west,-1,false],[short,1,true]]){
+      const sideGap=front-.141;
+      const [x,y]=at(b,end?side*(b.length/2+sideGap):0,end?0:side*(b.width/2+sideGap));
+      const heading=b.axisDeg*Math.PI/180+(end?0:Math.PI/2)+(side===1?Math.PI:0);
+      const dto={x:x-village[0],z:village[1]-y,y:b.floorGround??b.ground,heading,spec:GT_SPEC,
+        speed:28,vx:28*Math.sin(heading),vz:-28*Math.cos(heading),onSolidImpact(){}};
+      const car={...dto};
+      model.resolveSolids(car);
+      assert.ok(Math.abs(Math.hypot(car.x-dto.x,car.z-dto.z)-.141)<.003,'school wall contact '+b.id);
+      const vehicle={...dto,crashDrive:{displace(){return false;}}},owners=[];
+      const smash=new CrashSites(mesh,campus,village,spans,grid,()=>vehicle,()=>{},false);
+      smash.onBreach=n=>owners.push(n);
+      model.resolveSolids(vehicle);
+      grid.resolveSolids(vehicle);
+      assert.deepEqual(owners,[core.id]);
+      smash.reset();
+      assert.deepEqual(pos.array,raw);
+    }
+    if(!low){
+      assert.ok(tamaracSchool(original,original,roads));
+      assert.equal(tamaracSchool(faces,survey,roads),undefined);
+      for(const item of campus){
+        assert.equal(site.trades.campusWalls(faces.filter(b=>b!==item)).length,0);
+      }
+      const across={id:94621,kind:4,halfWidth:1.6,pts:[at(door,-7,0),at(door,7,0)]};
+      assert.equal(tamaracSchool(original,original,roads.concat(across)),undefined);
+      const shed={...door,id:99123,buildingId:undefined,width:3,length:4};
+      for(const q of [original.slice(1),original.concat(west),original.concat(shed),
+        original.map(b=>b.id===east.id?{...b,ridge:b.ridge+.315}:b)]){
+        assert.equal(tamaracSchool(q,original,roads),undefined);
+        assert.equal(tamaracSchool(original,q,roads),undefined);
+      }
+      const temp=new TradeBuildings(),rows=temp.complete(original,roads,original);
+      assert.equal(temp.campusWalls(rows).length,14);
+      temp.complete([],roads,original);
+      assert.equal(temp.campusWalls(rows).length,0);
+    }
+  }
+  mesh.mesh.geometry.dispose();
+  mesh.mesh.material.dispose();
+}
+
 function checkOfficeLot(faces,roads,village,origin,low){
   const survey=(list,source)=>{
     const lots=[],paint=[],cars=[],lamps=[],trees=[],posts=[],mown=[];
@@ -1176,8 +1280,9 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
     if(scale===1)checkServiceYard(roads,faces,village,origin,low);
     if(scale===1)checkOfficeLot(faces,roads,village,origin,low);
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,123,'shops, hillside, Waye, Ryans, Bourinot, waterfront, plaza, provincial and school fronts');
+    assert.equal(fronts.size,134,'shops, hillside, Waye, Ryans, Bourinot, waterfront, plaza, provincial and school fronts');
     checkSchoolRear(site,faces,roads,village,survey,styles,fronts,low,scale);
+    checkTamarac(site,faces,roads,village,survey,styles,fronts,low,scale);
     {
       const shop=faces.find(b=>b.id===211);
       const containers=faces.filter(b=>b.buildingId===shop.id);
@@ -2328,7 +2433,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,37);
+    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,42);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');
