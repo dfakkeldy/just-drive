@@ -61,7 +61,7 @@ import { estateDetails, mowFrontages, stationMast, cornerBoards, roadsideWalls }
 import { pierCrossing } from './hawkesbury-pier';
 import { supplyCourt } from './hawkesbury-court';
 import { sydneyStops } from './hawkesbury-harbour';
-import { reevesBend, sydneyPaths } from './hawkesbury-reeves-bend';
+import { reevesBend, sydneyPaths, sydneyTrail, trailBrush } from './hawkesbury-reeves-bend';
 import { townCentreLot } from './hawkesbury-townlot';
 import { westSydney, southReynolds, westSydneyLanes, westSydneyCrossings, sydneyApron, westSydneyMatch } from './hawkesbury-sydneywest';
 import { sydneyCorner, sydney } from './hawkesbury-sydney';
@@ -364,6 +364,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   });
   const entrances=town && wilsonEntrances(roads,village,field,signs,surfaces,walls,buildings,driveway,sidePoles,clearTree,hedges,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
+  let sydneyAccess: Road['openRange'];
+  let brush: PlantedTree[] = [];
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
   for (const {street, pieces, pts, along, end} of active) {
     const finish=end+(street.apronExtension??0);
@@ -405,7 +407,15 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         if(finish>end)field.add([pts.at(-1)!,onLine(finish)],[end,finish],profile,forward?1:-1);
       } else {
         const refit = street.followEdges && pieces[0].kind === 2 && pieces[0].halfWidth === 3;
-        if(shift){
+        const path = bend && pieces[0] === bend.updated &&
+          active.some(a => a.street.name === 'Pinecrest Drive') &&
+          active.some(a => a.street.name === 'Hemlock Drive')
+          ? sydneyTrail(roads,bend.updated,along,profile) : undefined;
+        if (path) {
+          sydneyAccess = path.openRange;
+          field.add(pts.slice(0,path.start+1),along.slice(0,path.start+1),profile,1);
+          field.add(pts.slice(path.start),along.slice(path.start),path.profile,1);
+        } else if(shift){
           // Replace the narrow original shoulder at the west mouth.
           // Preserve the highway and the farther side-street joins.
           const direction=forward ? 1 : -1;
@@ -943,6 +953,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const bars = street.bars ?? [];
     for (const [m, side] of approach ? bars.concat(approach.bars) : bars) band(m - .24, m + .24, 0, 2.94 * side, 'white');
     if (bend && pieces[0] === bend.updated) {
+      if (sydneyAccess) brush = trailBrush(point,village);
       sydneyPaths(lots, surfaces);
       band(11.88,12.33,-6.13,-1.17,'white',0,point);
     }
@@ -1385,7 +1396,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   }
   function applyToRoads(lines: Road[]) {
     for (let i = 0; i < lines.length; i++) {
-      if (bend && lines[i].id === bend.road.id) lines[i] = { ...lines[i], pts:bend.updated.pts };
+      if (bend && lines[i].id === bend.road.id) lines[i] = {
+        ...lines[i], pts:bend.updated.pts, ...(sydneyAccess ? {openRange:sydneyAccess} : {}),
+      };
       if (corner && lines[i].id === corner.road.id) lines[i] = { ...lines[i], pts:corner.updated.pts };
       const service=laneways.get(lines[i].id);
       if(service && lines[i].name===null && lines[i].kind===4)
@@ -1479,6 +1492,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
   }
   if(pine)ridgeBrush(garden,village);
+  if (brush.length) hedges.push(...gardenTrees(brush,village,field,roads,lots,buildings));
   const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
   const walkCanopy=harbour.length===2 ? promenadeCanopy(surfaces,origin) : null;
   return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, fleet, partsDisplay, play, diamond, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearedTiles, cleared),
