@@ -52,6 +52,8 @@ export type Street = {
   leftTurns?: [station: number, offset: number, travel: Side][];
   walks: [Side, Path, ...Range[]][];
   drives: Drive[];
+  /** Hard surfaced entrances with concrete panels, by station. */
+  concreteDrives?: readonly number[];
   grates: [number, Side][];
   crossings: number[];
   bars?: [station: number, travel: Side][];

@@ -42,6 +42,7 @@ const approach:Street={
   // three low lights on the court have no overhead line between them.
   poles:[[628854.168,5052566.336,15.36,-9.17]],
   yards:[[9,110]],
+  concreteDrives:[99.25],
   drives:[
     [22.92,-1,6.42,17.28,.26], [40.14,-1,3.55,15.94,-.31],
     [81.24,-1,4.38,18.25,.19], [99.25,-1,7.18,16.93,.41],

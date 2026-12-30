@@ -931,7 +931,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     const roadsHere=roads.filter(r=>r.name==='Ryans Road');
     const area=townStreets(roadsHere,village,false,load('manifest').origin,faces);
     assert.equal(area.planting.length-area.hedges.length,10);
-    assert.equal(kit.planting.length-kit.hedges.length,10);
+    assert.equal(kit.planting.length-kit.hedges.length,17);
     const trees=area.planting.slice(area.hedges.length);
     for(const {x,z} of trees){
       const pos=[x+village[0],village[1]-z];
@@ -2501,6 +2501,24 @@ if (existsSync(land + '/roads.json')) {
       assert.deepEqual(main[0].pts.at(-1),main[1].pts.at(-1));
       assert.notDeepEqual(main[0].pts[10],r.pts[10]);
       for(const level of [7,8])await checkCourtPavement(land,load('manifest'),kit.streetFinish,main,null,level,kit.sites);
+      const planted=a.view.planting.filter(t=>t.yard);
+      assert.equal(planted.length,7);
+      for(const {x,z} of planted){
+        assert.ok(!a.drives.some(f=>inCemetery([x+village[0],village[1]-z],[...f.ring,f.ring[0]])));
+      }
+      const finish=entry=>entry.view.surfaces.filter(p=>p.street==='Bourinot Drive concrete');
+      const panels=finish(a);
+      assert.deepEqual(panels,finish(b));
+      assert.deepEqual([...new Set(panels.map(p=>p.station))],[56.62,63.22,70.83,79.69,88.78,105.99,119.45]);
+      assert.ok(panels.length>55 && panels.length<650);
+      for(const slab of panels){
+        assert.equal(slab.points.length,4);
+        assert.ok(a.drives.some(f=>{
+          if(f.surface!==1)return false;
+          const p=slab.points.reduce(([x,y],[e,n])=>[x+e/4,y+n/4],[0,0]);
+          return inCemetery(p,[...f.ring,f.ring[0]]);
+        }),'lay concrete only on a paved entrance');
+      }
       const poles=load('props').poles;
       const moved=a.view.movePoles(poles);
       assert.deepEqual(b.view.movePoles(poles),moved);
@@ -2663,6 +2681,12 @@ if (existsSync(land + '/roads.json')) {
       }
       const driveways=single.lots.filter(p=>p.driveway);
       assert.equal(driveways.length,14);
+      const concrete=kit.surfaces.filter(q=>q.street==='Waye Crt concrete');
+      assert.ok(concrete.length>12 && concrete.every(s=>s.station===99.25));
+      for(const {points} of concrete){
+        const p=points.reduce(([x,y],[e,n])=>[x+e/4,y+n/4],[0,0]);
+        assert.ok(driveways.some(l=>l.surface===1 && inCemetery(p,[...l.ring,l.ring[0]])));
+      }
       const posts=[...lampsHere.map(p=>[p.east,p.north]),...single.walls.map(p=>[p.x+village[0],village[1]-p.z]),[e,n]];
       for(const post of posts)for(const {ring} of driveways)assert.ok(!inCemetery(post,[...ring,ring[0]]),'clear Waye approach at '+post);
       for(const w of single.walls){

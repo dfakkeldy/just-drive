@@ -1,3 +1,4 @@
+import { apronPanels } from './hawkesbury-concrete';
 import { gardenTrees } from './hawkesbury-gardens';
 import { wayeCourt, wayeDetails } from './hawkesbury-waye';
 import { matchPieces, matchedStreet } from './hawkesbury-match';
@@ -678,9 +679,12 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         if (length<.01) continue;
         const endPoint=(v:number):Point=>[p[0]+v*(b[0]-a[0])/length,p[1]+v*(b[1]-a[1])/length];
         const sill=street.name==='Charles MacLean Road' && s===112.71 ? garageSill(buildings) : undefined;
-        driveway({surface:gravel ? 2 : 1, ring:[
+        const ring=[
           at(Math.max(0,s-w-1),edge),at(Math.min(end,s+w+1),edge),sill?.[0]??endPoint(shift+w),sill?.[1]??endPoint(shift-w),
-        ]});
+        ];
+        driveway({surface:gravel ? 2 : 1,ring});
+        if(!gravel && street.concreteDrives?.includes(s))
+          apronPanels(ring,side,street.name,s,end,low,surfaces);
       } else {
         driveway({ surface: gravel ? 2 : 1, ring: [
           at(s - w - 1, edge), at(s + w + 1, edge), point(s + w + shift, far), point(s - w + shift, far),
