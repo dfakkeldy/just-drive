@@ -18,6 +18,7 @@ import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbu
 import { apronPanels } from './hawkesbury-concrete';
 import { gardenTrees } from './hawkesbury-gardens';
 import { wayeCourt, wayeDetails } from './hawkesbury-waye';
+import { ridgeBrush } from './hawkesbury-understory';
 import { trailEntrance } from './hawkesbury-trail';
 import { pineRidge } from './hawkesbury-pine';
 import { matchPieces, matchedStreet } from './hawkesbury-match';
@@ -721,9 +722,11 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
           const [east, north] = point(m + row * 2, side * (setback + row * 4 + rand() * 1.35));
           const height = scale * (.58 + .59 * rand()), spruce = rand() < .62;
           const radius=Math.min(4.8,height*(spruce ? .25 : .44));
-          // Leave the warning visible. Consume the same random draws
-          // so later trees stay in place on both sides of the bend.
-          if(pine && pieces[0].id===pine.crandallRoad && dist([east,north],pine.pavementEnd)<radius+.4)continue;
+          // The original row followed the old bend across the open
+          // approach. Use the fitted brush up to the end of pavement.
+          // Consume the same draws to keep the trees beyond it in place.
+          if(pine && pieces[0].id===pine.crandallRoad &&
+              (north<pine.pavementEnd[1] || dist([east,north],pine.pavementEnd)<radius+.4))continue;
           trees.push({ east, north, height, radius, spruce });
         }
       }
@@ -1436,7 +1439,6 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   const partsDisplay=shopLane && shopGrounds(shopLane,roads,buildings,village,origin,lots,surfaces,bays,garden,
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);},walls);
-  const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
   if(harbour.length===2){
     kioskFixtures(buildings,roads,village,surfaces,walls,low);
     planters(roads,buildings,village,surfaces,walls,low);
@@ -1453,6 +1455,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       if(e>628122 && e<628139 && n>5053332 && n<5053342 && cleared(e,n))trees.splice(i,1);
     }
   }
+  if(pine)ridgeBrush(garden,village);
+  const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
   const walkCanopy=harbour.length===2 ? promenadeCanopy(surfaces,origin) : null;
   return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, fleet, partsDisplay, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearedTiles, cleared),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
