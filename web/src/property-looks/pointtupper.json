@@ -19739,9 +19739,18 @@
       "storeys": 2,
       "front": {
         "end": false,
-        "side": 1
+        "side": -1
       },
-      "entrance": "small steps"
+      "entrance": "small steps",
+      "door": "#f3efe7",
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 2,
+        "width": 2.64,
+        "offset": 4.17,
+        "door": "#f6f6f2"
+      }
     },
     "577": {
       "group": "sydney-road",
@@ -28168,6 +28177,340 @@
         "end": false,
         "side": -1
       }
+    },
+    "584": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628860.29,
+        5052589.02
+      ],
+      "wall": "#a5adb2",
+      "roof": "#595356",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 5,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": 7.31,
+        "width": 3.22,
+        "door": "#e8e8e4"
+      },
+      "door": "#bec6ca"
+    },
+    "585": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628849.48,
+        5052614.16
+      ],
+      "wall": "#b6c1cb",
+      "roof": "#505057",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": true,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 5.24,
+      "ridge": 6.74,
+      "storeys": 2,
+      "door": "#834c45"
+    },
+    "586": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628828.5,
+        5052630.0
+      ],
+      "wall": "#e4e7e5",
+      "roof": "#434649",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 4.86,
+      "ridge": 6.13,
+      "storeys": 2,
+      "door": "#d1dfdf"
+    },
+    "587": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628801.54,
+        5052625.92
+      ],
+      "wall": "#a5a08f",
+      "roof": "#57504c",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "door": "#974e3e"
+    },
+    "588": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628783.3,
+        5052619.64
+      ],
+      "wall": "#b2b8bd",
+      "roof": "#45484b",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "eave": 4.71,
+      "ridge": 6.87,
+      "storeys": 2,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": -4.73,
+        "width": 3.08,
+        "door": "#e8e8e4"
+      },
+      "door": "#f4f3ee"
+    },
+    "597": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628817.45,
+        5052586.16
+      ],
+      "wall": "#e8ecea",
+      "roof": "#444848",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": true,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "dormers": 2,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 1,
+        "offset": 5.79,
+        "width": 3.2,
+        "door": "#e8e8e4"
+      },
+      "door": "#dad8cb"
+    },
+    "598": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628790.48,
+        5052578.27
+      ],
+      "wall": "#b39a89",
+      "roof": "#4b4543",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": true,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "dormers": 2,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 2,
+        "offset": 5.57,
+        "width": 2.67,
+        "door": "#e8e8e4"
+      },
+      "door": "#e6e1d6"
+    },
+    "589": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628767.43,
+        5052617
+      ],
+      "wall": "#b6afa6",
+      "roof": "#7f5746",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "storeys": 2,
+      "eave": 5.25,
+      "ridge": 6.74,
+      "door": "#efebe0"
+    },
+    "590": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628745.08,
+        5052614.19
+      ],
+      "wall": "#e2e1d7",
+      "roof": "#665045",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": true,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "dormers": 1,
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 1,
+        "offset": 3.05,
+        "width": 2.9,
+        "door": "#e8e8e4"
+      },
+      "door": "#f4f1eb"
+    },
+    "591": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628729.0,
+        5052588.75
+      ],
+      "wall": "#ecece7",
+      "roof": "#71655e",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "door": "#706a62"
+    },
+    "592": {
+      "group": "waye-crt",
+      "road": "Waye Crt",
+      "at": [
+        628738.89,
+        5052567.11
+      ],
+      "wall": "#e8e8de",
+      "roof": "#6b615f",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "eave": 4.23,
+      "ridge": 5.95,
+      "storeys": 2,
+      "door": "#ebebe5"
     }
   }
 }

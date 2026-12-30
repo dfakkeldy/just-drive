@@ -115,6 +115,18 @@ function curved(body: Batch, glass: Batch, height: number, sides: number) {
   glass.add(new THREE.BoxGeometry(0.5, 0.03, 0.2).translate(2.6, height - 0.065, 0), LENS);
 }
 
+// Waye Court uses a low pedestal, silver shaft and flared cap.
+function capped(body:Batch,glass:Batch,height:number,sides:number){
+  body.add(new THREE.BoxGeometry(.44,.39,.44).translate(0,.065,0),0x76736e);
+  body.add(new THREE.CylinderGeometry(.063,.094,height-.51,sides).translate(0,(height-.05)/2,0),0xb4b8b6);
+  const y=height-.47;
+  glass.add(new THREE.CylinderGeometry(.205,.139,.39,sides).translate(0,y+.13,0),LENS);
+  for(const [i,r] of [[0,.176],[1,.201],[2,.226]]){
+    body.add(new THREE.CylinderGeometry(r,r,.055,sides).translate(0,y-.05+i*.17,0),0x4c5152);
+  }
+  body.add(new THREE.CylinderGeometry(.08,.36,.14,sides).translate(0,height-.07,0),0x4a4c4b);
+}
+
 // The wooden residential standards have a short curved arm and
 // a narrow head. Both batches pivot and settle with the same pole.
 function timber(body:Batch, glass:Batch, height:number, sides:number) {
@@ -291,6 +303,7 @@ export class StreetLanterns {
       const x = lamp.east - village[0], z = village[1] - lamp.north;
       this.lamps.push({ x, z, y: null });
       if (lamp.kind === 'straight' || lamp.kind === 'twin') streetLight(body, glass, lamp.height, lamp.kind === 'twin');
+      else if (lamp.kind === 'capped') capped(body, glass, lamp.height, sides);
       else if (lamp.kind === 'timber') timber(body, glass, lamp.height, sides);
       else if (lamp.kind === 'plain-lantern') lantern(body, glass, lamp.height, null, sides);
       else if (lamp.kind === 'crossing') pedestrianLights(body, low);

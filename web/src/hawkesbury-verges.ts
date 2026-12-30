@@ -151,12 +151,23 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
       if(!low && i%2===0)panel(a,[a[0]+.016,a[1]+.015],2.62,2.97,white);
     }
   }
-  function hydrantAt(m:number,offset:number) {
-    const hydrant=point(m,offset);
+  const hydrantAt=(m:number,offset:number)=>hydrant(point(m,offset));
+  function hydrant(hydrant:Point) {
     post(hydrant,.135,.73,red);
     const valve=(x:number):Point=>[hydrant[0]+x,hydrant[1]];
     panel(valve(-.21),valve(.21),.53,.66,silver);
     panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
+  }
+  if (street==='Waye Crt') {
+    hydrantAt(57.68,9.69);
+    hydrant([628738.91,5052583.71]);
+    post([628738.77,5052583.84],.032,1.82,[.94,.64,.085]);
+    post(point(57.59,9.85),.032,1.77,[.94,.64,.085]);
+    const postBox=point(18.2,-9.78);
+    const [e,n]=postBox;
+    post(postBox,.44,1.04,[.26,.31,.32]);
+    panel([e-.47,n-.45],[e+.47,n-.45],.93,1.05,silver);
+    return;
   }
   if (street==='Harold Street') {
     hydrantAt(145.63,9.27);
