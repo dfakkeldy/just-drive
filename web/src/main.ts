@@ -935,7 +935,9 @@ const townStreets = hawkesburySite ? hawkesburyPart!.townStreets(roadData.roads,
 if (townStreets && hawkesburySite) {
   if (hawkesburySite.court) terrain.sites.push(hawkesburySite.court);
   terrain.sites.push(...townStreets.sites);
-  hawkesburySite.streetWalls = townStreets.walls;
+  hawkesburySite.streetWalls = shops
+    ? [...townStreets.walls, ...shops.waterObstacles(manifest.village, solidGoneIds)]
+    : townStreets.walls;
   hawkesburySite.park = townStreets.recreation?.fixtures;
   hawkesburySite.bays = townStreets.bays;
   hawkesburySite.stock = townStreets.stock;
@@ -1073,6 +1075,16 @@ if (grass) {
 }
 // Mapped public wharves (today, in the areas that have them); like airport, the dev key exists only there.
 const wharves = ERA.id === 'today' && hasWharves(AREA.id) ? new PublicWharves(AREA.id, terrain, manifest.village, SEA_LEVEL, (buildings ? buildingList ?? [] : []).map(b => b.footprint)) : null;
+const marina=wharves && townStreets?.walkCanopy && hawkesburyPart ?
+  hawkesburyPart.harbourDeck(wharves.sources,manifest.village,SEA_LEVEL,EXAG,LOW,
+    roadData.roads,drawnOrdinaryBuildings??[]) : undefined;
+const harbour=marina && wharves ? new THREE.Mesh(marina.geometry,wharves.batches.get('edge')!.material) : undefined;
+if(harbour && marina && wharves){
+  harbour.name='Water Street landings';
+  harbour.receiveShadow=true;
+  wharves.group.add(harbour);
+  terrain.sites.push(marina.site);
+}
 if (wharves) { scene.add(wharves.group); if (import.meta.env.DEV) expose({ wharves }); }
 
 const landmarks = AREA.landmarks ? new Landmarks(landmarkList, manifest.village, EXAG, SEA_LEVEL, shared.winterCover) : null;
@@ -1155,6 +1167,7 @@ terrain.canopyExcludes = composeCanopyRules([
   waterTowers && { boxes: waterTowers.canopyBoxes, test: waterTowers.excludesCanopy },
   ptIndustry && { boxes: ptIndustry.canopyBoxes, test: ptIndustry.excludesCanopy },
   futureInterchange && { boxes: [FUTURE_PH.boundsEN], test: futureInterchange.excludesTree },
+  townStreets?.walkCanopy ?? null,
 ]);
 
 const history = historyLand ? await (async () => {
@@ -1786,6 +1799,7 @@ const extraRoofAt = ERA.modern ? (() => {
     (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !keptIds.has(b.id) && b.id !== princeBox?.id && b.id !== blackstoneBox?.id && b.id !== brookVillageBoxes?.store.id && b.id !== brookVillageBoxes?.church.id && b.id !== portHoodGasBox?.id && !postOfficeReplaced.has(b.id) && !creignishHallReplaced.has(b.id) && !granvilleGreenReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id) && !goneIds.has(b.buildingId ?? b.id))
       .map(b => ({ ...b, floorGround: undefined }));
   if (hawkesburySite) extra.push(...hawkesburySite.roofBoxes());
+  if (marina) extra.push(...marina.roofs);
   if (shops) extra.push(...shops.roofs);
   if (shops?.rail) extra.push(shops.rail);
   if (shops) extra.push(...shops.outsideRoofs,...shops.porchRoofs);
@@ -3813,7 +3827,10 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   { name: 'stockpiles', segment: 'before-camera', ending: false, update: () => stockpiles?.update(camera.position) },
   { name: 'cemeteries', segment: 'before-camera', ending: false, update: () => cemeteries?.update(camera.position, vehicle) },
   { name: 'terrain', segment: 'landscape', ending: true, update: () => { updateNeighbourTerrain(); if (crossingCurtain?.active) terrain.warmArrival(vehicle.x, vehicle.z, vehicle.heading); terrain.update(camera, scenePaused() || !!crossingCurtain?.active); } },
-  { name: 'wharves', segment: 'landscape', ending: true, update: () => wharves?.update(camera.position) },
+  { name: 'wharves', segment: 'landscape', ending: true, update: () => {
+    wharves?.update(camera.position);
+    if(harbour)harbour.visible=harbour.geometry.boundingSphere!.center.distanceToSquared(camera.position)<850*850;
+  } },
   { name: 'novemberRoads', segment: 'landscape', ending: true, update: () => novemberRoads?.update(terrain, camera.position) },
   { name: 'roadPaint', segment: 'landscape', ending: true, update: () => roadPaint?.update(terrain, camera.position) },
   // After the terrain update, so the water lies on the tiles drawn this frame; endings and the replay keep it too.

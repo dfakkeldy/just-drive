@@ -1,3 +1,7 @@
+import { planters } from './hawkesbury-riprap';
+import { lookouts } from './hawkesbury-boardwalk';
+import { kioskFixtures } from './hawkesbury-kiosks';
+import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
 import { apronPanels } from './hawkesbury-concrete';
 import { gardenTrees } from './hawkesbury-gardens';
 import { wayeCourt, wayeDetails } from './hawkesbury-waye';
@@ -185,6 +189,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   let checkerPost: Point | undefined;
   const spans: Span[] = [];
   const sidePoles: [Point, Point][] = [];
+  const waterMoves: [road:number,from:Point,to:Point][]=[];
   const polePlacement = new Map<number, (e: number, n: number) => Point | undefined>();
   // Two-metre cells on mown verges and front lawns, looked up for each grass root.
   const lawns = new Map<number, Uint8Array>();
@@ -206,12 +211,21 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const profiles = community ? [...streets, ...courts] : streets;
   for (const street of hasSydney ? [...profiles, sydney] : profiles) {
     const match=matchedStreet(street,roads);
-    if(match && (street.name==='Ryans Road' || street.name==='Bourinot Drive')){
+    if(match && (street.name==='Ryans Road' || street.name==='Bourinot Drive' || waterStreet.includes(street))){
       const [r]=match.pieces;
       if(r.kind!==2 || r.halfWidth!==3 || r.washboard || roads.filter(q=>q.id===r.id).length!==1)continue;
     }
     if(match)active.push(match);
   }
+  // The two halves share the same join. Draw both walks together,
+  // preserving both native roads if the return moves.
+  const harbour=active.filter(a=>waterStreet.includes(a.street));
+  const seam=harbour.length===2 ? [harbour[0].pts.at(-1)!,harbour[1].pts[0],harbour[1].pts.at(-1)!] : [];
+  if(!seam.length || seam.some(p=>seam.some(q=>dist(p,q)>.001))){
+    for(const entry of harbour)active.splice(active.indexOf(entry),1);
+    harbour.length=0;
+  }
+  const viewpoints=harbour.length===2 ? lookouts(roads,buildings,village,surfaces,walls,low) : null;
   const waye=wayeCourt(roads,village);
   if(waye){
     active.push(waye.entry);
@@ -342,6 +356,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     // The standard section extends three metres each way. Keep the curb, walk and
     // lights at their actual distance from the edge as the road widens.
+    if(viewpoints && waterStreet.includes(street))
+      harbourEdge(street,point,end,origin,surfaces,lots,lamps,viewpoints.has(street),low);
     function at(s: number, offset: number): Point {
       if (!profile) return point(s, offset);
       const [l, r] = edgesAt(profile, s);
@@ -525,7 +541,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     collectSpans(spans, street, point);
-    for (const [e, n, m, x] of street.poles ?? []) sidePoles.push([[e, n], point(m, x)]);
+    for(const [e,n,m,x] of street.poles ?? []){
+      if(waterStreet.includes(street))waterMoves.push([pieces[0].id,[e,n],point(m,x)]);
+      else sidePoles.push([[e,n],point(m,x)]);
+    }
     // Keep a continuous hedge on the grade, with separate openings at
     // the drives. Use the game's low shrubs, including their winter shape.
     for(const [from,to,side,setback,height] of street.hedges ?? []) {
@@ -605,7 +624,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const a = onLine(m - travel), b = onLine(m + travel);
       const bearing = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + 360) % 360;
       const reminder=street.name==='Hillcrest Drive' && text==='NO\nEXIT';
-      const plaque=symbol==='school-bus-ahead' ? '100 m' : reminder ? 'DRIVE\nSLOWLY\nWE LOVE OUR\nCHILDREN' : symbol==='cycle-crossing' ? 'CROSSING' : symbol==='share-road' ? 'NEW' : street.name==='Spruce Street' && symbol==='turn-right' ? 'DO NOT\nLITTER' : undefined;
+      const plaque=waterStreet.includes(street) && symbol==='narrow-road' ? 'NO\nEXIT' : symbol==='school-bus-ahead' ? '100 m' : reminder ? 'DRIVE\nSLOWLY\nWE LOVE OUR\nCHILDREN' : symbol==='cycle-crossing' ? 'CROSSING' : symbol==='share-road' ? 'NEW' : street.name==='Spruce Street' && symbol==='turn-right' ? 'DO NOT\nLITTER' : undefined;
       signs.push({ road: street.name, at: at(m, travel * offset), bearing, side: 1, kind, exact: true,
         text, symbol, colour, ...(plaque ? {plaque} : {}), ...(reminder ? {size:[.62,.52] as const,bottom:2.04} : {}) });
     }
@@ -1076,6 +1095,16 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   function movePoles(poles: readonly { x: number; y: number; road: number }[], prior: readonly PoleMove[] = []) {
     const moved = prior.filter(p => !replacedWalks.has(poles[p.index]?.road));
     const placed = new Set(moved.map(p => p.index));
+    // Match the road as well as the original peg. Both loops and rail
+    // lines can have a pole at a shared location or an old split.
+    for(const [road,from,to] of waterMoves){
+      const fits=(p:typeof poles[number])=>p.road===road && Math.hypot(p.x-from[0],p.y-from[1])<.021;
+      const index=poles.findIndex(fits);
+      if(index<0 || placed.has(index) || poles.some((p,i)=>i>index && fits(p)))continue;
+      const {x,y}=poles[index];
+      moved.push({index,from:[x,y],to});
+      placed.add(index);
+    }
     poles.forEach(({ x, y, road }, index) => {
       if (placed.has(index)) return;
       const to = overpasses?.pole(x,y) ?? sidePoles.find(([a]) => Math.abs(x - a[0]) < .25 && Math.abs(y - a[1]) < .25)?.[1]
@@ -1185,8 +1214,14 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
   const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
-  return { planting, barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  if(harbour.length===2){
+    kioskFixtures(buildings,roads,village,surfaces,walls,low);
+    planters(roads,buildings,village,surfaces,walls,low);
+  }
+  const walkCanopy=harbour.length===2 ? promenadeCanopy(surfaces,origin) : null;
+  return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
-    excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),
+    excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) ||
+      (harbour.length===2 && openVerge(e,n,road,harbour[0].pieces[0].id)) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),
     bays, replacedWalks, walkOpenings, replacedApproaches, lawnAt, walls };
 }

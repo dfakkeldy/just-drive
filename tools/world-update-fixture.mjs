@@ -66,7 +66,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
     window: {}, performance: { now: () => 1000 + calls.length }, THREE: { Vector3: vec, MathUtils: { clamp: (v, lo, hi) => Math.max(lo, Math.min(hi, v)) } },
     started: true, last: 1000, fps: 60, quiet: 25, camReady: true, mode: 'drive', vehicle, camera, ferry: null,
     endings: { ...update('endings'), busy: ending }, interiors: { ...update('interiors'), render: trace('interiors.render'), busy: false },
-    airportDrag: null, driveIn: null, driveInSite: null, maybeLoadDriveIn: () => {}, stopAllDriveIns: () => {}, exitAllDriveInViews: () => {}, mountainHint: null, churchParcel: null, bullPaint: null, areaCrossings: null, crossingCurtain: null, neighbourTerrain: null, updateNeighbourTerrain: () => {}, wharves: null, novemberRoads: null, roadPaint: null, maryville: null, depot: null, updateWaterfrontPark: null, postOffice: null, creignishHall: null, granvilleGreen: null, futureInterchange: null, christmasDisplays: null, christmasCar: null, causewayBoulders: null, causewayFixtures: null, troyTrailhead: null,
+    airportDrag: null, driveIn: null, driveInSite: null, maybeLoadDriveIn: () => {}, stopAllDriveIns: () => {}, exitAllDriveInViews: () => {}, mountainHint: null, churchParcel: null, bullPaint: null, areaCrossings: null, crossingCurtain: null, neighbourTerrain: null, updateNeighbourTerrain: () => {}, wharves: null, harbour: null, novemberRoads: null, roadPaint: null, maryville: null, depot: null, updateWaterfrontPark: null, postOffice: null, creignishHall: null, granvilleGreen: null, futureInterchange: null, christmasDisplays: null, christmasCar: null, causewayBoulders: null, causewayFixtures: null, troyTrailhead: null,
     terrain: { ...update('terrain'), drawnFine: new Set(['tile']), surfaceAt: () => ({ level: 8 }), failed: 0 },
     quality: { frame: trace('quality') }, picture: null, lawnDemo: null, mailMode: true, tall: null, farTurbines: null, farVisibility:null, farLoading:false, farKey:null,tallKey:null,
     demo: 0, demoPhoto: false, drove: 0, reliefTest: 0, waitingToDrive: false, loaded: true, beaconT: 0,
@@ -312,6 +312,17 @@ export function verify(source, { drive = expectedDrive, ending = expectedEnding 
       assert.ok(Object.values(result.cost).every(n => Number.isFinite(n) && n >= 0));
       if(s.absent)assert.equal(result.cost.trees, 0, 'absent optional entry is timed without an update');
     } else assert.equal(result.cost, undefined, 'production has no cost');
+  }
+  // The landing mesh follows the wharves in play and during an ending.
+  for(const ending of [false,true]) for(const distance of [849,850,851]){
+    const result=spy(source,ending,true,false,c=>{
+      const center={distanceToSquared(point){
+        assert.equal(point,c.camera.position);
+        return distance*distance;
+      }};
+      c.harbour={visible:distance>=850,geometry:{boundingSphere:{center}}};
+    });
+    assert.equal(result.context.harbour.visible,distance<850,'harbour distance from the camera');
   }
   hotLoop(source);
   verifyOptionalEnding(source);

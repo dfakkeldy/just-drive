@@ -11,7 +11,7 @@ type Piece = [x: number, z: number][];
  * corners it shares with other spans, the ground it was last laid on, whether that
  * ground is drawn near the camera, and, for each corner without a known height, how far off its borrowed height is. */
 type WallEnd = { road: [number, number]; face: [number, number]; back: [number, number]; top: number; lift: number };
-type Span = { mesh: THREE.Mesh; from: number; to: number; pieces: Piece[]; box: Box; shared: Shared[]; stamp: string; laid: boolean; seen: boolean; gaps: Map<number, number>; lifts?: Map<number, number>; foot?: Map<number, WallEnd> };
+type Span = { mesh: THREE.Mesh; from: number; to: number; pieces: Piece[]; box: Box; shared: Shared[]; stamp: string; laid: boolean; seen: boolean; gaps: Map<number, number>; lifts?: Map<number, number>; foot?: Map<number, WallEnd>; level?: Map<number,[number,number]> };
 /** Corner `at` of a span is also corner `there` of `span`. */
 type Shared = { at: number; span: Span; there: number };
 type Chunk = { mesh: THREE.Mesh; spans: Span[] };
@@ -33,6 +33,7 @@ function joinSpans(spans: Span[]) {
   for (const span of spans) {
     const pos = span.mesh.geometry.getAttribute('position');
     for (let at = span.from; at < span.to; at++) {
+      if(span.level?.has(at))continue;
       const key = corner(pos.getX(at), pos.getZ(at));
       const here = owners.get(key);
       if (here) here.push({ span, at }); else owners.set(key, [{ span, at }]);
@@ -63,8 +64,12 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
     const yellow = shape.worn ? [0.68, 0.51, 0.15] : [1.15, 0.80, 0.12];
     const rgb = shape.tint ?? (shape.colour === 'yellow' ? yellow : [1.0, 0.95, 0.82]);
     const piece: Piece = shape.points.map(([e, n]) => [Math.fround(e - origin[0]), Math.fround(origin[1] - n)]);
-    span.pieces.push(piece);
+    const level=shape.levelAt;
+    const root:[number,number]|undefined=level ? [level[0]-origin[0],origin[1]-level[1]] : undefined;
+    if(root)grow(span.box,...root);
+    else span.pieces.push(piece);
     for (const [i, [x, z]] of piece.entries()) {
+      if(root)(span.level ??= new Map()).set(positions.length/3,root);
       const at = shape.foot?.[i];
       if (at) {
         const toWorld = ([e, n]: [number, number]): [number, number] => [e - origin[0], origin[1] - n];
@@ -82,7 +87,11 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
       grow(span.box, x, z);
     }
     span.to = positions.length / 3;
-    for (let i = 2; i < shape.points.length; i++) indices.push(base, base + i - 1, base + i);
+    for (let i = 2; i < shape.points.length; i++) {
+      indices.push(base, base + i - 1, base + i);
+      // A chair slat or beam can be seen from both sides.
+      if(level)indices.push(base,base+i,base+i-1);
+    }
   }
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
@@ -119,14 +128,15 @@ function lay(span: Span, terrain: Terrain): boolean {
   const known: [number, number, number][] = [], missing: [number, number, number][] = [];
   for (let i = span.from; i < span.to; i++) {
     const foot = span.foot?.get(i);
-    const x = foot?.road[0] ?? pos.getX(i), z = foot?.road[1] ?? pos.getZ(i), y = ground(x, z);
+    const base=span.level?.get(i),probe=base ?? foot?.road;
+    const x = probe?.[0] ?? pos.getX(i), z = probe?.[1] ?? pos.getZ(i), y = ground(x, z);
     if (foot && y !== null && foot.lift > 0) {
       const bank = Math.max(ground(...foot.face) ?? y, ground(...foot.back) ?? y);
       const height = Math.max(foot.top, bank - y + .32);
       span.lifts!.set(i, height * foot.lift / foot.top);
     }
     if (y === null) missing.push([i, x, z]);
-    else { known.push([x, y, z]); pos.setY(i, y + 0.028 + (span.lifts?.get(i) ?? 0) + (rises.get(corner(x, z)) ?? 0)); }
+    else { known.push([x, y, z]); pos.setY(i, y + 0.028 + (span.lifts?.get(i) ?? 0) + (base ? 0 : rises.get(corner(x, z)) ?? 0)); }
   }
   for (const [i, x, z] of known.length ? missing : []) {
     let near = Infinity;
@@ -163,8 +173,9 @@ export class RoadPaint {
       // Keep the longer batches for the sparse rural and highway lines.
       const length = low && !shape.tint ? 1000 : 250;
       const last = Math.ceil(shape.baseEnd / length) - 1;
+      const anchor=shape.levelAt ?? shape.points[0];
       const key = shape.tint
-        ? 'street:' + Math.floor(shape.points[0][0] / length) + ':' + Math.floor(shape.points[0][1] / length)
+        ? 'street:' + Math.floor(anchor[0] / length) + ':' + Math.floor(anchor[1] / length)
         : shape.street + ':' + Math.max(0, Math.min(Math.floor(shape.station / length), last));
       if (!batches.has(key)) batches.set(key, []);
       batches.get(key)!.push(shape);

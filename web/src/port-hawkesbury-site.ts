@@ -7,6 +7,7 @@ import { strips } from './site-solids';
 import { seeded } from './site-kit';
 import { apartmentCourt, macleanPair, waterfrontHouses } from './hawkesbury-waterfront-data';
 import { plazaAisle } from './hawkesbury-entrances';
+export { harbourDeck } from './hawkesbury-moorings';
 export { townStreets } from './hawkesbury-streets';
 
 /**

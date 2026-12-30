@@ -302,7 +302,13 @@ export type BuildingRange = {first: number; end: number; base:number};
 // the underlying building. Coordinates are metres along the wall and
 // metres above its floor. A null colour uses the regular window glass.
 export type Facade = {
-  wall?:string; roof?:string; profile?:Building['roof']|'gambrel';
+  wall?:string; roof?:string; profile?:Building['roof']|'gambrel'|'hip';
+  /** Half lengths of the hipped roof above an open platform, before the drip edge. */
+  hipCover?:readonly [number,number];
+  /** Platform blocks and sheets stay intact when a car opens a hole in the wall. */
+  fixedPlatform?:boolean;
+  /** Depth of a surveyed base below its floor, in drawn metres. */
+  footDepth?:number;
   // Solid trim in the building frame. A roof face uses ridge, across and height.
   blocks?: [u0:number,u1:number,v0:number,v1:number,bottom:number,top:number,tint:string][];
   sheets?: [corners:[number,number,number][],tint:string][];
@@ -448,7 +454,7 @@ export class Buildings {
       const roof = as(fitted?.roof ? rgb(fitted.roof) : style ? rgb(style.roof) : roofPalette[Math.floor(bHash(0.5) * roofPalette.length)], ART_PART.roof);
       // Walls and foundation run below the ground line so a slope never shows a gap.
       // Large mapped blocks span wide slopes and coarse parent terrain meshes, so scale depth with exaggeration.
-      const foot = foundationDepth(b.shape === 'block' ? 7 * Math.max(1, exag) : 3);
+      const foot = foundationDepth(fitted?.footDepth ?? (b.shape === 'block' ? 7 * Math.max(1, exag) : 3));
       const shape = fitted?.profile ?? style?.roofShape ?? (b.buildingId !== undefined && b.roof !== 'flat' ? 'gable' : b.roof);
       const flat = shape === 'flat';
       const shed = shape === 'shed';
@@ -550,14 +556,15 @@ export class Buildings {
           panel(true, side, -W - over, W + over, e, r, wall);
         }
       } else if (shape === 'hip') {
-        const inset = Math.min(L * 0.55, W);
-        const drop = over * (r - e) / W;
-        const overEnd = over * inset / W;
-        const Le = L + overEnd, We = W + over, ye = e - drop;
-        roofFace(-L + inset, L - inset, -We, 0, ye, r);
-        roofFace(-L + inset, L - inset, 0, We, r, ye, 0.85);
+        const [length,width] = fitted?.hipCover ?? [L,W];
+        const inset = Math.min(length * 0.55, width);
+        const drop = over * (r - e) / width;
+        const overEnd = over * inset / width;
+        const Le = length + overEnd, We = width + over, ye = e - drop;
+        roofFace(-length + inset, length - inset, -We, 0, ye, r);
+        roofFace(-length + inset, length - inset, 0, We, r, ye, 0.85);
         for (const side of [-1, 1]) {
-          const tip = side * (L - inset);
+          const tip = side * (length - inset);
           triP(side * Le, -We, ye, side * Le, We, ye, tip, 0, r, roof);
           triP(side * Le, -We, ye, tip, 0, r, tip, -We, ye, roof);
           triP(side * Le, We, ye, tip, We, ye, tip, 0, r, roof, 0.85);
@@ -635,12 +642,15 @@ export class Buildings {
       }
       if (fitted) {
         const first=pos.length/3;
-        for(const [u0,u1,v0,v1,h0,h1,tint] of fitted.blocks ?? []) {
-          outwardBox(u0,u1,v0,v1,h0,h1,as(rgb(tint),ART_PART.trim));
-        }
-        for(const [[a,b,c,d],tint] of fitted.sheets ?? []) {
-          quadP(...a,...b,...c,...d,as(rgb(tint),ART_PART.trim));
-        }
+        const fittings=()=>{
+          for(const [u0,u1,v0,v1,h0,h1,tint] of fitted.blocks ?? []) {
+            outwardBox(u0,u1,v0,v1,h0,h1,as(rgb(tint),ART_PART.trim));
+          }
+          for(const [[a,b,c,d],tint] of fitted.sheets ?? []) {
+            quadP(...a,...b,...c,...d,as(rgb(tint),ART_PART.trim));
+          }
+        };
+        if(!fitted.fixedPlatform)fittings();
         for (const [end,sign,lo,hi,bot,top,tint,offset] of fitted.panels) {
           panel(end,sign,lo,hi,bot,top,tint===null ? glass : as(rgb(tint),ART_PART.trim),offset);
         }
@@ -651,8 +661,9 @@ export class Buildings {
           if (end) quadP(v,a[0],a[1],v,b[0],b[1],v,c[0],c[1],v,d[0],d[1],stroke);
           else quadP(a[0],v,a[1],b[0],v,b[1],c[0],v,c[1],d[0],v,d[1],stroke);
         }
-        nearPaint?.(first);
         spans?.set(b,{first:firstVertex,end:pos.length/3,base});
+        if(fitted.fixedPlatform)fittings();
+        nearPaint?.(first);
         this.clear.push(...clearBoxes(b,village,2.5));
         continue;
       }

@@ -1,3 +1,5 @@
+import { harbourKiosks, kioskFronts } from './hawkesbury-kiosks';
+import { waterBuildings, waterFronts, type WaterObstacle } from './hawkesbury-station';
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
 import { splitFronts } from './hawkesbury-splits';
 import { ryansFronts } from './hawkesbury-clapboard';
@@ -50,10 +52,19 @@ export class TradeBuildings {
     return [...decks,...this.detached];
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
+  private huts:ReturnType<typeof harbourKiosks>=new Map();
+  private waterfront:ReturnType<typeof waterBuildings>['styles']=new Map();
+  private platforms:WaterObstacle[]=[];
+  waterObstacles(village:readonly [number,number],gone:ReadonlySet<number>):Solid[]{
+    return this.platforms.filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth})=>
+      ({x:east-village[0],z:village[1]-north,heading,half,halfWidth}));
+  }
   private lofts:ReturnType<typeof splitFronts>=[];
   private ryans:ReturnType<typeof ryansFronts>=[];
   get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.lofts]; }
-  get detached() { return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b); }
+  get detached() {
+    return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b).concat([...this.huts.keys()]);
+  }
   get rail() { return this.yard?.railing; }
   keepRoof(b:Building){return b.id!==this.yard?.old.id;}
   complete(list:Building[],roads:readonly Road[],survey:readonly Building[]) {
@@ -61,6 +72,9 @@ export class TradeBuildings {
     this.yard=undefined;
     this.additions=[];
     this.homes.clear();
+    this.waterfront.clear();
+    this.platforms=[];
+    this.huts.clear();
     this.lofts=[];
     this.ryans=[];
     if(!roads.length || !survey.length)return list;
@@ -91,7 +105,12 @@ export class TradeBuildings {
     this.additions=hillsideParts(result,roads,survey,id+(this.yard?.parts.size??0)+1);
     const withDecks=result.concat(this.additions);
     this.homes=unlistedHomes(withDecks,roads,survey);
-    return withDecks.concat(this.detached);
+    const fitted=waterBuildings(withDecks.concat(this.detached),survey,roads);
+    this.waterfront=fitted.styles;
+    const landmarks=new Set(fitted.styles.values());
+    if(landmarks.has('station') && landmarks.has('gallery'))
+      this.huts=harbourKiosks(fitted.buildings,roads,survey);
+    return fitted.buildings.concat([...this.huts.keys()]);
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
@@ -101,6 +120,9 @@ export class TradeBuildings {
     this.ryans=ryansFronts(list,fronts,low,exag);
     bayFronts(list,this.homes,fronts,low,exag);
     this.lofts=splitFronts(list,fronts,low,exag);
+    this.platforms=[];
+    this.lofts.push(...waterFronts(list,this.waterfront,fronts,low,exag,this.platforms),
+      ...kioskFronts(list,this.huts,fronts,low,exag));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {

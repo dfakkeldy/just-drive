@@ -38,6 +38,7 @@ export type WarningSymbol =
   | 'reverse-curve'
   | 'hill'
   | 'bump'
+  | 'narrow-road'
   | 'narrow-bridge'
   | 'one-lane-bridge'
   | 'stop-ahead'
@@ -533,6 +534,17 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
       ctx.fill();
       break;
     }
+    case 'narrow-road':
+      ctx.lineWidth = r * .125;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + side * r * .28, cy + r * .4);
+        ctx.lineTo(cx + side * r * .28, cy + r * .16);
+        ctx.lineTo(cx + side * r * .16, cy - r * .14);
+        ctx.lineTo(cx + side * r * .16, cy - r * .41);
+        ctx.stroke();
+      }
+      break;
     case 'narrow-bridge':
     case 'one-lane-bridge': {
       ctx.lineWidth = r * 0.11;
