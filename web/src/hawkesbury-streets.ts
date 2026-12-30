@@ -11,7 +11,7 @@ import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
 import { lookouts } from './hawkesbury-boardwalk';
 import { kioskFixtures } from './hawkesbury-kiosks';
-import { fitsStraitview, straitview } from './hawkesbury-straitview';
+import { fitsStraitview, hillGardens, straitview } from './hawkesbury-straitview';
 import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
 import { apronPanels } from './hawkesbury-concrete';
 import { gardenTrees } from './hawkesbury-gardens';
@@ -805,6 +805,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       band(18.02,18.58,-8.03,-4.16,'white',0,(s,x)=>point(s-.3*(x+4.16),x));
     }
     if(street===straitview) {
+      hillGardens(garden,village);
       // The short apron on Prince continues up the hill beside the
       // sidewalk, stopping at the hedge behind the white gable.
       driveway({surface:1,ring:[point(2.22,8.19),point(1.55,10.94),
