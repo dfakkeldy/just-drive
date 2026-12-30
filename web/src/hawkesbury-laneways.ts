@@ -124,7 +124,7 @@ function junction(roads:readonly Road[],name:string,size:number,kind:number,trac
 }
 
 export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPaint[],
-  paint:PaintShape[],signs:ObservedRoadSign[],lamps:Lamp[],grounds?:()=>void,workshop?:(point:ShopLane)=>void){
+  paint:PaintShape[],signs:ObservedRoadSign[],lamps:Lamp[],grounds?:(drive:number)=>void,workshop?:(point:ShopLane)=>void){
   const fitted=new Map<number,{pts:Point[];half:number}>();
   function fit(lane:Lane) {
     const {trace,half}=lane;
@@ -165,7 +165,7 @@ export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPain
       junction(roads,'MacSween Street',256,2,[[628185.84,5053061.13],[628189.08,5053063.48],[628192.32,5053065.84]])){
     const front=fit(court);
     if(front){
-      grounds?.();
+      grounds?.(front.id);
       fit(rear);
       front.stripe(196.46,196.93,-3.52,3.92);
       for(const m of [128.7,154.03]){

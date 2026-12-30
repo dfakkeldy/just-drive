@@ -1,3 +1,4 @@
+import { schoolYard } from './hawkesbury-schoolyard';
 import { shopGrounds, type ShopLane } from './hawkesbury-thicket';
 import { paintPath } from './hawkesbury-paint-path';
 import { provincialWalks } from './hawkesbury-forecourt';
@@ -276,8 +277,11 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     joins.set(b,{id:a, start:!townBack, side:townBack ? -1 : 1, heading:bearing+(townBack ? Math.PI : 0)});
   }
   let shopLane:ShopLane|undefined;
-  const laneways=fitLaneways(roads,field,lots,surfaces,signs,lamps,()=>
-    provincialWalks(roads,buildings,village,origin,low,(e,n)=>{lawnAt(e,n,true);clearTree(e,n);},surfaces,lamps,garden),point=>{shopLane=point;});
+  let schoolDrive:number|undefined;
+  const laneways=fitLaneways(roads,field,lots,surfaces,signs,lamps,drive=>{
+    schoolDrive=drive;
+    provincialWalks(roads,buildings,village,origin,low,(e,n)=>{lawnAt(e,n,true);clearTree(e,n);},surfaces,lamps,garden);
+  },point=>{shopLane=point;});
   const entrances=town && wilsonEntrances(roads,village,field,signs,surfaces,walls,buildings,driveway,sidePoles,clearTree,hedges,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
@@ -1236,6 +1240,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   };
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
+  if(schoolDrive!==undefined)schoolYard(roads,buildings,schoolDrive,village,origin,low,surfaces,lots,bays,walls,lamps,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   if(shopLane)shopGrounds(shopLane,roads,buildings,village,origin,lots,surfaces,bays,garden,
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));

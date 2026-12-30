@@ -1,3 +1,5 @@
+import { schoolYard } from '../web/src/hawkesbury-schoolyard.ts';
+import { parkedSolid } from '../web/src/parked.ts';
 import { schoolRear } from '../web/src/hawkesbury-crosshall.ts';
 import { shopGrounds } from '../web/src/hawkesbury-thicket.ts';
 import { FORWARD_TURN_COS } from '../web/src/tour-rules.ts';
@@ -789,6 +791,72 @@ async function checkIslandDoors(land,load,village,roads,walls,styles,place) {
   }
 }
 
+function checkServiceYard(roads,buildings,village,origin,low){
+  function make(lines,list){
+    const walls=[],lots=[],bays=[],paint=[],mown=[];
+    fitLaneways(lines,new StreetField(village),[],[],[],[],id=>
+      schoolYard(lines,list,id,village,origin,low,paint,lots,bays,walls,[],(e,n)=>mown.push([e,n])));
+    return {walls,lots,bays,paint,mown};
+  }
+  const plan=make(roads,buildings);
+  assert.equal(plan.lots.length,6);
+  assert.equal(plan.bays.length,1);
+  assert.equal(plan.bays[0].length,5);
+  assert.equal(plan.walls.length,10);
+  const part=name=>plan.paint.filter(p=>p.street===name);
+  const area=pts=>pts.reduce((s,[x,y],i)=>{
+    const [e,n]=pts[(i+1)%pts.length];
+    return s+((x-village[0])*(n-village[1])-(e-village[0])*(y-village[1]))/2;
+  },0);
+  for(const [label,expect] of [['School walk',122.5176],['School curbs',19.6987],['School bays',11.1592]]){
+    const ground=part(label);
+    assert.ok(ground.every(p=>area(p.points)>0));
+    assert.ok(Math.abs(ground.reduce((a,p)=>a+area(p.points),0)-expect)<.001,label);
+  }
+  assert.equal(part('School panels').length>0,!low);
+  const kit=townStreets(roads,village,low,origin,buildings);
+  assert.deepEqual(kit.surfaces.filter(p=>p.street==='School walk'),part('School walk'));
+  assert.ok(kit.bays.some(row=>row.length===5 && row[0].x===plan.bays[0][0].x));
+  assert.ok(plan.mown.every(p=>kit.lawnAt(...p)));
+  const grid=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
+    side:128,tiles:[]},'',village,()=>0,plan.lots);
+  function hard([e,n]){
+    const i=Math.floor((e-origin[0])/2),j=Math.floor((origin[1]-n)/2);
+    return grid.local.get(Math.floor(i/128)+'_'+Math.floor(j/128)+'.r8')?.[j%128*128+i%128]===1;
+  }
+  for(const {points} of part('School bays'))for(const [i,[x,y]]of points.entries()){
+    const [a,b]=points[(i+1)%points.length];
+    for(let t=0;t<=32;t++)assert.ok(hard([x+(a-x)*t/32,y+(b-y)*t/32]),'park on the apron');
+  }
+  const occupied=plan.bays[0].map(parkedSolid);
+  for(const [index,box] of occupied.entries()){
+    const frame={e:box.x+village[0],n:village[1]-box.z,az:box.heading*180/Math.PI};
+    for(const u of [-1,1])for(const v of [-1,1])assert.ok(hard(yardPoint(frame,box.half*u,box.halfWidth*v)));
+    for(const other of plan.walls.concat(occupied.slice(0,index))){
+      const c=Math.cos(box.heading),s=Math.sin(box.heading);
+      const x=other.x-box.x,z=other.z-box.z;
+      const a=Math.abs(Math.cos(other.heading-box.heading)),b=Math.abs(Math.sin(other.heading-box.heading));
+      assert.ok(Math.abs(s*x-c*z)>box.half+a*other.half+b*other.halfWidth+.2 ||
+        Math.abs(c*x+s*z)>box.halfWidth+a*other.halfWidth+b*other.half+.2,'clear the posts and adjacent cars');
+    }
+  }
+  const road=roads.find(r=>r.id===386);
+  for(const item of occupied.concat(plan.walls)){
+    const hit=kit.streetFinish.surface(item.x,item.z);
+    assert.ok(!hit || hit.dist>hit.half+Math.hypot(item.half,item.halfWidth),'keep out of traffic');
+  }
+  grid.texture.dispose();
+  if(low)return;
+  assert.deepEqual(make(roads.map(r=>r===road?{...r,pts:[...r.pts].reverse()}:r),buildings),plan);
+  const closed={...road,id:1e6,pts:[[628267,5052945],[628271,5052942]]};
+  const stale=buildings.filter(b=>b.id!==65);
+  const box={...stale[0],x:628270,y:5052944,length:3,width:3,id:99999};
+  for(const before of [make(roads,stale),make(roads.filter(r=>r!==road),buildings),
+    make(roads,buildings.concat(box)),make([...roads,closed],buildings)]){
+    for(const rows of Object.values(before))assert.equal(rows.length,0,'do not leave drive details on a changed site');
+  }
+}
+
 function checkSchoolRear(site,faces,roads,village,survey,styles,fronts,low,scale){
   const trades=site.trades;
   const walls=trades.rearWalls(faces);
@@ -1035,6 +1103,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     if(scale===1)checkProvincialWalks(faces,roads,village,origin,low);
+    if(scale===1)checkServiceYard(roads,faces,village,origin,low);
     const fronts=site.trades.fronts(faces,low,scale);
     assert.equal(fronts.size,123,'shops, hillside, Waye, Ryans, Bourinot, waterfront, plaza, provincial and school fronts');
     checkSchoolRear(site,faces,roads,village,survey,styles,fronts,low,scale);

@@ -32,6 +32,13 @@ function group(list:readonly Building[]){
 // Keep the street facade on its original wall while the lower roof
 // steps down behind it. Only the two fitted blocks have these keys.
 const streetSide=new WeakMap<Building,Building>();
+const entries=new WeakMap<Building,{all:Building[];frame:{e:number;n:number;az:number}}>();
+export function schoolEntry(list:readonly Building[]){
+  const doors=list.filter(b=>entries.has(b));
+  if(doors.length!==1)return;
+  const q=entries.get(doors[0])!;
+  if(q.all.every(b=>list.includes(b)))return q;
+}
 export const schoolFace=(b:Building)=>streetSide.get(b);
 
 export function schoolRear(list:readonly Building[],survey:readonly Building[],roads:readonly Road[]){
@@ -72,6 +79,7 @@ export function schoolRear(list:readonly Building[],survey:readonly Building[],r
   const kept=clearBuildingsForRoads(all,[gym.x,gym.y],roads);
   if(kept.some((b,i)=>b!==all[i]))return;
   const buildings=list.map(b=>b===gym ? front : b===wing ? west : b).concat(pieces);
+  entries.set(pieces[3],{all,frame});
   streetSide.set(front,gym);
   streetSide.set(west,wing);
   return {pieces,all,buildings,replaced:[gym,wing],front,west};
