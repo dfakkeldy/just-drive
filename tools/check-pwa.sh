@@ -37,6 +37,6 @@ if [[ -z "${PWA_BROWSER_SCRIPTS:-}" ]];then
   run_check node -e "const i=require(process.argv[1]+'/opt-in-pass3-browser-baseline.json').info;if(!(i.registrations>0&&i.firstLand>=2000))throw Error('baseline did not reproduce registration/startup delay')" "$OUT"
   echo 'PASS 54c2e80 ordinary visitor browser check reproduces registration and startup delay'
 fi
-for check in ${PWA_BROWSER_SCRIPTS:-pwa-opt-in-browser.mjs pwa-browser-check.mjs pwa-desktop-check.mjs pwa-migration-browser.mjs pwa-area-browser.mjs};do
+for check in ${PWA_BROWSER_SCRIPTS:-pwa-opt-in-browser.mjs pwa-browser-check.mjs pwa-desktop-check.mjs pwa-migration-browser.mjs pwa-area-browser.mjs pwa-other-area-browser.mjs};do
   CDP_PORT="$CDP" run_check node "$ROOT/tools/$check" "$OUT"
 done

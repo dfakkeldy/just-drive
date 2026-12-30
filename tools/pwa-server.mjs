@@ -1,6 +1,6 @@
 // Local built-site server. The mutable root file lets the checks switch complete builds without another port.
 import { createServer } from 'node:http';
-import { readFileSync, statSync, createReadStream, watch, appendFileSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, createReadStream, watch, appendFileSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import {parseHeaders,headersFor} from './pwa-headers.mjs';
 const headerRules=new Map();
@@ -20,7 +20,10 @@ createServer(async(req,res)=>{
   if(res.destroyed)return;
   try {
     const root=readFileSync(rootFile,'utf8').trim(), url=new URL(req.url,'http://localhost');
-    const name=decodeURIComponent(url.pathname)==='/' ? '/index.html' : decodeURIComponent(url.pathname);
+    let name=decodeURIComponent(url.pathname)==='/' ? '/index.html' : decodeURIComponent(url.pathname);
+    // The live Just Drive host answers /judique with the built page just/judique/index.html.
+    const place=/^\/([\w-]+)$/.exec(name)?.[1];
+    if(/^justdrive\./.test(req.headers.host??'') && place && existsSync(resolve(root,'just',place,'index.html'))) name=`/just/${place}/index.html`;
     if(name==='/_headers') throw Error('configuration');
     const file=resolve(root,'.'+name);
     if (!file.startsWith(resolve(root)+'/')) throw Error('path');
