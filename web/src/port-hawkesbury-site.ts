@@ -1,3 +1,4 @@
+import { plazaParking } from './hawkesbury-lotrows';
 import type { Stockyard } from './hawkesbury-stockyard';
 import { fitBuildingCentre } from './hawkesbury-building-centre';
 import type { Building } from './buildings';
@@ -120,7 +121,9 @@ const RINGS: Record<string, P2[][]> = {
   P4: [[[630032.0, 5053035.0], [630082.7, 5053014.6], [630082.9, 5053012.5], [630098.0, 5053006.7], [630098.0, 5053006.0], [630132.6, 5052993.4], [630133.0, 5052992.0], [630127.0, 5052987.0], [630101.0, 5052958.0], [630074.0, 5052925.0], [630061.0, 5052920.0], [630051.0, 5052928.0], [630034.0, 5052911.0], [630028.0, 5052898.0], [630015.0, 5052890.0], [630010.0, 5052893.0], [629937.0, 5052919.0], [629948.0, 5052939.0], [629961.0, 5052961.0], [629972.0, 5052994.0], [629978.0, 5053004.0], [629986.0, 5053013.0]],
     [[629959.9, 5052951.5], [629969.9, 5052983.5], [629989.6, 5052976.7], [630028.4, 5052963.5], [630024.3, 5052948.4], [630017.3, 5052931.4]]],
   P5: [[[628516.0, 5052638.0], [628480.0, 5052650.0], [628468.0, 5052647.0], [628450.0, 5052603.0], [628407.0, 5052623.0], [628398.0, 5052608.0], [628387.0, 5052612.0], [628372.0, 5052647.0], [628351.0, 5052633.0], [628338.0, 5052628.0], [628333.0, 5052636.0], [628325.0, 5052639.0], [628309.0, 5052673.0], [628326.0, 5052679.0], [628329.0, 5052676.0], [628332.0, 5052676.0], [628334.0, 5052672.0], [628341.0, 5052674.0], [628352.0, 5052678.0], [628351.0, 5052681.0], [628364.0, 5052687.0], [628371.0, 5052721.0], [628364.0, 5052745.0], [628358.0, 5052749.0], [628347.0, 5052767.0], [628342.0, 5052770.0], [628341.0, 5052775.0], [628350.0, 5052782.0], [628363.0, 5052784.0], [628370.0, 5052779.0], [628387.0, 5052789.0], [628418.0, 5052770.0], [628418.0, 5052768.0], [628450.0, 5052754.0], [628454.0, 5052756.0], [628483.0, 5052744.0], [628487.0, 5052740.0], [628492.0, 5052740.0], [628538.0, 5052719.0], [628554.0, 5052684.0], [628548.0, 5052681.0]],
-    [[628463.2, 5052715.0], [628348.4, 5052767.1], [628379.3, 5052835.7], [628494.0, 5052783.2], [628463.2, 5052715.0]]],
+    // The old cut-out spanned the first two parking rows.
+    [[628386.04, 5052750.62], [628348.4, 5052767.1], [628379.3, 5052835.7], [628494, 5052783.2],
+     [628474.71, 5052739.69], [628397.64, 5052775.56], [628386.04, 5052750.62]]],
   P6: [[[628271.0, 5052673.0], [628277.0, 5052685.0], [628289.0, 5052680.0], [628282.0, 5052668.0], [628337.0, 5052642.0], [628334.0, 5052635.0], [628338.0, 5052633.0], [628325.0, 5052604.0], [628321.0, 5052604.0], [628294.0, 5052542.0], [628268.0, 5052553.0], [628290.0, 5052605.0], [628287.0, 5052610.0], [628288.0, 5052612.0], [628210.0, 5052649.0], [628204.0, 5052646.0], [628200.0, 5052648.0], [628200.0, 5052652.0], [628214.0, 5052680.0], [628225.0, 5052679.0], [628257.0, 5052665.0]]],
 };
 
@@ -136,8 +139,9 @@ export const PH_LOTS = {
   P4: { rings: RINGS.P4, az: 21, anchor: [629987.2, 5052938.6], start: -24, paint: WHITE, pole: { h: 9, heads: 2 }, spacing: 28, fireLane: false,
     occupancy: { near: [0, 0], peak: 0.92, reach: 400, display: true }, seed: 4 },
   // The Reeves St plaza lot: yellow, along 24-204 degrees, 12 m poles with two flat heads.
-  P5: { rings: RINGS.P5, az: 204, anchor: [628405.5, 5052741], start: 8.5, paint: YELLOW, pole: { h: 12, heads: 2 }, spacing: 30, fireLane: true,
-    accessible: [9, 4], arched: [[40, -10]], occupancy: { near: [10, 0], peak: 0.6, reach: 60 }, seed: 5 },
+  P5: { rings: RINGS.P5, az: 204.96, anchor: [628463.11, 5052762.17], start: 26.46, paint: YELLOW, pole: { h: 12, heads: 2 }, spacing: 30, fireLane: true,
+    accessible: [26.46, 40.4], arched: [[63.26, 21.5], [81.5, 10.7], [99.58, 21.5]],
+    occupancy: { near: [49, 32], peak: 0.59, reach: 47 }, seed: 5 },
   // The hardware store lot: perpendicular stalls along 25-205 degrees, 12 m poles with one curved arm, teardrops.
   P6: { rings: RINGS.P6, az: 25, anchor: [628249.08, 5052630.27], start: 8.5, paint: YELLOW, pole: { h: 12, heads: 1, curved: true }, spacing: 30, fireLane: true,
     accessible: [9, -11.6], corrals: [[30, -2]], teardrops: [[44, 7.6, 8], [22, -50, 7]], occupancy: { near: [10, -11.6], peak: 0.6, reach: 55 }, seed: 6 },
@@ -288,9 +292,10 @@ export function parkedPose(lot: LotSpec, c: Cell): { w: number; u: number; az: n
 /** Solids of a lot's own furniture: every light pole and every corral or shelter (islands and curbs are mountable). */
 export function lotSolids(lot: LotSpec, layout: LotLayout, world: (e: number, n: number) => { x: number; z: number }): Solid[] {
   const out: Solid[] = [], h = lot.az * Math.PI / 180;
-  for (const [w, u] of layout.poles) out.push({ ...world(...lotToMap(lot, w, u)), half: 0.35, halfWidth: 0.35, heading: h });
+  const radius=lot===PH_LOTS.P5 ? .54 : .35;
+  for (const [w, u] of layout.poles) out.push({ ...world(...lotToMap(lot, w, u)), half: radius, halfWidth: radius, heading: h });
   for (const c of layout.cells) if (c.kind === 'corral' || c.kind === 'shelter' || c.kind === 'arched')
-    out.push({ ...world(...lotToMap(lot, (c.w0 + c.w1) / 2, (c.u0 + c.u1) / 2)), half: STALL_D / 2 - 0.35, halfWidth: c.kind === 'arched' ? 1.3 : 0.85, heading: h });
+    out.push({ ...world(...lotToMap(lot, (c.w0 + c.w1) / 2, (c.u0 + c.u1) / 2)), half: (c.w1-c.w0) / 2 - 0.35, halfWidth: c.kind === 'arched' ? 1.3 : 0.85, heading: h });
   return out.flatMap(strips);
 }
 export interface LotLayout {
@@ -326,6 +331,41 @@ export function lotBox(lot: LotSpec): [number, number, number, number] {
 /** Body colours of a lot: mostly white, silver, grey and black, some blue and red (as parked.ts). */
 const COLOURS = [0xd9d9d4, 0xd9d9d4, 0xb4b7b9, 0xb4b7b9, 0x6f7376, 0x6f7376, 0x46484c, 0x46484c, 0x24364f, 0x7a1f1c, 0x4f5b4a, 0x8a8271, 0x2f3a45];
 
+function perimeter(ring:P2[],clear:Clearance){
+  // Curbs along the outer edge, where grass lies outside: every 2 m, not across a road or against a building.
+  const curbs: [P2, P2][] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 0.5) continue;
+    const dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len, n = Math.max(1, Math.round(len / 2));
+    for (let k = 0; k < n; k++) {
+      const p0: P2 = [a[0] + dx * len * k / n, a[1] + dy * len * k / n], p1: P2 = [a[0] + dx * len * (k + 1) / n, a[1] + dy * len * (k + 1) / n];
+      const m: P2 = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2], side = inRing([m[0] - dy * 0.6, m[1] + dx * 0.6], ring) ? 1 : -1;
+      const outside: P2 = [m[0] + dy * 2 * side, m[1] - dx * 2 * side];
+      const inside: P2 = [m[0] - dy * 1.2 * side, m[1] + dx * 1.2 * side];
+      if (clear.roadGap(m) < 2.5 || clear.roadGap(outside) < 1 || clear.built(outside, 0.5) || clear.built(m, 0.5) || !clear.paved(inside) || clear.paved(outside)) continue;
+      curbs.push([p0, p1]);
+    }
+  }
+  return curbs;
+}
+
+function fillStalls(lot:LotSpec,cells:Cell[],blocked?:ReadonlySet<Cell>){
+  // Parked vehicles: nose into the stall, toward the row's back line.
+  const rnd = seeded(lot.seed * 9973 + 17), o = lot.occupancy;
+  for (const c of cells) {
+    if (blocked?.has(c)) continue;
+    if (c.kind !== 'stall' && c.kind !== 'accessible') continue;
+    const d = Math.hypot((c.w0 + c.w1) / 2 - o.near[0], (c.u0 + c.u1) / 2 - o.near[1]);
+    const p = o.display ? o.peak : o.peak * Math.exp(-d / o.reach) + 0.04;
+    const r = rnd(), t = rnd(), col = rnd();
+    if (r >= (c.kind === 'accessible' ? p * 0.5 : p)) continue;
+    c.parked = { type: (t < (o.display ? 0.4 : 0.3) ? 2 : t < 0.65 ? 1 : 0) as 0 | 1 | 2, colour: COLOURS[Math.floor(col * COLOURS.length)],
+      // A dealer's display rows all face the street (the anchor side); elsewhere vehicles nose into the row.
+      nose: o.display ? -1 : c.band % 2 === 0 ? 1 : -1 };
+  }
+}
+
 /**
  * Lay out one lot: double rows of stalls inside the lot polygon, off every road, building and model; islands at row
  * ends and every twelfth stall; light poles on the islands; accessible stalls, corrals and parked vehicles; curbs
@@ -353,6 +393,11 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
     const inset = 0.3, pts = [[w0 + inset, u0 + inset], [w1 - inset, u0 + inset], [w1 - inset, u1 - inset], [w0 + inset, u1 - inset], [(w0 + w1) / 2, (u0 + u1) / 2]];
     return pts.every(([w, u]) => { const p = at(w, u); return inLot(p, lot.rings) && clear.paved(p) && clear.free(p, 1.2, 0.8); });
   };
+  if(lot===PH_LOTS.P5){
+    const {cells,poles,lines,hatch,blocked}=plazaParking(ok,lot.arched??[],STALL_W,STALL_D);
+    fillStalls(lot,cells,blocked);
+    return {cells,poles,lines,hatch,curbs:perimeter(ring,clear),teardrops:[]};
+  }
   // Bands: two stall bands then an aisle, repeating from `start` both ways.
   const bands: [number, number][] = [];
   const k0 = Math.floor((wMin - lot.start) / PERIOD) - 1, k1 = Math.ceil((wMax - lot.start) / PERIOD) + 1;
@@ -419,18 +464,7 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
   for (const p of lot.corrals ?? []) nearest(p, 'corral');
   for (const p of lot.shelters ?? []) nearest(p, 'shelter');
   for (const p of lot.arched ?? []) nearest(p, 'arched');
-  // Parked vehicles: nose into the stall, toward the row's back line.
-  const rnd = seeded(lot.seed * 9973 + 17), o = lot.occupancy;
-  for (const c of cells) {
-    if (c.kind !== 'stall' && c.kind !== 'accessible') continue;
-    const d = Math.hypot((c.w0 + c.w1) / 2 - o.near[0], (c.u0 + c.u1) / 2 - o.near[1]);
-    const p = o.display ? o.peak : o.peak * Math.exp(-d / o.reach) + 0.04;
-    const r = rnd(), t = rnd(), col = rnd();
-    if (r >= (c.kind === 'accessible' ? p * 0.5 : p)) continue;
-    c.parked = { type: (t < (o.display ? 0.4 : 0.3) ? 2 : t < 0.65 ? 1 : 0) as 0 | 1 | 2, colour: COLOURS[Math.floor(col * COLOURS.length)],
-      // A dealer's display rows all face the street (the anchor side); elsewhere vehicles nose into the row.
-      nose: o.display ? -1 : c.band % 2 === 0 ? 1 : -1 };
-  }
+  fillStalls(lot,cells);
   // Lines: the two long sides of every painted cell (shared sides once).
   const lines: [number, number, number, number][] = [];
   const painted = (c: Cell | undefined) => !!c && c.kind !== 'island';
@@ -456,21 +490,7 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
       hatch.push([f0, u0, f0, u1], [f1, u0, f1, u1], ...diagonals(f0, f1, u0, u1, step));
     }
   }
-  // Curbs along the outer edge, where grass lies outside: every 2 m, not across a road or against a building.
-  const curbs: [P2, P2][] = [];
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], b = ring[(i + 1) % ring.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len < 0.5) continue;
-    const dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len, n = Math.max(1, Math.round(len / 2));
-    for (let k = 0; k < n; k++) {
-      const p0: P2 = [a[0] + dx * len * k / n, a[1] + dy * len * k / n], p1: P2 = [a[0] + dx * len * (k + 1) / n, a[1] + dy * len * (k + 1) / n];
-      const m: P2 = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2], side = inRing([m[0] - dy * 0.6, m[1] + dx * 0.6], ring) ? 1 : -1;
-      const outside: P2 = [m[0] + dy * 2 * side, m[1] - dx * 2 * side];
-      const inside: P2 = [m[0] - dy * 1.2 * side, m[1] + dx * 1.2 * side];
-      if (clear.roadGap(m) < 2.5 || clear.roadGap(outside) < 1 || clear.built(outside, 0.5) || clear.built(m, 0.5) || !clear.paved(inside) || clear.paved(outside)) continue;
-      curbs.push([p0, p1]);
-    }
-  }
+  const curbs=perimeter(ring,clear);
   return { cells, lines, hatch, poles, curbs, teardrops };
 }
 

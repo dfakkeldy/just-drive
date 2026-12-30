@@ -1,3 +1,4 @@
+import { plazaMarkings } from '../web/src/hawkesbury-lotrows.ts';
 import { centreBlocks, fitBuildingCentre } from '../web/src/hawkesbury-building-centre.ts';
 import { townStreets as makeStreets } from '../web/src/hawkesbury-streets.ts';
 import { buildingCentreFront, yardFixtures } from '../web/src/hawkesbury-storefront.ts';
@@ -225,10 +226,63 @@ for(const [ref,lot] of Object.entries(PH_LOTS)){
  for(let i=0;i<L.poles.length;i++)for(let j=i+1;j<L.poles.length;j++)assert.ok(Math.hypot(L.poles[i][0]-L.poles[j][0],L.poles[i][1]-L.poles[j][1])>=lot.spacing,`${ref}: poles closer than ${lot.spacing} m`);
  for(const [a,b] of L.curbs)assert.ok(roadGap((a[0]+b[0])/2,(a[1]+b[1])/2)>=2.5,`${ref}: a curb across a road`);
  const count=k=>L.cells.filter(c=>c.kind===k).length;
+ if(ref==='P5'){
+   // All four sides of the centre block are through aisles. Also
+   // check the four cross aisles between rows and the through lanes at the ends.
+   const aisles=[[18,24,-57,51],[105.5,111.8,-47,50],[21,110,43.3,51.3],
+     [22,109,-54.7,-44.4],[32.49,38.93,-41,41],[50.75,57.35,-41,41],
+     [69.3,75.61,-41,41],[87.29,93.79,-41,41],[56,75.7,-88,-56]];
+   for(const [a,b,c,d] of aisles){
+     const bounds=box(...M((a+b)/2,(c+d)/2),(b-a)/2,(d-c)/2,lot.az*Math.PI/180);
+     for(const s of ls)assert.ok(!overlap(bounds,box(s.x,-s.z,s.half,s.halfWidth,s.heading)));
+     for(const car of cars)assert.ok(!overlap(car,bounds),'keep the plaza aisles open');
+   }
+   assert.equal(count('island'),0);
+   assert.equal(L.poles.length,8);
+   for(const low of [false,true]){
+     const disabled=()=>assert.fail('no plaza paint over missing pavement');
+     plazaMarkings(baked,()=>false,low,disabled);
+     plazaMarkings(baked.filter(b=>b.id!==37),()=>true,low,disabled);
+     const checks=[];
+     plazaMarkings(baked,()=>true,low,(points,yellow)=>{
+       assert.equal(points.length,4);
+       assert.ok(points.every(p=>inLot(p,lot.rings) && roadGap(...p)>1 && !inBuilding(p,.25)));
+       checks.push(yellow);
+     });
+     assert.equal(checks.filter(Boolean).length,low?0:224);
+     assert.equal(checks.filter(x=>!x).length,52);
+     const gap=new Map(pavedKeys(lotBox(lot)).map(k=>[k,new Uint8Array(PAVED_SIDE**2).fill(1)]));
+     const tile=gap.get('144_197');
+     for(const cell of [12621,12366]){
+       tile[cell]=0;
+       const remains=[];
+       plazaMarkings(baked,pavedTest(gap),low,(_,yellow)=>{if(!yellow)remains.push(true);});
+       assert.ok(remains.length<52 && remains.length>=46,'omit the stripes above a missing interior cell');
+       tile[cell]=1;
+     }
+     const bare=layoutLot(lot,site.clearance(lot,roads,baked,()=>false));
+     for(const k of ['cells','lines','poles','hatch','curbs'])assert.equal(bare[k].length,0);
+   }
+   for(const [w,u] of L.poles){
+     const base=box(...M(w,u),.54,.54,lot.az*Math.PI/180);
+     for(const car of cars)assert.ok(!overlap(base,car),'square light bases clear of pickups');
+   }
+   for(const [w,u] of lot.arched){
+     const bay=L.cells.find(c=>c.kind==='arched' && Math.hypot((c.w0+c.w1)/2-w,(c.u0+c.u1)/2-u)<.01);
+     assert.ok(bay && Math.abs(bay.w1-bay.w0-11)<.01,'cart shelter across two rows');
+     const arch=box(...M(w,u),5.15,1.3,lot.az*Math.PI/180);
+     for(const car of cars)assert.ok(!overlap(arch,car));
+     const blocked=site.clearance(lot,roads,baked,paved);
+     blocked.addShape([M(w-.9,u-.9),M(w-.9,u+.9),M(w+.9,u+.9),M(w+.9,u-.9)]);
+     const after=layoutLot(lot,blocked);
+     assert.equal(after.cells.filter(c=>c.kind==='arched').length,2,'omit a blocked cart shelter');
+     assert.ok(!after.cells.some(c=>c.w0<=w && c.w1>=w && c.u0<=u && c.u1>=u));
+   }
+ }
  summary[ref]={stalls:count('stall'),islands:count('island'),accessible:count('accessible'),poles:L.poles.length,cars:L.cells.filter(c=>c.parked).length,curbs:L.curbs.length,hatch:L.hatch.length,teardrops:L.teardrops.length};
  assert.ok(count('stall')>=100,`${ref}: ${count('stall')} stalls`);
  assert.ok(L.poles.length>=4,`${ref}: ${L.poles.length} poles`);
- if(lot.accessible)assert.equal(count('accessible'),4,`${ref}: four accessible stalls`);
+ if(lot.accessible)assert.equal(count('accessible'),ref==='P5' ? 8 : 4,`${ref}: accessible stalls`);
  assert.equal(count('corral')+count('shelter')+count('arched'),(lot.corrals??[]).length+(lot.shelters??[]).length+(lot.arched??[]).length,`${ref}: every corral placed`);
  assert.equal(L.teardrops.length,(lot.teardrops??[]).length,`${ref}: every teardrop placed`);
 }

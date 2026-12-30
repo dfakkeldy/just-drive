@@ -25,15 +25,18 @@ const units:[end:number,band:string,sign:string,ink:string,door:number][]=[
   [right,red,'SCOTIABANK',trim,.53],
 ];
 
-export function plazaFront(list:readonly Building[],fronts:Map<Building,Facade>,low:boolean){
+export function plazaBlock(list:readonly Building[]){
   const root=list.filter(b=>b.shape==='block' && b.buildingId===b.id && b.kind==='large' &&
     b.roof==='flat' && Math.hypot(b.x-628463.11,b.y-5052762.17)<.025 &&
     Math.abs(b.length-200.27)<.025 && Math.abs(b.width-30.98)<.025 &&
     Math.abs(b.axisDeg-114.96)<.025 && Math.abs(b.eave-4.78)<.025 && Math.abs(b.ridge-5.98)<.025 &&
     Math.abs((b.floorGround??b.ground)-39.79)<.025);
-  if(root.length!==1)return [];
-  const [b]=root;
-  if(list.filter(p=>p.id===b.id).length!==1 || fronts.has(b))return [];
+  if(root.length===1 && list.filter(p=>p.id===root[0].id).length===1)return root[0];
+}
+
+export function plazaFront(list:readonly Building[],fronts:Map<Building,Facade>,low:boolean){
+  const b=plazaBlock(list);
+  if(!b || fronts.has(b))return [];
   const f:Facade={panels:[],strokes:[],blocks:[],sheets:[],wall:brick,roof:'#858588',
     arcade:{left,right,depth,height}};
   const z=b.width/2;

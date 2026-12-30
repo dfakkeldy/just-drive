@@ -1,3 +1,4 @@
+import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
 import { lookouts } from './hawkesbury-boardwalk';
 import { kioskFixtures } from './hawkesbury-kiosks';
@@ -182,6 +183,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     dist(r.pts[0], [628400.01, 5052358.34]) < 1 && dist(r.pts.at(-1)!, [628604.91, 5052792.14]) < 1)) {
     eastEntrance(lots, surfaces, lamps);
   }
+  plazaApproach(buildings,lots);
   const widths = new Map<number, number>();
   const signals = new Map<string, SignalLayout>();
   const paintJunction: StopBar[] = [], trunkJunction: StopBar[] = [];

@@ -12,6 +12,7 @@ import { buildingCentreFront, yardFixtures } from './hawkesbury-storefront';
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { plazaMarkings } from './hawkesbury-lotrows';
 import { frontBoxSolids, frontPoints, streetFronts, type FrontLand } from './port-hawkesbury-fronts';
 import { paintFronts } from './hawkesbury-industrial';
 import { granvilleFronts } from './hawkesbury-granville-fronts';
@@ -40,7 +41,7 @@ const C = {
   roof: 0xb9bcbc, unit: 0x9fa4a6, door: 0xeceeec, doorLine: 0xb8bcbc, notice: 0xf4f4f0, cart: 0xa9adb0, cartDark: 0x5a5f63,
   concrete: 0xb9b6ad, curb: 0xc4c1b8, grass: 0x5f7a3f, asphalt: 0x3a3c3e, apron: 0xa8a69e,
   yellow: 0xd8b52a, paintWhite: 0xe6e6e0, blue: 0x2a5db0,
-  pole: 0x8c9094, head: 0x3d3f41, pier: 0xa9a69e, rail: 0xa9adb0, shelterRoof: 0x6b7378, banner: 0x4a5056, arch: 0xdfe3e6,
+  pole: 0x8c9094, head: 0x3d3f41, pier: 0xa9a69e, rail: 0xa9adb0, shelterRoof: 0x6b7378, banner: 0x4a5056, arch: 0x288653,
   dealerWall: 0xe9eaea, fascia: 0x33363a, slab: 0x2b2d30, kiosk: 0xe8e4da, pump: 0xdfe1e1, screen: 0x222628, hydrant: 0xb0221c,
   garageWall: 0x6a6870, garageRoof: 0xaf403b, cream: 0xe6dcbc, woodPole: 0x6f5a44, lamp: 0x7c807c, trunk: 0x5a4636, leaf: 0x4f6e3a, shrub: 0x3f5f34,
 };
@@ -316,12 +317,13 @@ function pylonBox(k: Kit, sign: Sign): void {
 
 // ---- lot furniture -------------------------------------------------------------------------------------------------
 /** A tall slim steel lot pole: one arm with one shoebox head, or two back to back, or a cluster of three or four. */
-function lotPole(k: Kit, e: number, n: number, az: number, h: number, heads: number, curved: boolean): void {
+function lotPole(k: Kit, e: number, n: number, az: number, h: number, heads: number, curved: boolean, plaza=false): void {
   k.point(e, n, az);
   const g = k.ground(0, 0);
   // The concrete foot is embedded and the steel post sits on its top.
   // Neither underside is visible, including at desktop detail.
-  k.cylinder(0.32, 0.32, 0.9, 0, g - 0.3, 0, C.pier, 8, {}, true);
+  if(plaza)k.box(1.08,.9,1.08,0,g+.15,0,0xd4b256);
+  else k.cylinder(0.32, 0.32, 0.9, 0, g - 0.3, 0, C.pier, 8, {}, true);
   k.cylinder(0.13, 0.08, h - 0.6, 0, g + 0.6, 0, C.pole, 8, {}, true);
   for (let i = 0; i < heads; i++) {
     const a = heads === 1 ? 0 : (i / heads) * Math.PI * 2, y = g + h - 0.35;
@@ -363,7 +365,7 @@ function teardrop(k: Kit, lot: LotSpec, w: number, u: number, len: number): void
 function corral(k: Kit, lot: LotSpec, c: { w0: number; w1: number; u0: number; u1: number }, kind: 'corral' | 'shelter' | 'arched'): void {
   const [e, n] = lotToMap(lot, (c.w0 + c.w1) / 2, (c.u0 + c.u1) / 2);
   k.point(e, n, lot.az);
-  const L = STALL_D / 2 - 0.5, Wd = 0.75, g = k.ground(0, 0);
+  const L = (c.w1-c.w0) / 2 - 0.5, Wd = 0.75, g = k.ground(0, 0);
   for (const z of [-Wd, Wd]) { k.box(2 * L, 0.06, 0.06, 0, g + 0.95, z, C.rail); k.box(2 * L, 0.06, 0.06, 0, g + 0.45, z, C.rail); }
   k.box(0.06, 0.06, 2 * Wd, -L, g + 0.95, 0, C.rail);
   if (kind === 'arched') for (const [x, z] of [[-L, -1.2], [-L, 1.2], [L, -1.2], [L, 1.2]]) k.box(0.08, 1.3, 0.08, x, g + 0.65, z, C.rail);
@@ -408,7 +410,7 @@ function lot(k: Kit, d: Decals, spec: LotSpec, layout: LotLayout, site: PortHawk
     }
   }
   for (const [w, u, len] of layout.teardrops) teardrop(k, spec, w, u, len);
-  for (const [w, u] of layout.poles) { const [e, n] = M(w, u); lotPole(k, e, n, spec.az, spec.pole.h, spec.pole.heads, !!spec.pole.curved); }
+  for (const [w, u] of layout.poles) { const [e, n] = M(w, u); lotPole(k, e, n, spec.az, spec.pole.h, spec.pole.heads, !!spec.pole.curved,spec===PH_LOTS.P5); }
   for (const [a, b] of layout.curbs) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), az = Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI;
     k.point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, az);
@@ -580,6 +582,8 @@ export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: 
   for (const ref of PH_GROUPS[name].lots) {
     const spec = PH_LOTS[ref] as LotSpec, layout = laid[ref] ?? layoutLot(spec, site.clearance(spec, roads, buildings, paved));
     layouts[ref] = layout;
+    if(ref==='P5')plazaMarkings(buildings,paved,low,(points,yellow)=>
+      decals.quad(points,yellow ? C.yellow : C.paintWhite,.061));
     solids.push(...lotSolids(spec, layout, (e, n) => site.world(e, n)));
     kit.withSnow('none', () => lot(kit, decals, spec, layout, site, parked));
   }
