@@ -148,7 +148,8 @@ export class TradeBuildings {
     this.platforms=[];
     this.lofts.push(...waterFronts(list,this.waterfront,fronts,low,exag,this.platforms),
       ...kioskFronts(list,this.huts,fronts,low,exag),
-      ...plazaFront(list,fronts,low),
+      // The arcade uses the same full set of buildings as the shop contacts.
+      ...(this.shopWalls(list).length ? plazaFront(list,fronts,low) : []),
       ...marketFronts(list,this.stores,fronts,low),
       ...provincialFronts(list,this.shaft,fronts,low,exag));
     return fronts;

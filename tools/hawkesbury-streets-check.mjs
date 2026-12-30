@@ -974,6 +974,25 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
           const lifted=before.map(b=>b.id===id ? {...b,floorGround:50} : b);
           assert.equal(marketCorner(lifted,survey,roads),undefined,'keep missing or changed wings clear');
         }
+        // A change behind the shop can suppress the corner. The
+        // arcade posts must never outlive the contacts of the row.
+        const verifyArcade=(list,expected)=>{
+          const trial=new TradeBuildings();
+          const live=trial.complete(list,roads,survey);
+          const lit=trial.fronts(live,low,scale);
+          const present=live.find(b=>b.id===mall.id);
+          const fitted=!!lit.get(present)?.arcade;
+          assert.equal(fitted,expected);
+          assert.equal(fitted,trial.shopWalls(live).includes(present));
+          if(expected){
+            const trimmed=live.filter(b=>b.buildingId!==mall.id || Math.abs(b.axisDeg-69.96)>.03);
+            assert.equal(trial.shopWalls(trimmed).length,0);
+            assert.ok(!trial.fronts(trimmed,low,scale).get(present)?.arcade);
+            assert.ok(trial.fronts(live,low,scale).get(present)?.arcade);
+          }
+        };
+        verifyArcade(before,true);
+        verifyArcade(before.map(b=>b.id===3181?{...b,floorGround:50}:b),false);
         const street={halfWidth:1.5,pts:[[corner.x-15,corner.y],[corner.x+15,corner.y]]};
         assert.equal(marketCorner(before,survey,roads.concat([street])),undefined,'keep a later street clear');
       }
@@ -1024,9 +1043,9 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
         assert.ok(glass()>0);
         assert.deepEqual(buffer.position.array,original);
       }
-      // A glancing hit can pass the outer posts before it reaches
-      // the glass. Exercise the middle and both ends at 120 Hz.
-      for(const [u,turn] of [[-3.53,33],[row.arcade.left-.5,33],[row.arcade.right+.5,-33]]){
+      // Exercise the cutter alone at glancing angles. The last
+      // approach starts in the car park with all eight pieces present.
+      for(const [u,turn,full] of [[-3.53,33],[row.arcade.left-.5,33],[row.arcade.right+.5,-33],[-54,0,true]]){
         const ground=mall.ground*scale,dt=1/120;
         const terrain={withContactHeight:(_,f)=>f(),heightAt:()=>ground,
           surfaceAt:()=>({ground,level:8,roadDist:0,halfWidth:7,kind:2,paved:true})};
@@ -1043,8 +1062,16 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
         car.vx=28*Math.sin(heading);car.vz=-28*Math.cos(heading);car.speed=28;
         const scene=new THREE.Scene();
         const drive=car.crashDrive=new CrashDrive(car,scene,low,false,false,()=>ground);
-        const grid=new BuildingSolids([mall],village);
-        const crash=new CrashSites(body,[mall],village,spans,grid,()=>car,drive.hit,true);
+        const list=full ? pieces : [mall];
+        const ranges=full ? new Map() : spans;
+        const group=full ? new Buildings(list,village,scale,0,styles,undefined,{value:.3},ranges,
+          low?10:undefined,fronts) : body;
+        const saved=full ? group.mesh.geometry.attributes.position.array.slice() : original;
+        const grid=new BuildingSolids(list,village);
+        const probe={x:car.x,z:car.z,heading,vx:0,vz:0,speed:0,spec:GT_SPEC};
+        grid.resolveSolids(probe);
+        assert.equal(Math.hypot(probe.x-car.x,probe.z-car.z),0,'clear start');
+        const crash=new CrashSites(group,list,village,ranges,grid,()=>car,drive.hit,true);
         const coast={throttle:0,steer:0,handbrake:false};
         let crossed=false;
         for(let i=0;i<85;i++){
@@ -1053,7 +1080,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
           const step=new THREE.Vector3(car.x,ground+1.08,car.z).sub(last);
           if(crash.count && step.length()>.0001){
             const segment=new THREE.Raycaster(last,step.clone().normalize(),0,step.length());
-            assert.equal(segment.intersectObject(body.mesh,true).length,0,'continuous passage through the opening');
+            assert.equal(segment.intersectObject(group.mesh,true).length,0,'continuous passage through the opening');
           }
           const x=car.x+village[0]-mall.x,z=car.z-village[1]+mall.y;
           const at=x*Math.sin(az)-z*Math.cos(az),d=x*Math.cos(az)+z*Math.sin(az);
@@ -1062,12 +1089,13 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
           ray.ray.origin.set(car.x,ground+1.08,car.z);
           ray.ray.origin.addScaledVector(ray.ray.direction,d-mall.width/2-1);
           ray.far=4.1;
-          assert.equal(ray.intersectObject(body.mesh,true).length,0,'no intact glass in a diagonal opening');
+          assert.equal(ray.intersectObject(group.mesh,true).length,0,'no intact glass behind the posts');
           crossed=true;break;
         }
         assert.ok(crossed && crash.count===1,'GT reaches the shop interior');
         crash.reset();
-        assert.deepEqual(buffer.position.array,original);
+        assert.deepEqual(group.mesh.geometry.attributes.position.array,saved);
+        if(full){group.mesh.geometry.dispose();group.mesh.material.dispose();}
       }
       body.mesh.geometry.dispose();body.mesh.material.dispose();
       const extra=new TradeBuildings();
