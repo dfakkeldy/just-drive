@@ -295,8 +295,10 @@ function mabouURL(url) {return (JUST ? (areaPath(url)==='index.html' ? 'mabou' :
 // A game page in another area is a network page, never bound to a saved version. The shared files it asks for (the car
 // models, Mabou's manifest for "Start where I am") are the live ones, exactly as with no worker. A page that this worker
 // did bind, and a Mabou page with no identity, keep the strict rules in forPage().
+// A bare trip link (/?trip=quarry) loads West Bay, and its first address is the one the worker sees.
 async function onlineAreaPage(url,id) {
-  if(!gameNavigation(url) || mabouURL(url)) return false;
+  const trip=url.pathname==='/' && url.searchParams.has('trip') && !url.searchParams.has('area');
+  if(!gameNavigation(url) || (mabouURL(url) && !trip)) return false;
   try {return !await binding(id);} catch {return true;} // Blocked storage: the page came from the network.
 }
 async function connectionNavigation(request) {

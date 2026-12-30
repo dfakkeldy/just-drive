@@ -43,6 +43,9 @@ async function online(code){for(const [origin,address] of [['https://game.test',
  assert.equal((await h.get('/models/mail-car.glb','judique',{},'f'.repeat(64))).status,409,'a page that names an unknown build is refused');
  assert.equal((await h.get('/models/mail-car.glb','a')).status,409,'the saved Mabou page still refuses a file outside its version');
  assert.equal(await(await h.get('/terrain/tile.bin','a')).text(),'land A','the saved Mabou page keeps its own land');
+ // A bare trip link loads West Bay. One that was open before the download is an online page too.
+ h.live.set('trip',origin+'/?trip=quarry');for(const path of SHARED)assert.equal(await(await h.get(path,'trip',{},'')).text(),'live '+path,'a trip opened from its short link');
+ h.live.set('trip-mabou',origin+'/?trip=quarry&area=mabou');assert.equal((await h.get('/terrain/manifest.json','trip-mabou',{},'')).status,409,'an address that names Mabou is a Mabou page');
  // A page this worker bound to a saved version stays on it, also when its address later names another area.
  h.live.set('a',origin+'/'+address);assert.equal(await(await h.get('/terrain/tile.bin','a',{},'')).text(),'land A','a bound page never mixes versions');h.live.set('a',origin+'/'+mabou);
  h.network(false);
@@ -54,8 +57,9 @@ await online(source);console.log('PASS open pages in other areas read the live s
 if(process.argv.includes('--mutations'))for(const[name,from,to,run]of[
  ['other area guesses Mabou',"&& !mabouURL(url)) {event.respondWith(connectionNavigation(r));return;}",") {event.respondWith(navigation(event));return;}",test],
  ['a page in another area is refused the shared files (#430)',"if(from && await onlineAreaPage(from,event.clientId)) return fetch(request);",'',online],
- ['every page with no identity goes to the network',"if(!gameNavigation(url) || mabouURL(url)) return false;",'',online],
- ['a page that is not a game page goes to the network',"if(!gameNavigation(url) || mabouURL(url)) return false;","if(mabouURL(url)) return false;",online],
+ ['every page with no identity goes to the network',"if(!gameNavigation(url) || (mabouURL(url) && !trip)) return false;",'',online],
+ ['a page that is not a game page goes to the network',"if(!gameNavigation(url) || (mabouURL(url) && !trip)) return false;","if(mabouURL(url) && !trip) return false;",online],
+ ['a short trip link is taken for Mabou'," && !trip)) return false;",")) return false;",online],
  ['a bound page leaves its version',"try {return !await binding(id);} catch {return true;}","return true;",online],
  ['other-area resource interception',"if(url.pathname.startsWith('/areas/')) return;",'',dispatch]
 ]){assert.ok(source.includes(from),name+' applies');let caught=false;try{await run(source.replace(from,to));}catch{caught=true;}assert.ok(caught,'escaped '+name);console.log('caught mutation:',name);}

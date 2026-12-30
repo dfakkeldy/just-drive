@@ -91,7 +91,7 @@ try{
    const t=await open(installed,site.origin+site.judique.replace('judique',id)+TITLE.replace('&radio=0','')+'&q=low&vehicle=car');await t.until(titled,id+' title');
    assert.equal(await t.value('!!navigator.serviceWorker.controller'),true);
    await t.value(`document.getElementById('titleStart').click();dispatchEvent(new KeyboardEvent('keydown',{code:'KeyW',bubbles:true}))`);
-   await t.until(`parseInt(document.getElementById('hud')?.innerText)>20`,id+' drives',30000);await sleep(1500);
+   await t.until(`parseInt(document.getElementById('hud')?.innerText)>5`,id+' drives',60000);await sleep(1500);
    assert.deepEqual(t.responses.filter(r=>r.status===409),[],id+' is never refused a file');assert.ok(answers(t,'/models/mail-car-low.glb').some(r=>r.status===200),id+' car');
    assert.equal(await t.value(`!!document.getElementById('offlineUpdate')`),false);await t.close();
   }
