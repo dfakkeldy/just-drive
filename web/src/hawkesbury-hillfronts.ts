@@ -1,5 +1,5 @@
 import type { Road } from './roads';
-import { openSite } from './hawkesbury-court-roads';
+import { siteChecks } from './hawkesbury-court-roads';
 import type { Building, Facade } from './buildings';
 import { houseElevation } from './hawkesbury-gables';
 import { protectFront } from './hawkesbury-clapboard';
@@ -82,6 +82,7 @@ export function hillFronts(list:readonly Building[],fronts:Map<Building,Facade>,
   const steps:Step[]=[],cover:Cover=[];
   const unfenced=new Set<number>();
   if(!roads.length)return {steps,cover,unfenced};
+  const available=siteChecks(roads);
   const near=list.filter(b=>b.x>627440 && b.x<627530 && b.y>5053125 && b.y<5053231);
   for(const row of plans){
     const match=near.filter(b=>sameWall(b,row));
@@ -100,7 +101,7 @@ export function hillFronts(list:readonly Building[],fronts:Map<Building,Facade>,
     const others=list.filter(t=>t!==b);
     const clear=(x:number,w:number,d:number)=>{
       const [e,n]=frameToMap(frame,side*x,side*(depth+d/2));
-      return openSite(roads,others,e,n,angle,w/2,d/2);
+      return available(others,e,n,angle,w/2,d/2);
     };
     // A wide gable can reach over a new bay well past the landing.
     if(!clear((left+right)/2,right-left,end+.011))continue;

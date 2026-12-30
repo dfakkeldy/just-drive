@@ -1,6 +1,6 @@
 import type { Building, Facade } from './buildings';
 import { protectFront } from './hawkesbury-clapboard';
-import { openSite } from './hawkesbury-court-roads';
+import { siteChecks } from './hawkesbury-court-roads';
 import { houseElevation } from './hawkesbury-gables';
 import { matchedStreet } from './hawkesbury-match';
 import { fitsNova, nova } from './hawkesbury-nova';
@@ -243,6 +243,7 @@ export function courtPairs(list:readonly Building[],fronts:Map<Building,Facade>,
   const steps:Step[]=[],cover:Cover=[];
   const lane=matchedStreet(nova,roads)?.pieces[0];
   if(!lane || !fitsNova(roads,lane,list))return {steps,cover};
+  const available=siteChecks(roads);
   const near=list.filter(b=>b.x>627687 && b.x<627758 && b.y>5052750 && b.y<5052840);
   for(const plan of plans){
     const row=near.filter(b=>match(b,plan));
@@ -252,7 +253,7 @@ export function courtPairs(list:readonly Building[],fronts:Map<Building,Facade>,
     const pads=flights(b,plan);
     const others=list.filter(t=>t!==b);
     if(pads.some(p=>p.contacts.some(t=>
-      !openSite(roads,others,t.east,t.north,t.heading,t.half,t.halfWidth))))continue;
+      !available(others,t.east,t.north,t.heading,t.half,t.halfWidth))))continue;
     const k=houseElevation(b,plan.side,false,low,scale);
     if(plan.design==='garage'){
       k.f.profile='gable';
@@ -281,12 +282,12 @@ export function courtPairs(list:readonly Building[],fronts:Map<Building,Facade>,
     const clear=(edge:number,direction:number)=>{
       const reach=edge-b.width/2;
       const [e,n]=frameToMap(frame,0,direction*(edge-reach/2));
-      return openSite(roads,others,e,n,b.axisDeg*Math.PI/180,extent,reach/2);
+      return available(others,e,n,b.axisDeg*Math.PI/180,extent,reach/2);
     };
     const clearEnd=(end:number)=>{
       const reach=extent-b.length/2;
       const [e,n]=frameToMap(frame,end*(extent-reach/2),plan.side*(front-back)/2);
-      return openSite(roads,others,e,n,b.axisDeg*Math.PI/180,reach/2,(front+back)/2);
+      return available(others,e,n,b.axisDeg*Math.PI/180,reach/2,(front+back)/2);
     };
     if(!clear(front,plan.side) || !clear(back,-plan.side) || !clearEnd(-1) || !clearEnd(1))continue;
     // The little hoods and the stairs share the same footprint.

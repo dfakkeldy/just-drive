@@ -9,7 +9,7 @@ import type { Point } from './hawkesbury-survey';
 import type { PaintShape } from './road-paint-rules';
 import { frameToMap } from './site-kit';
 import { drape } from './hawkesbury-quayside';
-import { openSite } from './hawkesbury-court-roads';
+import { siteChecks } from './hawkesbury-court-roads';
 import { lettering } from './hawkesbury-letters';
 import { entranceFor,provincial } from './hawkesbury-provincial';
 import { clearStall } from './hawkesbury-trades';
@@ -29,9 +29,10 @@ export function officeParking(roads:readonly Road[],buildings:readonly Building[
   if(parts.length!==1 || entranceFor(parts[0])!==hall)return;
   const frame={e:hall.x,n:hall.y,az:hall.axisDeg},angle=hall.axisDeg*Math.PI/180;
   const at=(u:number,v:number):Point=>frameToMap(frame,u,v);
+  const available=siteChecks(roads);
   const rest=buildings.filter(b=>b!==hall && b!==parts[0]);
   // The two walks and their signs reach beyond the edge of the pavement.
-  if(!openSite(roads,rest,...at(-29.09,59.97),angle,39.04,32.11))return;
+  if(!available(rest,...at(-29.09,59.97),angle,39.04,32.11))return;
   const boundary:Point[]=[[-68.12,30.94],[3.34,31.07],[5.2,31.52],[7.62,32.43],[9.32,34.89],
     [9.94,37.49],[9.76,86.38],[6.57,86.57],[4.18,87.88],[3.62,92.01],[-68.06,92.01]];
   lots.push({surface:1,ring:boundary.map(([u,v])=>at(u,v))});
@@ -83,7 +84,7 @@ export function officeParking(roads:readonly Road[],buildings:readonly Building[
   ];
   for(const [u,v,height,road] of lights) {
     const [east,north]=at(u,v);
-    if(!openSite(roads,rest,east,north,angle,.42,.42))continue;
+    if(!available(rest,east,north,angle,.42,.42))continue;
     lamps.push({east,north,height,road,kind:u>-60 && u<0 ? 'twin' : 'straight'});
     mow(east,north);
   }
@@ -106,7 +107,7 @@ export function officeParking(roads:readonly Road[],buildings:readonly Building[
       const [e,n]=at(offset,depth);
       const reverse=(i+filled.length)%3===0;
       const heading=angle+((reverse ? -side : side)<0 ? Math.PI : 0);
-      if(!clearStall(buildings,e,n,heading) || !openSite(roads,[],e,n,heading,2.75,1.18))continue;
+      if(!clearStall(buildings,e,n,heading) || !available([],e,n,heading,2.75,1.18))continue;
       if(lights.some(([x,y])=>Math.abs(x-offset)<2.96 && Math.abs(y-depth)<1.46))continue;
       const seed=i*13+Math.abs(Math.round(u*10))+(side+1)*2;
       cars.push({x:e-village[0],z:village[1]-n,heading,colour:colours[seed%colours.length],type:seed%4===1 ? 1 : 0});

@@ -1,7 +1,7 @@
 import type { Point, Street } from './hawkesbury-survey';
 
-type MappedPole = { x: number; y: number; heading: number; road: number; n: number; light: boolean; transformer: boolean };
-type Post = [station: number, right: number, light?: boolean, transformer?: boolean, heading?: number];
+export type MappedPole = { wireHeading?: number; x: number; y: number; heading: number; road: number; n: number; light: boolean; transformer: boolean };
+type Post = [station: number, right: number, light?: boolean, transformer?: boolean, heading?: number, wireHeading?:number];
 type Support = Omit<MappedPole, 'road' | 'n'>;
 type Anchor = { source: Point; position: Point };
 export type Span = { from: Anchor; to: Anchor; supports: Support[] };
@@ -10,6 +10,9 @@ export type Span = { from: Anchor; to: Anchor; supports: Support[] };
 // Between them are the additional supports visible along the street.
 // Keep the posts on Bernard and Prince outside the cemetery boundaries.
 const measured: Record<string, [start: number, end: number, ...posts: Post[]][]> = {
+  'Crandall Drive': [
+    [29.86,82,[52.57,8.15,true,true,undefined,260]],
+  ],
   'Straitview Street': [
     [38.95,126.37,[80.24,-5.29,false,false,148.8]],
   ],
@@ -124,14 +127,14 @@ export function collectSpans(spans: Span[], street: Street, point: (station: num
   for (const [a, b, ...posts] of measured[street.name] ?? []) {
     const from = anchor(a), to = anchor(b);
     if (!from || !to) continue;
-    const supports = posts.map(([station, right, light = false, transformer = false, surveyedHeading]) => {
+    const supports = posts.map(([station, right, light = false, transformer = false, surveyedHeading, wireHeading]) => {
       const [x, y] = point(station, right), [e, n] = point(station, 0);
       // The unlit supports on Bourinot carry the crossarms across
       // the span. Facing them towards the road puts a wire in the trunk.
       const heading = surveyedHeading ?? (street.name==='Bourinot Drive'
         ? Math.atan2(to.position[0]-from.position[0],to.position[1]-from.position[1])*180/Math.PI
         : Math.atan2(e - x, n - y) * 180 / Math.PI);
-      return { x, y, heading, light, transformer };
+      return { x, y, heading, light, transformer, ...(wireHeading===undefined ? {} : {wireHeading}) };
     });
     spans.push({ from, to, supports });
   }
@@ -244,6 +247,19 @@ const routes: [id: number, terminal: Point, from: Point, to: Point, corner?: Poi
   [1400, [628079.47, 5053153.51], [628127.33, 5053178.81], [628038.21, 5053173.11], [-1, 1]],
   [1408, [628119.80, 5053203.50], [628092.26, 5053212.45], [628127.33, 5053178.81], [1, 1]],
   [1484, [627761.25, 5053565.04], [627730.42, 5053536.48], [627730.42, 5053536.48], [1, 1]],
+  // On the bend and the court, take the near corner from the moved
+  // pole. The old connections passed through neighbouring houses.
+  [1400,[628069.32,5053146.09],[628127.33,5053178.81],[628006.34,5053169.97],[-1,1],.48],
+  [1406,[628060.73,5053171.47],[628006.34,5053169.97],[628049.63,5053181.00],[-1,-1],.48],
+  [1410,[628032.50,5053199.08],[628057.33,5053217.48],[628049.63,5053181.00],[1,1],.48],
+  [1411,[628003.11,5053178.06],[628008.12,5053151.75],[628006.34,5053169.97],[-1,1],.48],
+  [1412,[628003.30,5053175.78],[628008.12,5053151.75],[628006.34,5053169.97],[1,1],.48],
+  [1416,[627982.38,5053160.47],[627960.15,5053109.37],[628008.12,5053151.75],[-1,1],.48,
+    [[627983.93,5053164.77],[627974.76,5053166.71],17.61,8.78,54]],
+  [1418,[627956.00,5053100.57],[627993.77,5053075.75],[627960.15,5053109.37],[-1,-1],.48],
+  [1421,[627961.52,5053081.47],[627993.77,5053075.75],[627960.15,5053109.37],[-1,-1],.48],
+  [1427,[628043.33,5053009.05],[628069.77,5052984.90],[628055.91,5053034.17],[1,-1],.48],
+  [1428,[628064.12,5053038.64],[628031.28,5053050.66],[628055.91,5053034.17],[1,1],.48],
   // Keep the drops beneath the eaves, and connect the far house
   // to the pole on Prince instead of running through the duplex.
   [1233,[627727.94,5052751.76],[627738.42,5052748.83],[627738.42,5052748.83],[1,-1],.61],

@@ -290,6 +290,20 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     }
     return;
   }
+  if (street==='Crandall Drive') {
+    hydrantAt(10.99,10.69);
+    hydrantAt(183.65,4.68);
+    label='Crandall hydrant marker';
+    post(point(11.03,10.96),.032,1.9,[.89,.59,.06]);
+    post(point(183.66,4.91),.032,1.9,[.89,.59,.06]);
+    return;
+  }
+  if (street==='Grants Crt') {
+    hydrant([628072.65,5053107.42],point(67.98,-1.1));
+    label='Grants hydrant marker';
+    post([628072.79,5053107.25],.032,1.9,[.89,.59,.06]);
+    return;
+  }
   if (street==='Nova Crt') {
     hydrantAt(9.59,-8.21);
     return;

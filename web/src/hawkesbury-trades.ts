@@ -8,6 +8,8 @@ import { harbourKiosks, kioskFronts } from './hawkesbury-kiosks';
 import { waterBuildings, waterFronts, type WaterObstacle } from './hawkesbury-station';
 import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
 import { splitFronts } from './hawkesbury-splits';
+import { endGarage } from './hawkesbury-crandall';
+import { grantsPorches } from './hawkesbury-porches';
 import { courtPairs } from './hawkesbury-duplex';
 import type { YardProp } from './yard-props-rules';
 import { hillFronts } from './hawkesbury-hillfronts';
@@ -23,7 +25,7 @@ import type { PaintShape } from './road-paint-rules';
 import type { Point } from './hawkesbury-survey';
 import type { Road } from './roads';
 import { frameToMap } from './site-kit';
-import { openSite } from './hawkesbury-court-roads';
+import { openSite, siteChecks } from './hawkesbury-court-roads';
 import { lettering } from './hawkesbury-letters';
 
 type Fit = [east:number,north:number,bearing:number,length:number,width:number];
@@ -55,6 +57,7 @@ export class TradeBuildings {
   private readonly added=new Map<Building,Addition>();
   private yard?: ReturnType<typeof serviceTerrace>;
   private additions:Building[]=[];
+  private garage?:Building;
   private homes:ReturnType<typeof unlistedHomes>=new Map();
   get outsideRoofs() {
     const decks=this.additions.map(p=>({...p,ridge:p.axisDeg===137 ? 1.19 : 4.58}));
@@ -82,15 +85,16 @@ export class TradeBuildings {
   /** Prune generated fence runs only after placement. The original
    * spacing, ornaments, bin days and colour choices then stay intact. */
   openLawns(items:YardProp[]){
-    const owners=this.hill.unfenced;
+    const owners=new Set([...this.hill.unfenced,...this.grants.unfenced]);
     if(!owners.size)return items;
     const keep=items.filter(p=>!owners.has(p.owner) || (p.kind!=='railFence' && p.kind!=='picketFence'));
     // A prop ID is the index in the live list on this land.
     return keep.map((p,id)=>p.id===id?p:{...p,id,scatterSeed:p.scatterSeed??p.id});
   }
+  private grants:ReturnType<typeof grantsPorches>={steps:[],cover:[],unfenced:new Set()};
   private pairs:ReturnType<typeof courtPairs>={steps:[],cover:[]};
   stepObstacles(village:readonly [number,number],gone:ReadonlySet<number>):Solid[]{
-    return [...this.hill.steps,...this.pairs.steps].filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth})=>
+    return [...this.hill.steps,...this.pairs.steps,...this.grants.steps].filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth})=>
       ({x:east-village[0],z:village[1]-north,heading,half,halfWidth}));
   }
   // The grocery has its own solid already. Give the adjacent shops
@@ -111,9 +115,10 @@ export class TradeBuildings {
   provincialSteps(list:readonly Building[]) {
     return this.shaft && this.provincialWalls(list).length ? this.shaft.steps : [];
   }
-  get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.hill.cover,...this.pairs.cover,...this.lofts]; }
+  get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.hill.cover,...this.pairs.cover,...this.grants.cover,...this.lofts]; }
   get detached() {
-    return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b).concat([...this.huts.keys()]);
+    const homes=[...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b);
+    return homes.concat([...this.huts.keys()],this.garage?[this.garage]:[]);
   }
   get rail() { return this.yard?.railing; }
   keepRoof(b:Building){
@@ -124,6 +129,7 @@ export class TradeBuildings {
     this.yard=undefined;
     this.additions=[];
     this.homes.clear();
+    this.garage=undefined;
     this.waterfront.clear();
     this.platforms=[];
     this.huts.clear();
@@ -137,6 +143,7 @@ export class TradeBuildings {
     this.roads=survey.length ? roads : [];
     this.hill={steps:[],cover:[],unfenced:new Set()};
     this.pairs={steps:[],cover:[]};
+    this.grants={steps:[],cover:[],unfenced:new Set()};
     if(!roads.length || !survey.length)return list;
     let id=0;
     const walls=survey.concat(list);
@@ -180,7 +187,9 @@ export class TradeBuildings {
     this.school=schoolRear(rowEnd,survey,roads);
     const nearCampus=this.school?.buildings ?? rowEnd;
     this.campus=tamaracSchool(nearCampus,survey,roads);
-    return this.campus ? nearCampus.concat(this.campus.added) : nearCampus;
+    const complete=this.campus ? nearCampus.concat(this.campus.added) : nearCampus;
+    this.garage=endGarage(complete,roads,survey);
+    return this.garage ? complete.concat(this.garage) : complete;
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
@@ -202,10 +211,13 @@ export class TradeBuildings {
       ...classroomFronts(list,this.campus,fronts,low,exag));
     this.hill=hillFronts(list,fronts,low,exag,this.roads);
     this.pairs=courtPairs(list,fronts,low,exag,this.roads);
+    this.grants=grantsPorches(list,fronts,low,exag,this.roads);
+    if(this.garage)fronts.set(this.garage,draw('doubleGarage',this.garage,low));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {
     const drawn=new Set(list);
+    if(this.garage && !drawn.has(this.garage))this.garage=undefined;
     // A road cut returns a different building, even if the ID is unchanged.
     // Remove its old porch bounds along with its custom front.
     for(const b of this.homes.keys())if(!drawn.has(b))this.homes.delete(b);
@@ -246,7 +258,7 @@ const shops:{kind:Shop;fit:Fit;eave:number}[]=[
 ];
 
 const white='#f1f0ec',coal='#313641',scarlet='#a33232',silver='#c4c8ca',blue='#283f72';
-function draw(shop:Shop|Addition,b:Building,low:boolean) {
+function draw(shop:Shop|Addition|'doubleGarage',b:Building,low:boolean) {
   const f:Facade={panels:[],strokes:[]};
   const e=b.eave;
   // Work left to right as seen from outside, including the long sides.
@@ -292,6 +304,18 @@ function draw(shop:Shop|Addition,b:Building,low:boolean) {
   }
   const front=face(true,-1),back=face(true,1),left=face(false,-1),right=face(false,1);
   switch(shop) {
+    case 'doubleGarage': {
+      f.wall='#e7e7e2';
+      f.roof='#6a6b71';
+      for(const x of [-1.539,1.539]){
+        front.plate(x,-.49,2.94,2.73,'#c7c7c3',.049);
+        front.plate(x,-.45,2.78,2.61,white,.066);
+        if(!low)for(let y=.34;y<2.09;y+=.41)front.plate(x,y,2.78,.024,'#b8bab6',.077);
+      }
+      front.band(.13,white);
+      for(const side of [left,right,back])side.band(.112,white);
+      break;
+    }
     case 'hilltopBarn': {
       // The gable faces the road. A narrow white door below the loft,
       // a single light over the drive, and a pale extension at the back.
@@ -577,6 +601,7 @@ export function clearStall(walls:readonly Building[],east:number,north:number,an
 export function tradeYards(street:string,roads:readonly Road[],walls:readonly Building[],village:readonly [number,number],
     lots:LotPaint[],paint:PaintShape[],bays:Parked[][],solids:Solid[],clear:(e:number,n:number)=>void) {
   const palette=[0x30343d,0xbebfbb,0x253042,0xe6e2dc,0xa7aaa9,0x334e87,0x843937,0x373a3c];
+  const available=siteChecks(roads);
   const avenueSide=street==='MacIntosh Ave';
   if(!avenueSide){
     dealerSigns(roads,walls,village,paint,solids,clear);
@@ -618,7 +643,7 @@ export function tradeYards(street:string,roads:readonly Road[],walls:readonly Bu
       for(const j of occupied){
         const [east,north]=at(j,0);
         const heading=(az+turn+(j%4===1?-90:90))*Math.PI/180;
-        if(!openSite(roads,[],east,north,heading,3.05,1.28) || !clearStall(walls,east,north,heading))continue;
+        if(!available([],east,north,heading,3.05,1.28) || !clearStall(walls,east,north,heading))continue;
         const type=(j+cars.length)%5===2 ? 2 : j%3===1 ? 1 : 0;
         cars.push({x:east-village[0],z:village[1]-north,heading,colour:palette[(j+cars.length)%palette.length],type});
         clear(east,north);

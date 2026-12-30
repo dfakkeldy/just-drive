@@ -333,6 +333,13 @@ function millTurn(e:ObservedRoadSign):boolean {
 }
 
 function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
+  if(sign.entry.kind==='stop' && (sign.entry.plaque==='4-WAY' || sign.entry.plaque==='4 WAY')){
+    const width=sign.entry.plaque==='4 WAY' ? .54 : .39;
+    const height=width*.55;
+    return {...sign,width,height,bottomY:sign.bottomY-height-.022,
+      entry:{road:sign.entry.road,at:sign.entry.at,bearing:sign.entry.bearing,side:sign.entry.side,
+        kind:'regulatory',size:[width,height],text:sign.entry.plaque,colour:'red'}};
+  }
   if(millTurn(sign.entry)){
     const width=1.59,height=.39;
     return {...sign,width,height,bottomY:sign.bottomY-height-.045,entry:{...sign.entry,
@@ -949,7 +956,7 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
     case 'warning': {
       const r = w * 0.49;
       drawPolygon(ctx, [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]);
-      ctx.fillStyle = entry.symbol==='playground' ? '#e2ed41' : '#eab308';
+      ctx.fillStyle = entry.symbol==='playground' && entry.colour!=='yellow' ? '#e2ed41' : '#eab308';
       ctx.fill();
       drawPolygon(ctx, [[cx, cy - r * 0.90], [cx + r * 0.90, cy], [cx, cy + r * 0.90], [cx - r * 0.90, cy]]);
       ctx.strokeStyle = '#141515';
@@ -1011,6 +1018,15 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       ctx.fillStyle = '#141515';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      if(entry.colour==='red' && (entry.text==='4-WAY' || entry.text==='4 WAY')){
+        ctx.fillStyle='#b52522';
+        drawRoundRect(ctx,pad+3,pad+3,w-6,h-6,6);
+        ctx.fill();
+        ctx.fillStyle='#f6f6ec';
+        ctx.font='bold 80px Arial, sans-serif';
+        ctx.fillText(entry.text,cx,cy+1,w-20);
+        break;
+      }
       if(entry.text==='CROSSING' || entry.text==='100 m') {
         ctx.fillStyle='#eab844';
         drawRoundRect(ctx,pad+8,pad+8,w-16,h-16,5);

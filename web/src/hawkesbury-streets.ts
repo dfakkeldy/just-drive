@@ -11,6 +11,7 @@ import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
 import { lookouts } from './hawkesbury-boardwalk';
 import { kioskFixtures } from './hawkesbury-kiosks';
+import { bendGardens, endBay, crandall, crandallHeads, fitsCrandall, grants } from './hawkesbury-crandall';
 import { courtGardens, fitsNova, nova } from './hawkesbury-nova';
 import { fitsStraitview, hillGardens, straitview } from './hawkesbury-straitview';
 import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
@@ -260,7 +261,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const townEnd=pair && sydneyApron(roads,village);
   if(pair)active.push(pair.match,pair.arm);
   if(townEnd)sites.push(townEnd);
+  const bendAndCourt=fitsCrandall(roads,buildings);
   for (const street of hasSydney && !pair ? [...profiles, sydney] : profiles) {
+    if(!bendAndCourt && (street===crandall || street===grants))continue;
     const match=matchedStreet(street,roads);
     if(match && (street.name==='Ryans Road' || street.name==='Bourinot Drive' || waterStreet.includes(street))){
       const [r]=match.pieces;
@@ -454,7 +457,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (street.followEdges && profile) {
       // Preserve both endpoints and the existing side road connections.
       // The mapped centre can run through grass between the two arms.
-      const junctions = street.name === 'Hemlock Drive' ? [306.5]
+      const junctions = street===crandall ? [256.25]
+        : street.name === 'Hemlock Drive' ? [306.5]
         : street.name === 'Embree Island Road' ? [247.92]
         : street.name === 'Macmaster Road' ? [56.7]
         : street.name === 'Hilltop Drive' ? [155,309.7,514.4]
@@ -470,6 +474,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         const scale=Math.min(1,m/10,(end-m)/10,tie/8);
         return point(m,scale*(left+right)/2);
       });
+      // The last survey point on Grants is on the rim beside the
+      // hydrant. End the driving line one station inside the pad.
+      if(street===grants)points.pop();
       let start=0;
       for(const road of pieces) {
         const local=points.slice(start,start+road.pts.length);
@@ -628,7 +635,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     collectSpans(spans, street, point);
     for(const [e,n,m,x] of street.poles ?? []){
-      if(street===nova || street===straitview || waterStreet.includes(street))anchoredMoves.push([pieces[0].id,[e,n],point(m,x)]);
+      if(street===crandall || street===nova || street===straitview || waterStreet.includes(street))anchoredMoves.push([pieces[0].id,[e,n],point(m,x)]);
       else sidePoles.push([[e,n],point(m,x)]);
     }
     // Keep a continuous hedge on the grade, with separate openings at
@@ -649,7 +656,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     roadsideWalls(street, end, point, village, surfaces, walls, low);
-    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt','Ryans Road','Bourinot Drive','Straitview Street','Nova Crt'].includes(street.name))
+    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt','Ryans Road','Bourinot Drive','Straitview Street','Nova Crt','Crandall Drive','Grants Crt'].includes(street.name))
       estateDetails(street.name,point,village,surfaces,walls,low,lamps);
     if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
       cornerBoards(village, surfaces, walls, low);
@@ -821,6 +828,40 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (street.name==='Charles MacLean Road') {
       // The stop bar is skew to the centre line at the foot of the hill.
       band(18.02,18.58,-8.03,-4.16,'white',0,(s,x)=>point(s-.3*(x+4.16),x));
+    }
+    if(street===crandall) {
+      bendGardens(garden,village);
+      band(12.19,12.63,-5.89,-1.5,'white',.007,point);
+      band(314.56,315.01,-1.79,3.11,'white',.007,(m,x)=>point(m+.15*x,x));
+      signs.push({road:street.name,at:point(11.68,-7.85),side:1,exact:true,kind:'stop',bearing:140.4,
+        streetBlades:[['MACSWEEN ST',53.72],['CRANDALL DR',320.4]]},
+        {road:street.name,at:point(315.74,4.58),side:1,exact:true,kind:'stop',bearing:55,
+          plaque:'4-WAY',streetBlades:[['CRANDALL DR',55]]},
+        {road:street.name,at:point(13.17,7.03),side:1,exact:true,kind:'warning',bearing:321,symbol:'playground',colour:'yellow'},
+        {road:street.name,at:point(172.8,-9.31),side:1,exact:true,kind:'warning',bearing:182.8,symbol:'playground',colour:'yellow'});
+    }
+    if(street===grants) {
+      band(8.95,9.39,-5.64,-2.21,'white',.007,point);
+      signs.push({road:street.name,at:point(8.25,-7.83),side:1,exact:true,kind:'stop',bearing:324.2,
+        streetBlades:[['CRANDALL DR',54.9],['GRANTS CRT',144.2]]});
+      const [east,north]=point(67.86,11.63);
+      lamps.push({east,north,kind:'curved',height:8.08,road:54.2});
+      const bay=endBay(buildings);
+      if(bay){
+        driveway({surface:1,ring:[point(86.36,9.02),point(85.51,12.89),...bay]});
+        // Keep the sight line across the mown strip below the end house.
+        clearTree(628071,5053100);
+        for(let m=79;m<=94;m+=1.5)for(let x=-12;x<=14;x+=1.5)lawnAt(...point(m,x),true);
+      }
+      // These drives leave the circle at different angles. The narrow
+      // entrance between the two garages continues up the slope.
+      for(const corners of [
+        [[55.38,-7.48],[60.45,-9.56],[63.99,-21.06],[57.6,-21.06]],
+        [[65.09,-10.8],[69.12,-10.85],[72.12,-23.16],[68.22,-23.16]],
+        [[75.27,4.76],[74.27,8.43],[85.51,12.89],[86.36,9.02]],
+        [[73.5,7.29],[69.84,8.64],[76.3,17.44],[80.22,14.43]],
+        [[59.29,5.05],[63.35,6.84],[64.72,19.34],[60.21,19.34]],
+      ])driveway({surface:1,ring:corners.map(([m,x])=>point(m,x))});
     }
     if(street===nova){
       courtGardens(garden,village);
@@ -1345,7 +1386,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const extend=addSupports.bind(null,spans);
   let schoolPoles:ReturnType<typeof schoolParking>;
   const addMeasured: typeof extend = (poles,moves,skip) => {
-    const result=extend(poles,moves,skip);
+    const base=extend(poles,moves,skip);
+    const road=active.find(s=>s.street===crandall);
+    const result=road ? crandallHeads(road.pieces[0].id,base,moves,skip) : base;
     const all=overpasses ? overpasses.wire(result,moves,skip) : result;
     return schoolPoles ? schoolPoles(all,moves,skip) : all;
   };
