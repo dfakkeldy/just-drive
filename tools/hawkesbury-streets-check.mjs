@@ -1,3 +1,4 @@
+import { partsShop } from '../web/src/hawkesbury-workshop.ts';
 import { provincialWalks } from '../web/src/hawkesbury-forecourt.ts';
 import { weatherTerrainFragment } from '../web/src/weather-surfaces.ts';
 import { weatherSettings } from '../web/src/weather.ts';
@@ -876,7 +877,72 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     if(scale===1)checkProvincialWalks(faces,roads,village,origin,low);
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,111,'shops, hillside, Waye, Ryans, Bourinot, waterfront plaza and provincial fronts');
+    assert.equal(fronts.size,113,'shops, hillside, Waye, Ryans, Bourinot, waterfront plaza and provincial fronts');
+    {
+      const shop=faces.find(b=>b.id===211);
+      const containers=faces.filter(b=>b.buildingId===shop.id);
+      assert.equal(containers.length,1);
+      const [store]=containers;
+      assert.ok(!survey.some(b=>b.id===store.id));
+      const group=[shop,store],wall=fronts.get(shop);
+      assert.equal(wall.panels.filter(p=>p[6]===null).length,3,'two windows and the entrance');
+      assert.ok(wall.panels.filter(p=>p[6]===null).every(p=>p[0] && p[1]===1),'the side is blind');
+      assert.ok(wall.strokes.length>10 && fronts.get(store).panels.length>=20);
+      const pos=(a,b)=>yardPoint({e:shop.x,n:shop.y,az:shop.axisDeg},a,b);
+      const roof=roofHeights(site.trades.porchRoofs,village,scale,0);
+      const [e,n]=pos(9.02,12.11);
+      assert.ok(Math.abs(roof(e-village[0],village[1]-n)-store.ground*scale-store.ridge)<.003);
+      const grid=new BuildingSolids(group,village),spans=new Map();
+      assert.equal(grid.solids.length,2);
+      const batch=new Buildings(group,village,scale,0,styles,undefined,undefined,spans,low?10:undefined,fronts);
+      const angle=shop.axisDeg*Math.PI/180,dx=Math.sin(angle),dz=-Math.cos(angle);
+      for(const [offset,y,distance] of [[4.86,.4,1.846],[6.18,1.34,1.859],[2.83,1.44,1.859],[-5,1.1,1.958]]){
+        const [east,north]=pos(shop.length/2+2,offset);
+        const r=new THREE.Raycaster(new THREE.Vector3(east-village[0],shop.floorGround*scale+y,village[1]-north),
+          new THREE.Vector3(-dx,0,-dz));
+        assert.ok(Math.abs(r.intersectObject(batch.mesh,false)[0].distance-distance)<.004,'the trim leaves the shop glass clear');
+      }
+      if(scale===1){
+        const before=faces.filter(b=>b!==store);
+        const model=new PortHawkesbury(site,{exag:1,seaLevel:0},true,[],survey,faces);
+        const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+        for(const b of group){
+          const [x,y]=yardPoint({e:b.x,n:b.y,az:b.axisDeg},b.length/2+nose-.12,0);
+          const v={x:x-village[0],z:village[1]-y,y:b.floorGround??b.ground,
+            heading:angle+Math.PI,vx:-28*dx,vz:-28*dz,speed:28,spec:GT_SPEC,onSolidImpact(){}};
+          const car={...v};
+          model.resolveSolids(car);
+          assert.ok(Math.abs(Math.hypot(car.x-v.x,car.z-v.z)-.12)<.003,'meet the end wall');
+          const through={...v,crashDrive:{displace(){return false;}}};
+          const broken=new CrashSites(batch,group,village,spans,grid,()=>through,()=>{},false);
+          const owners=[];
+          broken.onBreach=id=>owners.push(id);
+          model.resolveSolids(through);
+          grid.resolveSolids(through);
+          assert.deepEqual(owners,[shop.id]);
+          broken.reset();
+        }
+        assert.equal(site.trades.partsWalls(before).length,0);
+        assert.equal(site.trades.partsWalls([store]).length,0);
+        assert.ok(partsShop(before,survey,roads));
+        assert.equal(partsShop(faces,survey,roads),undefined,'duplicate store');
+        const [x,y]=pos(9,12);
+        const stale={...shop,id:8011,x,y,width:3,length:3};
+        assert.equal(partsShop(before,survey.concat(stale),roads),undefined,'blocked survey');
+        assert.equal(partsShop(before.concat(stale),survey,roads),undefined,'blocked lot');
+        for(const patch of [{kind:'shed'},{x:shop.x+1},{width:19},{axisDeg:39},{floorGround:45},{eave:3.5}]){
+          const changed=list=>list.map(b=>b.id===shop.id?{...b,...patch}:b);
+          assert.equal(partsShop(changed(before),survey,roads),undefined,'changed shop');
+          assert.equal(partsShop(before,changed(survey),roads),undefined,'changed source');
+        }
+        for(const v of [10,-10]){
+          const route={kind:2,halfWidth:3,pts:[pos(-19,v),pos(19,v)]};
+          assert.equal(partsShop(before,survey,roads.concat(route)),undefined,'new road by the shop');
+        }
+      }
+      batch.mesh.geometry.dispose();
+      batch.mesh.material.dispose();
+    }
     {
       const hall=faces.find(b=>b.id===84);
       const wings=faces.filter(b=>b.buildingId===hall.id);
@@ -1956,7 +2022,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,25);
+    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,26);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');

@@ -1,3 +1,4 @@
+import { partsFronts, partsShop } from './hawkesbury-workshop';
 import { provincialFronts, provincialShaft } from './hawkesbury-provincial';
 import { marketCorner, marketFronts } from './hawkesbury-market';
 import { plazaFront } from './hawkesbury-arcade';
@@ -55,6 +56,7 @@ export class TradeBuildings {
     return [...decks,...this.detached];
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
+  private parts?:ReturnType<typeof partsShop>;
   private shaft?:ReturnType<typeof provincialShaft>;
   private stores?:ReturnType<typeof marketCorner>;
   private huts:ReturnType<typeof harbourKiosks>=new Map();
@@ -72,6 +74,10 @@ export class TradeBuildings {
     const m=this.stores;
     if(!m || !Object.values(m).every(b=>list.includes(b)))return [];
     return [m.main,m.side,m.door,m.loading,m.corner];
+  }
+  partsWalls(list:readonly Building[]){
+    const q=this.parts;
+    return q && list.includes(q.shop) && list.includes(q.store) ? [q.shop,q.store] : [];
   }
   provincialWalls(list:readonly Building[]) {
     const q=this.shaft;
@@ -96,6 +102,7 @@ export class TradeBuildings {
     this.huts.clear();
     this.stores=undefined;
     this.shaft=undefined;
+    this.parts=undefined;
     this.lofts=[];
     this.ryans=[];
     if(!roads.length || !survey.length)return list;
@@ -135,7 +142,9 @@ export class TradeBuildings {
     this.stores=marketCorner(row,survey,roads);
     const shops=this.stores ? row.concat(this.stores.corner) : row;
     this.shaft=provincialShaft(shops,survey,roads);
-    return this.shaft ? shops.concat(this.shaft.shaft) : shops;
+    const blocks=this.shaft ? shops.concat(this.shaft.shaft) : shops;
+    this.parts=partsShop(blocks,survey,roads);
+    return this.parts ? blocks.concat(this.parts.store) : blocks;
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
@@ -151,7 +160,8 @@ export class TradeBuildings {
       // The arcade uses the same full set of buildings as the shop contacts.
       ...(this.shopWalls(list).length ? plazaFront(list,fronts,low) : []),
       ...marketFronts(list,this.stores,fronts,low),
-      ...provincialFronts(list,this.shaft,fronts,low,exag));
+      ...provincialFronts(list,this.shaft,fronts,low,exag),
+      ...partsFronts(list,this.parts,fronts,low,exag));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {
