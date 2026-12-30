@@ -1,3 +1,4 @@
+import { schoolFace } from './hawkesbury-crosshall';
 import { lettering } from './hawkesbury-letters';
 import type { Building } from './buildings';
 import type { Kit } from './port-hawkesbury';
@@ -66,9 +67,12 @@ export function neighbourhoodFronts(k: Kit, walls: readonly Building[], exag: nu
  * far end of the drive the school's two teaching wings meet at a corner. */
 export function campusFronts(k:Kit, walls:readonly Building[], exag:number, sea:number, observe:(b:Building)=>void) {
   const find=(e:number,n:number,l:number,w:number,a:number,h:number)=>{
-    const matches=walls.filter(b=>b.shape==='block' && b.buildingId!==undefined &&
-      Math.hypot(b.x-e,b.y-n)<.15 && Math.abs(b.length-l)<.06 && Math.abs(b.width-w)<.06 &&
-      Math.abs(b.axisDeg-a)<.08 && Math.abs(b.eave-h)<.06);
+    const matches=walls.filter(wall=>{
+      const b=schoolFace(wall) ?? wall;
+      return b.shape==='block' && b.buildingId!==undefined &&
+        Math.hypot(b.x-e,b.y-n)<.15 && Math.abs(b.length-l)<.06 && Math.abs(b.width-w)<.06 &&
+        Math.abs(b.axisDeg-a)<.08 && Math.abs(b.eave-h)<.06;
+    });
     if (matches.length!==1 || !Number.isFinite((matches[0].floorGround??matches[0].ground)+exag+sea)) return;
     return matches[0];
   };
@@ -114,11 +118,12 @@ export function campusFronts(k:Kit, walls:readonly Building[], exag:number, sea:
   };
   observe(gym);frame(gym,0);
   // The other 42 m of this face is inside the adjoining wing.
-  wing(-3.02,44.92,8.57);
+  const shift=(90.08-gym.length)/2;
+  wing(-3.02-shift,44.92-shift,gym.eave-.08);
   observe(classrooms);frame(classrooms,0);
-  wing(-21.65,21.4,8.62);
+  wing(-21.65,21.4,classrooms.eave-.08);
   frame(classrooms,90);
-  wing(-20.67,20.68,8.62);
+  wing(-20.67,20.68,classrooms.eave-.08);
 }
 function drawFronts(spec: Record<string, Front>, k: Kit, walls: readonly Building[], exag: number,
   sea: number, observe?: (building: Building) => void) {

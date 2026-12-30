@@ -1,3 +1,4 @@
+import { schoolRear } from '../web/src/hawkesbury-crosshall.ts';
 import { shopGrounds } from '../web/src/hawkesbury-thicket.ts';
 import { FORWARD_TURN_COS } from '../web/src/tour-rules.ts';
 import { paintPath } from '../web/src/hawkesbury-paint-path.ts';
@@ -788,6 +789,91 @@ async function checkIslandDoors(land,load,village,roads,walls,styles,place) {
   }
 }
 
+function checkSchoolRear(site,faces,roads,village,survey,styles,fronts,low,scale){
+  const trades=site.trades;
+  const walls=trades.rearWalls(faces);
+  assert.equal(walls.length,11);
+  const [gym,west,east,...section]=walls;
+  assert.equal(section.length,8);
+  const [high,header,slope,door,shed]=section;
+  const group=faces.filter(b=>b.buildingId===high.buildingId);
+  const original=survey.filter(b=>b.buildingId===high.buildingId);
+  assert.ok(group.every(b=>walls.includes(b)));
+  assert.equal(group.length,11);
+  assert.equal(original.length,3);
+  assert.equal(new Set(group.map(b=>b.id)).size,group.length);
+  assert.equal(gym.length,48.5);
+  assert.ok(original.filter(b=>!trades.keepRoof(b)).length===2);
+  assert.equal(fronts.get(slope).profile,'shed');
+  assert.equal(fronts.get(door).panels.filter(p=>p[6]===null).length,12);
+  assert.equal(fronts.get(slope).panels.filter(p=>p[6]===null).length,5);
+  assert.equal(fronts.get(shed).profile,'gable');
+  const grid=new BuildingSolids(group,village),spans=new Map();
+  const batch=new Buildings(group,village,scale,0,styles,undefined,{value:.5},spans,low?10:undefined,fronts);
+  assert.equal(grid.solids.length,group.length);
+  assert.equal(spans.size,group.length);
+  assert.ok(batch.triangles<(low?550:810));
+  const pos=batch.mesh.geometry.attributes.position;
+  assert.ok(pos.array.every(Number.isFinite));
+  const drone=roofHeights(trades.porchRoofs.concat(original.filter(b=>trades.keepRoof(b))),village,scale,0);
+  for(let j=0;j<pos.count;j++){
+    assert.ok(drone(pos.getX(j),pos.getZ(j))+.003>=pos.getY(j),'clear the stepped roof and raised glass');
+  }
+  const along=(b,u,v)=>yardPoint({e:b.x,n:b.y,az:b.axisDeg},u,v);
+  const probe=(b,u,v)=>{
+    const [x,y]=along(b,u,v);
+    return new THREE.Raycaster(new THREE.Vector3(x-village[0],160,village[1]-y),new THREE.Vector3(0,-1,0))
+      .intersectObject(batch.mesh,false)[0].point.y;
+  };
+  assert.ok(Math.abs(probe(slope,1.2,-2.27)-probe(slope,1.2,2.27)+4.54*3.35/slope.width)<.035,
+    'roof falls towards the service drive');
+  for(const block of [gym,high,section[5],section[6],section[7]]){
+    assert.ok(Math.abs(probe(block,1.4,.74)-(block.floorGround??block.ground)*scale-block.ridge)<.015);
+  }
+  if(scale===1){
+    const model=new PortHawkesbury(site,{exag:1,seaLevel:0},low,[],survey,faces);
+    const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+    for(const b of [high,slope,door,shed,east,west,gym]){
+      const d=b.width/2+nose-.12;
+      const [x,y]=b===gym ? along(b,b.length/2+nose-.12,0) :
+        along(b,b===east ? 10 : 0,b===west ? d : -d);
+      const heading=b.axisDeg*Math.PI/180+(b===gym ? Math.PI : b===west ? -Math.PI/2 : Math.PI/2);
+      const v={x:x-village[0],z:village[1]-y,y:b.ground,heading,vx:28*Math.sin(heading),
+        vz:-28*Math.cos(heading),speed:28,spec:GT_SPEC,onSolidImpact(){}};
+      const car={...v};
+      model.resolveSolids(car);
+      assert.ok(Math.abs(Math.hypot(car.x-v.x,car.z-v.z)-.12)<.003,'normal contact follows the facade');
+      const through={...v,crashDrive:{displace(){return false;}}},owners=[];
+      const crash=new CrashSites(batch,group,village,spans,grid,()=>through,()=>{},false);
+      crash.onBreach=id=>owners.push(id);
+      model.resolveSolids(through);
+      grid.resolveSolids(through);
+      assert.deepEqual(owners,[gym.id]);
+      crash.reset();
+    }
+    if(!low){
+      const [g,w,e]=original;
+      const missing=faces.filter(b=>b!==slope);
+      assert.equal(trades.rearWalls(missing).length,0);
+      const changed=new TradeBuildings();
+      const refit=changed.complete(original,roads,original);
+      assert.equal(changed.rearWalls(refit).length,11);
+      for(const row of [[g,w],[g,w,e,w],[g,{...w,axisDeg:w.axisDeg+1},e],[g,w,{...e,ridge:e.ridge-.2}],
+        [g,w,e,{...door,id:99999,buildingId:undefined}],[g,w,e,{...g,id:99998,x:g.x-150}]]){
+        assert.equal(schoolRear(row,original,roads),undefined);
+        assert.equal(schoolRear(original,row,roads),undefined);
+      }
+      const lane={kind:4,halfWidth:1.6,pts:[along(slope,-20,0),along(slope,20,0)]};
+      assert.equal(schoolRear(original,original,[...roads,lane]),undefined);
+      changed.complete([],[],[]);
+      assert.equal(changed.rearWalls(refit).length,0);
+      assert.ok(original.every(b=>changed.keepRoof(b)));
+    }
+  }
+  batch.mesh.geometry.dispose();
+  batch.mesh.material.dispose();
+}
+
 function checkShopYard(roads,walls,village,origin,low,shop,store) {
   const measure=(source,list)=>{
     const lots=[],paint=[],rows=[],plants=[],mown=[];
@@ -950,7 +1036,8 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     if(scale===1)checkProvincialWalks(faces,roads,village,origin,low);
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,113,'shops, hillside, Waye, Ryans, Bourinot, waterfront plaza and provincial fronts');
+    assert.equal(fronts.size,123,'shops, hillside, Waye, Ryans, Bourinot, waterfront, plaza, provincial and school fronts');
+    checkSchoolRear(site,faces,roads,village,survey,styles,fronts,low,scale);
     {
       const shop=faces.find(b=>b.id===211);
       const containers=faces.filter(b=>b.buildingId===shop.id);
@@ -2101,7 +2188,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,26);
+    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,37);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');
@@ -2234,7 +2321,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   assert.equal(complete.filter(b=>b.buildingId===1529).length,7);
   assert.ok(complete.every(b=>b.id!==1529 || b===slab));
   assert.ok(served.every(b=>faces.includes(b)));
-  assert.deepEqual(buildings.filter(b=>!site.trades.keepRoof(b)).map(b=>b.id),[1529]);
+  assert.deepEqual(buildings.filter(b=>!site.trades.keepRoof(b)).map(b=>b.id),[65,1529,3194]);
   assert.equal(complete.find(b=>b.id===1529).site.id,1529);
   assert.equal([...fronts.keys()].filter(b=>b.buildingId===1529).length,7);
   const backShop=served.find(b=>Math.hypot(b.x-626765.34,b.y-5054243.64)<.02);
