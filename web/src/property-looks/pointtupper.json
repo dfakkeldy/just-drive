@@ -28185,7 +28185,7 @@
         628860.29,
         5052589.02
       ],
-      "wall": "#a5adb2",
+      "wall": "#a5a3a0",
       "roof": "#595356",
       "trim": "#f1efe8",
       "roofMaterial": "shingle",
@@ -28275,7 +28275,7 @@
         628801.54,
         5052625.92
       ],
-      "wall": "#a5a08f",
+      "wall": "#807c70",
       "roof": "#57504c",
       "trim": "#f1efe8",
       "roofMaterial": "shingle",
@@ -28361,7 +28361,8 @@
         "width": 3.2,
         "door": "#e8e8e4"
       },
-      "door": "#dad8cb"
+      "door": "#dad8cb",
+      "eave": 3.14
     },
     "598": {
       "group": "waye-crt",
@@ -28370,7 +28371,7 @@
         628790.48,
         5052578.27
       ],
-      "wall": "#b39a89",
+      "wall": "#978174",
       "roof": "#4b4543",
       "trim": "#f1efe8",
       "roofMaterial": "shingle",
@@ -28405,7 +28406,7 @@
         5052617
       ],
       "wall": "#b6afa6",
-      "roof": "#7f5746",
+      "roof": "#5d514a",
       "trim": "#f1efe8",
       "roofMaterial": "shingle",
       "roofShape": "gable",
@@ -28433,7 +28434,7 @@
         5052614.19
       ],
       "wall": "#e2e1d7",
-      "roof": "#665045",
+      "roof": "#4f403a",
       "trim": "#f1efe8",
       "roofMaterial": "shingle",
       "roofShape": "gable",
@@ -28457,7 +28458,8 @@
         "width": 2.9,
         "door": "#e8e8e4"
       },
-      "door": "#f4f1eb"
+      "door": "#f4f1eb",
+      "ridge": 6.59
     },
     "591": {
       "group": "waye-crt",

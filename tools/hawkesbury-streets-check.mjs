@@ -763,7 +763,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,52,'shops, hillside and fifteen Harold Street houses');
+    assert.equal(fronts.size,65,'shops, hillside and the Harold and Waye houses');
     const door=fronts.get(deck).panels.find(p=>p[3]-p[2]>3.34 && p[3]-p[2]<3.36 && p[6]==='#f7f5ed');
     assert.ok(door && Math.abs(deck.ground*scale+door[4]-17.66*scale)<.001,'garage door stays down at the lower drive');
     const porch=fronts.get(houses.find(b=>b.id===437));
@@ -874,6 +874,108 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const stale=homes.map(h=>({...h,eave:h.eave+.19}));
   const generic=site.trades.fronts(faces.concat(stale),false);
   assert.ok(stale.every(b=>!generic.has(b)),'changed walls use the regular finish');
+  const court=[584,585,586,587,588,589,590,591,592,596,597,598,3089]
+    .map(i=>faces.find(b=>b.id===i));
+  assert.ok(court.every(b=>b?.kind==='house' && !b.shape));
+  const weathered=court.find(b=>b.id===598);
+  for(const low of [true,false])for(const grade of [1,1.5,3]){
+    const set=site.trades.fronts(faces,low,grade);
+    const target=id=>set.get(court.find(b=>b.id===id));
+    assert.equal(target(589).strokes.length,low?20:40,'circular vent in the projecting gable');
+    const vents=target(589).strokes.flatMap(s=>s[2].map(p=>p[0]));
+    const window=target(589).panels.find(p=>p[0] && p[6]===null && p[3]-p[2]>3);
+    assert.ok(Math.abs(Math.max(...vents)+Math.min(...vents)-window[2]-window[3])<.001,
+      'the vent sits above the three-part window');
+    const posts=target(596).blocks.filter(([a,b,x,y,h,t])=>h===.96 && t===3.24);
+    assert.equal(posts.length,2);
+    for(const [l,r,d,v,h] of posts)assert.ok(target(596).blocks.some(([a,b,x,y,base,t])=>
+      a<=l && b>=r && x<=d && y>=v && base<h && t>=h),'portico post rests on the landing');
+    for(const [id,walls] of [[585,3.012],[588,2.882],[587,2.91],[591,3.43]]) {
+      const canopies=target(id).sheets.filter(([corners,paint])=>paint==='#444042' && corners[0][2]===corners[1][2] &&
+        corners[0][2]>corners[2][2] && Math.abs(corners[0][0]-corners[1][0])>3);
+      assert.equal(canopies.length,id===588?2:1);
+      for(const [corners] of canopies)assert.ok(corners[0][2]<walls,'canopy below eaves and trim '+id);
+    }
+    for(const id of [584,586]){
+      const ends=target(id).sheets.filter(([p])=>p.every(a=>a[1]===p[0][1]) &&
+        p[2][2]-p[0][2]>.5 && Math.abs(p[3][0]-p[2][0])<.01);
+      assert.equal(ends.length,2,'both ends of a projecting gable are closed');
+      assert.ok(Math.abs(ends[0][0][0][1]-ends[1][0][0][1])>3);
+      // Sample both sloping joints. A raised tile can leave a slit
+      // above a complete rear wall even when both ends are present.
+      const [l,r,peak]=ends[1][0],middle=(l[0]+r[0])/2;
+      const edges=target(id).sheets.filter(([p])=>p.every(a=>a[1]===l[1]) &&
+        Math.abs(p[0][0]-p[3][0])<.001 && Math.abs(p[1][0]-p[2][0])<.001);
+      assert.equal(edges.length,2,'both back edges have fascia');
+      for(const [[a,b,c,d]] of edges){
+        assert.ok(target(id).sheets.some(([p])=>p[2][1]!==a[1] &&
+          p[0].every((x,i)=>x===a[i]) && p[1].every((x,i)=>x===b[i])),'fascia meets the roof');
+        for(const t of [0,.25,.5,.75,1]){
+          const t0=t*(r[0]-middle)/Math.abs(c[0]-middle);
+          const top=peak[2]*(1-t)+l[2]*t;
+          assert.ok(d[2]*(1-t0)+c[2]*t0<=top && a[2]*(1-t0)+b[2]*t0>=top,'close the rear slope');
+        }
+      }
+    }
+    assert.ok(target(590).panels.some(p=>p[0] && p[1]===1 && p[4]<.1 && p[5]>2),'entry on side wall');
+    for(const [id,n] of [[590,1],[597,2],[598,2]]){
+      const lights=target(id).panels.filter(p=>p[6]===null && p[7]<0);
+      assert.equal(lights.length,n,'dormer glazing '+id);
+      const house=court.find(b=>b.id===id);
+      for(const [end,,l,r,y,h,,offset] of lights){
+        assert.ok(!end && y>house.eave-offset*(house.ridge-house.eave)/(house.width/2) &&
+          h<house.ridge && r-l>1,'dormer window clears the slope');
+      }
+    }
+    for(const b of court){
+      const f=set.get(b);
+      assert.ok(f && f.panels.some(p=>p[6]===null),'front glazing '+b.id);
+      for(const [end,,l,r,y,h,,offset] of f.panels){
+        const half=(end?b.width:b.length)/2;
+        assert.ok(l<r && y<h && l>=-half-.005 && r<=half+.005 && h<b.ridge &&
+          Number.isFinite(offset),'window or trim fits '+b.id);
+      }
+      for(const [u,v,x,y,h,t] of f.blocks){
+        assert.ok(u<v && x<y && h<t && t<=b.ridge+1.1,'box dimensions '+b.id);
+      }
+      for(const [corners] of f.sheets){
+        assert.equal(corners.length,4);
+        assert.ok(corners.flat().every(Number.isFinite));
+      }
+    }
+    for(const id of [584,588,590,596,597,598]){
+      const b=court.find(b=>b.id===id),az=b.axisDeg*Math.PI/180;
+      const sill=target(id).blocks.filter(a=>a[6]==='#8c8883');
+      assert.equal(sill.length,id===596 || id===598 ? 2 : 1,'garage bays '+id);
+      for(const [l,r,a,c,base] of sill){
+        assert.ok(base<=-grade && r-l>2.6);
+        const d=Math.abs(a)>Math.abs(c)?a:c;
+        const apron=target(id).sheets.find(([p,colour])=>colour==='#a5a099' &&
+          Math.abs((p[0][0]+p[1][0])-(l+r))<.01)?.[0];
+        assert.ok(apron && apron[0][2]===apron[1][2] && Math.abs(apron[2][1]-d)<.01);
+        const floor=apron[0][2], top=target(id).panels.find(p=>p[6]==='#dadbd9' &&
+          Math.abs(p[2]+p[3]-l-r)<.01);
+        assert.ok(top && Math.abs(top[4]-floor-.022)<.001,'garage reaches apron '+id);
+        if(id===596)assert.ok(floor<-.51*grade+.05,'twin garage follows the lower drive');
+        if(id===584)assert.ok(floor<-.41*grade+.05,'garage follows the lower drive');
+        for(const u of [l+.29,(l+r)/2,r-.29]){
+          const p=[b.x+u*Math.sin(az)+d*Math.cos(az),b.y+u*Math.cos(az)-d*Math.sin(az)];
+          assert.ok(drives.some(f=>inCemetery(p,[...f.ring,f.ring[0]])),'drive meets the sill '+id);
+        }
+      }
+    }
+    const spans=new Map();
+    const batch=new Buildings(court,village,grade,0,shared?.styles??styles,undefined,{value:.5},spans,low?10:undefined,set);
+    assert.equal(spans.size,court.length);
+    assert.ok(batch.triangles<5200,'court triangles '+batch.triangles);
+    for(const a of ['position','snowHeight'])assert.ok(batch.mesh.geometry.attributes[a].array.every(Number.isFinite));
+    batch.mesh.geometry.dispose();
+    batch.mesh.material.dispose();
+  }
+  const wrong=[{...weathered,axisDeg:weathered.axisDeg+.1},{...weathered,x:weathered.x+.12},
+    {...weathered,eave:weathered.eave+.28},{...weathered,buildingId:weathered.id}];
+  const fallback=site.trades.fronts(faces.concat(wrong),false);
+  assert.ok(wrong.every(b=>!fallback.has(b)),'keep the regular front if the walls change');
   const fronts=site.trades.shopFronts(faces,false);
   assert.equal(fronts.size,30);
   checkHillside(site,faces,roads,village,buildings,shared?.styles ?? styles,load('manifest').origin);
