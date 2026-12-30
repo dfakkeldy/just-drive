@@ -20,7 +20,7 @@ interface BuiltBeam {
   ax: number; az: number; bx: number; bz: number; ya: number; yb: number;
   startFall: number; endFall: number; pieces: number; dent: ReturnType<typeof surveyedRailDamage>;
 }
-interface Chunk { road: Road; start: number; end: number; x: number; z: number; revision: number; mesh: THREE.Mesh | null; spans: RailSpan[]; built?: BuiltBeam[]; solids: Solid[]; shape?: string; low?: boolean }
+interface Chunk { road: Road; surveyed: boolean; start: number; end: number; x: number; z: number; revision: number; mesh: THREE.Mesh | null; spans: RailSpan[]; built?: BuiltBeam[]; solids: Solid[]; shape?: string; low?: boolean }
 const CHUNK = RAIL.chunk;
 // A span build changes the land up to MAX_APPROACH (96 m, modern-bridges.ts) past each deck end; the corridor that
 // bridgeArea tests already reaches APPROACH (16 m) past it. A chunk's road piece lies within CHUNK/2 of its midpoint
@@ -88,6 +88,7 @@ export class Guardrails {
   private readonly materials: (THREE.MeshLambertMaterial | undefined)[] = [];
   private causewayCable: CausewayCableRail | null = null;
   readonly audit = { planned: 0, pending: 0, samples: 0, queries: 0 };
+  private preferSurvey = true;
   private work: { chunk: Chunk; revision: number; steps: Generator<void, RailSpan[], void> } | null = null;
   // Roads.bridgeRevision counts deck builds and starts at 0. Before the first build there is no deck to clear around,
   // so the first update runs no empty replan; the first real build changes the count and runs bridgeBuilt.
@@ -108,7 +109,8 @@ export class Guardrails {
       for (let index = 0; index * CHUNK < len; index++) {
         const start = index * CHUNK;
         const end = Math.min(len, start + CHUNK), p = railPoint(road, (start + end) / 2);
-        const chunk: Chunk = { road, start, end, x: p.x, z: p.z, revision: -1, mesh: null, spans: [], solids: [] };
+        const surveyed = !!road.guardrailRuns?.some(r => r.start < end && r.end > start);
+        const chunk: Chunk = { road, surveyed, start, end, x: p.x, z: p.z, revision: -1, mesh: null, spans: [], solids: [] };
         this.chunks.push(chunk);
         const key = cellKey(Math.floor(p.x / CHUNK), Math.floor(p.z / CHUNK));
         const list = this.cells.get(key) ?? []; list.push(chunk); this.cells.set(key, list);
@@ -181,12 +183,27 @@ export class Guardrails {
     const low = this.terrain.low;
     this.audit.pending = 0;
     if (this.work && Math.hypot(camera.x - this.work.chunk.x, camera.z - this.work.chunk.z) >= draw + CHUNK / 2) this.work = null;
-    // Finish the active batch. Then serve the oldest near chunk, closest first, so moving cameras cannot starve new land.
-    let target = this.work?.chunk ?? null, oldest = Infinity, nearest = Infinity;
-    if (!target) for (const c of this.chunks) {
-      const distance = Math.hypot(camera.x - c.x, camera.z - c.z);
-      if (distance >= draw + CHUNK / 2 || c.revision === rev) continue;
-      if (c.revision < oldest || c.revision === oldest && distance < nearest) { target = c; oldest = c.revision; nearest = distance; }
+    // Finish the active batch. After a land change, a surveyed rail that
+    // had no ground on its first pass can otherwise wait behind the whole
+    // unvisited horizon. Alternate close surveyed runs with the oldest
+    // work, keeping the same per-frame limits even on a moving camera.
+    let target = this.work?.chunk ?? null;
+    if (!target) {
+      let oldest = Infinity, nearest = Infinity;
+      let close: Chunk | null = null, closeDistance = Infinity;
+      for (const c of this.chunks) {
+        const distance = Math.hypot(camera.x - c.x, camera.z - c.z);
+        if (distance >= draw + CHUNK / 2 || c.revision === rev) continue;
+        if (c.revision < oldest || c.revision === oldest && distance < nearest) {
+          target = c; oldest = c.revision; nearest = distance;
+        }
+        if (this.preferSurvey && c.surveyed && distance < 120 + CHUNK / 2 &&
+            (!close || c.revision < close.revision || c.revision === close.revision && distance < closeDistance)) {
+          close = c; closeDistance = distance;
+        }
+      }
+      if (target) this.preferSurvey = !close;
+      if (close) target = close;
     }
     for (const c of this.chunks) {
       const near = Math.hypot(camera.x - c.x, camera.z - c.z) < draw + CHUNK / 2;
