@@ -57,7 +57,7 @@ import { StreetField, edgesAt, pavementTone } from './hawkesbury-road-field';
 import { addSupports, collectSpans, serviceLines, type Span } from './hawkesbury-poles';
 import { recreationGrounds } from './hawkesbury-recreation';
 import { pineRidgeField } from './hawkesbury-ball-field';
-import { estateDetails, stationMast, cornerBoards, roadsideWalls } from './hawkesbury-verges';
+import { estateDetails, mowFrontages, stationMast, cornerBoards, roadsideWalls } from './hawkesbury-verges';
 import { pierCrossing } from './hawkesbury-pier';
 import { supplyCourt } from './hawkesbury-court';
 import { sydneyStops } from './hawkesbury-harbour';
@@ -250,6 +250,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (!add && field.walkClear?.(e,n)) return true;
     return (flags(e, n, add ? mown : 0) & mown) !== 0;
   }
+  if (!low) mowFrontages(roads, (e,n) => lawnAt(e,n,true));
   function cleared(e: number, n: number) {
     return (flags(e, n) & open) !== 0;
   }
