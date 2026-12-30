@@ -143,7 +143,7 @@ export class YardProps {
       const piece = { x: this.v.x, y: this.v.y, z: this.v.z, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0,
         floor: Math.min(part.sx, part.sy, part.sz) / 2, rolling: false, resting: false, age: 0, q, part };
       if (l.p.kind === 'bale') { piece.floor = part.sx / 2; piece.ry = l.p.yaw + Math.PI / 2; }
-      launch(piece, l.p.kind, i, parts.length, speed, vx, vz, l.p.id);
+      launch(piece, l.p.kind, i, parts.length, speed, vx, vz, l.p.scatterSeed ?? l.p.id);
       return piece;
     });
     this.dirty = true;

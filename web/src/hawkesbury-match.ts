@@ -64,7 +64,7 @@ export function matchedStreet(street:Street, roads:readonly Road[]) {
   for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + dist(pts[i - 1], pts[i]));
   const end = along.at(-1)!;
   if (!Number.isFinite(end) || along.some((s, i) => i && s - along[i - 1] < 0.1)
-    || street.walks.some(([, , ...runs]) => runs.some(([, b]) => b > end + 1))) return;
+    || street.walks.some(([, , ...runs]) => runs.some(([, b]) => b > end + (street.apronExtension ?? 0) + 1))) return;
   // Even a short upstream edit can push the western guardrail beyond
   // its final measured edge. Never join it using the older two-lane width.
   if(street.name==='Highway 4' && street.ends[0][0]===625010.71 && Math.abs(end-2030.163545)>.001)return;

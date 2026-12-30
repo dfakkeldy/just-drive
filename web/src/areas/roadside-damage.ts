@@ -5,7 +5,7 @@ import type { CrashDrive } from '../gameplay/crash-drive';
 import type { Vehicle } from '../vehicle';
 import type { Terrain } from '../terrain';
 import type { Props } from '../props';
-import type { RoadSigns } from '../road-signs';
+import type { PlacedRoadSign, RoadSigns } from '../road-signs';
 import type { StreetLanterns } from '../street-lanterns';
 import type { Trees, TreeTile } from '../trees';
 import type { Tilt } from './tipping';
@@ -40,12 +40,25 @@ export class RoadsideDamage {
       const id=cell(target.x,target.z), list=this.cells.get(id);
       if(list)list.push(target);else this.cells.set(id,[target]);
     };
+    const boards=new Map<number,PlacedRoadSign[]>();
+    for(const sign of signs?.placed??[]){
+      const post=sign.poleIndex;
+      if(post===undefined)continue;
+      const mates=boards.get(post)??[];
+      mates.push(sign);
+      boards.set(post,mates);
+    }
     props?.poleSites.forEach(({x,z,height=9.5},i)=>add({kind:'pole',x,z,heading:0,half:.14,halfWidth:.14,
-      height,resistance:6,tip:t=>props.tip(i,false,t)}));
+      height,resistance:6,tip:t=>{
+        props.tip(i,false,t);
+        const group=boards.get(i);
+        if(group)for(const sign of group)signs!.tip(sign,t);
+      }}));
     props?.sites.forEach(({x,z,heading},i)=>add({kind:'cabinet',cabinet:i,x,z,heading:heading*Math.PI/180,
       half:.42,halfWidth:.92,height:1.7,resistance:4,tip:t=>props.tip(i,true,t)}));
-    signs?.placed.forEach(s=>add({kind:'sign',x:s.x,z:s.z,heading:-s.yaw,half:.1,
-      halfWidth:s.width>1.6?s.width*.32:.1,height:s.height+s.bottomY,resistance:2.6,tip:t=>signs.tip(s,t)}));
+    signs?.placed.forEach(s=>s.poleIndex===undefined && add({kind:'sign',x:s.x,z:s.z,heading:-s.yaw,half:.1,
+      halfWidth:s.width>1.6?s.width*.32:.1,height:s.assembledHeight??(s.height+s.bottomY),
+      resistance:2.6,tip:t=>signs.tip(s,t)}));
     for(const cluster of Array.isArray(lamps)?lamps:lamps?[lamps]:[]){
       cluster.lamps.forEach(({x,z,postHeight},i)=>add({kind:'lamp',x,z,heading:0,half:.135,halfWidth:.135,
         height:postHeight??8,resistance:5.5,tip:t=>cluster.tip(i,t)}));

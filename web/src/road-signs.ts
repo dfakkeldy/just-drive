@@ -1,5 +1,6 @@
 import { Tipping, type Tilt } from './areas/tipping';
 import * as THREE from 'three';
+import type { Props } from './props';
 import type { Road, Roads } from './roads';
 import { artTag } from './art-tags';
 import type { Terrain } from './terrain';
@@ -77,6 +78,13 @@ export interface ObservedRoadSign {
   readonly text?: string;
   /** Supplementary plate sharing the main sign's post. */
   readonly plaque?: string;
+  /** A warning fixed to a wood utility pole at the recorded point. */
+  readonly onPole?: true;
+  /** A cream No Exit board on the far side of the stop post. */
+  readonly backNoExit?: true;
+  /** Street names on the same pole, with bearings along the streets. */
+  readonly streetBlades?: readonly [readonly [string, number]] |
+    readonly [readonly [string, number], readonly [string, number]];
   /** Use the surveyed panel position and bearing instead of the road shoulder. */
   readonly exact?: true;
   readonly size?: readonly [number, number];
@@ -111,7 +119,11 @@ export interface PlacedRoadSign {
   readonly width: number;
   readonly height: number;
   readonly bottomY: number;
+  /** Height above the post foot when extra boards project above this panel. */
+  readonly assembledHeight?: number;
   readonly twoPost: boolean;
+  /** Index in Props after excluded poles have been removed. */
+  readonly poleIndex?: number;
 }
 
 const MATCH_TOL = 15;
@@ -127,12 +139,16 @@ const POST_D = 0.055;
 const BACK_THICK = 0.02;
 
 /** Physical panel dimensions (metres) and mounting height above ground for each sign kind. */
-export function signDimensions(entry: ObservedRoadSign): { width: number; height: number; bottomY: number; twoPost: boolean } {
+export function signDimensions(entry: ObservedRoadSign): { width: number; height: number; bottomY: number; twoPost: boolean; assembledHeight?: number } {
   const defaults = defaultDimensions(entry);
   const [width, height] = entry.size ?? [defaults.width, defaults.height];
   // At the mill turn the narrow top board and wider lower one share a post.
   const twoPost = millTurn(entry) ? false : defaults.twoPost || (entry.size !== undefined && width >= 1.35);
-  return { width, height, bottomY: entry.bottom ?? defaults.bottomY, twoPost };
+  const bottomY=entry.bottom ?? defaults.bottomY;
+  const dims={width,height,bottomY,twoPost};
+  if(!entry.streetBlades)return dims;
+  const assembledHeight=bottomY+height+BLADE_GAP+(entry.streetBlades.length-1)*BLADE_STEP+BLADE_HEIGHT;
+  return {...dims,assembledHeight};
 }
 
 function defaultDimensions(entry: ObservedRoadSign) {
@@ -177,7 +193,7 @@ function defaultDimensions(entry: ObservedRoadSign) {
       return { width: 0.32, height: 0.92, bottomY: 0.58, twoPost: false };
     case 'street-name': {
       const len = (entry.text ?? entry.road).length;
-      return { width: Math.max(0.85, Math.min(1.55, 0.35 + len * 0.065)), height: 0.24, bottomY: 2.35, twoPost: false };
+      return { width: Math.max(0.85, Math.min(1.55, 0.35 + len * 0.065)), height: BLADE_HEIGHT, bottomY: 2.35, twoPost: false };
     }
     case 'guide': {
       const lines = (entry.text ?? '').split('\n');
@@ -332,6 +348,34 @@ function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
   return {...sign,width:.63,height,bottomY,entry:{...sign.entry,kind:'regulatory',size:[.63,height],
     symbol:undefined,text:sign.entry.plaque,plaque:undefined}};
 }
+// Street names sit across the post above the stop. Give each blade a
+// face in both directions. All four faces share the stop's ground and tilt.
+const BLADE_STEP=.266, BLADE_HEIGHT=.24, BLADE_GAP=.04;
+function panelsOnPost(sign:PlacedRoadSign) {
+  const panels=sign.entry.plaque ? [sign,lowerPlate(sign)] : [sign];
+  const names=sign.entry.streetBlades;
+  if(!names && !sign.entry.backNoExit)return panels;
+  const pole=POST_D*.5+BACK_THICK;
+  const x=sign.x-pole*Math.sin(sign.yaw), z=sign.z-pole*Math.cos(sign.yaw);
+  if(sign.entry.backNoExit){
+    const bearing=(sign.entry.bearing+180)%360, yaw=sign.yaw+Math.PI;
+    const entry:ObservedRoadSign={road:sign.entry.road,at:sign.entry.at,bearing,
+      side:1,exact:true,kind:'regulatory',text:'NO\nEXIT'};
+    panels.push({...sign,entry,...signDimensions(entry),yaw,
+      x:x+pole*Math.sin(yaw),z:z+pole*Math.cos(yaw)});
+  }
+  if(!names)return panels;
+  for(const [i,[text,axis]] of names.entries())for(const face of [-90,90]){
+    const bearing=(axis+face+360)%360, yaw=-bearing*Math.PI/180;
+    const entry:ObservedRoadSign={road:sign.entry.road,at:sign.entry.at,bearing,
+      side:1,exact:true,kind:'street-name',text,colour:'blue'};
+    const bottomY=sign.bottomY+sign.height+BLADE_GAP+i*BLADE_STEP;
+    panels.push({...sign,entry,...signDimensions(entry),bottomY,yaw,
+      x:x+.048*Math.sin(yaw),z:z+.048*Math.cos(yaw)});
+  }
+  return panels;
+}
+
 function signKey(e: ObservedRoadSign): string {
   const size = ONE_SHAPE.has(e.kind) ? '' : e.size ?? '';
   return `${e.kind}|${e.symbol ?? ''}|${e.text ?? ''}|${size}|${e.colour ?? ''}`;
@@ -922,6 +966,13 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(entry.text, cx, cy, r*1.23);
+      } else if (!entry.symbol && entry.text==='DANGEROUS\nINTERSECTION') {
+        ctx.fillStyle='#141515';
+        ctx.textAlign='center';
+        ctx.textBaseline='middle';
+        ctx.font='bold '+Math.round(r*.224)+'px sans-serif';
+        for(const [i,line] of entry.text.split('\n').entries())
+          ctx.fillText(line,cx,cy+(i-.5)*r*.242,r*1.19);
       } else if (!entry.symbol && entry.text==='WATCH FOR CHILDREN') {
         ctx.fillStyle='#141515';
         ctx.textAlign='center';
@@ -1165,6 +1216,7 @@ interface SignRecord {
 interface SignCell {
   readonly key: string;
   readonly signs: PlacedRoadSign[];
+  readonly poleBoards: boolean;
   readonly minX: number;
   readonly maxX: number;
   readonly minZ: number;
@@ -1212,10 +1264,17 @@ export class RoadSigns {
     low: boolean,
     modern = true,
     entries: readonly ObservedRoadSign[] = OBSERVED_ROAD_SIGNS,
+    private readonly props?: Pick<Props,'signPole'|'signGround'|'onPoleUpdate'> | null,
   ) {
     this.group.name = 'Observed road signs';
     this.cullRange = low ? CULL_LOW : CULL_HIGH;
-    this.placed = resolveObservedSigns(roads.roads, village, modern && !terrain.cartRoads, entries);
+    const placed=resolveObservedSigns(roads.roads,village,modern && !terrain.cartRoads,entries);
+    this.placed=placed.flatMap(sign=>{
+      if(!sign.entry.onPole)return [sign];
+      const post=props?.signPole(sign.roadId,sign.x,sign.z);
+      if(!post)return [];
+      return [{...sign,x:post.x,z:post.z,poleIndex:post.index}];
+    });
 
     const byCell = new Map<string, PlacedRoadSign[]>();
     for (const s of this.placed) {
@@ -1233,12 +1292,19 @@ export class RoadSigns {
         if (s.z > maxZ) maxZ = s.z;
       }
       this.cells.push({
-        key, signs, minX, maxX, minZ, maxZ,
+        key, signs, minX, maxX, minZ, maxZ, poleBoards:signs.some(s=>s.poleIndex!==undefined),
         mesh: null, records: [], baseY: null,
         lastRevision: -1, lastBridgeRevision: -1,
       });
     }
+    // Signs normally update first. A held frame can update only Props.
+    const mounted=this.cells.filter(c=>c.poleBoards);
+    if(mounted.length)this.detach=props!.onPoleUpdate(()=>{
+      for(const cell of mounted)if(cell.mesh)
+        this.groundCell(cell,cell.lastRevision,cell.lastBridgeRevision,true);
+    });
   }
+  private readonly detach?: ()=>void;
 
   private ensureSharedResources(): boolean {
     if (this.atlas && this.material) return true;
@@ -1246,7 +1312,7 @@ export class RoadSigns {
 
     const keyIndex = new Map<string, number>();
     const uniqueEntries: ObservedRoadSign[] = [];
-    for (const sign of this.placed) for (const p of sign.entry.plaque ? [sign,lowerPlate(sign)] : [sign]) {
+    for (const sign of this.placed) for (const p of panelsOnPost(sign)) {
       const k = signKey(p.entry);
       if (!keyIndex.has(k)) {
         keyIndex.set(k, uniqueEntries.length);
@@ -1358,15 +1424,19 @@ export class RoadSigns {
 
     // A lower island board uses the post of the split warning above it.
     const splitPosts = new Set(cell.signs.filter(s => s.entry.symbol === 'split').map(s => `${s.x},${s.z}`));
-    for (const post of cell.signs) for(const sign of post.entry.plaque ? [post,lowerPlate(post)] : [post]) {
+    for (const post of cell.signs) for(const plate of panelsOnPost(post)) {
+      // Keep the face just outside the timber. Its pivot stays on the pole axis.
+      const sign=post.poleIndex===undefined ? plate : {...plate,
+        x:plate.x+.136*Math.sin(plate.yaw),z:plate.z+.136*Math.cos(plate.yaw)};
       const start = positions.length / 3;
       const topY = sign.bottomY + sign.height;
       const top = shapedTop(sign.entry.kind, sign.width * 0.475, sign.height * 0.475);
       // The post stays below the plate where it stands, so it never shows above a shaped top.
       const lowTop = top ? sign.bottomY + sign.height * 0.5 + top[top.length >> 1][1] - 0.04 : topY;
-      const postH = Math.min(topY - 0.08, lowTop) + POST_FOOT;
+      const supportTop = sign.assembledHeight!==undefined ? sign.assembledHeight - .044 : Math.min(topY - 0.08, lowTop);
+      const postH = supportTop + POST_FOOT;
       const postMidY = -POST_FOOT + postH * 0.5;
-      const shared = post!==sign || sign.entry.kind === 'island-board' && splitPosts.has(`${sign.x},${sign.z}`);
+      const shared = post.poleIndex!==undefined || post!==plate || sign.entry.kind === 'island-board' && splitPosts.has(`${sign.x},${sign.z}`);
       const postXs = shared ? [] : sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];
       for (const px of postXs) {
         pushBox(sign.x, 0, sign.z, sign.yaw, px, postMidY, -POST_D * 0.5 - BACK_THICK, POST_W, postH, POST_D, 0.42, 0.44, 0.45);
@@ -1428,7 +1498,7 @@ export class RoadSigns {
       const end = positions.length / 3;
 
       // Adjacent panels on a shared post move and reground as one object.
-      if (sign === post) records.push({ sign:post, start, end, baseY: 0, grounded: false });
+      if (plate === post) records.push({ sign:post, start, end, baseY: 0, grounded: false });
       else records[records.length-1] = { ...records[records.length-1], end };
     }
 
@@ -1465,16 +1535,18 @@ export class RoadSigns {
     if (this.atlas) { this.atlas.dispose(); this.atlas = null; }
   }
 
-  private groundCell(cell: SignCell, rev: number, bRev: number): void {
+  private groundCell(cell: SignCell, rev: number, bRev: number, polesOnly=false): void {
     if (!cell.mesh || !cell.baseY) return;
-    if (rev === cell.lastRevision && bRev === cell.lastBridgeRevision) return;
+    if (!polesOnly && rev === cell.lastRevision && bRev === cell.lastBridgeRevision) return;
     cell.lastRevision = rev;
     cell.lastBridgeRevision = bRev;
 
     const pAttr = cell.mesh.geometry.attributes.position as THREE.BufferAttribute;
     let dirty = false;
     for (const rec of cell.records) {
-      const h = this.terrain.heightAt(rec.sign.x, rec.sign.z);
+      const i=rec.sign.poleIndex;
+      if(polesOnly && i===undefined)continue;
+      const h=i===undefined ? this.terrain.heightAt(rec.sign.x,rec.sign.z) : this.props!.signGround(i);
       const y = h ?? -500;
       const ok = h !== null;
       if (rec.grounded === ok && Math.abs(y - rec.baseY) < 1e-3) continue;
@@ -1482,7 +1554,7 @@ export class RoadSigns {
       rec.grounded = ok;
       for (let v = rec.start; v < rec.end; v++) pAttr.setY(v, cell.baseY[v] + y);
       const tilt=this.fallen.get(rec.sign);
-      if(ok && tilt)this.applyTilt(cell.mesh.geometry,rec,tilt);
+      if(ok && (tilt || rec.tipping))this.applyTilt(cell.mesh.geometry,rec,tilt);
       dirty = true;
     }
     if (dirty) {
@@ -1523,6 +1595,7 @@ export class RoadSigns {
   }
 
   dispose(): void {
+    this.detach?.();
     for (const cell of this.cells) this.disposeCell(cell);
     this.releaseSharedResources();
     this.group.clear();

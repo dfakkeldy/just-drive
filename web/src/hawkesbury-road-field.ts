@@ -42,6 +42,7 @@ export function pavementTone(name:string,east:number):number|undefined {
     case 'Davis Drive':
     case 'Grant Street':
     case 'Charles MacLean Road': return .168;
+    case 'Nova Crt':
     case 'MacSween Street':
     case 'Pitt Street':
     case 'Granville Street':
@@ -52,6 +53,7 @@ export function pavementTone(name:string,east:number):number|undefined {
     case 'Bourinot Drive': return .105;
     case 'Tupper Crt':
     case 'MacQuarrie Drive Extension':
+    case 'Straitview Street':
     case 'Prince Street':
     case 'Queen Street':
     case 'Napean Street':

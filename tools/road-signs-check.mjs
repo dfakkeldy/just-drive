@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { AREAS } from '../web/src/area.ts';
 import { matchObservedSign, OBSERVED_ROAD_SIGNS, resolveObservedSigns, RoadSigns, signDimensions } from '../web/src/road-signs.ts';
+import { Props } from '../web/src/props.ts';
+import { RoadsideDamage } from '../web/src/areas/roadside-damage.ts';
+import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
 import { Roads } from '../web/src/roads.ts';
 
 const NEW_KINDS = ['no-entry', 'no-left-turn', 'crosswalk', 'crosswalk-ahead', 'school-zone', 'school-end', 'town-guide', 'highway-guide', 'bus-stop', 'island-board'];
@@ -195,6 +198,163 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
     paired.tip(post);
     checkPose(upright);
     paired.dispose();
+    for(const low of [true,false]){
+      const postEntry={...testEntries[0],kind:'stop',backNoExit:true,streetBlades:[['STRAITVIEW ST',149],['PRINCE ST',82]]};
+      const cross=new RoadSigns(mockRoads,mockTerrain,village,low,true,[postEntry]);
+      cross.update(near);
+      assert.equal(cross.placed.length,1,'only the original stop takes a hit');
+      const [owner]=cross.placed;
+      const bladeHeights=()=>{
+        const {position,normal}=cross.group.children[0].geometry.attributes;
+        // One stop with a No Exit back and two double-sided names. No extra posts.
+        assert.equal(position.count,32+5*24);
+        const face=i=>32+24*(i+1)+20;
+        if(!cross.fallen.has(owner))assert.ok(Math.abs(normal.getZ(55)+normal.getZ(31))<1e-5);
+        if(!cross.fallen.has(owner))for(let j=0;j<4;j++){
+          const k=face(j);
+          const theta=-(postEntry.streetBlades[j>>1][1]+(j%2?90:-90))*Math.PI/180;
+          assert.ok(Math.abs(normal.getX(k)-Math.sin(theta))<1e-5 && Math.abs(normal.getZ(k)-Math.cos(theta))<1e-5);
+          assert.ok(position.getY(k)>position.getY(31));
+          if(j>=2)assert.ok(position.getY(k)>position.getY(face(j-2)+2));
+        }
+        return Array.from({length:position.count},(_,i)=>position.getY(i));
+      };
+      const up=bladeHeights();
+      const top=Math.max(...up)-groundY;
+      assert.ok(Math.abs(top-3.076)<.001);
+      let hits=0,reach=0;
+      const terrain={heightAt:(x,z)=>{
+        reach=Math.max(reach,Math.hypot(x-owner.x,z-owner.z));
+        return groundY;
+      }};
+      const damage=new RoadsideDamage(terrain,null,null,cross,null,{smash:()=>hits++});
+      const car={x:owner.x,z:owner.z+2.37,y:groundY+top+.25,heading:0,vx:0,vz:-13,speed:13,spec:CAR_SPEC};
+      damage.step(1/60,car);
+      assert.equal(hits,0);
+      car.y=groundY+top-.09;
+      damage.step(1/60,car);
+      assert.equal(hits,1,'contact at the upper street name');
+      assert.ok(Math.abs(reach-top)<.001,'check the ground at the tip of the assembly');
+      damage.reset();
+      assert.deepEqual(bladeHeights(),up);
+      cross.tip(owner,down);
+      const tipped=bladeHeights();
+      assert.ok(tipped.slice(32).every((y,i)=>y<up[32+i]-.8));
+      cross.update(new THREE.Vector3(1500,20,0));
+      cross.update(near);
+      assert.deepEqual(bladeHeights(),tipped,'both street names fall with the stop');
+      cross.tip(owner);
+      assert.deepEqual(bladeHeights(),up);
+      cross.dispose();
+      const lone=new RoadSigns(mockRoads,mockTerrain,village,low,true,[
+        {...testEntries[0],kind:'stop',streetBlades:[['NOVA CRT',322.54]]}]);
+      lone.update(near);
+      assert.equal(lone.placed.length,1);
+      const points=lone.group.children[0].geometry.attributes.position;
+      assert.equal(points.count,32+2*24);
+      const topName=Math.max(...Array.from({length:points.count},(_,i)=>points.getY(i)))-groundY;
+      assert.ok(Math.abs(topName-2.81)<.001 && Math.abs(lone.placed[0].assembledHeight-topName)<.001);
+      lone.dispose();
+      const warning={...testEntries[0],kind:'warning',onPole:true,exact:true,at:[1003,2000],
+        text:'DANGEROUS\nINTERSECTION',size:[.63,.63],bottom:1.83};
+      const mount={x:1003,y:2000,n:4,road:1,heading:0,light:false,transformer:false};
+      let level=5, height=groundY;
+      const poleTerrain={...mockTerrain,low,surfaceAt:()=>({level}),heightAt:()=>height};
+      const hardware=(poles,skip,moves)=>new Props({crs:'EPSG:2961',poles,
+        mailboxes:[],communityBoxes:[],serviceDrops:[]},village,poleTerrain,skip,moves);
+      const bind=p=>new RoadSigns(mockRoads,mockTerrain,village,low,true,[warning],p);
+      for(const posts of [null,hardware([]),hardware([mount,mount]),
+          hardware([{...mount,road:2}]),hardware([{...mount,x:1003.05}]),hardware([mount],()=>true)]){
+        const empty=bind(posts);
+        assert.equal(empty.placed.length,0);
+        empty.dispose();
+      }
+      const poles=hardware([{...mount,x:1001},{...mount,x:1006}],e=>e===1001,
+        [{index:1,from:[1006,2000],to:[1003,2000]}]);
+      const mounted=bind(poles);
+      assert.equal(mounted.placed.length,1);
+      const [board]=mounted.placed;
+      assert.equal(board.poleIndex,0);
+      mounted.update(near);
+      const sample=()=>{
+        const p=mounted.group.children[0].geometry.attributes.position;
+        assert.equal(p.count,8,'the pole carries the diamond without a separate metal post');
+        return Array.from({length:p.count},(_,i)=>[p.getX(i),p.getY(i),p.getZ(i)]);
+      };
+      const camera=new THREE.PerspectiveCamera();
+      // Normal frames paint signs first. Held frames may only update the posts.
+      const step=(held=false)=>{
+        if(!held)mounted.update(near);
+        poles.nextUpdate=0;
+        poles.update(camera);
+      };
+      const invisible=()=>sample().every(([,y])=>y< -100);
+      assert.ok(invisible(),'do not draw a plaque before the pole arrives');
+      step();
+      assert.ok(invisible(),'the coarse horizon cannot ground a pole');
+      level=7;
+      mounted.update(near);
+      assert.ok(invisible(),'wait for the actual painted post');
+      step();
+      const start=sample();
+      height=groundY+1;
+      step();
+      assert.deepEqual(sample(),start,'the support retains its height at the same detail level');
+      const post=[...poles.cells.values()].flatMap(c=>c.pending)
+        .find(p=>p.position===poles.poles[0]).slots.find(s=>s.mesh.name==='pole');
+      const matrix=()=>{
+        const result=new THREE.Matrix4();
+        post.mesh.getMatrixAt(post.index,result);
+        return result;
+      };
+      const local=matrix().invert();
+      const pins=start.map(p=>new THREE.Vector3(...p).applyMatrix4(local));
+      const attached=()=>{
+        const pose=matrix();
+        for(const [i,p] of sample().entries()){
+          const expected=pins[i].clone().applyMatrix4(pose);
+          assert.ok(expected.distanceTo(new THREE.Vector3(...p))<1e-5,'same post and board pivot');
+        }
+      };
+      assert.ok(start.every(([,y,z])=>y>groundY+1.8 && z>.12 && z<.15));
+      let bumps=0;
+      const strike=new RoadsideDamage(mockTerrain,null,poles,mounted,null,{smash:()=>bumps++});
+      const carAtPole={x:board.x,z:board.z+2.32,y:groundY,heading:0,vx:0,vz:-14,speed:14,spec:CAR_SPEC};
+      strike.step(1/60,carAtPole);
+      assert.equal(bumps,1);
+      assert.ok(poles.fallen.has(poles.poles[0]) && mounted.fallen.has(board));
+      strike.step(.12,carAtPole);
+      strike.draw();
+      attached();
+      level=8;
+      step(true);
+      attached();
+      strike.step(2,carAtPole);
+      strike.draw();
+      attached();
+      const tippedBoard=sample();
+      assert.ok(tippedBoard.every(([,y])=>y<height+.3));
+      mounted.update(new THREE.Vector3(1500,20,0));mounted.update(near);
+      assert.deepEqual(sample(),tippedBoard);
+      camera.position.set(2300,0,0);
+      step();
+      assert.ok(invisible());
+      strike.reset();
+      assert.equal(poles.fallen.size,0);
+      camera.position.set(0,0,0);
+      step();
+      attached();
+      for(const [i,p] of sample().entries())assert.ok(Math.abs(p[1]-start[i][1]-1)<1e-5);
+      camera.position.set(2300,0,0);
+      step(true);
+      assert.ok(invisible());
+      camera.position.set(0,0,0);
+      step(true);
+      attached();
+      mounted.dispose();
+      step(true);
+      assert.equal(mounted.group.children.length,0);
+    }
 
     const before = Array.from({ length: pos.count }, (_, i) => pos.getY(i));
     assert.ok(mesh.geometry.boundingSphere, 'initial sign bounds');
@@ -381,6 +541,29 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
     for(const word of greenBoard.texts){
       assert.ok(word.maxWidth>0 && word.lx-word.maxWidth/2>=14 && word.lx+word.maxWidth/2<=146,
         'leave room for the border and arrows on the industrial guide');
+    }
+    {
+      const rec=makeRec();
+      globalThis.document={createElement:rec.createElement};
+      const blades=new RoadSigns({roads:[baseRoad],bridgeRevision:0},mockTerrain,[1000,2000],false,true,[
+        {road:'Reeves Street',at:[1008,2000],bearing:0,side:1,kind:'stop',exact:true,
+          backNoExit:true,streetBlades:[['STRAITVIEW ST',149],['PRINCE ST',82]]}]);
+      blades.update(new THREE.Vector3(0,20,0));
+      const ops=rec.canvases[0].ops;
+      for(const name of ['STRAITVIEW ST','PRINCE ST']){
+        const names=ops.filter(o=>o.kind==='text' && o.text===name);
+        assert.equal(names.length,1,'share the text tile on both faces');
+        assert.ok(names[0].maxWidth>0 && names[0].maxWidth<=130);
+      }
+      assert.ok(hasCol({ops},'streetBlue'));
+      assert.deepEqual(ops.filter(o=>o.kind==='text' && (o.text==='NO' || o.text==='EXIT'))
+        .map(o=>o.text),['NO','EXIT']);
+      blades.dispose();
+    }
+    {
+      const warning=probe({kind:'warning',text:'DANGEROUS\nINTERSECTION'});
+      assert.ok(hasCol(warning,'yellow'));
+      assert.deepEqual(warning.texts.map(p=>p.text),['DANGEROUS','INTERSECTION']);
     }
     const blueBoard=probe({kind:'guide',size:[3.18,1.61],colour:'blue',text:'Point Tupper\nHeavy Industrial Park'});
     for(const name of ['Point','Tupper','Heavy','Industrial','Park'])

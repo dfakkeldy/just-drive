@@ -945,7 +945,8 @@ if (townStreets && hawkesburySite) {
   if (hawkesburySite.court) terrain.sites.push(hawkesburySite.court);
   terrain.sites.push(...townStreets.sites);
   hawkesburySite.streetWalls = shops
-    ? [...townStreets.walls, ...shops.waterObstacles(manifest.village, solidGoneIds)]
+    ? [...townStreets.walls, ...shops.waterObstacles(manifest.village, solidGoneIds),
+       ...shops.stepObstacles(manifest.village, solidGoneIds)]
     : townStreets.walls;
   hawkesburySite.park = townStreets.recreation?.fixtures;
   hawkesburySite.bays = townStreets.bays;
@@ -1135,10 +1136,6 @@ const culvertMouths = ERA.modern && terrain.streams
     () => terrain.dataRevision + roads.bridgeRevision, roads.bridgeRuns())
   : null;
 if (culvertMouths) scene.add(culvertMouths.group);
-const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
-  townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS)) : null;
-if (import.meta.env.DEV) expose({ roadSigns }, false);
-if (roadSigns) scene.add(roadSigns.group);
 scene.add(roads.group);
 // Null where no sourced junction stands (every area but Point Tupper, and 1884): no registry entry, no draws.
 const trafficSignals = TrafficSignals.forArea(AREA.id, manifest.village, roads, terrain, ERA.id === '1884', townStreets?.signals);
@@ -1283,6 +1280,10 @@ const props = await (async () => {
   catch (e) { console.warn('props', e); return null; }
 })();
 if (props) { scene.add(props.group); roads.guardrails?.setObstacles(props.railObstacles); }
+const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
+  townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS), props) : null;
+if (import.meta.env.DEV) expose({ roadSigns }, false);
+if (roadSigns) scene.add(roadSigns.group);
 // Optional scenery starts after a drawn frame and Start; it never delays boot.
 const rootBounds = [manifest.origin[0], manifest.origin[1] - manifest.size, manifest.origin[0] + manifest.size, manifest.origin[1]];
 const sameRoot = (root: readonly number[] | undefined) => Array.isArray(root) && root.length === 4 && root.every((n, i) => n === rootBounds[i]);
@@ -1945,7 +1946,7 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
     const h = roads.nearest(x, z, reach, r => kinds(r.kind));
     return h && { dist: h.dist, x: h.x, z: h.z, heading: h.heading, halfWidth: h.road.halfWidth };
   };
-  const yardList = placeYard({
+  const placedYards = placeYard({
     driveways: townStreets?.driveways,
     buildings: properties.map(b => ({ id: b.id, x: b.x - VX, z: VZ - b.y, kind: b.kind,
       openYard: !!propertyLooks?.styles[b.id]?.miniHome, axis: b.axisDeg * Math.PI / 180, length: b.length, width: b.width })),
@@ -1956,6 +1957,7 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
     excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []),
       ...detachedBoxes, ...clear.filter((b: number[]) => !houseBoxes.has(b) && !lotTreeClear.has(b)).map((b: number[]): [number, number, number, number] => [b[0], b[1], b[2], b[3]])],
   });
+  const yardList = shops?.openLawns(placedYards) ?? placedYards;
   // On touch devices, let input and painting run before building the yard meshes.
   if (touchDevice) await nextTask();
   yardProps = new YardProps(yardList, terrain, LOW || touchDevice);
