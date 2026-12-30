@@ -249,6 +249,10 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     }
     return;
   }
+  if (street==='Nova Crt') {
+    hydrantAt(9.59,-8.21);
+    return;
+  }
   if (street==='Straitview Street') {
     hydrantAt(8.54,-6.37);
     hydrantAt(110.09,-8.39);

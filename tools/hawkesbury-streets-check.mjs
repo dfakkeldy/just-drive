@@ -3497,7 +3497,18 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const connections = aimDrops(props.serviceDrops).map(d=>site.fitDrop(d,roofs));
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
-  assert.equal(routed.size,75);
+  assert.equal(routed.size,79);
+  const terrace=connections.find(d=>d.building===1243);
+  const duplex=faces.find(b=>b.id===1243);
+  for(const change of [{buildingId:9},{x:duplex.x+1},{width:duplex.width+.14},{axisDeg:152}]){
+    const stale=faces.map(p=>p===duplex?{...p,...change}:p);
+    assert.equal(kit.serviceLines([terrace],supports,fixes,stale,()=>false)[0],terrace);
+  }
+  for(const [id,road,n] of [[1233,132,5],[1235,132,6],[1241,163,0],[1243,186,16]]){
+    const drop=routed.get(id);
+    assert.deepEqual([drop?.road,drop?.n],[road,n]);
+    assert.ok(drop.height<=faces.find(b=>b.id===id).eave-.49);
+  }
   for(const id of [1321,1322,1328])assert.equal(routed.get(id)?.road,186);
   for(const [id,index] of [[1256,5],[1257,6]]){
     const d=routed.get(id);
@@ -4776,6 +4787,53 @@ if (existsSync(land + '/roads.json')) {
       const extra=fitting.addSupports(poles,fitting.movePoles(poles),()=>false).slice(poles.length);
       assert.equal(extra.filter(p=>p.road===lane.id).length,1);
       assert.equal(fitting.surfaces.filter(p=>p.street===lane.name && p.lift===.05).length>15,true);
+    }
+    {
+      const lane=data.roads.find(r=>r.name==='Nova Crt');
+      const main=data.roads.find(r=>r.name==='MacSween Street');
+      const shape=lines=>townStreets(lines,village,low,origin);
+      const select=z=>z.signs.filter(p=>p.road===lane.name);
+      const final=select(kit);
+      assert.equal(final.length,1);
+      const stop=final[0];
+      assert.equal(stop.kind,'stop');
+      assert.deepEqual(stop.streetBlades,[['NOVA CRT',322.54]]);
+      assert.ok(Math.hypot(stop.at[0]-627739.89,stop.at[1]-5052752.71)<.04);
+      const direct=shape([lane,main]);
+      assert.equal(direct.replacedWalks.size,1);
+      assert.deepEqual(select(direct),final);
+      assert.ok(!select(shape([lane])).length);
+      for(const bad of [{washboard:true},{railway:true},{openRange:[2,18]},{turnLanes:[]},
+          {pts:lane.pts.map(([x,y],i)=>i===18 ? [x+.24,y] : [x,y])}])
+        assert.ok(!select(shape([{...lane,...bad},main])).length);
+      for(const bad of [{deckSection:{}},{pavement:'gravel'},{halfWidth:4},
+          {pts:main.pts.map(([x,y],i)=>i===88 ? [x,y+.23] : [x,y])}])
+        assert.ok(!select(shape([lane,{...main,...bad}])).length);
+      assert.ok(!select(shape([lane,main,{...main,id:8991}])).length);
+      const reversed=shape([lane,main].map(r=>({...r,pts:[...r.pts].reverse()})));
+      assert.deepEqual(select(reversed),final);
+      assert.deepEqual(direct.lots.filter(p=>p.driveway),reversed.lots.filter(p=>p.driveway));
+      const end=lane.pts.at(-1),prev=lane.pts.at(-2),a=Math.atan2(end[0]-prev[0],end[1]-prev[1]);
+      const at=(m,x)=>[end[0]+m*Math.sin(a)+x*Math.cos(a),end[1]+m*Math.cos(a)-x*Math.sin(a)];
+      const stale={...lane,id:9898,name:'Cross road',pts:[at(-4,-19),at(-4,-9)]};
+      assert.ok(!select(shape([lane,main,stale])).length);
+      for(const layer of [kit,direct,reversed]){
+        const surface=(m,x)=>{
+          const [e,n]=at(m,x);
+          return layer.streetFinish.surface(e-village[0],village[1]-n,0,low?7:8);
+        };
+        for(const [m,x] of [[-2.57,-10.13],[2.18,2.43],[-12.5,-3.96]]){
+          const hit=surface(m,x);
+          assert.ok(hit && hit.kind===2 && hit.dist<hit.half,'turning pad at '+[m,x]);
+        }
+        assert.ok(!surface(6,0),'end the asphalt before the garage');
+        const garage=at(9.67,-.61);
+        assert.ok(layer.lots.some(p=>p.driveway && p.surface===2 && inCemetery(garage,[...p.ring,p.ring[0]])));
+        const poles=load('props').poles;
+        const [moved]=layer.movePoles(poles).filter(p=>poles[p.index].road===lane.id);
+        assert.ok(Math.hypot(moved.to[0]-627684.19,moved.to[1]-5052819.61)<.04);
+        assert.ok(layer.walls.some(q=>Math.hypot(q.x+village[0]-627739.36,village[1]-q.z-5052750.86)<.04));
+      }
     }
     await checkUpperRoads(kit,data,load,village,low,origin);
     assert.ok(kit.driveways.length>1200);
@@ -6242,10 +6300,13 @@ if (existsSync(land + '/roads.json')) {
       assert.ok([a,b].every(p=>p.road.id===upperWalk.road &&
         Math.hypot(p.inner[0]-upperWalk.centre[0],p.inner[1]-upperWalk.centre[1])<13));
     }
-    assert.equal(kit.replacedWalks.size,9,'the Reeves approach, seven transitions and Straitview');
+    assert.equal(kit.replacedWalks.size,10,'the Reeves approach, seven transitions, Straitview and Nova');
     const newWalks=roadLines.filter(r=>kit.replacedWalks.has(r.id));
     const reevesWalks=newWalks.filter(r=>r.name==='Reeves Street');
     assert.deepEqual(reevesWalks.map(r=>r.id).sort((a,b)=>a-b),[236,1523,1524,1525,1526,1527,1528,1529]);
+    const novaWalks=newWalks.filter(r=>r.name==='Nova Crt');
+    assert.equal(novaWalks.length,1);
+    assert.ok(!novaWalks[0].taper && novaWalks[0].halfWidth>4.2 && novaWalks[0].halfWidth<4.6);
     const hillWalks=newWalks.filter(r=>r.name==='Straitview Street');
     assert.equal(hillWalks.length,1);
     assert.ok(!hillWalks[0].taper && Math.abs(hillWalks[0].halfWidth-4.225)<.001);
@@ -6455,7 +6516,7 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.02 && span<1.53 && Math.max(...shape.heights)<=6.82,'flagstaff and hoop');
         } else if (['Hillcrest Drive fixtures','Hilltop Drive fixtures','MacKenzie Crt fixtures','Davis Drive fixtures'].includes(shape.street)) {
           assert.ok(span>.02 && span<1.34 && Math.max(...shape.heights)<=3.68,'valves and portable hoop');
-        } else if(['Ryans Road fixtures','Bourinot Drive fixtures','Straitview Street fixtures'].includes(shape.street)){
+        } else if(['Ryans Road fixtures','Bourinot Drive fixtures','Straitview Street fixtures','Nova Crt fixtures'].includes(shape.street)){
           assert.ok(span>.269 && span<.421 && Math.max(...shape.heights)<=.81);
         } else if(shape.street==='Ryans hydrant marker'){
           assert.ok(Math.abs(span-.064)<.001 && Math.max(...shape.heights)===1.89);
@@ -6522,7 +6583,7 @@ if (existsSync(land + '/roads.json')) {
     checkNorthApproach(data,kit,roads,village,origin,low);
     for (const plan of [kit,revised,noSydney,reversed]) {
       const signsInTown = resolveObservedSigns(roads.roads,village,true,plan.withRoadSigns(OBSERVED_ROAD_SIGNS));
-      for (const q of signsInTown.filter(q=>['Embree Island Road','Tupper Crt','Macmaster Road','Hemlock Drive','Pinecrest Drive','Cedar Crt','Elm Crt','Birchwood Crt','Embree Street','Hiram Street','Philpott Street','Spruce Street','Industrial Park Road','Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street','Straitview Street'].includes(q.entry.road))) {
+      for (const q of signsInTown.filter(q=>['Embree Island Road','Tupper Crt','Macmaster Road','Hemlock Drive','Pinecrest Drive','Cedar Crt','Elm Crt','Birchwood Crt','Embree Street','Hiram Street','Philpott Street','Spruce Street','Industrial Park Road','Highway 4','Highway 104','Highway 104 EB Exit 43 On Ramp','Crandall Road','Granville Street','Sydney Road','Prince Street','Queen Street','MacSween Street','Napean Street','Church Street','Bernard Street','MacQuarrie Drive Extension','Reynolds Street','MacQuarrie Drive','Summit Drive','Pitt Street','Straitview Street','Nova Crt'].includes(q.entry.road))) {
         const edge=plan.streetFinish.surface(q.x,q.z);
         const gap=edge ? edge.dist-edge.half : Infinity;
         assert.ok(gap >= .23, 'sign inside measured street '+JSON.stringify(q.entry)+' margin '+gap);

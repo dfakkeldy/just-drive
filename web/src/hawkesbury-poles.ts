@@ -85,7 +85,7 @@ const measured: Record<string, [start: number, end: number, ...posts: Post[]][]>
     [243.31, 351, [292.8, -11.5, true]],
   ],
   'MacSween Street': [
-    [236, 339, [274.59, 5.36, true]],
+    [236, 342.62, [274.59, 5.36, true]],
     [609, 750, [678.65, -11.46]],
     [780, 862, [821.8, -8.6]],
   ],
@@ -179,12 +179,14 @@ interface Connection {
   building: number; road: number; n: number; x: number; y: number; height: number;
   ground: number | null; groundX: number; groundY: number;
 }
-type House = Pick<import('./buildings').Building, 'id'|'x'|'y'|'length'|'width'|'axisDeg'|'floorGround'|'ground'|'eave'>;
+type House = Pick<import('./buildings').Building, 'id'|'x'|'y'|'length'|'width'|'axisDeg'|'floorGround'|'ground'|'eave'|'buildingId'>;
 
 // The old leads ran through the next building after a roof or a pole moved.
 // Match the house terminal and both pole positions before using the clear path.
 // A sign pair selects a different corner in the drawn building's local frame.
-const routes: [id: number, terminal: Point, from: Point, to: Point, corner?: Point, clearance?: number][] = [
+// A two-wing house has one old drop anchor and a separate drawn wall.
+type Wing=[oldSite:Point, wall:Point, length:number, width:number, angle:number];
+const routes: [id: number, terminal: Point, from: Point, to: Point, corner?: Point, clearance?: number, wing?:Wing][] = [
   [207, [629205.11, 5052160.98], [629173.88, 5052151.84], [629221.40, 5052134.12], [1, -1]],
   [209, [629143.31, 5052090.94], [629128.77, 5052032.17], [629156.38, 5052079.33]],
   [229, [628701.25, 5052168.66], [628719.88, 5052174.99], [628702.47, 5052138.20], [-1, 1]],
@@ -242,6 +244,13 @@ const routes: [id: number, terminal: Point, from: Point, to: Point, corner?: Poi
   [1400, [628079.47, 5053153.51], [628127.33, 5053178.81], [628038.21, 5053173.11], [-1, 1]],
   [1408, [628119.80, 5053203.50], [628092.26, 5053212.45], [628127.33, 5053178.81], [1, 1]],
   [1484, [627761.25, 5053565.04], [627730.42, 5053536.48], [627730.42, 5053536.48], [1, 1]],
+  // Keep the drops beneath the eaves, and connect the far house
+  // to the pole on Prince instead of running through the duplex.
+  [1233,[627727.94,5052751.76],[627738.42,5052748.83],[627738.42,5052748.83],[1,-1],.61],
+  [1235,[627761.6,5052774.18],[627774.44,5052775.06],[627774.44,5052775.06],[1,-1],.52],
+  [1241,[627721.71,5052812.44],[627684.19,5052819.61],[627684.19,5052819.61],[-1,1],.58],
+  [1243,[627739.76,5052845.13],[627684.19,5052819.61],[627764.51,5052837.69],[1,-1],.57,
+    [[627744.07,5052842.28],[627746.45,5052848.18],16.3,7.45,143]],
   // The two corner lots on Prince are fed from Prince. Take the next
   // two connections below the eaves clear of the projecting trim.
   [1256,[627415.38,5053217.61],[627473.88,5053205.75],[627401.13,5053230.08],[1,-1],.46],
@@ -292,9 +301,16 @@ export function serviceLines(drops: readonly Connection[], poles: readonly Mappe
     if (d.ground === null) return d;
     const route = routes.find(([id, terminal]) => d.building === id && near(d.x,d.y,terminal));
     if (!route) return d;
-    const [id,, from, to, corner, clearance] = route;
-    const wall = buildings.find(b => b.id === id && Math.hypot(b.x-d.groundX, b.y-d.groundY) < .25);
-    if (!wall) return d;
+    const [id,, from, to, corner, clearance, wing] = route;
+    if(wing && !near(d.groundX,d.groundY,wing[0]))return d;
+    const wall=buildings.find(b=>b.id===id && (wing || Math.hypot(b.x-d.groundX,b.y-d.groundY)<.25));
+    if(!wall)return d;
+    if(wing){
+      const [,centre,l,w,angle]=wing;
+      if(wall.buildingId!==id || !near(wall.x,wall.y,centre) || Math.abs(wall.length-l)>.025 ||
+          Math.abs(wall.width-w)>.025 || Math.abs(wall.axisDeg-angle)>.035 ||
+          buildings.some(b=>b!==wall && b.id===id))return d;
+    }
     // The Ryans lead remains on Ryans whether or not the Bourinot
     // survey moved the original support on the other side of the block.
     const source = find(from) ?? (id===569 ? find([629046.29,5052373.94]) : undefined);

@@ -79,8 +79,9 @@ export interface ObservedRoadSign {
   readonly plaque?: string;
   /** A cream No Exit board on the far side of the stop post. */
   readonly backNoExit?: true;
-  /** Two street names mounted on the same pole, with bearings along the streets. */
-  readonly streetBlades?: readonly [readonly [string, number], readonly [string, number]];
+  /** Street names on the same pole, with bearings along the streets. */
+  readonly streetBlades?: readonly [readonly [string, number]] |
+    readonly [readonly [string, number], readonly [string, number]];
   /** Use the surveyed panel position and bearing instead of the road shoulder. */
   readonly exact?: true;
   readonly size?: readonly [number, number];
@@ -141,7 +142,7 @@ export function signDimensions(entry: ObservedRoadSign): { width: number; height
   const bottomY=entry.bottom ?? defaults.bottomY;
   const dims={width,height,bottomY,twoPost};
   if(!entry.streetBlades)return dims;
-  const assembledHeight=bottomY+height+BLADE_GAP+BLADE_STEP+BLADE_HEIGHT;
+  const assembledHeight=bottomY+height+BLADE_GAP+(entry.streetBlades.length-1)*BLADE_STEP+BLADE_HEIGHT;
   return {...dims,assembledHeight};
 }
 

@@ -14152,8 +14152,8 @@
       "roofMaterial": "shingle",
       "storeys": 1,
       "front": {
-        "end": true,
-        "side": 1
+        "end": false,
+        "side": -1
       },
       "entrance": "deck",
       "chimney": true
@@ -29317,6 +29317,161 @@
         "end": false,
         "side": -1
       }
+    },
+    "1234": {
+      "group": "nova-crt",
+      "road": "Nova Crt",
+      "at": [
+        627708.89,
+        5052771.9
+      ],
+      "wall": "#d9cdb5",
+      "roof": "#887265",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "door": "#fcfbef",
+      "storeys": 2
+    },
+    "1237": {
+      "group": "nova-crt",
+      "road": "Nova Crt",
+      "at": [
+        627743.01,
+        5052796.42
+      ],
+      "wall": "#ebebe7",
+      "roof": "#4d494a",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "door": "#fcfcf7",
+      "storeys": 2
+    },
+    "1238": {
+      "group": "nova-crt",
+      "road": "Nova Crt",
+      "at": [
+        627718.54,
+        5052830.05
+      ],
+      "wall": "#c5b9a8",
+      "roof": "#867868",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 2
+    },
+    "1241": {
+      "group": "nova-crt",
+      "road": "Nova Crt",
+      "at": [
+        627730.64,
+        5052812.82
+      ],
+      "wall": "#eeeced",
+      "roof": "#373638",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "door": "#e8e4dc",
+      "storeys": 2
+    },
+    "1242": {
+      "group": "nova-crt",
+      "road": "Nova Crt",
+      "at": [
+        627694.79,
+        5052841.91
+      ],
+      "wall": "#e5e5dc",
+      "roof": "#5b605e",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "storeys": 2
+    },
+    "1249": {
+      "group": "nova-crt",
+      "road": "Nova Crt",
+      "at": [
+        627697.19,
+        5052788.53
+      ],
+      "wall": "#e7e6e1",
+      "roof": "#887567",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": true,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "door": "#f5f2ee",
+      "storeys": 2
     }
   }
 }

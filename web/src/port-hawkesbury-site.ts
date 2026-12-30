@@ -500,6 +500,23 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
 // Keep the survey centre for styling and mail. The drawing, solid,
 // service corner and vegetation clearance follow the measured roof.
 const setbacks = [
+  // The paired homes on Nova leave narrow separate driveways at each end.
+  { x:627722.58, y:5052756.56, l:15.34, w:8.81, bearing:143, kind:'house',
+    e:627720.66, n:5052753.86, az:142.9, length:12.13, width:9.08, corner:0, bottom:36.66 },
+  { x:627708.89, y:5052771.9, l:15.84, w:10.52, bearing:143, kind:'house',
+    e:627707.96, n:5052768.9, az:142.65, length:13.12, width:9.63, corner:0, bottom:36.79 },
+  { x:627697.19, y:5052788.53, l:15.41, w:9.63, bearing:142, kind:'house',
+    e:627695.47, n:5052785.09, az:142.7, length:13.4, width:9.81, corner:1, bottom:36.87 },
+  { x:627756.2, y:5052778.52, l:13.39, w:8.09, bearing:149, kind:'house',
+    e:627754.69, n:5052776.07, az:146.8, length:10.73, width:9.49, corner:0, bottom:38.79 },
+  { x:627743.01, y:5052796.42, l:15.13, w:8.92, bearing:145, kind:'house',
+    e:627741.33, n:5052794.59, az:143.5, length:12.48, width:9.35, corner:0, bottom:38.5 },
+  { x:627730.64, y:5052812.82, l:14.95, w:9.61, bearing:143, kind:'house',
+    e:627729.29, n:5052810.24, az:142.6, length:12.7, width:9.38, corner:2, bottom:38.01 },
+  { x:627718.54, y:5052830.05, l:16.63, w:10.18, bearing:145, kind:'house',
+    e:627716.98, n:5052826.22, az:142.77, length:13.43, width:9.54, corner:2, bottom:37.4 },
+  { x:627694.79, y:5052841.91, l:25.78, w:13.05, bearing:56, kind:'large',
+    e:627691.17, n:5052836.76, az:53.18, length:21.81, width:10.56, corner:2, bottom:36.77 },
   // The bungalows on Straitview leave narrow drives between the gables.
   { x:627444.1, y:5053214.81, l:11.29, w:10.85, bearing:63, kind:'house',
     e:627443.64, n:5053214.55, az:62, length:10.68, width:10.13, corner:3, bottom:11.34 },

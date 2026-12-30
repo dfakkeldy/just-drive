@@ -11,6 +11,7 @@ import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
 import { lookouts } from './hawkesbury-boardwalk';
 import { kioskFixtures } from './hawkesbury-kiosks';
+import { fitsNova, nova } from './hawkesbury-nova';
 import { fitsStraitview, hillGardens, straitview } from './hawkesbury-straitview';
 import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
 import { apronPanels } from './hawkesbury-concrete';
@@ -257,6 +258,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       if(r.kind!==2 || r.halfWidth!==3 || r.washboard || roads.filter(q=>q.id===r.id).length!==1)continue;
     }
     if(match && street===straitview && !fitsStraitview(roads,match.pieces[0],match.pts,buildings))continue;
+    if(match && street===nova && !fitsNova(roads,match.pieces[0],buildings))continue;
     if(match)active.push(match);
   }
   // The two halves share the same join. Draw both walks together,
@@ -610,7 +612,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
     collectSpans(spans, street, point);
     for(const [e,n,m,x] of street.poles ?? []){
-      if(street===straitview || waterStreet.includes(street))anchoredMoves.push([pieces[0].id,[e,n],point(m,x)]);
+      if(street===nova || street===straitview || waterStreet.includes(street))anchoredMoves.push([pieces[0].id,[e,n],point(m,x)]);
       else sidePoles.push([[e,n],point(m,x)]);
     }
     // Keep a continuous hedge on the grade, with separate openings at
@@ -631,7 +633,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     roadsideWalls(street, end, point, village, surfaces, walls, low);
-    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt','Ryans Road','Bourinot Drive','Straitview Street'].includes(street.name))
+    if(['Hemlock Drive','Pinecrest Drive','Hillcrest Drive','Hilltop Drive','MacKenzie Crt','Davis Drive','Charles MacLean Road','Harold Street','Waye Crt','Ryans Road','Bourinot Drive','Straitview Street','Nova Crt'].includes(street.name))
       estateDetails(street.name,point,village,surfaces,walls,low,lamps);
     if (street.name === 'Bernard Street' && dist(onLine(413.9), [628244.9,5052261.4]) < 1) {
       cornerBoards(village, surfaces, walls, low);
@@ -803,6 +805,17 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     if (street.name==='Charles MacLean Road') {
       // The stop bar is skew to the centre line at the foot of the hill.
       band(18.02,18.58,-8.03,-4.16,'white',0,(s,x)=>point(s-.3*(x+4.16),x));
+    }
+    if(street===nova){
+      // Keep the zebra on the parent road. The side street has a
+      // single stop line on the way out and a short tactile ramp.
+      band(10.06,10.49,-5.66,-.78,'white',.007,point);
+      band(9.29,10.2,4.88,6.19,'tactile',.069,point);
+      signs.push({road:street.name,at:point(10.73,-6.67),exact:true,side:1,kind:'stop',bearing:142.54,
+        streetBlades:[['NOVA CRT',322.54]]});
+      driveway({surface:2,ring:[point(91.21,-2.96),point(92.19,2.15),
+        point(100.96,2.16),point(100.96,-5.06)]});
+      band(20.64,21.76,5.87,14.13,'paleStone',.03,point);
     }
     if(street===straitview) {
       hillGardens(garden,village);

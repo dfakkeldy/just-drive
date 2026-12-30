@@ -245,6 +245,15 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
       cross.tip(owner);
       assert.deepEqual(bladeHeights(),up);
       cross.dispose();
+      const lone=new RoadSigns(mockRoads,mockTerrain,village,low,true,[
+        {...testEntries[0],kind:'stop',streetBlades:[['NOVA CRT',322.54]]}]);
+      lone.update(near);
+      assert.equal(lone.placed.length,1);
+      const points=lone.group.children[0].geometry.attributes.position;
+      assert.equal(points.count,32+2*24);
+      const topName=Math.max(...Array.from({length:points.count},(_,i)=>points.getY(i)))-groundY;
+      assert.ok(Math.abs(topName-2.81)<.001 && Math.abs(lone.placed[0].assembledHeight-topName)<.001);
+      lone.dispose();
     }
 
     const before = Array.from({ length: pos.count }, (_, i) => pos.getY(i));
