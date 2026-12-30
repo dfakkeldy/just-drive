@@ -100,7 +100,7 @@ export function industrialOverpasses(roads: readonly Road[], active:{ street: St
   const profile={edges:widths,curbs:[],wear:[]};
   const segment = (a:number,b:number) => {
     const edges: Section[]=[[a,...edgesAt(profile,a)], ...widths.filter(([m])=>m>a && m<b), [b,...edgesAt(profile,b)]];
-    field.add(pts,along,{edges,curbs:[],wear:[]},1);
+    field.add(pts,along,{edges,curbs:[],wear:[],asphaltTone:.143},1);
   };
   // Keep the two underlying railway beds intact.
   // The abbreviated map lines stop halfway down both railway cuts.

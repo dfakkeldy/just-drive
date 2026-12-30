@@ -1,4 +1,4 @@
-import { edgesAt, type Profile, type StreetField } from './hawkesbury-road-field';
+import { edgesAt, pavementTone, type Profile, type StreetField } from './hawkesbury-road-field';
 import type { Point } from './hawkesbury-survey';
 import type { PaintShape } from './road-paint-rules';
 import type { ObservedRoadSign } from './road-signs';
@@ -216,7 +216,7 @@ export function reevesApproach(roads:readonly Road[], entry:Road,field:StreetFie
   ];
   const along=stations.map(([v])=>v+156);
   field.add(stations.map(([v])=>map(0,v)),along,{highway:true,plain:true,curbs:[[15,127.2]],
-    wear:[],edges:stations.map(([,l,r],i)=>[along[i],l,r])},1);
+    asphaltTone:pavementTone('Reeves Street',entry.pts[0][0]),wear:[],edges:stations.map(([,l,r],i)=>[along[i],l,r])},1);
   // The asphalt is continuous across the seams with the slip roads.
   // The map centre of the turn runs into Industrial Park Road.
   // Keep the through lanes paved up to the original island masks.

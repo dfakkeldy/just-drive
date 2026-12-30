@@ -315,6 +315,42 @@ for (const flags of [0, 1, 3, 4, 5, 18, 66, 130]) {
   const untouched = new Uint8Array([128, 60, flags, 0]);
   assert.equal(drawnRoadBytes(untouched)[2], flags);
 }
+// The display copy carries a tone only for the street sample that won.
+{
+  const source=new Uint8ClampedArray(16);
+  const lane=source.subarray(4,12), deckMask=Uint8Array.of(1,0);
+  lane.set([128,60,2,255,128,72,1,255]);
+  const paved={...inside,asphaltTone:.15};
+  paintSiteSurface(lane,0,paved,128,.1,.05);
+  const base=[158,120,130,255,128,72,1,255];
+  assert.deepEqual([...lane],base);
+  assert.deepEqual([...drawnRoadBytes(lane,undefined,true)],[158,120,142,38,128,72,1,255]);
+  assert.equal(drawnRoadBytes(source,undefined,true)[7],38,'offset within the underlying buffer');
+  assert.deepEqual([...drawnRoadBytes(lane,deckMask,true)],[158,120,128,255,128,72,1,255]);
+  assert.equal(drawnRoadBytes(lane)[3],255,'keep the fourth channel for sites that use it');
+  assert.deepEqual([...lane],base,'keep road flags and driving distances');
+  paintSiteSurface(lane,4,paved,128,.1,.05);
+  assert.equal(drawnRoadBytes(lane,undefined,true)[7],255,'do not paint over a through road');
+  paintSiteSurface(lane,0,{...paved,kind:1,plainPaint:true,curb:false},128,.1,.05);
+  assert.deepEqual([...drawnRoadBytes(lane,undefined,true).slice(0,4)],[158,120,65,38]);
+  paintSiteSurface(lane,0,{...paved,kind:3,curb:false},128,.1,.05);
+  assert.equal(drawnRoadBytes(lane,undefined,true)[3],38,'the through road keeps its own tone');
+  paintSiteSurface(lane,0,{...paved,kind:3,curb:undefined},128,.1,.05);
+  assert.deepEqual([...drawnRoadBytes(lane,undefined,true).slice(0,4)],[158,120,3,255]);
+  for(const value of [undefined,0,NaN,-1,.21]){
+    paintSiteSurface(lane,0,{...paved,curb:false,asphaltTone:value},128,.1,.05);
+    assert.equal(drawnRoadBytes(lane,undefined,true).buffer,source.buffer);
+  }
+  for(const wet of [false,true])for(const pavement of [true,false]){
+    const terrain=weatherTerrainFragment(summerCanopy(TERRAIN_FRAG),false,wet);
+    const mat={fragmentShader:pavement?pavedGroundShader(terrain):terrain};
+    field.applyGround(mat);
+    const s=mat.fragmentShader, at=s.indexOf('pavementTone > 0.03');
+    assert.ok(at>s.indexOf('vec3 asphalt =') && at<s.indexOf('vec3 surface = asphalt;'));
+    assert.ok(s.indexOf('pothole(p, density)')>at && s.indexOf('surface = mix(surface, vec3(0.550, 0.400')>at);
+    assert.ok(s.slice(0,at).includes('#if !defined(SITE_GRAVEL) && !defined(CAUSEWAY_RIPRAP)'));
+  }
+}
 const startup=readFileSync('web/src/main.ts','utf8');
 const foliage=startup.indexOf('const autumn =');
 const canopy=startup.indexOf('summerLeaves: autumn && summerLeaves');
@@ -4433,6 +4469,22 @@ if (existsSync(land + '/roads.json')) {
   const terrain = { heightAt: () => 3, cartRoads: false };
   for (const low of [true, false]) {
     const kit = townStreets(data.roads, village, low, origin);
+    // A pad replaces the approach where its rim is farther from the
+    // car. Check the last painted sample, including the display copy.
+    const drawnTone=(east,north)=>{
+      const x=east-village[0],z=village[1]-north;
+      const bytes=Uint8ClampedArray.of(255,0,0,255);
+      for(const site of kit.sites){
+        if(x<site.box[0] || x>site.box[2] || z<site.box[1] || z>site.box[3])continue;
+        const sample=site.surface(x,z,0,low?7:8);
+        if(sample)paintSiteSurface(bytes,0,sample,128,.1,.05);
+      }
+      return drawnRoadBytes(bytes,undefined,true)[3];
+    };
+    for(const [e,n,tone] of [
+      [627962.91,5053337.91,.067],[627753.31,5053536.44,.128],[627245.95,5053631.86,.09],
+      [627039.97,5053902.65,.168],[626957.42,5054815.12,.168],[626664.62,5054654.82,.168],
+    ])assert.equal(drawnTone(e,n),Math.round(255*tone),'turning pad at '+[e,n]);
     await checkUpperRoads(kit,data,load,village,low,origin);
     assert.ok(kit.driveways.length>1200);
     assert.deepEqual(kit.lots.filter(q=>q.driveway).map(q=>q.ring.map(([e,n])=>[e-village[0],village[1]-n])),
@@ -6273,6 +6325,12 @@ if (existsSync(land + '/roads.json')) {
       const throat=roadLines.filter(r=>r.id>=1531 && r.id<=1537);
       const local=(x,z)=>yardPoint({e:629035.91,n:5052262.14,az:42},x,z);
       const mapped=([x,z])=>({x:x-village[0],z:village[1]-z});
+      // The straight has the shop segment's original 7.55 m half-width.
+      // The approach takes over at 156 m, just before the road widens.
+      const straight=mapped(local(0,-157));
+      assert.equal(kit.streetFinish.surface(straight.x,straight.z,0,low?7:8),null);
+      for(const station of [-156,-154,-110,-58,-31])
+        assert.equal(drawnTone(...local(0,station)),Math.round(255*.141),'Reeves approach at '+station);
       const lights=mapped(local(0,0));
       for(const wet of [true,false])for(const paved of [true,false]){
         const ground=weatherTerrainFragment(summerCanopy(TERRAIN_FRAG),false,wet);
@@ -6281,6 +6339,7 @@ if (existsSync(land + '/roads.json')) {
         kit.streetFinish.applyGround(mat);
         const code=mat.fragmentShader;
         assert.equal(code.split('vec3 atLights(').length,2);
+        assert.ok(code.includes('rflags == 65.0 && abs(rhalf - 7.55) < 0.02'));
         assert.ok(code.includes('vec2 a = p - vec2('+lights.x.toFixed(2)+', '+lights.z.toFixed(2)+');'));
         const tint=code.indexOf('if (rkind <= 2.0) asphalt = atLights(');
         assert.ok(tint>code.indexOf('vec3 atLights(') && tint<code.indexOf('vec3 surface = asphalt;'));
@@ -6296,6 +6355,7 @@ if (existsSync(land + '/roads.json')) {
       const originalRoad={fragmentShader:pavedGroundShader(TERRAIN_FRAG)};
       missingLeg.streetFinish.applyGround(originalRoad);
       assert.ok(!originalRoad.fragmentShader.includes('atLights('),'no grey patch without the junction');
+      assert.ok(!originalRoad.fragmentShader.includes('vec2 shop ='),'do not infer the shop segment from its width alone');
       const entry=kit.surfaces.filter(s=>s.street==='Reeves approach');
       assert.equal(entry.filter(s=>s.worn).length,48,'four rows of three arrows');
       const slabs=entry.filter(s=>s.heights?.every(h=>h>0));

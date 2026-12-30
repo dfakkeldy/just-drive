@@ -26,7 +26,7 @@ const sections:[number,number,number,number][]=[
   [252,0,-3,3],
 ];
 const profile:Profile={
-  edges:sections.map(([m,,l,r])=>[m,l,r]),curbs:[],wear:[],refit:2,
+  edges:sections.map(([m,,l,r])=>[m,l,r]),curbs:[],wear:[],refit:2,asphaltTone:.066,
 };
 
 export function henryPaint(roads:readonly Road[],field:StreetField,paint:PaintShape[],lots:LotPaint[],

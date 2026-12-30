@@ -47,7 +47,7 @@ import type { PaintShape } from './road-paint-rules';
 import type { Lamp } from './street-lanterns';
 import type { SignalLayout, StopBar } from './traffic-signal-rules';
 import type { Parked, Solid } from './parked';
-import { StreetField, edgesAt } from './hawkesbury-road-field';
+import { StreetField, edgesAt, pavementTone } from './hawkesbury-road-field';
 import { addSupports, collectSpans, serviceLines, type Span } from './hawkesbury-poles';
 import { recreationGrounds } from './hawkesbury-recreation';
 import { pineRidgeField } from './hawkesbury-ball-field';
@@ -328,6 +328,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     // On the south side of Sydney, leave the bell of the Ryans
     // entrance paved across the join between the two road fields.
     let profile = street.profile;
+    const tone=pavementTone(street.name,street.ends[0][0]);
+    if(profile && tone)profile={...profile,asphaltTone:tone};
     if(profile && street.name==='Sydney Road' && street.ends[0][0]===628729.5 &&
         active.some(s=>s.street.name==='Ryans Road' && s.street.ends[0][0]===628853.41)){
       profile={...profile, edges:profile.edges.map(row=>row[0]===155 && row[2]===2.56
@@ -580,7 +582,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
             const lane = field.surface(u,v,y,level);
             if (lane && lane.dist - lane.half <= d - radius) return null;
           }
-          return { kind: 2, replaceRoad: true, dist: Math.max(0, d - radius + half), half, curb: field.drawCurbs };
+          return { kind: 2, replaceRoad: true, dist: Math.max(0, d - radius + half), half, curb: field.drawCurbs, asphaltTone: tone };
         },
       });
       for (let i = -radius; i <= radius; i++) for (let j = -radius; j <= radius; j++) {
