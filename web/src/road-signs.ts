@@ -130,7 +130,8 @@ const BACK_THICK = 0.02;
 export function signDimensions(entry: ObservedRoadSign): { width: number; height: number; bottomY: number; twoPost: boolean } {
   const defaults = defaultDimensions(entry);
   const [width, height] = entry.size ?? [defaults.width, defaults.height];
-  const twoPost = defaults.twoPost || (entry.size !== undefined && width >= 1.35);
+  // At the mill turn the narrow top board and wider lower one share a post.
+  const twoPost = millTurn(entry) ? false : defaults.twoPost || (entry.size !== undefined && width >= 1.35);
   return { width, height, bottomY: entry.bottom ?? defaults.bottomY, twoPost };
 }
 
@@ -311,7 +312,16 @@ const TILE_PX = 160;
 // These painters fill the whole tile, whatever the size of the panel, so one tile serves every size.
 const ONE_SHAPE = new Set(['stop', 'yield', 'speed', 'warning']);
 
+function millTurn(e:ObservedRoadSign):boolean {
+  return e.kind==='guide' && e.plaque==='← STRAIT SUPPLIES';
+}
+
 function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
+  if(millTurn(sign.entry)){
+    const width=1.59,height=.39;
+    return {...sign,width,height,bottomY:sign.bottomY-height-.045,entry:{...sign.entry,
+      size:[width,height],text:sign.entry.plaque,plaque:undefined}};
+  }
   // The green neighbourhood reminder sits below the cream No Exit plate.
   if (sign.entry.text==='NO\nEXIT') {
     const width=.77, height=.59;
@@ -751,6 +761,22 @@ function paintPanel(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, pad:
       panel('#1d3f73', white);
       label(text, h * 0.54, 17);
       break;
+    case 'guide': {
+      // The two-column industrial park board beside the turn.
+      ctx.fillStyle = blue;
+      ctx.fillRect(0,0,100,h);
+      ctx.fillStyle = '#58bfcb';
+      label('Point',h*.225,13,30,48);
+      ctx.fillStyle = white;
+      label('Tupper',h*.503,14,30,51);
+      ctx.fillRect(57,h*.12,.46,h*.49);
+      for(const [i,line] of ['Heavy','Industrial','Park'].entries())label(line,h*(.213+.155*i),6.6,78,34);
+      label('RICHMOND COUNTY',h*.70,2.9,30,46);
+      ctx.fillRect(0,h*.805,100,h*.195);
+      ctx.fillStyle = blue;
+      label('Land for Lease/Sale',h*.91,4.75,50,82);
+      break;
+    }
     case 'town-guide': {
       const wave = new Path2D(`M0 ${h * WAVE[0]} C35 ${h * WAVE[1]} 65 ${h * WAVE[2]} 100 ${h * WAVE[3]}`);
       ctx.fillStyle = blue;
@@ -940,6 +966,19 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
         ctx.fill();
         ctx.fillStyle='#151818';
       }
+      if(entry.text==='NO\nENGINE\nBRAKING') {
+        ctx.fillRect(69,20,61,30);
+        drawPolygon(ctx,[[29,49],[29,40],[47,39],[55,29],[66,29],[66,50]]);
+        ctx.fill();
+        for(const x of [48,111]){
+          ctx.beginPath();
+          ctx.arc(x,50,7,0,Math.PI*2);
+          ctx.fill();
+        }
+        ctx.font='900 26px Arial, sans-serif';
+        entry.text.split('\n').forEach((line,i)=>ctx.fillText(line,cx,74+i*26,w-22));
+        break;
+      }
       if(entry.text==='NEW') {
         ctx.save();
         ctx.translate(cx,cy);
@@ -1046,6 +1085,10 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       }
       // Green blades use the original guide layout.
     case 'guide': {
+      if(entry.colour==='blue' && entry.text==='Point Tupper\nHeavy Industrial Park'){
+        paintPanel(ctx,entry,pad,w);
+        break;
+      }
       drawRoundRect(ctx, pad, pad, w, h, 7);
       const ink = entry.colour === 'white' || entry.colour === 'yellow' ? '#141515' : '#f5f6f2';
       ctx.fillStyle = entry.colour === 'white' ? '#f5f6f2' : entry.colour === 'yellow' ? '#eab308' : entry.colour === 'red' ? '#b71e20' : '#0d6840';
@@ -1058,12 +1101,18 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const lines = (entry.text ?? entry.road.toUpperCase()).split('\n');
+      if(entry.text==='Port Hawkesbury\n← Paper' || entry.text==='← STRAIT SUPPLIES'){
+        // The atlas stretches a square tile to fit each wide panel.
+        ctx.font='800 '+(lines.length===1?89:44)+'px Arial, sans-serif';
+        lines.forEach((line,i)=>ctx.fillText(line,cx,cy+(i-(lines.length-1)*.5)*59,w-22));
+        break;
+      }
       const maxChars = Math.max(5, ...lines.map(l => l.length));
       const px = Math.max(12, Math.min(Math.round(sz * 0.24), Math.floor((w - 22) / (maxChars * 0.60))));
       ctx.font = `800 ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
       const step = Math.min(px * 1.35, (h - 24) / Math.max(1, lines.length));
       const y0 = cy - ((lines.length - 1) * step) * 0.5;
-      lines.forEach((line, i) => ctx.fillText(line, cx, y0 + i * step));
+      lines.forEach((line, i) => ctx.fillText(line, cx, y0 + i * step, w - 22));
       break;
     }
     case 'route': {

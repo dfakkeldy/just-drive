@@ -30,6 +30,7 @@ import type { PlantedTree } from './trees';
 import type { Road } from './roads';
 import type { Building } from './buildings';
 import observed from './observed-signals.json';
+import { henryPaint } from './hawkesbury-tupper';
 import { industrialOverpasses } from './hawkesbury-overpasses';
 import { ShoreBarriers } from './hawkesbury-closures';
 import { granvilleLink } from './hawkesbury-inlet';
@@ -281,6 +282,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   }
   const overpasses = industrialOverpasses(roads,active,field,surfaces,lots,clearTree,lawnAt,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
+  const henry=overpasses && henryPaint(roads,field,surfaces,lots,signs,anchoredMoves,refitted,clearTree);
   // Only upper Reynolds borders the recreation grounds.
   const recreation = recreationGrounds(active.filter(a=>a.street!==southReynolds), village, low, lots, surfaces, lamps);
   if (recreation) {
@@ -1258,6 +1260,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       else if (lanes.has(lines[i].id)) lines[i] = { ...lines[i], throughLanes:lanes.get(lines[i].id),
         sideJunctions:junctions.get(lines[i].id) };
       if (overpasses) lines[i] = overpasses.fit(lines[i]);
+      if(henry)lines[i]=henry(lines[i]);
       if (link && lines[i].id===link.closed) lines[i] = {...lines[i],openRange:link.access};
       const route = link?.drivers.get(lines[i].id);
       if (route!==undefined) lines[i] = { ...lines[i], tourRoute:route,
