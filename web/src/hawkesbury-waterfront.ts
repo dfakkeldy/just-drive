@@ -49,6 +49,42 @@ export function granvilleHouses(k: Kit, houses: ReturnType<typeof waterfrontHous
       k.box(b-a, .12-base,d-c,(a+b)/2,(base+.12)/2,(c+d)/2,0x817e76);
       k.box(b-a,h-.12,d-c,(a+b)/2,(h+.12)/2,(c+d)/2,colour);
     };
+    if (house.style==='chiavari') {
+      // A recessed, stepped entrance between a double garage and a window bay.
+      const trim=0x39383a, granite=0xb1a491, grey=0xb9b9b6;
+      // The fourth footprint covers the open steps. Only the house
+      // and its two wings have walls down to the foundation.
+      for (const r of house.rects.slice(0,3)) {
+        const [left,right,back,front]=r;
+        const centre=r===body, eave=centre?5.2:4.12;
+        wall(r,eave,grey);
+        k.roof({a0:back,a1:front,c:(left+right)/2,w:(right-left)/2,eave,
+          rise:centre?1.36:1.66,alongX:false,hip0:true,hip1:true,over:.27,color:0x333337,tex:null,fascia:trim});
+      }
+      for (const x of [-8.73,-5.31]) {
+        panel(x,.03,6.83,3.03,2.57,trim);
+        panel(x,.06,6.86,2.88,2.43,0x696668);
+        for (const dx of [-.65,.65]) panel(x+dx,1.76,6.9,1.05,.34,0x242326);
+        if(!k.low)for(let i=1;i<=3;i++)panel(x,.56*i,6.9,2.8,.03,trim);
+      }
+      for(const x of [-10.51,-3.46])panel(x,.12,6.84,.57,3.95,granite);
+      for(const x of [3.27,6.82])panel(x,.12,5.57,.5,3.96,granite);
+      for(const [x,z,h] of [[.57,4.66,3.14],[2.13,4.66,3.14],[4.43,5.54,1.94],[5.83,5.54,1.94]]) {
+        panel(x,.38,z,.95,.65,pane);
+        panel(x,1.95,z,.96,h,pane);
+        panel(x,2.51,z+.04,.96,.055,trim);
+        if(h>2)panel(x,4.38,z+.04,.96,.066,trim);
+      }
+      panel(-1.5,4.35,4.66,1.61,.64,pane);
+      panel(-1.5,.76,4.67,1.41,2.29,trim);
+      panel(-1.5,2.32,4.71,.66,.42,pane);
+      const [left,right,back,front]=house.rects[3];
+      k.roof({a0:back,a1:front,c:(left+right)/2,w:(right-left)/2,eave:3.74,rise:.43,
+        alongX:false,hip1:true,over:.13,color:0x333337,tex:null,fascia:trim});
+      k.box(right-left,.14,front-back,(left+right)/2,3.59,(back+front)/2,trim);
+      for(let i=0;i<4;i++) k.box(2.87,.2*(i+1)-base,.41,-1.57,.1*(i+1)+base/2,6.05-.41*i,cream);
+      continue;
+    }
     if (house.style==='maclean') {
       // Separate lower garage, recessed doorway and projecting grey gable.
       const grey=0x959595, oak=0x968877, dark=0x575a5a, trim=0xe8e9e8;

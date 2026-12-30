@@ -958,7 +958,7 @@ export class PortHawkesburySite {
    * infill meshes. A newer surveyed building can replace any one of them. */
   roofBoxes() {
     const tops = { bay: 7.21, gable: 8.35, store: 9.39, hill: 8.23, birch: 5.42,
-      tower: 10.06, flats: 12.34, office: 6.71, spruce: 5.98, aspen: 6.44, garden: 3.55, maclean: 8.36, tupper: 5.78, doubleGarage: 4.79, pier: 3.795, utility: 3.66 };
+      tower: 10.06, flats: 12.34, office: 6.71, spruce: 5.98, aspen: 6.44, garden: 3.55, maclean: 8.36, tupper: 5.78, doubleGarage: 4.79, chiavari: 6.56, pier: 3.795, utility: 3.66 };
     return this.waterfront.flatMap(h => h.rects.map(([left,right,back,front]) => {
       const [x, y] = toMap(h, (left + right) / 2, (back + front) / 2);
       const ridge = tops[h.style];
