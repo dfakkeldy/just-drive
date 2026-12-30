@@ -839,7 +839,7 @@ const drawnOrdinaryBuildings = ordinaryBuildings && ERA.modern && (AREA.building
 const crashSpans = smashEligible ? new Map<import('./buildings').Building, import('./buildings').BuildingRange>() : undefined;
 const buildings = ERA.modern && drawnOrdinaryBuildings ? new Buildings(drawnOrdinaryBuildings,
   manifest.village, EXAG, SEA_LEVEL, buildingStyles, novemberBuildings?.drawing, shared.winterCover, crashSpans,
-  LOW && AREA.id === 'pointtupper' ? 10 : undefined, shops?.fronts(drawnOrdinaryBuildings,LOW)) : null;
+  LOW && AREA.id === 'pointtupper' ? 10 : undefined, shops?.fronts(drawnOrdinaryBuildings,LOW,EXAG)) : null;
 const solidGoneIds = goneIds.size || !surveyedBuildings ? goneIds : goneBuildingIds(AREA.id, surveyedBuildings);
 const buildingSolids = ERA.modern && (AREA.buildingSolids || smashEligible) && drawnOrdinaryBuildings
   ? new BuildingSolids(filterGoneBuildings(drawnOrdinaryBuildings, solidGoneIds), manifest.village) : null;
@@ -1784,6 +1784,7 @@ const extraRoofAt = ERA.modern ? (() => {
   if (hawkesburySite) extra.push(...hawkesburySite.roofBoxes());
   if (shops) extra.push(...shops.roofs);
   if (shops?.rail) extra.push(shops.rail);
+  if (shops) extra.push(...shops.outsideRoofs);
   if (includeHemlock) extra.push({x:hemlock.e,y:hemlock.n,ground:hemlock.g,axisDeg:0,shape:'tank',
     length:hemlock.diameter,width:hemlock.diameter,eave:hemlock.shellHeight,ridge:hemlock.shellHeight+hemlock.roofHeight+.77});
   if (princeSite) extra.push(...princeSite.roofBoxes());

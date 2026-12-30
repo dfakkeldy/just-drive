@@ -477,6 +477,12 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
 // Keep the survey centre for styling and mail. The drawing, solid,
 // service corner and vegetation clearance follow the measured roof.
 const setbacks = [
+  // Above Charles MacLean the lower drive ends at the garage under
+  // a raised deck. The neighbouring gable faces back down the hill.
+  { x:626521.4, y:5054511.47, l:18.17, w:11.73, bearing:63, kind:'house',
+    e:626518.28, n:5054508.47, az:63, length:14.02, width:9.14, corner:2, bottom:19.87, floor:20.94 },
+  { x:626505.77, y:5054532.96, l:19.72, w:8.75, bearing:137, kind:'house',
+    e:626501.99, n:5054529.92, az:137, length:18.3, width:9.68, corner:3, bottom:18.43, floor:21.27 },
   // At the top of Embree the old rear box covers the drive and
   // overlaps the bungalow. Keep the actual separate garage beyond it.
   { x:627955.79, y:5052720.45, l:27.2, w:11.43, bearing:124, kind:'large',

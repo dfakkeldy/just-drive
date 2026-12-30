@@ -1,4 +1,5 @@
 import { matchPieces, matchedStreet } from './hawkesbury-match';
+import { garageSill } from './hawkesbury-hillside';
 import { wilsonEntrances } from './hawkesbury-access';
 import { vergeMail } from './hawkesbury-verge-mail';
 import { shoreAprons, type ShoreRoofs } from './hawkesbury-aprons';
@@ -643,8 +644,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         const a=onLine(s-2), b=onLine(s+2), p=point(s,far), length=dist(a,b);
         if (length<.01) continue;
         const endPoint=(v:number):Point=>[p[0]+v*(b[0]-a[0])/length,p[1]+v*(b[1]-a[1])/length];
+        const sill=street.name==='Charles MacLean Road' && s===112.71 ? garageSill(buildings) : undefined;
         driveway({surface:gravel ? 2 : 1, ring:[
-          at(Math.max(0,s-w-1),edge),at(Math.min(end,s+w+1),edge),endPoint(shift+w),endPoint(shift-w),
+          at(Math.max(0,s-w-1),edge),at(Math.min(end,s+w+1),edge),sill?.[0]??endPoint(shift+w),sill?.[1]??endPoint(shift-w),
         ]});
       } else {
         driveway({ surface: gravel ? 2 : 1, ring: [
