@@ -884,6 +884,13 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(entry.text, cx, cy, r*1.23);
+      } else if (!entry.symbol && entry.text==='WATCH FOR CHILDREN') {
+        ctx.fillStyle='#141515';
+        ctx.textAlign='center';
+        ctx.textBaseline='middle';
+        ctx.font='bold '+Math.round(r*.238)+'px sans-serif';
+        for(const [i,line] of entry.text.split(' ').entries())
+          ctx.fillText(line,cx,cy+(i-1)*r*.236,r*1.04);
       } else drawWarningSymbol(ctx, entry.symbol, cx, cy, r * 0.72);
       break;
     }

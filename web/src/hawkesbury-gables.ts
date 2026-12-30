@@ -26,16 +26,8 @@ const houses:Elevation[]=[
 const trim='#f6f4ec', roof='#444042', dark='#464850', frame='#cfcaca';
 const charcoal='#373a42', grey='#b7b5b0', stone='#827469';
 
-export function courtFronts(list:readonly Building[],fronts:Map<Building,Facade>,low:boolean,exag:number){
-  for(const b of list) {
-    if(b.kind!=='house' || b.shape || fronts.has(b) ||
-       b.x<628725 || b.x>628861 || b.y<5052563 || b.y>5052632)continue;
-    const row=houses.find(([,x,y,angle,l,w,h,r])=>Math.hypot(b.x-x,b.y-y)<.045 &&
-      Math.abs(angle-b.axisDeg)<.05 && Math.abs(l-b.length)<.035 && Math.abs(w-b.width)<.035 &&
-      Math.abs(b.eave-h)<.035 && Math.abs(b.ridge-r)<.035);
-    if(!row)continue;
-    const name=row[0],side=row[8],end=!!row[9],wing=name==='round' || name==='bay';
-    if(wing!==(b.buildingId!==undefined))continue;
+// Measured fronts share the same axes, window reveals, garage sills and roof joints.
+export function houseElevation(b:Building,side:Side,end:boolean,low:boolean,exag:number) {
     const f:Facade={blocks:[],sheets:[],panels:[],strokes:[]};
     // x increases to the right when viewed from the road. Positive
     // depth projects towards the viewer from the measured wall.
@@ -121,6 +113,20 @@ export function courtFronts(list:readonly Building[],fronts:Map<Building,Facade>
       f.sheets!.push([[at(x-w/2,-.07,y+.2),at(x+w/2,-.07,y+.2),
         at(x+w/2,reach,y),at(x-w/2,reach,y)],roof]);
     };
+    return {f,span,depth,foot,at,panel,box,glass,entry,garage,gable,dormer,roofEdge};
+}
+
+export function courtFronts(list:readonly Building[],fronts:Map<Building,Facade>,low:boolean,exag:number){
+  for(const b of list) {
+    if(b.kind!=='house' || b.shape || fronts.has(b) ||
+       b.x<628725 || b.x>628861 || b.y<5052563 || b.y>5052632)continue;
+    const row=houses.find(([,x,y,angle,l,w,h,r])=>Math.hypot(b.x-x,b.y-y)<.045 &&
+      Math.abs(angle-b.axisDeg)<.05 && Math.abs(l-b.length)<.035 && Math.abs(w-b.width)<.035 &&
+      Math.abs(b.eave-h)<.035 && Math.abs(b.ridge-r)<.035);
+    if(!row)continue;
+    const name=row[0],side=row[8],end=!!row[9],wing=name==='round' || name==='bay';
+    if(wing!==(b.buildingId!==undefined))continue;
+    const {f,span,depth,foot,panel,box,glass,entry,garage,gable,dormer,roofEdge}=houseElevation(b,side,end,low,exag);
     panel(0,span*2,-.74,.31,grey,.022);
     for(const s of [-1,1] as const){
       panel(s*(span-.073),.146,0,b.eave,trim,.037);

@@ -1,3 +1,6 @@
+import { bayFronts, porchRoofs, unlistedHomes } from './hawkesbury-bays';
+import { splitFronts } from './hawkesbury-splits';
+import { ryansFronts } from './hawkesbury-clapboard';
 import { courtFronts } from './hawkesbury-gables';
 import { bungalowFronts } from './hawkesbury-bungalows';
 import { hillsideParts, hillsideFronts } from './hawkesbury-hillside';
@@ -41,16 +44,25 @@ export class TradeBuildings {
   private readonly added=new Map<Building,Addition>();
   private yard?: ReturnType<typeof serviceTerrace>;
   private additions:Building[]=[];
+  private homes:ReturnType<typeof unlistedHomes>=new Map();
   get outsideRoofs() {
-    return this.additions.map(p=>({...p,ridge:p.axisDeg===137 ? 1.19 : 4.58}));
+    const decks=this.additions.map(p=>({...p,ridge:p.axisDeg===137 ? 1.19 : 4.58}));
+    return [...decks,...this.detached];
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
+  private lofts:ReturnType<typeof splitFronts>=[];
+  private ryans:ReturnType<typeof ryansFronts>=[];
+  get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.lofts]; }
+  get detached() { return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b); }
   get rail() { return this.yard?.railing; }
   keepRoof(b:Building){return b.id!==this.yard?.old.id;}
   complete(list:Building[],roads:readonly Road[],survey:readonly Building[]) {
     this.added.clear();
     this.yard=undefined;
     this.additions=[];
+    this.homes.clear();
+    this.lofts=[];
+    this.ryans=[];
     if(!roads.length || !survey.length)return list;
     let id=0;
     const walls=survey.concat(list);
@@ -77,17 +89,25 @@ export class TradeBuildings {
     this.yard=serviceTerrace(drawing,roads,survey,id);
     const result=drawing.filter(b=>b!==this.yard?.old).concat(this.roofs);
     this.additions=hillsideParts(result,roads,survey,id+(this.yard?.parts.size??0)+1);
-    return result.concat(this.additions);
+    const withDecks=result.concat(this.additions);
+    this.homes=unlistedHomes(withDecks,roads,survey);
+    return withDecks.concat(this.detached);
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
     hillsideFronts(list,this.additions,fronts,low,exag);
     bungalowFronts(list,fronts,low,exag);
     courtFronts(list,fronts,low,exag);
+    this.ryans=ryansFronts(list,fronts,low,exag);
+    bayFronts(list,this.homes,fronts,low,exag);
+    this.lofts=splitFronts(list,fronts,low,exag);
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {
     const drawn=new Set(list);
+    // A road cut returns a different building, even if the ID is unchanged.
+    // Remove its old porch bounds along with its custom front.
+    for(const b of this.homes.keys())if(!drawn.has(b))this.homes.delete(b);
     for(const b of this.added.keys())if (!drawn.has(b)) this.added.delete(b);
     const fronts=new Map<Building,Facade>();
     for(const b of list) {

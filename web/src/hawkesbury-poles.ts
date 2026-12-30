@@ -10,6 +10,12 @@ export type Span = { from: Anchor; to: Anchor; supports: Support[] };
 // Between them are the additional supports visible along the street.
 // Keep the posts on Bernard and Prince outside the cemetery boundaries.
 const measured: Record<string, [start: number, end: number, ...posts: Post[]][]> = {
+  'Bourinot Drive': [
+    [31.07,75.11,[49.03,6.18,false,true]],
+    [75.11,145.88,[113.47,4.61]],
+    [145.88,192.69,[174.6,5.26]],
+    [192.69,259.2,[221.71,3.99]],
+  ],
   'Embree Island Road': [
     [28.4,85.02,[46.76,-7.1],[63.64,-5.46,true]],
     [85.02,152.4,[121.11,-4.67]],
@@ -113,7 +119,11 @@ export function collectSpans(spans: Span[], street: Street, point: (station: num
     if (!from || !to) continue;
     const supports = posts.map(([station, right, light = false, transformer = false]) => {
       const [x, y] = point(station, right), [e, n] = point(station, 0);
-      const heading = Math.atan2(e - x, n - y) * 180 / Math.PI;
+      // The unlit supports on Bourinot carry the crossarms across
+      // the span. Facing them towards the road puts a wire in the trunk.
+      const heading = street.name==='Bourinot Drive'
+        ? Math.atan2(to.position[0]-from.position[0],to.position[1]-from.position[1])*180/Math.PI
+        : Math.atan2(e - x, n - y) * 180 / Math.PI;
       return { x, y, heading, light, transformer };
     });
     spans.push({ from, to, supports });
@@ -218,6 +228,10 @@ const routes: [id: number, terminal: Point, from: Point, to: Point, corner?: Poi
   [1408, [628119.80, 5053203.50], [628092.26, 5053212.45], [628127.33, 5053178.81], [1, 1]],
   [1484, [627761.25, 5053565.04], [627730.42, 5053536.48], [627730.42, 5053536.48], [1, 1]],
   [1526, [626901.85, 5053976.78], [626937.79, 5054001.37], [626937.79, 5054001.37], [1, -1]],
+  // Bring the lead in below the eave, clear of the projecting trim.
+  [568, [628951.04,5052447.90], [628944.79,5052427.11], [628944.79,5052427.11], [1,1], .42],
+  [569, [629033.41,5052450.03], [629054.31,5052397.72], [629036.64,5052469.49]],
+  [577, [628890.88,5052550.85], [628859.76,5052542.39], [628882.95,5052558.09], [-1,1], .46],
   [1582, [626889.00, 5054809.26], [626853.23, 5054789.06], [626904.01, 5054836.78]],
   [1585, [626929.02, 5054851.83], [626948.89, 5054834.42], [626904.01, 5054836.78]],
   [2429, [627861.71, 5052778.69], [627808.85, 5052771.87], [627848.41, 5052808.56], [-1, 1]],
@@ -246,7 +260,10 @@ export function serviceLines(drops: readonly Connection[], poles: readonly Mappe
     const [id,, from, to, corner, clearance] = route;
     const wall = buildings.find(b => b.id === id && Math.hypot(b.x-d.groundX, b.y-d.groundY) < .25);
     if (!wall) return d;
-    const source = find(from), post = find(to);
+    // The Ryans lead remains on Ryans whether or not the Bourinot
+    // survey moved the original support on the other side of the block.
+    const source = find(from) ?? (id===569 ? find([629046.29,5052373.94]) : undefined);
+    const post = find(to);
     if (!source || source.road !== d.road || source.n !== d.n || !post) return d;
     const line = { ...d, road: post.road, n: post.n };
     if (!corner) return line;

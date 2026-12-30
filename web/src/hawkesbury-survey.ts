@@ -6,6 +6,8 @@ import { laneside } from './hawkesbury-laneside';
 import { eastside } from './hawkesbury-eastside';
 import { island } from './hawkesbury-island';
 import { westside } from './hawkesbury-westside';
+import { bourinot } from './hawkesbury-bourinot';
+import { ryans } from './hawkesbury-ryans';
 import { harold } from './hawkesbury-harold';
 import { westgate } from './hawkesbury-westgate';
 import { neighbourhoods } from './hawkesbury-neighbourhoods';
@@ -50,6 +52,8 @@ export type Street = {
   leftTurns?: [station: number, offset: number, travel: Side][];
   walks: [Side, Path, ...Range[]][];
   drives: Drive[];
+  /** Hard surfaced entrances with concrete panels, by station. */
+  concreteDrives?: readonly number[];
   grates: [number, Side][];
   crossings: number[];
   bars?: [station: number, travel: Side][];
@@ -66,6 +70,7 @@ export type Street = {
   poleMargin?: number;
   yards?: Range[];
   woods?: [start: number, end: number, side: Side, setback: number, height: number][];
+  yardTrees?: [station:number, offset:number, height:number, radius:number, kind:0|1|4, colour:number][];
   trees?: [station: number, offset: number, height: number, radius: number, spruce?: boolean][];
   rails?: [from: number, to: number, side: Side, offset: number][];
   signs?: [station: number, travel: Side, kind: ObservedRoadSign['kind'], offset: number, text?: string, symbol?: ObservedRoadSign['symbol'], colour?: ObservedRoadSign['colour']][];
@@ -76,7 +81,7 @@ const aprons = (side: Side, depth: number, stations: number[]): Drive[] =>
 
 // Distances follow the survey from the first end. Positive offsets go right.
 // Leave separate openings where the sidewalk turns into a side street.
-export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, ...laneside, ...eastside, ...island, ...westside, ...westgate, ...harold, {
+export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, ...blocks, ...approaches, ...subdivision, ...laneside, ...eastside, ...island, ...westside, ...westgate, ...harold, ...ryans, ...bourinot, {
   name: 'Pine Ridge Drive',
   ends: [[628079.11, 5053209.34], [628186.01, 5053535.44], [628307.31, 5053625.64], [628592.12, 5053819.53]],
   profile: {

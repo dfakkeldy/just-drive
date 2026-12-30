@@ -54,11 +54,15 @@ export function roadsideWalls(street: Street, length: number, point: Projection,
       } else {
         const picket=street.name==='J D Maclean Cres';
         const timber=street.name==='Tupper Crt';
-        const colour=picket ? [.037,.041,.035] as const : timber ? [.39,.24,.115] as const : white;
+        const boards=street.name==='Ryans Road';
+        const colour=boards ? [.248,.23,.201] as const : picket ? [.037,.041,.035] as const : timber ? [.39,.24,.115] as const : white;
         const height=timber ? 1.83 : 1.1;
         section(a,a+.13,half,height,-.18,height,colour);
         if(i+1===count)section(b-.13,b,half,height,-.18,height,colour);
-        if(timber) {
+        if(boards) {
+          for(const bottom of [.13,.32,.51,.7,.89])
+            section(a+.11,b-(i+1===count ? .11 : -.02),.036,height,bottom,bottom+.121,colour);
+        } else if(timber) {
           section(a+.12,b-.01,.044,height,-.12,1.76,colour);
           if(!low)for(let z=a+.37;z<b-.12;z+=.26)
             section(z,z+.018,.046,height,-.06,1.76,[.26,.15,.072]);
@@ -157,6 +161,33 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     const valve=(x:number):Point=>[hydrant[0]+x,hydrant[1]];
     panel(valve(-.21),valve(.21),.53,.66,silver);
     panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
+  }
+  if (street==='Bourinot Drive') {
+    hydrantAt(83.44,4.47);
+    hydrantAt(164.09,-4.29);
+    hydrantAt(240.94,-5.68);
+    return;
+  }
+  if (street==='Ryans Road') {
+    hydrantAt(125.41,4.54);
+    label='Ryans hydrant marker';
+    post(point(125.49,4.72),.032,1.89,[.89,.59,.06]);
+    // The end posts are wider at the pavement than below the cap.
+    label='Ryans concrete gate posts';
+    for(const [m,off] of [[87.32,4.37],[92.18,4.21],[96.78,4.13]]){
+      const [e,n]=point(m,off);
+      const ring=(r:number):Point[]=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>[e+x*r,n+y*r]);
+      const base=ring(.256),top=ring(.118);
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4;
+        paint.push({street:label,station:m,baseEnd:265.18,colour:'white',
+          points:[base[i],base[j],top[j],top[i]],heights:[-.19,-.19,1.21,1.21],tint:[.43,.41,.37]});
+      }
+      paint.push({street:label,station:m,baseEnd:265.18,colour:'white',points:top,
+        heights:[1.21,1.21,1.21,1.21],tint:[.48,.46,.42]});
+      solids.push({x:e-village[0],z:village[1]-n,heading:0,half:.256,halfWidth:.256});
+    }
+    return;
   }
   if (street==='Waye Crt') {
     hydrantAt(57.68,9.69);
