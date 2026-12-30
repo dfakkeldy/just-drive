@@ -5592,7 +5592,7 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   ridgeBrush(clumps,village);
   const spot=t=>[t.x,t.z].join(','),keyed=new Set(clumps.map(spot));
   const woodEdge=scene=>scene.planting.filter(t=>keyed.has(spot(t)));
-  assert.equal(keyed.size,659);
+  assert.equal(keyed.size,1094);
   const young=clumps.filter(t=>t.kind===1);
   assert.equal(young.length,1);
   assert.ok(young[0].height<2.5 && gap([young[0].x+village[0],village[1]-young[0].z],[628172.49,5053295.3])<.01);
@@ -5601,7 +5601,22 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   assert.equal(clumps.length,keyed.size);
   assert.deepEqual(woodEdge(kit),clumps);
   assert.deepEqual(woodEdge(bare),clumps);
-  assert.equal(clumps.filter(t=>t.kind===0).length,84);
+  assert.equal(clumps.filter(t=>t.kind===0).length,188);
+  const hill=clumps.filter(t=>t.x+village[0]>628161 && t.x+village[0]<628310 &&
+    village[1]-t.z<5053244 && village[1]-t.z>5053200);
+  assert.ok(hill.length>120 && hill.some(t=>t.kind===0 && t.height>9));
+  // Check both sides of the field, including the bend past the lamps.
+  for(const tree of clumps){
+    const p=[tree.x+village[0],village[1]-tree.z];
+    if(p[0]<628161 || p[0]>628360 || p[1]>5053354 || p[1]<5053190)continue;
+    for(const l of fresh)assert.ok(gap(p,[l.east,l.north])>tree.radius+.55);
+    for(let i=1;i<track.pts.length;i++){
+      const a=track.pts[i-1],b=track.pts[i];
+      const x=b[0]-a[0],y=b[1]-a[1];
+      const t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/(x*x+y*y || 1)));
+      assert.ok(gap(p,[a[0]+x*t,a[1]+y*t])>tree.radius+track.halfWidth+.4,'open track');
+    }
+  }
   for(const p of clumps){
     const pos=[p.x+village[0],village[1]-p.z];
     assert.ok(p.yard && (p===young[0] || (p.kind===0 || p.kind===4) && p.height>1.3 && p.radius>1));
