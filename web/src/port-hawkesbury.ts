@@ -722,6 +722,10 @@ export class PortHawkesbury implements HandBuiltPlace {
       this.tradeWalls.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
         half:b.length/2,halfWidth:b.width/2});
     }
+    for(const b of site.trades.provincialSteps(walls)){
+      this.civicSteps.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
+        half:b.length/2,halfWidth:b.width/2});
+    }
     const centre=centreBlocks(walls);
     if(centre)for(const b of [centre.main,centre.porch]) {
       this.centreWalls.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
@@ -941,9 +945,12 @@ export class PortHawkesbury implements HandBuiltPlace {
   }
   /** The site's fixed solids, and each built group's poles, corrals and parked vehicles (the towed trailer reads this list too). */
   readonly solids: Solid[] = [];
+  private readonly civicSteps:Solid[]=[];
   private readonly tradeWalls:Solid[]=[];
   private readonly centreWalls:Solid[]=[];
   resolveSolids(car: Pushable): void {
+    // The low concrete ramps and stairs stay solid even in Smash.
+    if(this.civicSteps.length)pushOut(car,this.civicSteps,true);
     if(!car.crashDrive && this.tradeWalls.length)pushOut(car,this.tradeWalls,true);
     // The player can breach either section in Smash. In normal driving
     // and towing, use the two solid boxes through the place contact.

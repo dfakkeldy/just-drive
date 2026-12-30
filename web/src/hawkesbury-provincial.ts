@@ -2,6 +2,7 @@ import type { Building, Facade } from './buildings';
 import type { Road } from './roads';
 import { clearBuildingsForRoads } from './building-solids';
 import { frameToMap } from './site-kit';
+import { entranceBounds, entranceSteps } from './hawkesbury-access-steps';
 import { houseElevation } from './hawkesbury-gables';
 import { openSite } from './hawkesbury-court-roads';
 
@@ -39,7 +40,7 @@ export function provincialShaft(list:readonly Building[],survey:readonly Buildin
   if(body!==hall || lift!==shaft)return;
   const [frontE,frontN]=frameToMap(frame,-.87,hall.width/2+.408);
   const entry={x:frontE,y:frontN,axisDeg:hall.axisDeg,length:8.98,width:.816};
-  return {hall,shaft,entry};
+  return {hall,shaft,entry,steps:entranceBounds(hall,roads,nearby)};
 }
 
 // The charcoal cladding wraps all four walls. The original door
@@ -123,6 +124,7 @@ export function provincialFronts(list:readonly Building[],wing:ReturnType<typeof
   }
   elevation(1,false);elevation(-1,false);
   elevation(1,true);elevation(-1,true);
+  if(wing.steps.length)entranceSteps(face,low,exag);
   fronts.set(b,face);
   const side:Facade={panels:[],strokes:[],wall:aluminium,roof:'#969693'};
   if(!low)for(let i=-5;i<=5;i++){
@@ -130,5 +132,5 @@ export function provincialFronts(list:readonly Building[],wing:ReturnType<typeof
     for(const s of [-1,1] as const)side.panels.push([true,s,.24*i,.24*i+.039,-.38,12.14,'#dededa',.038]);
   }
   fronts.set(shaft,side);
-  return [shaft];
+  return [shaft,...wing.steps];
 }

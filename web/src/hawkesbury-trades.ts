@@ -77,6 +77,9 @@ export class TradeBuildings {
     const q=this.shaft;
     return q && list.includes(q.hall) && list.includes(q.shaft) ? [q.hall,q.shaft,q.entry] : [];
   }
+  provincialSteps(list:readonly Building[]) {
+    return this.shaft && this.provincialWalls(list).length ? this.shaft.steps : [];
+  }
   get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.lofts]; }
   get detached() {
     return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b).concat([...this.huts.keys()]);

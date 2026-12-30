@@ -786,6 +786,31 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
       const at=(u,d)=>yardPoint({e:hall.x,n:hall.y,az:hall.axisDeg},u,d);
       const [east,north]=at(-1.78,-hall.width/2-shaft.width+.04);
       assert.ok(Math.abs(plan(east-village[0],village[1]-north)-shaft.ground*scale-shaft.ridge)<.002);
+      const steps=site.trades.provincialSteps(faces);
+      assert.equal(steps.length,4);
+      assert.equal(site.trades.provincialSteps([hall]).length,0);
+      const decks=face.blocks.filter(([l,r,z,w])=>l===-2.27 && r===.53 && z>=9.4 && w-z>.2);
+      assert.equal(decks.length,11);
+      for(let i=1;i<decks.length;i++){
+        assert.ok(decks[i][5]<decks[i-1][5] && Math.abs(decks[i][2]-decks[i-1][3])<.0001);
+      }
+      assert.ok(Math.abs(decks.at(-1)[3]-12.59)<.0001);
+      const lips=face.blocks.filter(([l,r,z,w])=>l===-2.27+.012 && r===.53-.012 && w-z<.051);
+      assert.equal(lips.length,low ? 0 : 11,'inset treads do not compete with the sides of the steps');
+      const stairPosts=face.blocks.filter(([l,r,z,w,lo,hi])=>l> -2.27 && r<.53 && z>=9.37 && w<12.62 && hi-lo>1 && r-l<.065);
+      assert.ok(stairPosts.length>=9);
+      for(const [,,,d,y] of stairPosts){
+        const tread=decks.find(q=>q[2]<=d-.028 && q[3]>d-.028);
+        assert.ok(tread && y<=tread[5],'embed each stair post in the concrete');
+      }
+      const ramp=face.sheets.filter(([q,c])=>c==='#c8c4bb' && q[0][2]!==q[2][2]).map(([q])=>q);
+      assert.equal(ramp.length,3);
+      assert.equal(ramp[0][0][2],ramp[1][0][2]);
+      assert.equal(ramp[1][2][2],ramp[2][2][2]);
+      for(const [u,d,top] of [[-13,9.8,1.63],[-9.36,12.54,1.38],[-1.4,12.55,2.207],[3.48,11.77,1]]){
+        const [e,n]=at(u,d);
+        assert.ok(plan(e-village[0],village[1]-n)>=hall.floorGround*scale+top,'the drone clears the ramp rails');
+      }
       const solids=new BuildingSolids([hall,shaft],village);
       assert.equal(solids.solids.length,2);
       assert.ok(Math.abs(solids.solids[1].halfWidth*2-2.81)<.001);
@@ -840,17 +865,40 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
           return {x:x-village[0],z:village[1]-y,y:hall.floorGround,spec:GT_SPEC,
             heading:az-Math.PI/2,speed:28,vx:-28*dx,vz:-28*dz,onSolidImpact(){}};
         };
-        const start=noseAt(.616);
+        for(const [u,d] of [[-.87,12.59],[-8.65,12.59],[-12.46,10.99],[2.92,11.94]]){
+          const [x,y]=at(u,d+nose-.2);
+          for(const smash of [false,true]){
+            car={...noseAt(0),x:x-village[0],z:village[1]-y};
+            if(smash)car.crashDrive={displace(){return false;}};
+            district.resolveSolids(car);
+            assert.ok(Math.abs(Math.hypot(car.x-x+village[0],car.z+y-village[1])-.2)<.006,'concrete stays solid');
+          }
+        }
+        const start=noseAt(12.59-hall.width/2-.2);
         car={...start};
         district.resolveSolids(car);
-        assert.ok(Math.abs(Math.hypot(car.x-start.x,car.z-start.z)-.2)<.006,'projecting doors have contact');
-        car={...noseAt(-.12),crashDrive:{displace(){return false;}}};
-        solids.resolveSolids(car);
+        assert.ok(Math.abs(Math.hypot(car.x-start.x,car.z-start.z)-.2)<.006,'the bottom step stops the car');
+        // From inside, breach the wall at speed. The cutter should
+        // open the sill and leave the cast concrete beyond it intact.
+        const [doorE,doorN]=at(-.87,4.7);
+        car={x:doorE-village[0],z:village[1]-doorN,y:hall.floorGround,spec:GT_SPEC,
+          heading:az+Math.PI/2,speed:28,vx:28*dx,vz:28*dz,onSolidImpact(){},crashDrive:{displace(){return false;}}};
+        for(let i=0;i<4 && !crash.count;i++){
+          car.x+=car.vx/120;
+          car.z+=car.vz/120;
+          district.resolveSolids(car);
+          solids.resolveSolids(car);
+        }
         assert.equal(crash.count,1);
-        const [x,y]=at(-.87,hall.width/2+4);
-        const ray=new THREE.Raycaster(new THREE.Vector3(x-village[0],hall.floorGround+.75,village[1]-y),
+        const [a,b]=at(-.645,7.951);
+        const down=new THREE.Raycaster(new THREE.Vector3(a-village[0],hall.floorGround+1.5,village[1]-b),
+          new THREE.Vector3(0,-1,0));
+        const deck=down.intersectObject(batch.mesh,true)[0]?.distance;
+        assert.ok(Math.abs(deck-.293)<.002,'door breach leaves concrete under the landing contact');
+        const [x,y]=at(-.42,hall.width/2+2.5);
+        const ray=new THREE.Raycaster(new THREE.Vector3(x-village[0],hall.floorGround+1.663,village[1]-y),
           new THREE.Vector3(-dx,0,-dz));
-        assert.ok(ray.intersectObject(batch.mesh,false)[0].distance>17.5,'no buried gable across the opening');
+        assert.ok(ray.intersectObject(batch.mesh,false)[0].distance>16.2,'no buried gable across the opening');
         crash.reset();
       }
       batch.mesh.geometry.dispose();
@@ -866,6 +914,8 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
         }
         assert.equal(provincialShaft(before,survey.concat(hall),roads),undefined);
         assert.equal(provincialShaft(before,[],roads),undefined);
+        const turn={kind:4,halfWidth:1.5,pts:[at(-14,11.43),at(-10,11.43)]};
+        assert.equal(provincialShaft(before,survey,roads.concat(turn)).steps.length,0,'omit the entire ramp for a later driveway');
         const road={halfWidth:1.5,pts:[at(-8,-9),at(10,-9)]};
         assert.equal(provincialShaft(before,survey,roads.concat(road)),undefined);
         assert.equal(site.trades.provincialWalls(before).length,0);
@@ -1773,7 +1823,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,21);
+    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,25);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');
