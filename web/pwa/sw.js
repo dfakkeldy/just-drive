@@ -292,6 +292,13 @@ async function deliveredPage(response,s) {
   return new Response(html.includes('</body>')?html.replace('</body>',listener+'</body>'):html+listener,{status:response.status,headers});
 }
 function mabouURL(url) {return (JUST ? (areaPath(url)==='index.html' ? 'mabou' : areaPath(url) || 'mabou') : url.searchParams.get('area') || 'mabou')==='mabou';}
+// A game page in another area is a network page, never bound to a saved version. The shared files it asks for (the car
+// models, Mabou's manifest for "Start where I am") are the live ones, exactly as with no worker. A page that this worker
+// did bind, and a Mabou page with no identity, keep the strict rules in forPage().
+async function onlineAreaPage(url,id) {
+  if(!gameNavigation(url) || mabouURL(url)) return false;
+  try {return !await binding(id);} catch {return true;} // Blocked storage: the page came from the network.
+}
 async function connectionNavigation(request) {
   try {const r=await fetch(request,{cache:'no-store'});if(r.ok)return r;}catch { /* The selected area has no saved copy. */ }
   const home=justHome(new URL(request.url));
@@ -392,8 +399,11 @@ async function resource(request,path,event={}) {
   const isData=path.startsWith('/terrain/') || path.startsWith('/audio/') || path.startsWith('/models/') || path.startsWith('/areas/');
   if(disabled) return isData ? resetResource(request,path,event) : fetch(request);
   const token=new URL(request.url).searchParams.get('mmm-page'), id=event.clientId || '__non_client__';
-  if(path.startsWith('/audio/') && !token && event.clientId) {
-    try {const client=await self.clients.get?.(event.clientId);if(client && (listenPath(new URL(client.url).pathname) || !mabouURL(new URL(client.url))))return fetch(request);}catch { /* Use normal identity recovery for Mabou. */ }
+  if(isData && !token && event.clientId) {
+    let from;
+    try {const client=await self.clients.get?.(event.clientId);from=client && new URL(client.url);}catch { /* Use normal identity recovery for Mabou. */ }
+    if(from && path.startsWith('/audio/') && (listenPath(from.pathname) || !mabouURL(from))) return fetch(request);
+    if(from && await onlineAreaPage(from,event.clientId)) return fetch(request);
   }
   let s;
   try { s=await forPage(token,id,event); } catch { /* Read failures fall back to healthy network. */ }

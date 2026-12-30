@@ -262,7 +262,7 @@ async function workerCase(code) {
 
 if (process.argv.includes('--mutations')) {
   const mutants = [
-    ['the client address rule', "(listenPath(new URL(client.url).pathname) || !mabouURL(new URL(client.url)))", '!mabouURL(new URL(client.url))', got => got.song === 200 && got.list === 200],
+    ['the client address rule', "(listenPath(from.pathname) || !mabouURL(from))", '!mabouURL(from)', got => got.song === 200 && got.list === 200],
     // A worker that trusts the referrer (the first form of this rule) lets any page past the game's version binding.
     ['distrust of the referrer', "  if(JUST && r.mode==='navigate' && gameNavigation(url) && url.pathname!=='/' && url.pathname.endsWith('/'))", "  if(r.referrer && listenPath(new URL(r.referrer).pathname)) return;\n  if(JUST && r.mode==='navigate' && gameNavigation(url) && url.pathname!=='/' && url.pathname.endsWith('/'))", got => got.forged === 409 && got.forgedLand === 409 && got.toGame === 200],
   ];
