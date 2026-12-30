@@ -1,3 +1,18 @@
+import { gardenTrees } from '../web/src/hawkesbury-gardens.ts';
+import { openSite } from '../web/src/hawkesbury-court-roads.ts';
+import { schoolParking } from '../web/src/hawkesbury-dropoff.ts';
+import { busWalk } from '../web/src/hawkesbury-buswalk.ts';
+import { schoolDrive } from '../web/src/hawkesbury-tamarac.ts';
+import { tamaracSchool } from '../web/src/hawkesbury-tamarac.ts';
+import { officeParking } from '../web/src/hawkesbury-civiclot.ts';
+import { schoolYard } from '../web/src/hawkesbury-schoolyard.ts';
+import { parkedSolid } from '../web/src/parked.ts';
+import { schoolRear } from '../web/src/hawkesbury-crosshall.ts';
+import { shopGrounds } from '../web/src/hawkesbury-thicket.ts';
+import { FORWARD_TURN_COS } from '../web/src/tour-rules.ts';
+import { paintPath } from '../web/src/hawkesbury-paint-path.ts';
+import { partsShop } from '../web/src/hawkesbury-workshop.ts';
+import { provincialWalks } from '../web/src/hawkesbury-forecourt.ts';
 import { weatherTerrainFragment } from '../web/src/weather-surfaces.ts';
 import { weatherSettings } from '../web/src/weather.ts';
 import { summerCanopy, summerFoliage } from '../web/src/hawkesbury-summer.ts';
@@ -783,6 +798,686 @@ async function checkIslandDoors(land,load,village,roads,walls,styles,place) {
   }
 }
 
+function checkTamarac(site,faces,roads,village,survey,styles,fronts,low,scale){
+  const campus=site.trades.campusWalls(faces);
+  assert.equal(campus.length,14);
+  const [core,west,east,short]=campus;
+  const [upper,lower,door,turn,tail]=campus.slice(9);
+  const original=survey.filter(b=>b.buildingId===core.id);
+  assert.equal(original.length,9);
+  assert.ok(campus.every(b=>b.buildingId===core.id));
+  assert.equal(new Set(campus.map(b=>b.id)).size,14);
+  const panes=b=>fronts.get(b).panels.filter(p=>p[6]===null);
+  assert.equal(panes(west).length,26);
+  assert.equal(panes(short).length,4);
+  assert.equal(panes(door).length,21);
+  assert.equal(panes(upper).length,18);
+  for(const b of campus)for(const [end,,a,c,h,k] of fronts.get(b)?.panels??[]){
+    assert.ok(a<c && h<k && Math.max(Math.abs(a),Math.abs(c))<=(end?b.width:b.length)/2+.001);
+    assert.ok(k<=b.ridge+.001,'wall details below the roof edge');
+  }
+  const spans=new Map();
+  const mesh=new Buildings(campus,village,scale,0,styles,undefined,{value:.5},spans,low?10:undefined,fronts);
+  const grid=new BuildingSolids(campus,village);
+  assert.equal(spans.size,14);
+  assert.equal(grid.solids.length,14);
+  assert.ok(mesh.triangles<(low?1280:1850));
+  const roof=roofHeights(original.concat(site.trades.porchRoofs),village,scale,0);
+  const pos=mesh.mesh.geometry.attributes.position;
+  const raw=pos.array.slice();
+  for(let i=0;i<pos.count;i++)assert.ok(roof(pos.getX(i),pos.getZ(i))>=pos.getY(i)-.002);
+  const vRay=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
+  for(const [x,y] of [[629316.16,5053451.95],[629316.1,5053452.23],[629316.02,5053451.81]]){
+    vRay.ray.origin.set(x-village[0],200,village[1]-y);
+    assert.ok(vRay.intersectObject(mesh.mesh,false).length,'join the entrance roof to the angled return');
+  }
+  const mark=spans.get(door).recess;
+  assert.equal(mark.depth,1.86);
+  const at=(b,u,v)=>yardPoint({e:b.x,n:b.y,az:b.axisDeg},u,v);
+  const angle=door.axisDeg*Math.PI/180;
+  for(const u of [-4.32,-1.44,0,1.44,4.32]){
+    const [e,n]=at(door,u-.42,door.width/2+2);
+    const ray=new THREE.Raycaster(new THREE.Vector3(e-village[0],door.ground*scale+1.49,village[1]-n),
+      new THREE.Vector3(-Math.cos(angle),0,-Math.sin(angle)));
+    const hits=ray.intersectObject(mesh.mesh,false);
+    assert.ok(Math.abs(hits[0].distance-(2+mark.depth-.081))<.004,'glass clear of the older wing');
+  }
+  // The long angled wall meets the upper classroom block beside its
+  // last pair of windows. Check both edges of every pane for overlap.
+  for(const b of campus)if(fronts.has(b))for(const [end,sign,a,c,y,z,,offset] of panes(b)){
+    const yaw=b.axisDeg*Math.PI/180+(end?0:Math.PI/2);
+    const dir=new THREE.Vector3(-sign*Math.sin(yaw),0,sign*Math.cos(yaw));
+    for(const t of [.08,.92]){
+      const along=a+t*(c-a),out=sign*((end?b.length:b.width)/2+offset+2);
+      const [e,n]=at(b,end?out:along,end?along:out);
+      const start=new THREE.Vector3(e-village[0],(b.floorGround??b.ground)*scale+(y+z)/2,village[1]-n);
+      const hit=new THREE.Raycaster(start,dir).intersectObject(mesh.mesh,false);
+      assert.ok(hit.length && Math.abs(hit[0].distance-2)<.004,'window hidden at '+b.id+' '+a+' '+t+' '+hit[0]?.distance);
+    }
+  }
+  if(scale===1){
+    const model=new PortHawkesbury(site,{exag:1,seaLevel:0},low,[],survey,faces);
+    const front=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+    for(const [b,side,end] of [[upper,-1,false],[lower,-1,false],[door,1,false],[turn,1,true],
+      [tail,-1,true],[west,-1,false],[short,1,true]]){
+      const sideGap=front-.141;
+      const [x,y]=at(b,end?side*(b.length/2+sideGap):0,end?0:side*(b.width/2+sideGap));
+      const heading=b.axisDeg*Math.PI/180+(end?0:Math.PI/2)+(side===1?Math.PI:0);
+      const dto={x:x-village[0],z:village[1]-y,y:b.floorGround??b.ground,heading,spec:GT_SPEC,
+        speed:28,vx:28*Math.sin(heading),vz:-28*Math.cos(heading),onSolidImpact(){}};
+      const car={...dto};
+      model.resolveSolids(car);
+      assert.ok(Math.abs(Math.hypot(car.x-dto.x,car.z-dto.z)-.141)<.003,'school wall contact '+b.id);
+      const vehicle={...dto,crashDrive:{displace(){return false;}}},owners=[];
+      const smash=new CrashSites(mesh,campus,village,spans,grid,()=>vehicle,()=>{},false);
+      smash.onBreach=n=>owners.push(n);
+      model.resolveSolids(vehicle);
+      grid.resolveSolids(vehicle);
+      assert.deepEqual(owners,[core.id]);
+      smash.reset();
+      assert.deepEqual(pos.array,raw);
+    }
+    if(!low){
+      assert.ok(tamaracSchool(original,original,roads));
+      assert.equal(tamaracSchool(faces,survey,roads),undefined);
+      for(const item of campus){
+        assert.equal(site.trades.campusWalls(faces.filter(b=>b!==item)).length,0);
+      }
+      const across={id:94621,kind:4,halfWidth:1.6,pts:[at(door,-7,0),at(door,7,0)]};
+      assert.equal(tamaracSchool(original,original,roads.concat(across)),undefined);
+      const shed={...door,id:99123,buildingId:undefined,width:3,length:4};
+      for(const q of [original.slice(1),original.concat(west),original.concat(shed),
+        original.map(b=>b.id===east.id?{...b,ridge:b.ridge+.315}:b)]){
+        assert.equal(tamaracSchool(q,original,roads),undefined);
+        assert.equal(tamaracSchool(original,q,roads),undefined);
+      }
+      const temp=new TradeBuildings(),rows=temp.complete(original,roads,original);
+      assert.equal(temp.campusWalls(rows).length,14);
+      temp.complete([],roads,original);
+      assert.equal(temp.campusWalls(rows).length,0);
+    }
+  }
+  mesh.mesh.geometry.dispose();
+  mesh.mesh.material.dispose();
+}
+
+function checkOfficeLot(faces,roads,village,origin,low){
+  const survey=(list,source)=>{
+    const lots=[],paint=[],cars=[],lamps=[],trees=[],posts=[],mown=[];
+    officeParking(source,list,village,origin,low,lots,paint,cars,lamps,trees,posts,(e,n)=>mown.push([e,n]));
+    return {lots,paint,cars,lamps,trees,posts,mown};
+  };
+  const lot=survey(faces,roads);
+  assert.deepEqual(lot.cars.map(row=>row.length),[10,7,7,5,5,6,6,4]);
+  assert.equal(lot.lamps.length,5);
+  assert.equal(lot.trees.length,4);
+  assert.equal(lot.posts.length,3);
+  const set=townStreets(roads,village,low,origin,faces);
+  assert.ok(lot.paint.every(p=>p.points.length>=3 && p.points.flat().every(Number.isFinite)));
+  assert.ok(lot.trees.every(p=>set.planting.some(b=>p.x===b.x && p.z===b.z)));
+  assert.ok(lot.lamps.every(p=>set.lamps.some(b=>p.east===b.east && p.north===b.north)));
+  assert.ok(lot.mown.every(p=>set.lawnAt(...p)));
+  assert.deepEqual(set.surfaces.filter(s=>s.street==='Office stalls'),lot.paint.filter(s=>s.street==='Office stalls'));
+  const paving=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
+    side:128,tiles:[]},'',village,()=>0,lot.lots);
+  const paved=([e,n])=>{
+    const x=Math.floor((e-origin[0])/2),z=Math.floor((origin[1]-n)/2);
+    const bytes=paving.local.get(Math.floor(x/128)+'_'+Math.floor(z/128)+'.r8');
+    return bytes?.[z%128*128+x%128]===1;
+  };
+  let blue=0,lines=0;
+  for(const {street,points} of lot.paint){
+    if(street==='Provincial parking fixtures')continue;
+    const area=points.reduce((q,[x,y],i)=>{
+      const [u,v]=points[(i+1)%points.length];
+      return q+((x-village[0])*(v-village[1])-(u-village[0])*(y-village[1]))/2;
+    },0);
+    assert.ok(area>0,'face up after cutting on the terrain grid');
+    if(street==='Office access')blue+=area;
+    if(street==='Office stalls')lines+=area;
+    if(street==='Office connector')continue;
+    for(const [i,[x,y]] of points.entries()){
+      const [u,v]=points[(i+1)%points.length];
+      for(let j=0;j<=8;j++)assert.ok(paved([x+(u-x)*j/8,y+(v-y)*j/8]),'paint on pavement');
+    }
+  }
+  assert.ok(Math.abs(blue-8*1.78*1.7)<.001);
+  assert.ok(Math.abs(lines-115.322)<.001);
+  const cars=lot.cars.flat().map(parkedSolid);
+  const objects=[...lot.posts,...lot.trees,...lot.lamps.map(p=>({x:p.east-village[0],z:village[1]-p.north}))];
+  for(const [i,car] of cars.entries()){
+    const frame={e:car.x+village[0],n:village[1]-car.z,az:car.heading*180/Math.PI};
+    for(const x of [-1,1])for(const z of [-1,1])assert.ok(paved(yardPoint(frame,x*car.half,z*car.halfWidth)));
+    const c=Math.cos(car.heading),s=Math.sin(car.heading);
+    for(const item of cars.slice(0,i).concat(objects)){
+      const x=car.x-item.x,z=car.z-item.z;
+      assert.ok(Math.abs(s*x-c*z)>car.half+(item.half??.27)+.12 ||
+        Math.abs(c*x+s*z)>car.halfWidth+(item.halfWidth??.27)+.12,'free of posts, trunks and other cars');
+    }
+  }
+  paving.texture.dispose();
+  if(low)return;
+  const road=roads.find(q=>q.id===386);
+  const next={...road,id:99990,pts:[[628184,5053008],[628213,5052988]]};
+  const wall={...faces[0],id:99993,x:628191,y:5053000,width:12,length:9};
+  const [x,y]=yardPoint({e:628257.97,n:5053010.49,az:143},-13,29.25);
+  const obstruction={...wall,x,y,width:1.8,length:1.8,axisDeg:143};
+  for(const q of [survey(faces.concat(obstruction),roads),survey(faces.filter(b=>b.id!==84),roads),survey(faces.map(b=>({...b})),roads),
+    survey(faces,roads.concat(next)),survey(faces.concat(wall),roads)])for(const values of Object.values(q)){
+    assert.equal(values.length,0,'leave a changed lot alone');
+  }
+  const clipped=townStreets(roads.filter(r=>r!==road),village,false,origin,faces);
+  assert.ok(!clipped.surfaces.some(p=>p.street==='Office stalls'));
+}
+
+function checkServiceYard(roads,buildings,village,origin,low){
+  function make(lines,list){
+    const walls=[],lots=[],bays=[],paint=[],mown=[];
+    fitLaneways(lines,new StreetField(village),[],[],[],[],id=>
+      schoolYard(lines,list,id,village,origin,low,paint,lots,bays,walls,[],(e,n)=>mown.push([e,n])));
+    return {walls,lots,bays,paint,mown};
+  }
+  const plan=make(roads,buildings);
+  assert.equal(plan.lots.length,6);
+  assert.equal(plan.bays.length,1);
+  assert.equal(plan.bays[0].length,5);
+  assert.equal(plan.walls.length,10);
+  const part=name=>plan.paint.filter(p=>p.street===name);
+  const area=pts=>pts.reduce((s,[x,y],i)=>{
+    const [e,n]=pts[(i+1)%pts.length];
+    return s+((x-village[0])*(n-village[1])-(e-village[0])*(y-village[1]))/2;
+  },0);
+  for(const [label,expect] of [['School walk',122.5176],['School curbs',19.6987],['School bays',11.1592]]){
+    const ground=part(label);
+    assert.ok(ground.every(p=>area(p.points)>0));
+    assert.ok(Math.abs(ground.reduce((a,p)=>a+area(p.points),0)-expect)<.001,label);
+  }
+  assert.equal(part('School panels').length>0,!low);
+  const kit=townStreets(roads,village,low,origin,buildings);
+  assert.deepEqual(kit.surfaces.filter(p=>p.street==='School walk'),part('School walk'));
+  assert.ok(kit.bays.some(row=>row.length===5 && row[0].x===plan.bays[0][0].x));
+  assert.ok(plan.mown.every(p=>kit.lawnAt(...p)));
+  const grid=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
+    side:128,tiles:[]},'',village,()=>0,plan.lots);
+  function hard([e,n]){
+    const i=Math.floor((e-origin[0])/2),j=Math.floor((origin[1]-n)/2);
+    return grid.local.get(Math.floor(i/128)+'_'+Math.floor(j/128)+'.r8')?.[j%128*128+i%128]===1;
+  }
+  for(const {points} of part('School bays'))for(const [i,[x,y]]of points.entries()){
+    const [a,b]=points[(i+1)%points.length];
+    for(let t=0;t<=32;t++)assert.ok(hard([x+(a-x)*t/32,y+(b-y)*t/32]),'park on the apron');
+  }
+  const occupied=plan.bays[0].map(parkedSolid);
+  for(const [index,box] of occupied.entries()){
+    const frame={e:box.x+village[0],n:village[1]-box.z,az:box.heading*180/Math.PI};
+    for(const u of [-1,1])for(const v of [-1,1])assert.ok(hard(yardPoint(frame,box.half*u,box.halfWidth*v)));
+    for(const other of plan.walls.concat(occupied.slice(0,index))){
+      const c=Math.cos(box.heading),s=Math.sin(box.heading);
+      const x=other.x-box.x,z=other.z-box.z;
+      const a=Math.abs(Math.cos(other.heading-box.heading)),b=Math.abs(Math.sin(other.heading-box.heading));
+      assert.ok(Math.abs(s*x-c*z)>box.half+a*other.half+b*other.halfWidth+.2 ||
+        Math.abs(c*x+s*z)>box.halfWidth+a*other.halfWidth+b*other.half+.2,'clear the posts and adjacent cars');
+    }
+  }
+  const road=roads.find(r=>r.id===386);
+  for(const item of occupied.concat(plan.walls)){
+    const hit=kit.streetFinish.surface(item.x,item.z);
+    assert.ok(!hit || hit.dist>hit.half+Math.hypot(item.half,item.halfWidth),'keep out of traffic');
+  }
+  grid.texture.dispose();
+  if(low)return;
+  assert.deepEqual(make(roads.map(r=>r===road?{...r,pts:[...r.pts].reverse()}:r),buildings),plan);
+  const closed={...road,id:1e6,pts:[[628267,5052945],[628271,5052942]]};
+  const stale=buildings.filter(b=>b.id!==65);
+  const box={...stale[0],x:628270,y:5052944,length:3,width:3,id:99999};
+  for(const before of [make(roads,stale),make(roads.filter(r=>r!==road),buildings),
+    make(roads,buildings.concat(box)),make([...roads,closed],buildings)]){
+    for(const rows of Object.values(before))assert.equal(rows.length,0,'do not leave drive details on a changed site');
+  }
+}
+
+function checkSchoolRear(site,faces,roads,village,survey,styles,fronts,low,scale){
+  const trades=site.trades;
+  const walls=trades.rearWalls(faces);
+  assert.equal(walls.length,11);
+  const [gym,west,east,...section]=walls;
+  assert.equal(section.length,8);
+  const [high,header,slope,door,shed]=section;
+  const group=faces.filter(b=>b.buildingId===high.buildingId);
+  const original=survey.filter(b=>b.buildingId===high.buildingId);
+  assert.ok(group.every(b=>walls.includes(b)));
+  assert.equal(group.length,11);
+  assert.equal(original.length,3);
+  assert.equal(new Set(group.map(b=>b.id)).size,group.length);
+  assert.equal(gym.length,48.5);
+  assert.ok(original.filter(b=>!trades.keepRoof(b)).length===2);
+  assert.equal(fronts.get(slope).profile,'shed');
+  assert.equal(fronts.get(door).panels.filter(p=>p[6]===null).length,12);
+  assert.equal(fronts.get(slope).panels.filter(p=>p[6]===null).length,5);
+  assert.equal(fronts.get(shed).profile,'gable');
+  const grid=new BuildingSolids(group,village),spans=new Map();
+  const batch=new Buildings(group,village,scale,0,styles,undefined,{value:.5},spans,low?10:undefined,fronts);
+  assert.equal(grid.solids.length,group.length);
+  assert.equal(spans.size,group.length);
+  assert.ok(batch.triangles<(low?550:810));
+  const pos=batch.mesh.geometry.attributes.position;
+  assert.ok(pos.array.every(Number.isFinite));
+  const drone=roofHeights(trades.porchRoofs.concat(original.filter(b=>trades.keepRoof(b))),village,scale,0);
+  for(let j=0;j<pos.count;j++){
+    assert.ok(drone(pos.getX(j),pos.getZ(j))+.003>=pos.getY(j),'clear the stepped roof and raised glass');
+  }
+  const along=(b,u,v)=>yardPoint({e:b.x,n:b.y,az:b.axisDeg},u,v);
+  const probe=(b,u,v)=>{
+    const [x,y]=along(b,u,v);
+    return new THREE.Raycaster(new THREE.Vector3(x-village[0],160,village[1]-y),new THREE.Vector3(0,-1,0))
+      .intersectObject(batch.mesh,false)[0].point.y;
+  };
+  assert.ok(Math.abs(probe(slope,1.2,-2.27)-probe(slope,1.2,2.27)+4.54*3.35/slope.width)<.035,
+    'roof falls towards the service drive');
+  for(const block of [gym,high,section[5],section[6],section[7]]){
+    assert.ok(Math.abs(probe(block,1.4,.74)-(block.floorGround??block.ground)*scale-block.ridge)<.015);
+  }
+  if(scale===1){
+    const model=new PortHawkesbury(site,{exag:1,seaLevel:0},low,[],survey,faces);
+    const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+    for(const b of [high,slope,door,shed,east,west,gym]){
+      const d=b.width/2+nose-.12;
+      const [x,y]=b===gym ? along(b,b.length/2+nose-.12,0) :
+        along(b,b===east ? 10 : 0,b===west ? d : -d);
+      const heading=b.axisDeg*Math.PI/180+(b===gym ? Math.PI : b===west ? -Math.PI/2 : Math.PI/2);
+      const v={x:x-village[0],z:village[1]-y,y:b.ground,heading,vx:28*Math.sin(heading),
+        vz:-28*Math.cos(heading),speed:28,spec:GT_SPEC,onSolidImpact(){}};
+      const car={...v};
+      model.resolveSolids(car);
+      assert.ok(Math.abs(Math.hypot(car.x-v.x,car.z-v.z)-.12)<.003,'normal contact follows the facade');
+      const through={...v,crashDrive:{displace(){return false;}}},owners=[];
+      const crash=new CrashSites(batch,group,village,spans,grid,()=>through,()=>{},false);
+      crash.onBreach=id=>owners.push(id);
+      model.resolveSolids(through);
+      grid.resolveSolids(through);
+      assert.deepEqual(owners,[gym.id]);
+      crash.reset();
+    }
+    if(!low){
+      const [g,w,e]=original;
+      const missing=faces.filter(b=>b!==slope);
+      assert.equal(trades.rearWalls(missing).length,0);
+      const changed=new TradeBuildings();
+      const refit=changed.complete(original,roads,original);
+      assert.equal(changed.rearWalls(refit).length,11);
+      for(const row of [[g,w],[g,w,e,w],[g,{...w,axisDeg:w.axisDeg+1},e],[g,w,{...e,ridge:e.ridge-.2}],
+        [g,w,e,{...door,id:99999,buildingId:undefined}],[g,w,e,{...g,id:99998,x:g.x-150}]]){
+        assert.equal(schoolRear(row,original,roads),undefined);
+        assert.equal(schoolRear(original,row,roads),undefined);
+      }
+      const lane={kind:4,halfWidth:1.6,pts:[along(slope,-20,0),along(slope,20,0)]};
+      assert.equal(schoolRear(original,original,[...roads,lane]),undefined);
+      changed.complete([],[],[]);
+      assert.equal(changed.rearWalls(refit).length,0);
+      assert.ok(original.every(b=>changed.keepRoof(b)));
+    }
+  }
+  batch.mesh.geometry.dispose();
+  batch.mesh.material.dispose();
+}
+
+// A tree near the middle of a long road or lot can be close to
+// its edge even though all the input vertices are a long way off.
+function checkPlantingEdges(){
+  const village=[680000,5000000];
+  const at=(x,z)=>[village[0]+x,village[1]-z];
+  const field=new StreetField(village);
+  const places=[0,2.71,2.73,5.47,5.49,55,101.53].map((z,i)=>({x:0,z,radius:1,seed:i}));
+  const ids=(roads,lots)=>gardenTrees(places,village,field,roads,lots,[]).map(t=>t.seed);
+  const p=[at(-800,0),at(800,0)];
+  const ring=[at(-400,6),at(400,6),at(400,101),at(-400,101)];
+  for(const pts of [p,[...p].reverse()]){
+    const road={pts,halfWidth:2};
+    assert.deepEqual(ids([road],[]),[2,3,4,5,6]);
+    const lot={surface:1,ring};
+    assert.deepEqual(ids([road],[lot]),[2,3,6]);
+    assert.deepEqual(ids([road],[{...lot,surface:0}]),[2,3,4,5,6]);
+    assert.equal(openSite([road],[],...at(0,1),1.04,3,2),false);
+    assert.equal(openSite([road],[],...at(0,8),1.04,3,2),true);
+  }
+  const moving={halfWidth:1,pts:[at(-70,20),at(0,30),at(70,20)]};
+  assert.deepEqual(ids([moving],[]),[0,1,2,3,4,5,6]);
+  moving.pts[1]=at(0,0);
+  assert.deepEqual(ids([moving],[]),[1,2,3,4,5,6],'remeasure after a road moves');
+  assert.deepEqual(ids([],[{surface:1,ring:[]}]),[0,1,2,3,4,5,6]);
+}
+checkPlantingEdges();
+
+function checkShopYard(roads,walls,village,origin,low,shop,store) {
+  const measure=(source,list)=>{
+    const lots=[],paint=[],rows=[],plants=[],mown=[];
+    const lamps=[];
+    fitLaneways(source,new StreetField(village),[],[],[],lamps,undefined,side=>{
+      shopGrounds(side,source,list,village,origin,lots,paint,rows,plants,(e,n)=>mown.push([e,n]));
+    });
+    return {lots,paint,rows,plants,mown,lamps};
+  };
+  const plan=measure(roads,walls);
+  assert.equal(plan.lots.length,1);
+  assert.equal(plan.plants.length,162);
+  assert.equal(plan.rows.length,1);
+  assert.equal(plan.rows[0].length,4);
+  const size=points=>points.reduce((total,[x,y],i)=>{
+    const [e,n]=points[(i+1)%points.length];
+    return total+((x-shop.x)*(n-shop.y)-(e-shop.x)*(y-shop.y))/2;
+  },0);
+  assert.ok(plan.paint.every(p=>size(p.points)>0));
+  for(const [colour,target] of [['white',7*.112*Math.hypot(4.91,2.42)],['yellow',5*.21*1.91]]){
+    const area=plan.paint.reduce((a,p)=>a+(p.colour===colour?size(p.points):0),0);
+    assert.ok(Math.abs(area-target)<.002,'the stall stripes remain continuous');
+  }
+  const kit=townStreets(roads,village,low,origin,walls);
+  assert.deepEqual(kit.surfaces.filter(s=>s.street==='Auto parts stalls'),plan.paint);
+  assert.deepEqual(kit.bays.at(-1),plan.rows[0]);
+  const bay=plan.lots[0].ring;
+  const paved=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
+    side:128,tiles:[]},'',village,()=>0,plan.lots);
+  for(const strip of plan.paint)for(const [j,pt] of strip.points.entries()){
+    assert.ok(inCemetery(pt,bay.concat([bay[0]])),'each stripe lies fully on the shop lot');
+    const next=strip.points[(j+1)%strip.points.length];
+    for(let i=0;i<=16;i++){
+      const e=pt[0]+(next[0]-pt[0])*i/16,n=pt[1]+(next[1]-pt[1])*i/16;
+      const u=Math.floor((e-origin[0])/2),v=Math.floor((origin[1]-n)/2);
+      const tile=paved.local.get(Math.floor(u/128)+'_'+Math.floor(v/128)+'.r8');
+      assert.equal(tile?.[v%128*128+u%128],1,'the paving grid also covers the ends of the stripes');
+    }
+  }
+  paved.texture.dispose();
+  for(const tree of plan.plants){
+    assert.ok(kit.planting.some(t=>t.x===tree.x && t.z===tree.z));
+    for(const l of plan.lamps){
+      assert.ok(Math.hypot(tree.x+village[0]-l.east,village[1]-tree.z-l.north)>tree.radius+.36);
+    }
+  }
+  for(const [i,p] of plan.rows[0].entries()){
+    const {heading,x,z}=p;
+    const a=Math.sin(heading),b=Math.cos(heading);
+    for(const s of [-1,1])for(const t of [-1,1]){
+      const point=[x+village[0]+s*a*2.35+t*b*.95,village[1]-z+s*b*2.35-t*a*.95];
+      assert.ok(inCemetery(point,bay.concat([bay[0]])),'corners inside the asphalt');
+    }
+    for(const other of plan.rows[0].slice(0,i)){
+      assert.ok(Math.abs((other.x-x)*b+(other.z-z)*a)>2.45,'leave room to open a door');
+    }
+  }
+  if(low)return;
+  const changed=roads.map(r=>r.id===281?{...r,pts:r.pts.slice().reverse()}:r);
+  assert.deepEqual(measure(changed,walls),plan);
+  const omitted=measure(roads.filter(r=>r.id!==281),walls);
+  assert.ok(!omitted.plants.length && !omitted.rows.length && !omitted.paint.length);
+  const [x,y]=yardPoint({e:shop.x,n:shop.y,az:shop.axisDeg},24,9);
+  const blocked={...shop,x,y,id:8080,length:3,width:3};
+  for(const next of [walls.filter(p=>p!==store),walls.filter(p=>p!==shop),walls.concat(store),walls.concat(blocked)]){
+    const q=measure(roads,next);
+    assert.ok(!q.rows.length && !q.lots.length && !q.paint.length,'no lot without both pieces or on another building');
+  }
+}
+
+function checkDropoff(faces,roads,village,origin,low){
+  const inspect=(list=faces,source=roads)=>{
+    const lots=[],paint=[],bays=[],signs=[],trees=[],mown=[];
+    let supports;
+    fitLaneways(source,new StreetField(village),[],[],[],[],undefined,undefined,(entry,bus)=>{
+      supports=schoolParking(entry,bus,source,list,village,origin,low,lots,paint,bays,signs,trees,(e,n)=>mown.push([e,n]));
+    });
+    return {lots,paint,bays,signs,trees,mown,supports};
+  };
+  const lot=inspect(),kit=townStreets(roads,village,low,origin,faces);
+  assert.deepEqual(lot.bays.map(row=>row.length),[6]);
+  assert.equal(lot.trees.length,5);
+  assert.ok(lot.mown.every(([e,n])=>kit.lawnAt(e,n)));
+  assert.ok(lot.trees.every(t=>kit.planting.some(q=>t.x===q.x && t.z===q.z)));
+  assert.ok(kit.bays.some(row=>row.length===6 && row[0].x===lot.bays[0][0].x));
+  assert.deepEqual(kit.surfaces.filter(p=>['Tamarac stalls','Tamarac hatching','Tamarac access','Tamarac walk'].includes(p.street)),lot.paint);
+  const fitted=roads.filter(r=>r.id===356);
+  kit.applyToRoads(fitted);
+  const net=new Roads({roads:fitted},village,{heightAt:()=>3,cartRoads:false});
+  const sign=resolveObservedSigns(net.roads,village,true,lot.signs);
+  assert.equal(sign.length,1);
+  assert.equal(sign[0].roadId,356);
+  assert.equal(sign[0].entry.kind,'stop');
+  assert.ok(Math.abs(sign[0].yaw+6.3*Math.PI/180)<.001,'face drivers leaving the car park');
+
+  const posts=lot.supports([],[],()=>false);
+  assert.deepEqual(posts.map(p=>[p.road,p.transformer]),[[356,false],[676,true]]);
+  const all=kit.addSupports([],[],()=>false);
+  assert.ok(posts.every(p=>all.some(q=>p.x===q.x && p.y===q.y)));
+  assert.deepEqual(lot.supports(posts,[],()=>false),posts);
+  assert.deepEqual(lot.supports([],[],()=>true),[]);
+  const [a,b]=posts;
+  const actual=(poles,serviceDrops=[])=>new Props({serviceDrops,crs:'EPSG:2961',mailboxes:[],communityBoxes:[],poles},village,
+    {cartRoads:false,low,exag:1,seaLevel:0,heightAt:()=>3,surfaceAt:()=>({level:3})});
+  const placed=actual(posts);
+  for(const [i,h] of [9.73,10.31].entries()){
+    assert.ok(Math.abs(placed.poleSites[i].height-h)<.001);
+    const part=placed.pole(i).find(p=>p.shape==='pole');
+    const stem=placed.templates.get('pole').attributes.position;
+    let top=-Infinity;
+    for(let j=0;j<stem.count;j++){
+      const point=new THREE.Vector3().fromBufferAttribute(stem,j).applyMatrix4(part.matrix);
+      top=Math.max(top,point.y);
+    }
+    assert.ok(Math.abs(top-h)<.001,'drawn pole reaches the measured height');
+  }
+  const parts=placed.pole(1);
+  const y=part=>part.matrix.elements[13],half=part=>part.matrix.elements[5]/2;
+  const [can,lid]=parts.filter(p=>p.key==='transformer');
+  const pins=parts.filter(p=>p.key==='insulator');
+  const lower=pins.find(p=>y(p)<8),arm=parts.find(p=>p.key==='crossarm' && y(p)>8);
+  assert.ok(y(lower)+half(lower)<y(can)-half(can),'transformer clears the lower insulator');
+  assert.ok(y(lid)>y(can) && y(lid)-half(lid)<=y(can)+half(can) && y(lid)+half(lid)<y(arm)-half(arm));
+  const lit=actual([{...a,light:true}]);
+  const lights=lit.pole(0).filter(p=>p.key==='lamp');
+  assert.ok(lights.length===2 && Math.abs(y(lights[1])-(7.82+a.extension))<.001);
+  for(const mesh of lit.templates.values())mesh.dispose();
+  assert.ok([...placed.cells.values()].every(c=>!c.wires.length),'separate overhead feeds');
+  assert.equal(actual([{...a,extension:undefined}]).poleSites[0].height,9.5);
+  for(const extension of [NaN,-.1,'1'])assert.throws(()=>actual([{...a,extension}]),/Invalid/);
+  const orphan={road:356,n:0,building:99,x:a.x+8,y:a.y+11,height:5,ground:null,groundX:a.x+7,groundY:a.y+11};
+  assert.ok([...actual(posts,[orphan]).cells.values()].every(c=>!c.wires.length),'unmatched drop stays unconnected');
+  for(const mesh of placed.templates.values())mesh.dispose();
+  assert.deepEqual(lot.supports([], [{index:0,to:[b.x,b.y]}],()=>false),[a]);
+  for(const p of posts)for(const t of kit.planting){
+    assert.ok(Math.hypot(p.x-village[0]-t.x,village[1]-p.y-t.z)>t.radius+.21,'posts clear the shrubs');
+  }
+  const paving=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
+    side:128,tiles:[]},'',village,()=>0,lot.lots);
+  const paved=([e,n])=>{
+    const x=Math.floor((e-origin[0])/2),z=Math.floor((origin[1]-n)/2);
+    const bytes=paving.local.get(Math.floor(x/128)+'_'+Math.floor(z/128)+'.r8');
+    return bytes?.[z%128*128+x%128]===1;
+  };
+  const area=new Map();
+  for(const {street,points} of lot.paint){
+    let total=0;
+    for(const [i,[x,y]] of points.entries()){
+      const [u,v]=points[(i+1)%points.length];
+      total+=((x-village[0])*(v-village[1])-(u-village[0])*(y-village[1]))*.5;
+      if(street==='Tamarac walk')continue;
+      for(let j=0;j<=8;j++)assert.ok(paved([x+(u-x)*j/8,y+(v-y)*j/8]),'paint stays on asphalt');
+    }
+    assert.ok(total>0);
+    area.set(street,(area.get(street)??0)+total);
+  }
+  assert.ok(Math.abs(area.get('Tamarac stalls')-45.5023)<.001);
+  assert.ok(Math.abs(area.get('Tamarac hatching')-(low?19.1714:29.6618))<.001);
+  assert.ok(Math.abs(area.get('Tamarac access')-2.1176)<.001);
+  for(const t of lot.trees)assert.ok(!paved([village[0]+t.x,village[1]-t.z]),'plant in the islands');
+  const cars=lot.bays.flat().map(parkedSolid);
+  for(const [i,car] of cars.entries()){
+    const at={e:car.x+village[0],n:village[1]-car.z,az:car.heading*180/Math.PI};
+    for(const x of [-1,1])for(const z of [-1,1])assert.ok(paved(yardPoint(at,x*car.half,z*car.halfWidth)));
+    const c=Math.cos(car.heading),s=Math.sin(car.heading);
+    for(const item of cars.slice(0,i)){
+      const x=car.x-item.x,z=car.z-item.z;
+      assert.ok(Math.abs(s*x-c*z)>car.half+item.half+.15 ||
+        Math.abs(c*x+s*z)>car.halfWidth+item.halfWidth+.15,'separate spaces');
+    }
+  }
+  paving.texture.dispose();
+  if(low)return;
+  const moved=roads.map(r=>[356,676].includes(r.id)?{...r,pts:[...r.pts].reverse()}:r);
+  const reverse=inspect(faces,moved);
+  for(const k of ['paint','bays','signs','lots','trees'])assert.deepEqual(lot[k],reverse[k]);
+  const wall={...faces[0],id:98173,x:b.x,y:b.y,width:3,length:3};
+  const east=schoolDrive(faces)[2];
+  const [x,y0]=yardPoint({e:east.x,n:east.y,az:east.axisDeg},6.32,-33.26);
+  const fringe={...wall,x,y:y0,width:1,length:3,axisDeg:east.axisDeg};
+  for(const q of [inspect(faces.concat(wall)),inspect(faces.concat(fringe)),inspect(faces.map(p=>({...p}))),
+      inspect(faces,roads.filter(p=>p.id!==356)),inspect(faces,roads.filter(p=>p.id!==676))]){
+    assert.equal(q.supports,undefined);
+    assert.ok(!q.paint.length && !q.lots.length && !q.trees.length && !q.bays.length && !q.signs.length && !q.mown.length);
+  }
+}
+
+function checkBusWalk(faces,roads,village,origin,low){
+  const group=schoolDrive(faces);
+  assert.equal(group.length,14);
+  const make=(list=roads,parts=faces)=>{
+    const plants=[],walls=[],paint=[],lamps=[],mown=[];
+    let lane,loop;
+    fitLaneways(list,new StreetField(village),[],[],[],[],undefined,undefined,(entry,bus)=>{
+      lane=entry;loop=bus;
+      busWalk(entry,bus,list,parts,village,origin,low,paint,plants,walls,lamps,(e,n,mow)=>{if(mow)mown.push([e,n]);});
+    });
+    return {lane,loop,plants,walls,paint,lamps,mown};
+  };
+  const raw=make(),{lane,loop}=raw;
+  assert.equal(lane.id,356);
+  assert.equal(loop.id,676);
+  const slabs=raw.paint.filter(p=>p.street==='Bus loop walk');
+  const curbs=raw.paint.filter(p=>p.street==='Bus loop curb');
+  assert.ok(curbs.length>440);
+  let length=0;
+  for(const {points:[a,b,c,d],heights:[bottom,end,z,y]} of curbs){
+    assert.equal(a,d);
+    assert.equal(b,c);
+    assert.ok(bottom<0 && end<0 && z>0 && y>0);
+    length+=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    for(const [p,h] of [[a,y],[b,z]]){
+      const [x,n]=lane.point(77.82,5.82),dist=Math.hypot(p[0]-x,p[1]-n);
+      if(dist<.97)assert.ok(h<.043,'drop at the crossing');
+    }
+  }
+  assert.ok(length>430 && length<463);
+  const joints=raw.paint.filter(p=>p.street==='Bus loop joint');
+  const area=points=>points.reduce((sum,[x,y],i)=>{
+    const [a,b]=points[(i+1)%points.length];
+    return sum+((x-village[0])*(b-village[1])-(a-village[0])*(y-village[1]))*.5;
+  },0);
+  const covers=([e,n])=>slabs.some(({points})=>points.every(([x,y],i)=>{
+    const [a,b]=points[(i+1)%points.length];
+    return (a-x)*(n-y)-(b-y)*(e-x)>=-1e-8;
+  }));
+  const total=slabs.reduce((m,p)=>m+area(p.points),0);
+  assert.ok(total>550.1 && total<550.45);
+  assert.equal(joints.length>0,!low);
+  for(const p of [...slabs,...joints])assert.ok(area(p.points)>.000001,'concrete faces up');
+  for(const [a,places] of [[lane,[76,79,98,110,125,142,155,167]],[loop,[9,24,38,45,63,77,83,121,134]]]){
+    for(const m of places){
+      assert.ok(covers(a.point(m,a.edge(m)+.93)),'walking line follows the kerb');
+      assert.ok(!covers(a.point(m,0)),'centre of the lane stays clear');
+    }
+  }
+  for(const m of [84,87,91,94])assert.ok(!covers(lane.point(m,lane.edge(m)+.68)),'driveway opening');
+  assert.equal(raw.lamps.length,1);
+  assert.equal(raw.walls.length,29);
+  assert.equal(raw.plants.length,166);
+  for(const p of raw.plants)assert.ok(!covers([p.x+village[0],village[1]-p.z]));
+  for(const axis of [lane.id,loop.id]){
+    const flip=roads.map(r=>r.id===axis?{...r,pts:[...r.pts].reverse()}:r);
+    const reverse=make(flip);
+    for(const key of ['walls','paint','lamps','plants'])assert.deepEqual(reverse[key],raw[key]);
+    const stale=make(roads.map(r=>r.id===axis?{...r,halfWidth:2.3}:r));
+    assert.ok(!stale.paint.length && !stale.walls.length && !stale.plants.length);
+  }
+  const [x,y]=lane.point(122,5);
+  const added={...group[0],id:9100,x,y,width:2,length:2};
+  for(const parts of [faces.filter(p=>p!==group[0]),faces.concat(group[1]),faces.concat(added),
+      faces.map(b=>b===group[10]?{...b}:b)]){
+    const q=make(roads,parts);
+    assert.ok(!q.paint.length && !q.walls.length && !q.plants.length && !q.mown.length && !q.lamps.length);
+  }
+  const crossing={...roads[0],id:97301,halfWidth:2.4,name:null,pts:[[x-320,y],[x+320,y]]};
+  const blocked=make(roads.concat(crossing));
+  assert.ok(!blocked.paint.length && !blocked.plants.length,'a long crossing still blocks the walk');
+  const plan=townStreets(roads,village,low,origin,faces);
+  assert.ok(raw.plants.every(p=>plan.planting.some(t=>t.x===p.x && t.z===p.z)));
+  assert.ok(raw.mown.every(([x,y])=>plan.lawnAt(x,y)));
+  assert.deepEqual(plan.surfaces.filter(p=>p.street==='Bus loop walk'),slabs);
+}
+
+function checkProvincialWalks(faces,roads,village,origin,low){
+  const make=(walls,list=roads)=>{
+    const grass=[],paint=[],lights=[],trees=[];
+    provincialWalks(list,walls,village,origin,low,(e,n)=>grass.push([e,n]),paint,lights,trees);
+    return {grass,paint,lights,trees};
+  };
+  const raw=make(faces);
+  assert.ok(raw.grass.length>1000);
+  assert.equal(raw.lights.length,4);
+  assert.equal(raw.trees.length,13);
+  const walk=raw.paint.filter(p=>p.street==='Provincial walk');
+  const beds=raw.paint.filter(p=>p.street==='Lamp bed');
+  assert.equal(beds.length,4*(low?24:56));
+  assert.equal(walk.some(p=>p.lift>.06),!low);
+  const area=points=>points.reduce((sum,[x,y],j)=>{
+    const [e,n]=points[(j+1)%points.length];
+    return sum+(x-village[0])*(n-village[1])-(e-village[0])*(y-village[1]);
+  },0)*.5;
+  const slabs=walk.filter(p=>p.lift===.052);
+  assert.ok(slabs.length>60);
+  const total=slabs.reduce((m,p)=>m+area(p.points),0);
+  assert.ok(total>101 && total<101.15,'area of the six measured walks');
+  assert.ok(walk.every(p=>p.lift===.052 || p.lift===.061));
+  const door=faces.find(q=>q.id===84);
+  for(const depth of [11.01,11.79,12.55]){
+    const [e,n]=yardPoint({e:door.x,n:door.y,az:door.axisDeg},-9.42,depth);
+    assert.ok(slabs.some(({points})=>points.every(([x,y],j)=>{
+      const [u,v]=points[(j+1)%points.length];
+      return (u-x)*(n-y)-(v-y)*(e-x)>=-1e-8;
+    })),'reach the open end of the slope between its rails');
+  }
+  for(const p of walk)assert.ok(area(p.points)>0,'concrete faces up');
+  for(const l of raw.lights){
+    assert.equal(l.kind,'plain-lantern');
+    assert.ok(beds.some(p=>p.levelAt[0]===l.east && p.levelAt[1]===l.north));
+  }
+  const same=(plan)=>{
+    const list=plan.surfaces.filter(p=>p.street==='Provincial walk' || p.street==='Lamp bed');
+    assert.deepEqual(list,raw.paint);
+    assert.ok(raw.grass.every(([e,n])=>plan.lawnAt(e,n)));
+    for(const v of [9.12,9.76,10.4]){
+      assert.ok(plan.lawnAt(...yardPoint({e:door.x,n:door.y,az:door.axisDeg},38.41,v)),'clear the end of the side path');
+    }
+    assert.ok(!plan.lawnAt(...yardPoint({e:door.x,n:door.y,az:door.axisDeg},36,14)),'leave the far corner alone');
+    for(const tree of raw.trees)assert.ok(plan.planting.some(t=>t.x===tree.x && t.z===tree.z));
+  };
+  same(townStreets(roads,village,low,origin,faces));
+  const flip=roads.map(r=>r.id===386?{...r,pts:[...r.pts].reverse()}:r);
+  same(townStreets(flip,village,low,origin,faces));
+  const drift=roads.map(r=>r.id===386?{...r,halfWidth:2.6}:r);
+  assert.ok(!townStreets(drift,village,low,origin,faces).surfaces.some(p=>p.street==='Provincial walk' || p.street==='Lamp bed'));
+  const hall=faces.find(b=>b.id===84);
+  const point=(u,v)=>yardPoint({e:hall.x,n:hall.y,az:hall.axisDeg},u,v);
+  const [x,y]=point(-8,15);
+  const lift=faces.find(b=>b.buildingId===hall.id);
+  const [u,v]=point(-12,9.9);
+  const blocked=provincialShaft([hall],[hall,{...hall,id:8003,x:u,y:v,length:1.5,width:1.5}],roads);
+  assert.equal(blocked.steps.length,0);
+  for(const q of [make([hall,blocked.shaft]),make([hall,{...lift}]),make([hall,{...lift,shape:'tank'}]),
+      make(faces.filter(p=>p!==hall)),make(faces.filter(p=>p.buildingId!==hall.id)),
+      make(faces.concat(hall)),make(faces.concat({...hall,id:8000,x,y,length:5,width:5})),
+      make(faces,roads.concat({halfWidth:1.5,pts:[point(-10,17),point(18,17)]}))]){
+    assert.deepEqual(q,{grass:[],lights:[],trees:[],paint:[]});
+  }
+}
+
 function checkHillside(site,faces,roads,village,survey,styles,origin) {
   const additions=site.trades.outsideRoofs;
   assert.equal(additions.length,8);
@@ -807,8 +1502,81 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
     assert.ok(Math.abs(reach-deck.width/2+.08)<.002,'gravel meets the threshold');
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
+    if(scale===1)checkProvincialWalks(faces,roads,village,origin,low);
+    if(scale===1)checkBusWalk(faces,roads,village,origin,low);
+    if(scale===1)checkDropoff(faces,roads,village,origin,low);
+    if(scale===1)checkServiceYard(roads,faces,village,origin,low);
+    if(scale===1)checkOfficeLot(faces,roads,village,origin,low);
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,111,'shops, hillside, Waye, Ryans, Bourinot, waterfront plaza and provincial fronts');
+    assert.equal(fronts.size,134,'shops, hillside, Waye, Ryans, Bourinot, waterfront, plaza, provincial and school fronts');
+    checkSchoolRear(site,faces,roads,village,survey,styles,fronts,low,scale);
+    checkTamarac(site,faces,roads,village,survey,styles,fronts,low,scale);
+    {
+      const shop=faces.find(b=>b.id===211);
+      const containers=faces.filter(b=>b.buildingId===shop.id);
+      assert.equal(containers.length,1);
+      const [store]=containers;
+      assert.ok(!survey.some(b=>b.id===store.id));
+      const group=[shop,store],wall=fronts.get(shop);
+      assert.equal(wall.panels.filter(p=>p[6]===null).length,3,'two windows and the entrance');
+      assert.ok(wall.panels.filter(p=>p[6]===null).every(p=>p[0] && p[1]===1),'the side is blind');
+      assert.ok(wall.strokes.length>10 && fronts.get(store).panels.length>=20);
+      const pos=(a,b)=>yardPoint({e:shop.x,n:shop.y,az:shop.axisDeg},a,b);
+      const roof=roofHeights(site.trades.porchRoofs,village,scale,0);
+      const [e,n]=pos(9.02,12.11);
+      assert.ok(Math.abs(roof(e-village[0],village[1]-n)-store.ground*scale-store.ridge)<.003);
+      const grid=new BuildingSolids(group,village),spans=new Map();
+      assert.equal(grid.solids.length,2);
+      const batch=new Buildings(group,village,scale,0,styles,undefined,undefined,spans,low?10:undefined,fronts);
+      const angle=shop.axisDeg*Math.PI/180,dx=Math.sin(angle),dz=-Math.cos(angle);
+      for(const [offset,y,distance] of [[4.86,.4,1.846],[6.18,1.34,1.859],[2.83,1.44,1.859],[-5,1.1,1.958]]){
+        const [east,north]=pos(shop.length/2+2,offset);
+        const r=new THREE.Raycaster(new THREE.Vector3(east-village[0],shop.floorGround*scale+y,village[1]-north),
+          new THREE.Vector3(-dx,0,-dz));
+        assert.ok(Math.abs(r.intersectObject(batch.mesh,false)[0].distance-distance)<.004,'the trim leaves the shop glass clear');
+      }
+      if(scale===1){
+        checkShopYard(roads,faces,village,origin,low,shop,store);
+        const before=faces.filter(b=>b!==store);
+        const model=new PortHawkesbury(site,{exag:1,seaLevel:0},true,[],survey,faces);
+        const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+        for(const b of group){
+          const [x,y]=yardPoint({e:b.x,n:b.y,az:b.axisDeg},b.length/2+nose-.12,0);
+          const v={x:x-village[0],z:village[1]-y,y:b.floorGround??b.ground,
+            heading:angle+Math.PI,vx:-28*dx,vz:-28*dz,speed:28,spec:GT_SPEC,onSolidImpact(){}};
+          const car={...v};
+          model.resolveSolids(car);
+          assert.ok(Math.abs(Math.hypot(car.x-v.x,car.z-v.z)-.12)<.003,'meet the end wall');
+          const through={...v,crashDrive:{displace(){return false;}}};
+          const broken=new CrashSites(batch,group,village,spans,grid,()=>through,()=>{},false);
+          const owners=[];
+          broken.onBreach=id=>owners.push(id);
+          model.resolveSolids(through);
+          grid.resolveSolids(through);
+          assert.deepEqual(owners,[shop.id]);
+          broken.reset();
+        }
+        assert.equal(site.trades.partsWalls(before).length,0);
+        assert.equal(site.trades.partsWalls([store]).length,0);
+        assert.ok(partsShop(before,survey,roads));
+        assert.equal(partsShop(faces,survey,roads),undefined,'duplicate store');
+        const [x,y]=pos(9,12);
+        const stale={...shop,id:8011,x,y,width:3,length:3};
+        assert.equal(partsShop(before,survey.concat(stale),roads),undefined,'blocked survey');
+        assert.equal(partsShop(before.concat(stale),survey,roads),undefined,'blocked lot');
+        for(const patch of [{kind:'shed'},{x:shop.x+1},{width:19},{axisDeg:39},{floorGround:45},{eave:3.5}]){
+          const changed=list=>list.map(b=>b.id===shop.id?{...b,...patch}:b);
+          assert.equal(partsShop(changed(before),survey,roads),undefined,'changed shop');
+          assert.equal(partsShop(before,changed(survey),roads),undefined,'changed source');
+        }
+        for(const v of [10,-10]){
+          const route={kind:2,halfWidth:3,pts:[pos(-19,v),pos(19,v)]};
+          assert.equal(partsShop(before,survey,roads.concat(route)),undefined,'new road by the shop');
+        }
+      }
+      batch.mesh.geometry.dispose();
+      batch.mesh.material.dispose();
+    }
     {
       const hall=faces.find(b=>b.id===84);
       const wings=faces.filter(b=>b.buildingId===hall.id);
@@ -1544,7 +2312,12 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     const roadsHere=roads.filter(r=>r.name==='Ryans Road');
     const area=townStreets(roadsHere,village,false,load('manifest').origin,faces);
     assert.equal(area.planting.length-area.hedges.length,10);
-    assert.equal(kit.planting.length-kit.hedges.length,20);
+    const withoutShop=townStreets(roads.filter(r=>r.id!==281),village,false,load('manifest').origin);
+    const rest=withoutShop.planting.slice(withoutShop.hedges.length);
+    assert.equal(rest.length,20);
+    const full=kit.planting.slice(kit.hedges.length);
+    assert.equal(full.length,rest.length+162);
+    assert.ok(rest.every(p=>full.some(q=>p.x===q.x && p.z===q.z)),'keep all other garden trees');
     const trees=area.planting.slice(area.hedges.length);
     for(const {x,z} of trees){
       const pos=[x+village[0],village[1]-z];
@@ -1888,7 +2661,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,25);
+    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,42);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');
@@ -2021,7 +2794,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   assert.equal(complete.filter(b=>b.buildingId===1529).length,7);
   assert.ok(complete.every(b=>b.id!==1529 || b===slab));
   assert.ok(served.every(b=>faces.includes(b)));
-  assert.deepEqual(buildings.filter(b=>!site.trades.keepRoof(b)).map(b=>b.id),[1529]);
+  assert.deepEqual(buildings.filter(b=>!site.trades.keepRoof(b)).map(b=>b.id),[65,1529,3194]);
   assert.equal(complete.find(b=>b.id===1529).site.id,1529);
   assert.equal([...fronts.keys()].filter(b=>b.buildingId===1529).length,7);
   const backShop=served.find(b=>Math.hypot(b.x-626765.34,b.y-5054243.64)<.02);
@@ -2550,13 +3323,15 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
     for(let j=1;j<pts.length;j++) {
       const [x,y]=pts[j-1],u=pts[j][0]-x,v=pts[j][1]-y,len=Math.hypot(u,v);
       for(let i=0;i<=32;i++)for(const d of [0,lane-track,lane+track,track-lane,-lane-track]) {
-        const meetsHighway=(name==='Embree Island Road' && (j<=4 || j>=pts.length-4)) ||
+        const meetsHighway=(name==='Paint Street' && (j<=5 || j>=pts.length-5)) ||
+          (name==='Embree Island Road' && (j<=4 || j>=pts.length-4)) ||
           ((name==='Macmaster Road' || name==='Hillcrest Drive') && j<=4);
         const gap=clearance(x+u*i/32+d*v/len,y+v*i/32-d*u/len,meetsHighway);
         assert.ok(gap>(name==='Macmaster Road' ? .27 : .38),name+' level '+level+' wheel clearance '+gap);
       }
     }
   }
+  if(roads.length===1 && roads[0].name==='Paint Street')return;
   if(roads.length===5 && roads.every(r=>r.name===null && r.kind===4)){
     // Both ends of these bends used to keep the dirt tracks.
     assert.ok(clearance(628242.57,5053046.01)>.49,'bend behind the provincial building');
@@ -2692,8 +3467,65 @@ function checkWilson(kit,data,village,low,origin) {
   }
 }
 
+async function checkPaintLine(kit,data,load,village,low,origin){
+  const road=data.roads.find(r=>r.id===174),line=[road],raw=structuredClone(road);
+  kit.applyToRoads(line);
+  const [drawn]=line;
+  assert.deepEqual(road,raw);
+  assert.deepEqual(drawn.pts.slice(0,2),road.pts.slice(0,2));
+  const survey=surveyStreets.find(s=>s.name===road.name);
+  const {profile}=survey;
+  const length=[0],gap=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
+  for(let i=1;i<road.pts.length;i++)length.push(length[i-1]+gap(road.pts[i],road.pts[i-1]));
+  const changed=(i)=>gap(road.pts[i],drawn.pts[i]);
+  assert.ok(changed(6)>2.96 && changed(110)>1.58);
+  for(const [i,m] of length.entries()){
+    if(!m || (m>=79 && m<=350) || m>=557)assert.equal(changed(i),0,'keep the junctions and turn pockets');
+  }
+  await checkCourtPavement('data/baked/areas/pointtupper',load('manifest'),kit.streetFinish,
+    line,null,low?7:8,kit.sites);
+  const reverse=data.roads.map(r=>r===road?{...r,pts:[...r.pts].reverse()}:r);
+  const back=[reverse.find(r=>r.id===174)];
+  townStreets(reverse,village,low,origin).applyToRoads(back);
+  assert.deepEqual(back[0].pts.slice().reverse(),drawn.pts);
+  if(!low)return;
+  const turns=list=>{
+    const graph=buildTourGraph(list.map(r=>({...r,pts:r.pts.map(([x,y])=>[x-village[0],village[1]-y])})));
+    const paintEdges=graph.edges.filter(e=>e.roadId===174);
+    return paintEdges.map(e=>{
+      const allowed=(a,b)=>a.twin!==b.id && Math.cos(b.startHeading-a.endHeading)>=FORWARD_TURN_COS;
+      const incoming=graph.edges.filter(p=>p.to===e.from && allowed(p,e)).map(p=>p.id);
+      const outgoing=graph.nodes[e.to].outEdges.filter(i=>allowed(e,graph.edges[i]));
+      return [e.from,e.to,e.inCycle,e.pts[0],e.pts.at(-1),incoming,outgoing];
+    });
+  };
+  const before=turns(data.roads);
+  assert.ok(before.length>4);
+  assert.deepEqual(turns(data.roads.map(r=>r===road?drawn:r)),before,'same connections at both ends and side roads');
+  for(const patch of [{bridge:true},{railway:'rail'},{tags:{railway:true}},{kind:3},{halfWidth:3.1},
+       {taper:[0,10]},{openRange:[1,301]},{correction:'width'},{pavement:'gravel'},{washboard:true},
+       {pts:road.pts.map(([x,y],i)=>i===91?[x+.21,y]:[x,y])}]){
+    const drift={...road,...patch};
+    assert.equal(paintPath([drift],drift,length,profile),undefined);
+  }
+  assert.equal(paintPath([road,road],road,length,profile),undefined);
+  const spur={id:1887,kind:2,halfWidth:3,pts:[[629215.686,5052417.67],[629199.719,5052389.938]]};
+  assert.equal(paintPath(data.roads.concat(spur),road,length,profile),undefined,'a spur across the old shoulder');
+  assert.equal(paintPath(data.roads.concat({...spur,pts:spur.pts.slice().reverse()}),road,length,profile),undefined);
+  for(const pts of [[],[[625000,5052525]],[[625000,5052525],[625025,5052550]]]){
+    const alternate={...spur,pts,tourRoute:{pts:spur.pts}};
+    assert.equal(paintPath(data.roads.concat(alternate),road,length,profile),undefined,'honour alternate routes');
+  }
+  for(const i of [7,108,129]){
+    const [x,y]=drawn.pts[i];
+    const extra={id:1888,pts:[[x,y],[x+3,y+16]]};
+    assert.equal(paintPath(data.roads.concat(extra),road,length,profile),undefined,'new junction on the bend');
+  }
+}
+
 async function checkUpperRoads(kit,data,load,village,low,origin) {
   checkWilson(kit,data,village,low,origin);
+  await checkPaintLine(kit,data,load,village,low,origin);
   const accessIds=[386,758,356,676,281];
   const access=data.roads.filter(r=>accessIds.includes(r.id));
   assert.ok(access.length===5 && access.every(r=>r.kind===4 && r.halfWidth===1.5));

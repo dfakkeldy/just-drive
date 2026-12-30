@@ -1,3 +1,6 @@
+import { tamaracSchool, campusWalls, classroomFronts } from './hawkesbury-tamarac';
+import { schoolRear, schoolWalls, schoolFronts } from './hawkesbury-crosshall';
+import { partsFronts, partsShop } from './hawkesbury-workshop';
 import { provincialFronts, provincialShaft } from './hawkesbury-provincial';
 import { marketCorner, marketFronts } from './hawkesbury-market';
 import { plazaFront } from './hawkesbury-arcade';
@@ -55,6 +58,11 @@ export class TradeBuildings {
     return [...decks,...this.detached];
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
+  private campus?:ReturnType<typeof tamaracSchool>;
+  campusWalls(list:readonly Building[]){return campusWalls(list,this.campus);}
+  private school?:ReturnType<typeof schoolRear>;
+  rearWalls(list:readonly Building[]) { return schoolWalls(list,this.school); }
+  private parts?:ReturnType<typeof partsShop>;
   private shaft?:ReturnType<typeof provincialShaft>;
   private stores?:ReturnType<typeof marketCorner>;
   private huts:ReturnType<typeof harbourKiosks>=new Map();
@@ -73,6 +81,10 @@ export class TradeBuildings {
     if(!m || !Object.values(m).every(b=>list.includes(b)))return [];
     return [m.main,m.side,m.door,m.loading,m.corner];
   }
+  partsWalls(list:readonly Building[]){
+    const q=this.parts;
+    return q && list.includes(q.shop) && list.includes(q.store) ? [q.shop,q.store] : [];
+  }
   provincialWalls(list:readonly Building[]) {
     const q=this.shaft;
     return q && list.includes(q.hall) && list.includes(q.shaft) ? [q.hall,q.shaft,q.entry] : [];
@@ -85,7 +97,9 @@ export class TradeBuildings {
     return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b).concat([...this.huts.keys()]);
   }
   get rail() { return this.yard?.railing; }
-  keepRoof(b:Building){return b.id!==this.yard?.old.id;}
+  keepRoof(b:Building){
+    return b.id!==this.yard?.old.id && !this.school?.replaced.some(p=>p.id===b.id);
+  }
   complete(list:Building[],roads:readonly Road[],survey:readonly Building[]) {
     this.added.clear();
     this.yard=undefined;
@@ -96,6 +110,9 @@ export class TradeBuildings {
     this.huts.clear();
     this.stores=undefined;
     this.shaft=undefined;
+    this.parts=undefined;
+    this.school=undefined;
+    this.campus=undefined;
     this.lofts=[];
     this.ryans=[];
     if(!roads.length || !survey.length)return list;
@@ -135,7 +152,13 @@ export class TradeBuildings {
     this.stores=marketCorner(row,survey,roads);
     const shops=this.stores ? row.concat(this.stores.corner) : row;
     this.shaft=provincialShaft(shops,survey,roads);
-    return this.shaft ? shops.concat(this.shaft.shaft) : shops;
+    const blocks=this.shaft ? shops.concat(this.shaft.shaft) : shops;
+    this.parts=partsShop(blocks,survey,roads);
+    const rowEnd=this.parts ? blocks.concat(this.parts.store) : blocks;
+    this.school=schoolRear(rowEnd,survey,roads);
+    const nearCampus=this.school?.buildings ?? rowEnd;
+    this.campus=tamaracSchool(nearCampus,survey,roads);
+    return this.campus ? nearCampus.concat(this.campus.added) : nearCampus;
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
@@ -151,7 +174,10 @@ export class TradeBuildings {
       // The arcade uses the same full set of buildings as the shop contacts.
       ...(this.shopWalls(list).length ? plazaFront(list,fronts,low) : []),
       ...marketFronts(list,this.stores,fronts,low),
-      ...provincialFronts(list,this.shaft,fronts,low,exag));
+      ...provincialFronts(list,this.shaft,fronts,low,exag),
+      ...partsFronts(list,this.parts,fronts,low,exag),
+      ...schoolFronts(list,this.school,fronts,low,exag),
+      ...classroomFronts(list,this.campus,fronts,low,exag));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {
@@ -510,7 +536,7 @@ const crossStreet:Forecourt[]=[
 
 // Test a stall against both sets of axes. A bounding circle around
 // the whole workshop would block the rows along its walls.
-function clearStall(walls:readonly Building[],east:number,north:number,angle:number) {
+export function clearStall(walls:readonly Building[],east:number,north:number,angle:number) {
   return walls.every(b=>{
     const x=east-b.x,y=north-b.y;
     if(Math.hypot(x,y)>Math.hypot(b.length,b.width)/2+4)return true;

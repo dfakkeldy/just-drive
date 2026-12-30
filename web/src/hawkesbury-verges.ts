@@ -162,6 +162,93 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     panel(valve(-.21),valve(.21),.53,.66,silver);
     panel(valve(-.16),valve(.16),.72,.81,[.79,.48,.059]);
   }
+  if (street==='Tamarac fence'){
+    // Mesh along the open part of the yard and boards behind the screen of trees.
+    const run=(a:Point,b:Point,slats:boolean,start=false)=>{
+      const dx=b[0]-a[0],dy=b[1]-a[1],distance=Math.hypot(dx,dy);
+      const p=(s:number):Point=>[a[0]+s*dx,a[1]+s*dy];
+      const count=Math.ceil(distance/2.73),h=slats ? 1.54 : 1.89;
+      for(let j=0;j<count;j++){
+        const u=j/count,v=(j+1)/count,x=p(u),y=p(v);
+        for(const z of [.13,h-.076])panel(x,y,z,z+.061,iron);
+        if(start && j===0)post(x,.05,h+.043,iron);
+        post(y,.05,h+.043,iron);
+        if(slats) {
+          const slots=low ? 6 : 12;
+          for(let i=0;i<slots;i++){
+            const a=u+i*(v-u)/slots,b=u+(i+.91)*(v-u)/slots;
+            panel(p(a),p(b),.04,h,[.236,.224,.197]);
+          }
+        } else if(!low){
+          for(let i=0;i<5;i++){
+            const l=p(u+i*(v-u)/5),r=p(u+(i+1)*(v-u)/5);
+            panel(l,r,.16,.18,silver,h-.25);
+            panel(r,l,.16,.18,silver,h-.25);
+          }
+        }
+        const [e,n]=p((u+v)*.5);
+        solids.push({x:e-village[0],z:village[1]-n,heading:Math.atan2(dx,dy),half:distance/count/2,halfWidth:.022});
+      }
+    };
+    const corner=point(119.52,11.84),end=point(108.94,11.84);
+    run(point(108.94,26.54),end,false,true);
+    run(end,corner,false);
+    run(corner,point(128.74,11.84),true);
+    return;
+  }
+  if (street==='Provincial parking') {
+    for(const [u,v] of [[-5.98,29.63],[-25.57,30.23],[-38.16,29.57]]){
+      const here=(x:number,z:number)=>point(u+x,v+z);
+      post(here(0,0),.036,1.69,iron);
+      panel(here(-.206,-.046),here(.206,-.046),1.21,1.86,white);
+      if(low)continue;
+      // The upper panel has a barred P. The smaller plaque sits below it.
+      const stroke=(x:number,y:number,s:number,t:number,width:number,tint:Tone,depth:number)=>{
+        const r=width/(2*Math.hypot(s-x,t-y)),a=(t-y)*r,b=(x-s)*r;
+        mark([here(x-a,depth),here(x+a,depth),here(s+a,depth),here(s-a,depth)],
+          [y-b,y+b,t+b,t-b],tint);
+      };
+      stroke(.047,1.52,.047,1.756,.033,iron,-.067);
+      stroke(.047,1.74,-.064,1.74,.031,iron,-.067);
+      stroke(-.058,1.754,-.058,1.625,.031,iron,-.067);
+      stroke(.047,1.64,-.066,1.64,.031,iron,-.067);
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6,b=(i+1)*Math.PI/6;
+        stroke(.161*Math.cos(a),1.64+.161*Math.sin(a),.161*Math.cos(b),1.64+.161*Math.sin(b),.031,red,-.079);
+      }
+      stroke(.121,1.75,-.121,1.53,.029,red,-.096);
+      for(const y of [1.29,1.36])panel(here(-.118,-.073),here(.118,-.073),y,y+.027,iron);
+    }
+    return;
+  }
+  if (street==='School service drive'){
+    hydrantAt(-44.73,-71.91);
+    for(const offset of [-64.31,-59.97,-56.74])post(point(-33.29,offset),.081,.94,[.054,.236,.218]);
+    for(const [u,v] of [[-33.19,-74.42],[-27.34,-75.61],[-21.46,-72.06]]){
+      post(point(u,v),.038,2.12,silver);
+      panel(point(u-.209,v-.045),point(u+.209,v-.045),1.51,2.15,white);
+      if(!low)panel(point(u-.159,v-.061),point(u+.159,v-.061),1.96,2.08,red);
+    }
+    // Three collection bins behind the white truck. The lids pitch
+    // down towards the approach and the handles sit on the front.
+    for(const u of [-41.51,-44.11,-46.74]){
+      const body:Tone=[.064,.085,.094];
+      const bin=(x:number,z:number)=>point(u+x,-53.06+z);
+      const a=bin(-1.056,-.811),b=bin(1.056,-.811),c=bin(1.056,.811),d=bin(-1.056,.811);
+      panel(a,b,-.31,1.31,body);panel(c,d,-.31,1.71,body);
+      panel(b,c,-.44,1.31,body,.4);panel(a,d,-.44,1.31,body,.4);
+      mark([a,b,c,d],[1.31,1.31,1.71,1.71],iron);
+      panel(bin(-1.056,-.836),bin(1.056,-.836),1.23,1.34,iron);
+      if(!low){
+        panel(bin(-.34,-.842),bin(.34,-.842),.69,.96,silver);
+        panel(bin(-.65,-.851),bin(.65,-.851),1.14,1.21,iron);
+        mark([bin(-.05,-.81),bin(.05,-.81),bin(.05,.81),bin(-.05,.81)],[1.34,1.34,1.74,1.74],body);
+      }
+      const [x,y]=bin(0,0);
+      solids.push({x:x-village[0],z:village[1]-y,heading:Math.atan2(b[0]-a[0],b[1]-a[1]),half:1.056,halfWidth:.85});
+    }
+    return;
+  }
   if (street==='Bourinot Drive') {
     hydrantAt(83.44,4.47);
     hydrantAt(164.09,-4.29);

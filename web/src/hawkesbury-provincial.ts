@@ -9,7 +9,12 @@ import { openSite } from './hawkesbury-court-roads';
 const slate='#92949b',seam='#4d5259',base='#a39e95',roof='#545a62';
 const windowFrame='#1c2028',sill='#b3b6b9',aluminium='#e6e5de';
 const width=3.17,reach=2.81;
-function provincial(b:Building){
+// The walk is only valid alongside the fitted ramp. A surveyed
+// obstruction can remove the ramp even when the lift still fits.
+const entries=new WeakMap<Building,Building>();
+export const entranceFor=(shaft:Building)=>entries.get(shaft);
+
+export function provincial(b:Building){
   return b.kind==='large' && !b.shape && b.buildingId===undefined && b.roof==='gable' &&
     Math.hypot(b.x-628257.97,b.y-5053010.49)<.024 && Math.abs(b.axisDeg-143)<.024 &&
     Math.abs(b.length-76.82)<.024 && Math.abs(b.width-13.9)<.024 &&
@@ -40,7 +45,9 @@ export function provincialShaft(list:readonly Building[],survey:readonly Buildin
   if(body!==hall || lift!==shaft)return;
   const [frontE,frontN]=frameToMap(frame,-.87,hall.width/2+.408);
   const entry={x:frontE,y:frontN,axisDeg:hall.axisDeg,length:8.98,width:.816};
-  return {hall,shaft,entry,steps:entranceBounds(hall,roads,nearby)};
+  const steps=entranceBounds(hall,roads,nearby);
+  if(steps.length)entries.set(shaft,hall);
+  return {hall,shaft,entry,steps};
 }
 
 // The charcoal cladding wraps all four walls. The original door

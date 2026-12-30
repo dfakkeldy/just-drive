@@ -1049,7 +1049,7 @@ const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite
     || !!townStreets?.streetFinish?.excludesTree(e, n)
   : undefined;
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, fullTrees, treeExcludes, calendarWinter,
-  autumn ? autumnTrees(LOW, sunColor, skyColor, summerLeaves, !!villageSite) : undefined,
+  autumn ? autumnTrees(LOW, sunColor, skyColor, summerLeaves, !!villageSite || !!townStreets) : undefined,
   townStreets?.addTrees, townStreets?.planting ?? villageSite?.planting) : null;
 if (trees) scene.add(trees.group);
 scene.add(terrain.group);

@@ -1,3 +1,10 @@
+import { schoolParking } from './hawkesbury-dropoff';
+import { busWalk,type SchoolLane } from './hawkesbury-buswalk';
+import { officeParking } from './hawkesbury-civiclot';
+import { schoolYard } from './hawkesbury-schoolyard';
+import { shopGrounds, type ShopLane } from './hawkesbury-thicket';
+import { paintPath } from './hawkesbury-paint-path';
+import { provincialWalks } from './hawkesbury-forecourt';
 import { fitLaneways } from './hawkesbury-laneways';
 import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
@@ -272,7 +279,12 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     joins.set(a,{id:b, start:westBack, side:westBack ? -1 : 1, heading:bearing+(westBack ? Math.PI : 0)});
     joins.set(b,{id:a, start:!townBack, side:townBack ? -1 : 1, heading:bearing+(townBack ? Math.PI : 0)});
   }
-  const laneways=fitLaneways(roads,field,lots,surfaces,signs,lamps);
+  let shopLane:ShopLane|undefined;
+  let schoolDrive:number|undefined,campus:[SchoolLane,SchoolLane]|undefined;
+  const laneways=fitLaneways(roads,field,lots,surfaces,signs,lamps,drive=>{
+    schoolDrive=drive;
+    provincialWalks(roads,buildings,village,origin,low,(e,n)=>{lawnAt(e,n,true);clearTree(e,n);},surfaces,lamps,garden);
+  },point=>{shopLane=point;},(entry,bus)=>{campus=[entry,bus];});
   const entrances=town && wilsonEntrances(roads,village,field,signs,surfaces,walls,buildings,driveway,sidePoles,clearTree,hedges,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
@@ -288,6 +300,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       profile={...profile, edges:profile.edges.map(row=>row[0]===155 && row[2]===2.56
         ? [row[0],row[1],3.76] : row)};
     }
+    const shift=street.name==='Paint Street' && profile && pieces.length===1
+      ? paintPath(roads,pieces[0],along,profile) : undefined;
+    if(shift)centres.set(pieces[0].id,shift);
     const sealed=street.name==='Hillcrest Drive' || street.name==='Hilltop Drive' || street.name==='MacKenzie Crt';
     const western=street===west?.street;
     const north = street===town?.street;
@@ -309,7 +324,15 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
         }
       } else {
         const refit = street.followEdges && pieces[0].kind === 2 && pieces[0].halfWidth === 3;
-        if(street!==waye?.entry.street)field.add(pts, along, refit ? { ...profile, refit: 2 } : profile, forward ? 1 : -1);
+        if(shift){
+          // Replace the narrow original shoulder at the west mouth.
+          // Preserve the highway and the farther side-street joins.
+          const direction=forward ? 1 : -1;
+          field.add(pts.slice(0,23),along.slice(0,23),{...profile,refit:2},direction);
+          field.add(pts.slice(22),along.slice(22),profile,direction);
+        }else if(street!==waye?.entry.street){
+          field.add(pts, along, refit ? { ...profile, refit: 2 } : profile, forward ? 1 : -1);
+        }
       }
       if (street.name === 'Granville Street') granville = true;
       let from = 0;
@@ -1214,12 +1237,24 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
   }
   const extend=addSupports.bind(null,spans);
+  let schoolPoles:ReturnType<typeof schoolParking>;
   const addMeasured: typeof extend = (poles,moves,skip) => {
     const result=extend(poles,moves,skip);
-    return overpasses ? overpasses.wire(result,moves,skip) : result;
+    const all=overpasses ? overpasses.wire(result,moves,skip) : result;
+    return schoolPoles ? schoolPoles(all,moves,skip) : all;
   };
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
+  if(campus)busWalk(campus[0],campus[1],roads,buildings,village,origin,low,surfaces,garden,walls,lamps,
+    (e,n,mow)=>{if(mow)lawnAt(e,n,true);clearTree(e,n);});
+  if(campus)schoolPoles=schoolParking(campus[0],campus[1],roads,buildings,village,origin,low,lots,surfaces,bays,signs,garden,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
+  if(schoolDrive!==undefined)officeParking(roads,buildings,village,origin,low,lots,surfaces,bays,lamps,garden,walls,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
+  if(schoolDrive!==undefined)schoolYard(roads,buildings,schoolDrive,village,origin,low,surfaces,lots,bays,walls,lamps,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
+  if(shopLane)shopGrounds(shopLane,roads,buildings,village,origin,lots,surfaces,bays,garden,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
   if(harbour.length===2){
     kioskFixtures(buildings,roads,village,surfaces,walls,low);
