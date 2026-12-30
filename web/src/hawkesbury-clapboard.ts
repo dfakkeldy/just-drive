@@ -15,7 +15,37 @@ const walls:House[]=[
 ];
 
 const trim='#f2f0e9',brown='#695142';
+type Cover=Pick<Building,'x'|'y'|'axisDeg'|'ground'|'length'|'width'|'eave'|'ridge'>;
+
+// The drone gives the main roof a metre of clearance on every side.
+// Only parts outside that box or higher than the ridge need a second
+// floor. Work in the same rotated coordinates as the finished wall.
+function protectFront(b:Building,face:Facade,out:Cover[]){
+  const a=b.axisDeg*Math.PI/180;
+  const boxes:[number,number,number,number,number][]=[];
+  const cover=(l:number,r:number,p:number,q:number,h:number)=>{
+    if(l> -b.length/2-1 && r<b.length/2+1 && p> -b.width/2-1 && q<b.width/2+1 &&
+        h<=Math.max(b.ridge,b.eave))return;
+    boxes.push([l,r,p,q,h]);
+  };
+  for(const [l,r,p,q,,h] of face.blocks??[])cover(l,r,p,q,h);
+  for(const [corners] of face.sheets??[]){
+    const x=corners.map(c=>c[0]),z=corners.map(c=>c[1]);
+    cover(Math.min(...x),Math.max(...x),Math.min(...z),Math.max(...z),Math.max(...corners.map(c=>c[2])));
+  }
+  // High faces first so the cap can cover the trim and steps below it.
+  const placed:typeof boxes=[];
+  for(const [l,r,p,q,h] of boxes.sort((x,y)=>y[4]-x[4])){
+    if(placed.some(([x,y,z,w])=>x-1<l && y+1>r && z-1<p && w+1>q))continue;
+    const u=(l+r)/2,v=(p+q)/2;
+    out.push({x:b.x+u*Math.sin(a)+v*Math.cos(a),y:b.y+u*Math.cos(a)-v*Math.sin(a),
+      axisDeg:b.axisDeg,ground:b.floorGround??b.ground,length:r-l,width:q-p,eave:h,ridge:h});
+    placed.push([l,r,p,q,h]);
+  }
+}
+
 export function ryansFronts(list:readonly Building[],fronts:Map<Building,Facade>,low:boolean,exag:number){
+  const roofs:Cover[]=[];
   for(const b of list){
     if(b.x<628895 || b.x>629041 || b.y<5052438 || b.y>5052555 || b.shape ||
         b.kind!=='house' || b.buildingId!==undefined || b.site?.id!==b.id || fronts.has(b))continue;
@@ -174,5 +204,7 @@ export function ryansFronts(list:readonly Building[],fronts:Map<Building,Facade>
         break;
     }
     fronts.set(b,f);
+    protectFront(b,f,roofs);
   }
+  return roofs;
 }

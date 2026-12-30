@@ -51,7 +51,8 @@ export class TradeBuildings {
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
   private lofts:ReturnType<typeof splitFronts>=[];
-  get porchRoofs() { return [...porchRoofs(this.homes),...this.lofts]; }
+  private ryans:ReturnType<typeof ryansFronts>=[];
+  get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.lofts]; }
   get detached() { return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b); }
   get rail() { return this.yard?.railing; }
   keepRoof(b:Building){return b.id!==this.yard?.old.id;}
@@ -61,6 +62,7 @@ export class TradeBuildings {
     this.additions=[];
     this.homes.clear();
     this.lofts=[];
+    this.ryans=[];
     if(!roads.length || !survey.length)return list;
     let id=0;
     const walls=survey.concat(list);
@@ -96,7 +98,7 @@ export class TradeBuildings {
     hillsideFronts(list,this.additions,fronts,low,exag);
     bungalowFronts(list,fronts,low,exag);
     courtFronts(list,fronts,low,exag);
-    ryansFronts(list,fronts,low,exag);
+    this.ryans=ryansFronts(list,fronts,low,exag);
     bayFronts(list,this.homes,fronts,low,exag);
     this.lofts=splitFronts(list,fronts,low,exag);
     return fronts;

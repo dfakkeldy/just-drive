@@ -1062,6 +1062,27 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     for(const low of [true,false])for(const grade of [1,1.5,3]){
       const view=trades.fronts(row,low,grade);
       assert.equal(view.size,8);
+      const floor=roofHeights(row.concat(trades.porchRoofs),village,grade,0);
+      const clearance=(b,u,v,h)=>{
+        const [east,north]=yardPoint({e:b.x,n:b.y,az:b.axisDeg},u,v);
+        assert.ok(floor(east-village[0],village[1]-north)>=(b.floorGround??b.ground)*grade+h-.001,
+          'drone reaches the front of '+b.id+' at '+[u,v,h]);
+      };
+      const find=id=>row.find(b=>b.id===id);
+      clearance(find(571),2.43,-9.59/2-1.25,2.33);
+      clearance(find(572),10.7/2+1.12,.93,2.42);
+      clearance(find(576),-11.89/2-1.35,2.4,2.33);
+      for(const [b,wall] of view){
+        for(const [l,r,p,q,,h] of wall.blocks)
+          for(const u of [l,r])for(const v of [p,q])clearance(b,u,v,h);
+        for(const [corners] of wall.sheets)for(const corner of corners)clearance(b,...corner);
+      }
+      const noWhite=trades.fronts(row.filter(b=>b.id!==571),low,grade);
+      assert.equal(noWhite.size,7);
+      const fresh=roofHeights(trades.porchRoofs,village,grade,0),former=find(571);
+      const [e0,n0]=yardPoint({e:former.x,n:former.y,az:former.axisDeg},2.43,-6.045);
+      assert.equal(fresh(e0-village[0],village[1]-n0),-Infinity,'clear a retired bay on a second pass');
+
       for(const [b,f] of view){
         assert.ok(f.panels.some(p=>p[6]===null));
         for(const [end,,a,c,l,h,,d] of f.panels){
@@ -1178,7 +1199,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length,12);
+    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,12);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');
@@ -1417,6 +1438,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const affected = new Set([326,337,708,719,733,744,1112,1235,1259,1262,1266,1267,1271,1279,1285,1297,1391,2456,2488]);
   const tri = new THREE.Triangle(), nearest = new THREE.Vector3();
   let checked = 0;
+  const servedFronts=new Map([1,1.5,3].map(scale=>[scale,site.trades.fronts(faces,false,scale)]));
   for (const original of load('props').serviceDrops) {
     const replacement = routed.get(original.building);
     const b = roofs.get(original.building)?.drawn ?? (replacement && faces.find(q=>q.id===original.building));
@@ -1431,7 +1453,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
     const fixed = {...original, ground:null};
     assert.equal(site.fitDrop(fixed,roofs), fixed, 'keep hand-built connections');
     for (const scale of [1, 1.5, 3]) {
-      const geometry = new Buildings([b], village, scale, 0, shared?.styles ?? styles, undefined, undefined, undefined, undefined, fronts).mesh.geometry;
+      const geometry = new Buildings([b], village, scale, 0, shared?.styles ?? styles, undefined, undefined, undefined, undefined, servedFronts.get(scale)).mesh.geometry;
       const pos = geometry.attributes.position;
       const end = new THREE.Vector3(d.x - village[0], d.ground * scale + d.height, village[1] - d.y);
       let gap = Infinity;
