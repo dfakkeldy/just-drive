@@ -718,8 +718,8 @@ export class PortHawkesbury implements HandBuiltPlace {
       metal: new Set<Tex | null>(['seam']),
     });
     this.solids.push(...site.solids, ...frontBoxSolids(site, walls));
-    for(const b of site.trades.shopWalls(walls)){
-      this.plazaWalls.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
+    for(const b of [...site.trades.shopWalls(walls),...site.trades.provincialWalls(walls)]){
+      this.tradeWalls.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
         half:b.length/2,halfWidth:b.width/2});
     }
     const centre=centreBlocks(walls);
@@ -941,10 +941,10 @@ export class PortHawkesbury implements HandBuiltPlace {
   }
   /** The site's fixed solids, and each built group's poles, corrals and parked vehicles (the towed trailer reads this list too). */
   readonly solids: Solid[] = [];
-  private readonly plazaWalls:Solid[]=[];
+  private readonly tradeWalls:Solid[]=[];
   private readonly centreWalls:Solid[]=[];
   resolveSolids(car: Pushable): void {
-    if(!car.crashDrive && this.plazaWalls.length)pushOut(car,this.plazaWalls,true);
+    if(!car.crashDrive && this.tradeWalls.length)pushOut(car,this.tradeWalls,true);
     // The player can breach either section in Smash. In normal driving
     // and towing, use the two solid boxes through the place contact.
     if(!car.crashDrive && this.centreWalls.length)pushOut(car,this.centreWalls,true);

@@ -1,3 +1,4 @@
+import { provincialShaft } from '../web/src/hawkesbury-provincial.ts';
 import { fitLaneways } from '../web/src/hawkesbury-laneways.ts';
 import { marketCorner, marketWalk } from '../web/src/hawkesbury-market.ts';
 import { isDryGround, isSurfaceWet } from '../web/src/water-bounds.ts';
@@ -770,7 +771,111 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     const fronts=site.trades.fronts(faces,low,scale);
-    assert.equal(fronts.size,109,'shops, hillside, Waye, Ryans, Bourinot, waterfront and plaza fronts');
+    assert.equal(fronts.size,111,'shops, hillside, Waye, Ryans, Bourinot, waterfront plaza and provincial fronts');
+    {
+      const hall=faces.find(b=>b.id===84);
+      const wings=faces.filter(b=>b.buildingId===hall.id);
+      assert.equal(wings.length,1);
+      const [shaft]=wings;
+      assert.ok(shaft.id!==hall.id && !survey.some(b=>b.id===shaft.id));
+      const face=fronts.get(hall);
+      assert.equal(face.panels.filter(p=>p[6]===null && p[7]>.5 && p[7]<.6).length,37);
+      assert.equal(face.panels.filter(p=>!p[0] && p[1]===1 && p[6]===null && p[4]<0).length,18);
+      assert.ok(face.wall!==fronts.get(shaft).wall);
+      const plan=roofHeights(site.trades.porchRoofs,village,scale,0);
+      const at=(u,d)=>yardPoint({e:hall.x,n:hall.y,az:hall.axisDeg},u,d);
+      const [east,north]=at(-1.78,-hall.width/2-shaft.width+.04);
+      assert.ok(Math.abs(plan(east-village[0],village[1]-north)-shaft.ground*scale-shaft.ridge)<.002);
+      const solids=new BuildingSolids([hall,shaft],village);
+      assert.equal(solids.solids.length,2);
+      assert.ok(Math.abs(solids.solids[1].halfWidth*2-2.81)<.001);
+      const spans=new Map();
+      const batch=new Buildings([hall,shaft],village,scale,0,styles,undefined,undefined,spans,low?10:undefined,fronts);
+      const az=hall.axisDeg*Math.PI/180;
+      for(const side of [-1,1]){
+        const panes=face.panels.filter(p=>!p[0] && p[1]===side && p[6]===null && p[7]>.5 && p[7]<.6);
+        assert.equal(panes.length,side<0?19:18);
+        for(const [,,left,right,y] of panes){
+          const [x,n]=at((left+right)/2,side*(hall.width/2+1.5));
+          const ray=new THREE.Raycaster(new THREE.Vector3(x-village[0],hall.floorGround*scale+y+.27,village[1]-n),
+            new THREE.Vector3(-side*Math.cos(az),0,-side*Math.sin(az)));
+          const depth=ray.intersectObject(batch.mesh,false)[0]?.distance;
+          assert.ok(Math.abs(depth-.992)<.002,'each dormer pane clears the roof and the lift');
+        }
+      }
+      const [u,v]=at(11.61,-hall.width/2-1.5);
+      const pipe=new THREE.Raycaster(new THREE.Vector3(u-village[0],hall.floorGround*scale+2.65,village[1]-v),
+        new THREE.Vector3(Math.cos(az),0,Math.sin(az)));
+      assert.ok(Math.abs(pipe.intersectObject(batch.mesh,false)[0].distance-1.364)<.001,'keep rain pipes between the windows');
+      if(scale===1){
+        const pair=[hall,shaft];
+        const district=new PortHawkesbury(site,{exag:scale,seaLevel:0},true,[],survey,faces);
+        let car;
+        const hits=[],opened=[];
+        const crash=new CrashSites(batch,pair,village,spans,solids,()=>car,(_point,_speed,through)=>opened.push(through),false);
+        crash.onBreach=id=>hits.push(id);
+        const nose=Math.max(...GT_SPEC.envelope.circles)+GT_SPEC.envelope.radius;
+        for(const [b,side] of [[hall,1],[shaft,-1]]){
+          const dx=side*Math.cos(az),dz=side*Math.sin(az);
+          const d=b.width/2+nose-.14;
+          const [x,y]=yardPoint({e:b.x,n:b.y,az:b.axisDeg},b===hall ? 16 : 0,side*d);
+          const start={x:x-village[0],z:village[1]-y,y:b.floorGround??b.ground,spec:GT_SPEC,
+            heading:az-side*Math.PI/2,speed:28,vx:-28*dx,vz:-28*dz,onSolidImpact(){}};
+          car={...start};
+          district.resolveSolids(car);
+          assert.ok(Math.abs(Math.hypot(car.x-start.x,car.z-start.z)-.14)<.006,'ordinary traffic meets each wall');
+          car={...start,crashDrive:{displace(){return false;}}};
+          district.resolveSolids(car);
+          assert.equal(car.x,start.x);
+          assert.equal(car.z,start.z);
+          solids.resolveSolids(car);
+          assert.equal(crash.count,1);
+        }
+        assert.deepEqual(opened,[true,true],'both walls can break');
+        assert.deepEqual(hits,[hall.id],'one property in Smash');
+        crash.reset();
+        const dx=Math.cos(az),dz=Math.sin(az);
+        const noseAt=(d)=>{
+          const [x,y]=at(-.87,hall.width/2+nose+d);
+          return {x:x-village[0],z:village[1]-y,y:hall.floorGround,spec:GT_SPEC,
+            heading:az-Math.PI/2,speed:28,vx:-28*dx,vz:-28*dz,onSolidImpact(){}};
+        };
+        const start=noseAt(.616);
+        car={...start};
+        district.resolveSolids(car);
+        assert.ok(Math.abs(Math.hypot(car.x-start.x,car.z-start.z)-.2)<.006,'projecting doors have contact');
+        car={...noseAt(-.12),crashDrive:{displace(){return false;}}};
+        solids.resolveSolids(car);
+        assert.equal(crash.count,1);
+        const [x,y]=at(-.87,hall.width/2+4);
+        const ray=new THREE.Raycaster(new THREE.Vector3(x-village[0],hall.floorGround+.75,village[1]-y),
+          new THREE.Vector3(-dx,0,-dz));
+        assert.ok(ray.intersectObject(batch.mesh,false)[0].distance>17.5,'no buried gable across the opening');
+        crash.reset();
+      }
+      batch.mesh.geometry.dispose();
+      batch.mesh.material.dispose();
+      if(low && scale===1){
+        const before=faces.filter(b=>b!==shaft);
+        assert.ok(provincialShaft(before,survey,roads));
+        assert.equal(provincialShaft(faces,survey,roads),undefined);
+        for(const patch of [{y:hall.y+1},{floorGround:undefined},{axisDeg:121},{eave:7},{id:10},{width:14.4}]){
+          const change=list=>list.map(b=>b.id===hall.id?{...b,...patch}:b);
+          assert.equal(provincialShaft(change(before),survey,roads),undefined);
+          assert.equal(provincialShaft(before,change(survey),roads),undefined);
+        }
+        assert.equal(provincialShaft(before,survey.concat(hall),roads),undefined);
+        assert.equal(provincialShaft(before,[],roads),undefined);
+        const road={halfWidth:1.5,pts:[at(-8,-9),at(10,-9)]};
+        assert.equal(provincialShaft(before,survey,roads.concat(road)),undefined);
+        assert.equal(site.trades.provincialWalls(before).length,0);
+        assert.equal(site.trades.provincialWalls(faces.filter(b=>b!==hall)).length,0);
+        for(const [u,w,d] of [[-28,28,8],[17,23,-7.8],[-2,3,10.16]]){
+          const cut={kind:3,halfWidth:2.6,pts:[at(u,d),at(w,d)]};
+          assert.equal(provincialShaft(before,survey,roads.concat(cut)),undefined,'a road cut would leave a detached lift');
+        }
+      }
+    }
     {
       const mall=faces.find(b=>b.id===37);
       const row=fronts.get(mall);
@@ -1668,7 +1773,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
       const [x,y]=yardPoint(greySite,6.75,-grey.width/2-1.8);
       assert.equal(roof(x-village[0],village[1]-y),-Infinity,'drop drone floors for removed porches');
     }
-    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,20);
+    assert.equal(site.trades.porchRoofs.length-site.trades.ryans.length,21);
     for(const low of [false,true])for(const grade of [1,1.5,3]){
       const view=site.trades.fronts(faces,low,grade);
       assert.equal(view.get(shed)?.profile,'gambrel');

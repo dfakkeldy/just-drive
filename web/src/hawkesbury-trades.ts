@@ -1,3 +1,4 @@
+import { provincialFronts, provincialShaft } from './hawkesbury-provincial';
 import { marketCorner, marketFronts } from './hawkesbury-market';
 import { plazaFront } from './hawkesbury-arcade';
 import { harbourKiosks, kioskFronts } from './hawkesbury-kiosks';
@@ -54,6 +55,7 @@ export class TradeBuildings {
     return [...decks,...this.detached];
   }
   get roofs() { return [...this.added.keys(),...(this.yard?.parts.keys()??[])]; }
+  private shaft?:ReturnType<typeof provincialShaft>;
   private stores?:ReturnType<typeof marketCorner>;
   private huts:ReturnType<typeof harbourKiosks>=new Map();
   private waterfront:ReturnType<typeof waterBuildings>['styles']=new Map();
@@ -71,6 +73,10 @@ export class TradeBuildings {
     if(!m || !Object.values(m).every(b=>list.includes(b)))return [];
     return [m.main,m.side,m.door,m.loading,m.corner];
   }
+  provincialWalls(list:readonly Building[]) {
+    const q=this.shaft;
+    return q && list.includes(q.hall) && list.includes(q.shaft) ? [q.hall,q.shaft,q.entry] : [];
+  }
   get porchRoofs() { return [...porchRoofs(this.homes),...this.ryans,...this.lofts]; }
   get detached() {
     return [...this.homes].filter(([,kind])=>kind!=='grey').map(([b])=>b).concat([...this.huts.keys()]);
@@ -86,6 +92,7 @@ export class TradeBuildings {
     this.platforms=[];
     this.huts.clear();
     this.stores=undefined;
+    this.shaft=undefined;
     this.lofts=[];
     this.ryans=[];
     if(!roads.length || !survey.length)return list;
@@ -123,7 +130,9 @@ export class TradeBuildings {
       this.huts=harbourKiosks(fitted.buildings,roads,survey);
     const row=fitted.buildings.concat([...this.huts.keys()]);
     this.stores=marketCorner(row,survey,roads);
-    return this.stores ? row.concat(this.stores.corner) : row;
+    const shops=this.stores ? row.concat(this.stores.corner) : row;
+    this.shaft=provincialShaft(shops,survey,roads);
+    return this.shaft ? shops.concat(this.shaft.shaft) : shops;
   }
   fronts(list:readonly Building[],low:boolean,exag=1) {
     const fronts=this.shopFronts(list,low);
@@ -137,7 +146,8 @@ export class TradeBuildings {
     this.lofts.push(...waterFronts(list,this.waterfront,fronts,low,exag,this.platforms),
       ...kioskFronts(list,this.huts,fronts,low,exag),
       ...plazaFront(list,fronts,low),
-      ...marketFronts(list,this.stores,fronts,low));
+      ...marketFronts(list,this.stores,fronts,low),
+      ...provincialFronts(list,this.shaft,fronts,low,exag));
     return fronts;
   }
   shopFronts(list:readonly Building[],low:boolean) {
