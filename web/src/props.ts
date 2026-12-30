@@ -82,7 +82,13 @@ function parse(data: unknown): PropsData {
       if (!Number.isInteger(modules) || modules < 2 || modules > 4) throw new Error('Invalid community modules');
       return { ...position(r), modules };
     }),
-    poles: list(d.poles).map((r) => ({ ...position(r), road: number(r.road), n: number(r.n), transformer: boolean(r.transformer), light: boolean(r.light) })),
+    poles: list(d.poles).map((r) => {
+      const pole = { ...position(r), road: number(r.road), n: number(r.n), transformer: boolean(r.transformer), light: boolean(r.light) };
+      if (r.extension === undefined) return pole;
+      const extension = number(r.extension);
+      if (extension < 0) throw new Error('Invalid pole extension');
+      return { ...pole, extension };
+    }),
     serviceDrops: list(d.serviceDrops ?? []).map((r) => ({ building: number(r.building), road: number(r.road), n: number(r.n),
       x: number(r.x), y: number(r.y), height: number(r.height), ground: r.ground === null ? null : number(r.ground),
       groundX: number(r.groundX), groundY: number(r.groundY) })),
@@ -668,13 +674,13 @@ export class Props {
     this.part(parts, 'crossarm', 0x89714d, .23, 6.5+rise, 0, .5, .09, .11);
     this.part(parts, 'insulator', 0xaaa99b, .38, 6.64+rise, 0, .08, .14, .08);
     if (p.transformer) {
-      this.part(parts, 'transformer', 0x989d96, .33, 7.3, 0, .42, .75, .42,
+      this.part(parts, 'transformer', 0x989d96, .33, 7.3+rise, 0, .42, .75, .42,
         !this.templates.has('transformer') ? new THREE.CylinderGeometry(.5, .5, 1, 12) : undefined);
-      this.part(parts, 'transformer', 0x686f6c, .33, 7.69, 0, .46, .055, .46);
+      this.part(parts, 'transformer', 0x686f6c, .33, 7.69+rise, 0, .46, .055, .46);
     }
     if (p.light) {
-      this.part(parts, 'lamp', 0x797d77, 0, 7.9, .75, .07, .07, 1.5);
-      this.part(parts, 'lamp', 0xc6bd97, 0, 7.82, 1.5, .25, .13, .40);
+      this.part(parts, 'lamp', 0x797d77, 0, 7.9+rise, .75, .07, .07, 1.5);
+      this.part(parts, 'lamp', 0xc6bd97, 0, 7.82+rise, 1.5, .25, .13, .40);
     }
     // Desktop can cull pole fittings separately from mailboxes. LOW saves the draw.
     if (!this.terrain.low) {

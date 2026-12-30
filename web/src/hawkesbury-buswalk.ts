@@ -121,7 +121,7 @@ export function busWalk(entry:SchoolLane,bus:SchoolLane,roads:readonly Road[],bu
     const m=2.24+i*2.72+.212*Math.sin(3.83*i);
     if(Math.abs(m-34.24)<2.84)continue;
     const line=m<15 ? 11.1 : m<53 ? 15.64 : m<91 ? 12.52 : 8.75;
-    const d=line-.68*Math.sin(1.53*i);
+    const d=line-.68*Math.sin(1.53*i)+(Math.abs(m-131.08)<2.22 ? 2.6 : 0);
     plant(m,-d,3.66+.96*Math.sin(2.73*i),2.15,4,i*19+15);
     const fir=i%5<2;
     plant(m+.67,-d-3.35,7.72+1.83*Math.sin(1.73*i),fir ? 2.47 : 3.05,

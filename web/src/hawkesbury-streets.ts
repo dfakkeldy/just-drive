@@ -1,3 +1,4 @@
+import { schoolParking } from './hawkesbury-dropoff';
 import { busWalk,type SchoolLane } from './hawkesbury-buswalk';
 import { officeParking } from './hawkesbury-civiclot';
 import { schoolYard } from './hawkesbury-schoolyard';
@@ -1236,14 +1237,18 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
   }
   const extend=addSupports.bind(null,spans);
+  let schoolPoles:ReturnType<typeof schoolParking>;
   const addMeasured: typeof extend = (poles,moves,skip) => {
     const result=extend(poles,moves,skip);
-    return overpasses ? overpasses.wire(result,moves,skip) : result;
+    const all=overpasses ? overpasses.wire(result,moves,skip) : result;
+    return schoolPoles ? schoolPoles(all,moves,skip) : all;
   };
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
   if(campus)busWalk(campus[0],campus[1],roads,buildings,village,origin,low,surfaces,garden,walls,lamps,
     (e,n,mow)=>{if(mow)lawnAt(e,n,true);clearTree(e,n);});
+  if(campus)schoolPoles=schoolParking(campus[0],campus[1],roads,buildings,village,origin,low,lots,surfaces,bays,signs,garden,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   if(schoolDrive!==undefined)officeParking(roads,buildings,village,origin,low,lots,surfaces,bays,lamps,garden,walls,
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   if(schoolDrive!==undefined)schoolYard(roads,buildings,schoolDrive,village,origin,low,surfaces,lots,bays,walls,lamps,

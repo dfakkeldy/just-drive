@@ -1,3 +1,4 @@
+import { schoolParking } from '../web/src/hawkesbury-dropoff.ts';
 import { busWalk } from '../web/src/hawkesbury-buswalk.ts';
 import { schoolDrive } from '../web/src/hawkesbury-tamarac.ts';
 import { tamaracSchool } from '../web/src/hawkesbury-tamarac.ts';
@@ -1188,6 +1189,123 @@ function checkShopYard(roads,walls,village,origin,low,shop,store) {
   }
 }
 
+function checkDropoff(faces,roads,village,origin,low){
+  const inspect=(list=faces,source=roads)=>{
+    const lots=[],paint=[],bays=[],signs=[],trees=[],mown=[];
+    let supports;
+    fitLaneways(source,new StreetField(village),[],[],[],[],undefined,undefined,(entry,bus)=>{
+      supports=schoolParking(entry,bus,source,list,village,origin,low,lots,paint,bays,signs,trees,(e,n)=>mown.push([e,n]));
+    });
+    return {lots,paint,bays,signs,trees,mown,supports};
+  };
+  const lot=inspect(),kit=townStreets(roads,village,low,origin,faces);
+  assert.deepEqual(lot.bays.map(row=>row.length),[6]);
+  assert.equal(lot.trees.length,5);
+  assert.ok(lot.mown.every(([e,n])=>kit.lawnAt(e,n)));
+  assert.ok(lot.trees.every(t=>kit.planting.some(q=>t.x===q.x && t.z===q.z)));
+  assert.ok(kit.bays.some(row=>row.length===6 && row[0].x===lot.bays[0][0].x));
+  assert.deepEqual(kit.surfaces.filter(p=>['Tamarac stalls','Tamarac hatching','Tamarac access','Tamarac walk'].includes(p.street)),lot.paint);
+  const fitted=roads.filter(r=>r.id===356);
+  kit.applyToRoads(fitted);
+  const net=new Roads({roads:fitted},village,{heightAt:()=>3,cartRoads:false});
+  const sign=resolveObservedSigns(net.roads,village,true,lot.signs);
+  assert.equal(sign.length,1);
+  assert.equal(sign[0].roadId,356);
+  assert.equal(sign[0].entry.kind,'stop');
+  assert.ok(Math.abs(sign[0].yaw+6.3*Math.PI/180)<.001,'face drivers leaving the car park');
+
+  const posts=lot.supports([],[],()=>false);
+  assert.deepEqual(posts.map(p=>[p.road,p.transformer]),[[356,false],[676,true]]);
+  const all=kit.addSupports([],[],()=>false);
+  assert.ok(posts.every(p=>all.some(q=>p.x===q.x && p.y===q.y)));
+  assert.deepEqual(lot.supports(posts,[],()=>false),posts);
+  assert.deepEqual(lot.supports([],[],()=>true),[]);
+  const [a,b]=posts;
+  const actual=(poles,serviceDrops=[])=>new Props({serviceDrops,crs:'EPSG:2961',mailboxes:[],communityBoxes:[],poles},village,
+    {cartRoads:false,low,exag:1,seaLevel:0,heightAt:()=>3,surfaceAt:()=>({level:3})});
+  const placed=actual(posts);
+  for(const [i,h] of [9.73,10.31].entries()){
+    assert.ok(Math.abs(placed.poleSites[i].height-h)<.001);
+    const part=placed.pole(i).find(p=>p.shape==='pole');
+    const stem=placed.templates.get('pole').attributes.position;
+    let top=-Infinity;
+    for(let j=0;j<stem.count;j++){
+      const point=new THREE.Vector3().fromBufferAttribute(stem,j).applyMatrix4(part.matrix);
+      top=Math.max(top,point.y);
+    }
+    assert.ok(Math.abs(top-h)<.001,'drawn pole reaches the measured height');
+  }
+  const parts=placed.pole(1);
+  const y=part=>part.matrix.elements[13],half=part=>part.matrix.elements[5]/2;
+  const [can,lid]=parts.filter(p=>p.key==='transformer');
+  const pins=parts.filter(p=>p.key==='insulator');
+  const lower=pins.find(p=>y(p)<8),arm=parts.find(p=>p.key==='crossarm' && y(p)>8);
+  assert.ok(y(lower)+half(lower)<y(can)-half(can),'transformer clears the lower insulator');
+  assert.ok(y(lid)>y(can) && y(lid)-half(lid)<=y(can)+half(can) && y(lid)+half(lid)<y(arm)-half(arm));
+  const lit=actual([{...a,light:true}]);
+  const lights=lit.pole(0).filter(p=>p.key==='lamp');
+  assert.ok(lights.length===2 && Math.abs(y(lights[1])-(7.82+a.extension))<.001);
+  for(const mesh of lit.templates.values())mesh.dispose();
+  assert.ok([...placed.cells.values()].every(c=>!c.wires.length),'separate overhead feeds');
+  assert.equal(actual([{...a,extension:undefined}]).poleSites[0].height,9.5);
+  for(const extension of [NaN,-.1,'1'])assert.throws(()=>actual([{...a,extension}]),/Invalid/);
+  const orphan={road:356,n:0,building:99,x:a.x+8,y:a.y+11,height:5,ground:null,groundX:a.x+7,groundY:a.y+11};
+  assert.ok([...actual(posts,[orphan]).cells.values()].every(c=>!c.wires.length),'unmatched drop stays unconnected');
+  for(const mesh of placed.templates.values())mesh.dispose();
+  assert.deepEqual(lot.supports([], [{index:0,to:[b.x,b.y]}],()=>false),[a]);
+  for(const p of posts)for(const t of kit.planting){
+    assert.ok(Math.hypot(p.x-village[0]-t.x,village[1]-p.y-t.z)>t.radius+.21,'posts clear the shrubs');
+  }
+  const paving=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
+    side:128,tiles:[]},'',village,()=>0,lot.lots);
+  const paved=([e,n])=>{
+    const x=Math.floor((e-origin[0])/2),z=Math.floor((origin[1]-n)/2);
+    const bytes=paving.local.get(Math.floor(x/128)+'_'+Math.floor(z/128)+'.r8');
+    return bytes?.[z%128*128+x%128]===1;
+  };
+  const area=new Map();
+  for(const {street,points} of lot.paint){
+    let total=0;
+    for(const [i,[x,y]] of points.entries()){
+      const [u,v]=points[(i+1)%points.length];
+      total+=((x-village[0])*(v-village[1])-(u-village[0])*(y-village[1]))*.5;
+      if(street==='Tamarac walk')continue;
+      for(let j=0;j<=8;j++)assert.ok(paved([x+(u-x)*j/8,y+(v-y)*j/8]),'paint stays on asphalt');
+    }
+    assert.ok(total>0);
+    area.set(street,(area.get(street)??0)+total);
+  }
+  assert.ok(Math.abs(area.get('Tamarac stalls')-45.5023)<.001);
+  assert.ok(Math.abs(area.get('Tamarac hatching')-(low?19.1714:29.6618))<.001);
+  assert.ok(Math.abs(area.get('Tamarac access')-2.1176)<.001);
+  for(const t of lot.trees)assert.ok(!paved([village[0]+t.x,village[1]-t.z]),'plant in the islands');
+  const cars=lot.bays.flat().map(parkedSolid);
+  for(const [i,car] of cars.entries()){
+    const at={e:car.x+village[0],n:village[1]-car.z,az:car.heading*180/Math.PI};
+    for(const x of [-1,1])for(const z of [-1,1])assert.ok(paved(yardPoint(at,x*car.half,z*car.halfWidth)));
+    const c=Math.cos(car.heading),s=Math.sin(car.heading);
+    for(const item of cars.slice(0,i)){
+      const x=car.x-item.x,z=car.z-item.z;
+      assert.ok(Math.abs(s*x-c*z)>car.half+item.half+.15 ||
+        Math.abs(c*x+s*z)>car.halfWidth+item.halfWidth+.15,'separate spaces');
+    }
+  }
+  paving.texture.dispose();
+  if(low)return;
+  const moved=roads.map(r=>[356,676].includes(r.id)?{...r,pts:[...r.pts].reverse()}:r);
+  const reverse=inspect(faces,moved);
+  for(const k of ['paint','bays','signs','lots','trees'])assert.deepEqual(lot[k],reverse[k]);
+  const wall={...faces[0],id:98173,x:b.x,y:b.y,width:3,length:3};
+  const east=schoolDrive(faces)[2];
+  const [x,y0]=yardPoint({e:east.x,n:east.y,az:east.axisDeg},6.32,-33.26);
+  const fringe={...wall,x,y:y0,width:1,length:3,axisDeg:east.axisDeg};
+  for(const q of [inspect(faces.concat(wall)),inspect(faces.concat(fringe)),inspect(faces.map(p=>({...p}))),
+      inspect(faces,roads.filter(p=>p.id!==356)),inspect(faces,roads.filter(p=>p.id!==676))]){
+    assert.equal(q.supports,undefined);
+    assert.ok(!q.paint.length && !q.lots.length && !q.trees.length && !q.bays.length && !q.signs.length && !q.mown.length);
+  }
+}
+
 function checkBusWalk(faces,roads,village,origin,low){
   const group=schoolDrive(faces);
   assert.equal(group.length,14);
@@ -1357,6 +1475,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
   for(const scale of [1,1.5,3])for(const low of [true,false]){
     if(scale===1)checkProvincialWalks(faces,roads,village,origin,low);
     if(scale===1)checkBusWalk(faces,roads,village,origin,low);
+    if(scale===1)checkDropoff(faces,roads,village,origin,low);
     if(scale===1)checkServiceYard(roads,faces,village,origin,low);
     if(scale===1)checkOfficeLot(faces,roads,village,origin,low);
     const fronts=site.trades.fronts(faces,low,scale);
