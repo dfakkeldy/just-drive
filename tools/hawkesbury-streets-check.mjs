@@ -1,5 +1,6 @@
 import { weatherTerrainFragment } from '../web/src/weather-surfaces.ts';
-import { summerCanopy } from '../web/src/hawkesbury-summer.ts';
+import { weatherSettings } from '../web/src/weather.ts';
+import { summerCanopy, summerFoliage } from '../web/src/hawkesbury-summer.ts';
 import { provincialShaft } from '../web/src/hawkesbury-provincial.ts';
 import { fitLaneways } from '../web/src/hawkesbury-laneways.ts';
 import { marketCorner, marketWalk } from '../web/src/hawkesbury-market.ts';
@@ -299,6 +300,13 @@ for(const pin of ["crownTest.lobed = params.get('crowns')","treeLook.leafy = par
   const chosen=startup.indexOf(pin);
   assert.ok(chosen>=0 && chosen<foliage && foliage<canopy,'apply tree selections before the first tile');
 }
+assert.ok(startup.includes('!!hawkesburySite && summerFoliage(monthNumber, weather.season)'));
+for(const [query,expected] of [['',true],['&season=off',false],['&season=winter',false]]){
+  const params=new URLSearchParams('playerDate=2026-07-15&playerTime=12:00'+query);
+  const weather=weatherSettings(params,{modern:true});
+  assert.equal(summerFoliage(+weather.date.slice(5,7),weather.season),expected,'July '+weather.season);
+}
+for(const month of [5,6,9,10])assert.equal(summerFoliage(month,'date'),month===6 || month===9);
 const green=summerCanopy(TERRAIN_FRAG);
 assert.notEqual(green,TERRAIN_FRAG);
 assert.equal(summerCanopy(TERRAIN_FRAG),green);

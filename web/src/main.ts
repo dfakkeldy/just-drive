@@ -173,6 +173,7 @@ import { chooseYardLights, nightPalette } from './night-rules';
 import { Night, NightShading, nightSkyMaterial } from './night';
 import { HarbourLights } from './harbour-lights';
 import { Terrain, placeBoxes, type Manifest } from './terrain';
+import { summerFoliage } from './hawkesbury-summer';
 import { createTitle } from './title';
 import { mountPauseModeSwitch, mountPlacesAreaSwitch, mountReportModeSwitch, mountSettingsModeSwitch, mountTitleModeSwitch } from './mode-switch';
 import { cameraById, shouldShowCameraBack } from './highway-cameras';
@@ -906,7 +907,7 @@ for (const s of driveInSites) clear.push(...s.clear);
 const fullTrees = params.get('trees') !== 'far';
 const autumn = ERA.modern && !ART && !calendarWinter && !nightLook && !lightStudy.active &&
   !treeLook.leafy && !crownTest.lobed && fullTrees;
-const summerLeaves = !!hawkesburySite && monthNumber >= 6 && monthNumber <= 9;
+const summerLeaves = !!hawkesburySite && summerFoliage(monthNumber, weather.season);
 // Known before the first tile. Phones: fine tiles and single trees reach less far, and past 600 m, land outside the view is
 // read later, in the background (terrain.ts lazyRange). Desktop: sun shadows, unless ?shadows=0 or a night (it has no sun).
 const terrain = new Terrain(manifest, base, shared, EXAG, SEA_LEVEL, clear, { ground: groundRead, night: nightShading, cartRoads: ERA.cartRoads,

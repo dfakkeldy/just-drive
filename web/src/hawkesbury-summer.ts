@@ -1,3 +1,10 @@
+import type { Season } from './weather';
+
+// Use the date only for Automatic. The player can choose Autumn even in July.
+export function summerFoliage(month:number,season:Season) {
+  return season==='date' && month>=6 && month<=9;
+}
+
 // The near tree models already use a green summer palette. On a hillside
 // across the Strait the land itself draws the same leaves, even in mirrors.
 // Retain the stand shares, crown noise, evergreen paint and autumn defaults.
