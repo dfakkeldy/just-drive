@@ -1,3 +1,4 @@
+import { mowFrontages } from '../web/src/hawkesbury-verges.ts';
 import { townCentreLot } from '../web/src/hawkesbury-townlot.ts';
 import { bakeParked } from '../web/src/parked.ts';
 import { ensureSnowHeight } from '../web/src/weather-surfaces.ts';
@@ -4617,7 +4618,8 @@ function checkSupports(kit, load, village, terrain, low, roads) {
     checkFeeder(read('props'),read('manifest').village,low,[],(x,y)=>cem.some(c=>inCemetery([x,y],c.ring)),undefined,false);
   }
   const props = new Props({...data,poles},village,terrain,quiet,moves,splitRoadLines(roads),buried);
-  const warningSigns=new RoadSigns(new Roads(roads,village,terrain),terrain,village,low,true,warning,props);
+  const network=new Roads(roads,village,terrain);
+  const warningSigns=new RoadSigns(network,terrain,village,low,true,warning,props);
   assert.equal(warningSigns.placed.length,1);
   const [diamond]=warningSigns.placed;
   assert.equal(diamond.entry.side,1);
@@ -4626,7 +4628,7 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   const peg=props.poleSites[diamond.poleIndex];
   assert.deepEqual([diamond.x,diamond.z],[peg.x,peg.z]);
   warningSigns.dispose();
-  const cornerSign=new RoadSigns(new Roads(roads,village,terrain),terrain,village,low,true,[stop],props);
+  const cornerSign=new RoadSigns(network,terrain,village,low,true,[stop],props);
   assert.equal(cornerSign.placed.length,1);
   const [board]=cornerSign.placed;
   assert.equal(board.roadId,131);
@@ -4635,6 +4637,14 @@ function checkSupports(kit, load, village, terrain, low, roads) {
   cornerSign.dispose();
   const wires = [...props.cells.values()].flatMap(c=>c.wires);
   const visible = props.poleSites;
+  // A pole can clear the surveyed curb and still land in the side street.
+  const transformer = visible[props.data.poles.findIndex(p=>p.road===160 && p.n===13)];
+  assert.ok(transformer);
+  const entry = network.nearest(transformer.x,transformer.z,6,r=>r.name==='White Birch Drive');
+  assert.ok(entry && entry.dist>entry.road.halfWidth+.75,'keep the Napean pole out of White Birch Drive');
+  const verge = kit.streetFinish.surface(transformer.x,transformer.z);
+  assert.ok(!verge || verge.dist>verge.half+.35,'keep the transformer behind the Napean curb');
+  assert.ok(added.some(p=>p.road===160 && p.n===13.5),'keep the next Napean support connected');
   for (const p of added) {
     const i = visible.findIndex(q=>Math.hypot(q.x+village[0]-p.x,village[1]-q.z-p.y)<.02);
     assert.ok(i>=0 && !skip(p.x,p.y,p.road));
@@ -6079,6 +6089,34 @@ if (existsSync(land + '/roads.json')) {
   for (const low of [true, false]) {
     const kit = townStreets(data.roads, village, low, origin);
     const hydrants=checkHydrants(kit,village,low);
+    // The verge pass only clips tall grass. Keep the wooded entrance,
+    // far side of the ditch and all tree records independent of it.
+    for (const p of [[627333.88,5053063.04],[627463.86,5052969.12],[627439.68,5052914.35],
+        [628503.02,5052139.37],[628875.99,5052290.1],[627667.47,5052599.92],[628828.36,5053725.3],
+        [627929.96,5053281.46],[628909.22,5052267.65],[628877.76,5052199.81]]) {
+      assert.equal(kit.lawnAt(...p),!low,'short grass at '+p);
+    }
+    // These four cells used to make a strip of long grass across the Macleod bend.
+    for (let n=5052357;n<=5052363;n+=2)
+      assert.equal(kit.lawnAt(628821,n),!low,'outside of Macleod bend');
+    assert.ok(!kit.lawnAt(628801.47,5053678.55) && !kit.lawnAt(628851.71,5053765.12));
+    if (!low) {
+      const road=data.roads.find(r=>r.name==='Cameron Crt');
+      const cells=list=>{
+        const result=new Set();
+        mowFrontages(list,(e,n)=>result.add(Math.floor(e/2)+','+Math.floor(n/2)));
+        return result;
+      };
+      const cut=cells([road]);
+      assert.ok(cut.size>150);
+      assert.deepEqual(cells([{...road,pts:[...road.pts].reverse()}]),cut);
+      const changed=road.pts.map(p=>[...p]);
+      changed[7][0]+=1;
+      for (const list of [[road,road],[{...road,pts:changed}],[{...road,bridge:true}],
+          [{...road,kind:3}],[{...road,halfWidth:4}],[{...road,name:'Elsewhere'}]]) {
+        assert.equal(cells(list).size,0,'ignore an unverified verge');
+      }
+    }
     // Around Waye Court, mowing a lawn and clearing a tree are independent.
     // The planted trees follow the retained survey records in each tile.
     for (const [e,n,mown,clear] of [
@@ -7246,6 +7284,24 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(g.attributes.position.array.every(Number.isFinite));
       assert.ok(g.attributes.snowHeight.array.every(Number.isFinite));
       g.dispose();
+    }
+    // Both Granville bungalows have three shuttered windows on the ground floor.
+    for (const [id,name] of [[1148,'paleBlue'],[1149,'whiteShutters']]) {
+      const house=faces.find(b=>b.id===id);
+      const trim=new Kit(low,village,()=>assert.fail('use the bungalow floor'),true,low);
+      assert.deepEqual(granvilleFronts(trim,[house],2,-.2),[name]);
+      let panes=0;
+      for (const g of trim.parts.get(null)) {
+        g.computeBoundingBox();
+        const {min,max}=g.boundingBox;
+        assert.ok(max.y-trim.base<house.eave,name+' trim above eaves');
+        if (new THREE.Color().fromBufferAttribute(g.getAttribute('color'),0).getHex()===0x536b74) {
+          assert.ok(min.y-trim.base>.65 && max.y-trim.base<2.55,name+' ground floor window');
+          panes++;
+        }
+        g.dispose();
+      }
+      assert.equal(panes,3,name+' windows');
     }
     const east = new Kit(low,village,()=>assert.fail('use surveyed floors'),true,low);
     assert.equal(paintFronts(east,faces,1.5,-.2),7);

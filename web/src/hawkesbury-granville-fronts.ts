@@ -210,12 +210,16 @@ export function granvilleFronts(k: Kit, walls: readonly Building[], exag: number
     }else if(name==='paleBlue' || name==='whiteShutters'){
       const deck=name==='paleBlue', red=0x9c403c;
       panel(0,w,0,2.8,.105,deck?0xb9cedb:0xebeae7);
-      for(const x of [-w*.29,w*.29]) shutters(x,.22*w,.83,red,1.21);
-      door(1.04,0,deck?red:white);
+      // Set single-storey sill heights in metres, independently of the wall width.
+      shutters(-w*.29,.88,w*.16,red,1.34);
+      for(const x of [w*.12,w*.34]) shutters(x,.96,1.57,red,1.19);
+      door(1.04,-w*.09,white);
       if(deck){
-        for(const h of [.32,.93]) k.box(6,.085,.074,0,h,.51,red);
-        for(const x of [-2.87,-1.34,1.34,2.87])k.box(.102,.98,.088,x,.52,.51,red);
-        if(!k.low)for(let i=-10;i<=10;i++)panel(i*.267,.064,.36,.56,.52,red);
+        // The red railing runs under the wide window and across the entrance.
+        const centre=-w*.15;
+        for(const h of [.32,.93]) k.box(6,.085,.074,centre,h,.51,red);
+        for(const x of [-2.87,-1.34,1.34,2.87])k.box(.102,.98,.088,centre+x,.52,.51,red);
+        if(!k.low)for(let i=-10;i<=10;i++)panel(centre+i*.267,.064,.36,.56,.52,red);
       }
     }else if(name==='twinGables'){
       const charcoal=0x373737;

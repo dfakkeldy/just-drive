@@ -1,3 +1,5 @@
+import { matchedStreet } from './hawkesbury-match';
+import type { Road } from './roads';
 import type { Point, Street } from './hawkesbury-survey';
 import type { PaintShape } from './road-paint-rules';
 import type { Solid } from './parked';
@@ -460,4 +462,61 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
   flag(.69,.83,5.15,.21,[.86,.58,.073],.033);
 
   hoopAt(201.83,-6.67);
+}
+
+// Short grass beside the residential pavement. Distances run from
+// the first survey point, with the two widths measured from the centre.
+type LawnRun = [from: number, to: number, left: number, right: number];
+const frontages: [name: string, length: number, points: number,
+    start: Point, middle: Point, finish: Point, ...runs: LawnRun[]][] = [
+  ['Maclaughlin Drive',286.85,72,[627248.71,5053173.84],[627341.90,5053063.89],[627424.91,5052948.14],
+    [0,186,13,14],[186,245,12,7],[245,287,12,13]],
+  ['Maclaughlin Drive',89.38,23,[627424.91,5052948.14],[627459.62,5052974.69],[627495.91,5053002.44],[0,90,12,12]],
+  ['Maclaughlin Drive',74.42,19,[627424.91,5052948.14],[627445.44,5052918.32],[627467.11,5052886.84],[0,71,13,10]],
+  ['Rose Street',285.85,72,[628442.51,5052015.04],[628499.08,5052146.40],[628560.61,5052274.34],
+    [0,132,12,11],[132,286,13,13]],
+  ['Macleod Ave',271.73,69,[628820.71,5052165.14],[628869.03,5052289.40],[628792.01,5052309.64],
+    [0,185,10,11],[185,272,11,15]],
+  ['Stirling Street',84.74,22,[628869.58,5052277.80],[628913.86,5052274.26],[628953.29,5052266.78],[0,85,11,10]],
+  ['Cameron Crt',55.56,15,[628854.71,5052216.84],[628880.41,5052206.29],[628906.11,5052195.74],[0,56,10,11]],
+  ['Langley Crt',124.55,32,[627983.21,5053310.54],[627930.72,5053273.43],[627881.51,5053238.64],[0,125,13,12]],
+  // Leave the wooded entrance and the scrub above the White Birch bend.
+  ['Chiavari Close',135.88,35,[628797.10,5053655.62],[628830.36,5053714.86],[628864.72,5053773.47],
+    [46,107,14,14],[107,134,0,11]],
+  ['White Birch Drive',164.63,42,[627603.41,5052645.50],[627667.88,5052607.94],[627735.08,5052654.64],
+    [0,77,10,11],[77,116,0,13],[116,165,8,11]],
+];
+
+export function mowFrontages(roads: readonly Road[], mark: (east: number, north: number) => void) {
+  for (const [name, length, count, a, mid, b, ...runs] of frontages) {
+    const line = matchedStreet({
+      name, ends: [a,b], surveyedLength: length, walks: [], drives: [], grates: [], crossings: [],
+      junctionTrace: [[0,...a], [Math.floor(count/2),...mid], [count-1,...b]],
+    }, roads);
+    if (!line || line.pieces[0].kind !== 2 || line.pieces[0].halfWidth !== 3 ||
+        Math.abs(line.end-length) > .05) continue;
+    // Sample inside the existing two-metre grass grid. No changes to
+    // the road, the tree clearance flags or the surface under the car.
+    const {pts, along} = line;
+    const at = (m: number): Point => {
+      const s = Math.max(0, Math.min(line.end, m));
+      let i = 1;
+      while (along[i] < s) i++;
+      const t = (s-along[i-1])/(along[i]-along[i-1]);
+      const [e,n] = pts[i-1];
+      return [e+t*(pts[i][0]-e), n+t*(pts[i][1]-n)];
+    };
+    for (const [from, to, left, right] of runs) {
+      for (let m=from; m<to && m<line.end; m++) {
+        // Use the tangent across the bend so adjacent rows meet on the outside.
+        const [e,n] = at(m), p = at(m-2), q = at(m+2);
+        const dx = q[0]-p[0], dy = q[1]-p[1], span = Math.hypot(dx,dy);
+        if (span < .001) continue;
+        for (let offset=-left; offset<=right; offset++) {
+          if (Math.abs(offset)<3) continue;
+          mark(e+dy*offset/span, n-dx*offset/span);
+        }
+      }
+    }
+  }
 }
