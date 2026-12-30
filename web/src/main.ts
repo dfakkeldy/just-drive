@@ -1350,6 +1350,10 @@ if (yardDogSite) { clear.push(...yardDogSite.clear); terrain.sites.push(yardDogS
 // real house; each on its own house's lot, clear of roads, drives and the hand-built sites. ?lotprops=0 leaves them out.
 const effectiveKindById = new Map<number, Building['kind']>();
 for (const b of sceneryBuildings ?? []) if ((b.buildingId ?? b.id) === b.id) effectiveKindById.set(b.id, b.kind);
+// Extra footprints are scenery, so keep the customer list unchanged.
+// Both parked cars and breakable yard props must miss their porches.
+const detachedBoxes=(shops?.detached ?? []).flatMap(b=>clearBoxes(b,manifest.village,2.95))
+  .map(([x,z,u,v]): [number,number,number,number]=>[x,z,u,v]);
 const lotPropList = ERA.modern && buildingList && params.get('lotprops') !== '0' ? chooseLotProps({
   houses: properties.filter(b => (effectiveKindById.get(b.id) ?? b.kind) === 'house').map(b => ({ id: b.buildingId ?? b.id,
     ...(isSharedBuildingPosition(b.x, b.y) ? { seedId: buildingAnchorSeed(b.x, b.y, 73) } : {}),
@@ -1361,7 +1365,7 @@ const lotPropList = ERA.modern && buildingList && params.get('lotprops') !== '0'
   // elsewhere, never a reason to choose a house.
   obstacles: props ? [...props.poleSites, ...props.activeMail, ...props.sites].map(p => [p.x, p.z] as [number, number]) : [],
   // A hand-built place that is not a terrain site keeps props off through its clear boxes (village, hawkesbury, mabouMain, postOffice).
-  excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []), ...postOfficeBoxes, ...Object.values(placeSites).filter((s): s is NonNullable<typeof s> => !!s && !(terrain.sites as readonly object[]).includes(s)).flatMap(s => s.clear)],
+  excluded: [...detachedBoxes, ...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []), ...postOfficeBoxes, ...Object.values(placeSites).filter((s): s is NonNullable<typeof s> => !!s && !(terrain.sites as readonly object[]).includes(s)).flatMap(s => s.clear)],
 }) : [];
 // No single tree stands in a parked car; the canopy is left as it is.
 // Kept apart: these only clear trees. Mail play's breakable yard props must not give way to them (they give way to those).
@@ -1784,7 +1788,7 @@ const extraRoofAt = ERA.modern ? (() => {
   if (hawkesburySite) extra.push(...hawkesburySite.roofBoxes());
   if (shops) extra.push(...shops.roofs);
   if (shops?.rail) extra.push(shops.rail);
-  if (shops) extra.push(...shops.outsideRoofs);
+  if (shops) extra.push(...shops.outsideRoofs,...shops.porchRoofs);
   if (includeHemlock) extra.push({x:hemlock.e,y:hemlock.n,ground:hemlock.g,axisDeg:0,shape:'tank',
     length:hemlock.diameter,width:hemlock.diameter,eave:hemlock.shellHeight,ridge:hemlock.shellHeight+hemlock.roofHeight+.77});
   if (princeSite) extra.push(...princeSite.roofBoxes());
@@ -1927,7 +1931,7 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
     // Hand-built sites and landmarks stay clear; ordinary buildings are kept clear by the oriented rule instead
     // (their own clear boxes would push most yard props out of the yards).
     excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : []),
-      ...clear.filter((b: number[]) => !houseBoxes.has(b) && !lotTreeClear.has(b)).map((b: number[]): [number, number, number, number] => [b[0], b[1], b[2], b[3]])],
+      ...detachedBoxes, ...clear.filter((b: number[]) => !houseBoxes.has(b) && !lotTreeClear.has(b)).map((b: number[]): [number, number, number, number] => [b[0], b[1], b[2], b[3]])],
   });
   // On touch devices, let input and painting run before building the yard meshes.
   if (touchDevice) await nextTask();

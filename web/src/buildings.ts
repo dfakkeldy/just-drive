@@ -302,7 +302,7 @@ export type BuildingRange = {first: number; end: number; base:number};
 // the underlying building. Coordinates are metres along the wall and
 // metres above its floor. A null colour uses the regular window glass.
 export type Facade = {
-  wall?:string; roof?:string; profile?:Building['roof'];
+  wall?:string; roof?:string; profile?:Building['roof']|'gambrel';
   // Solid trim in the building frame. A roof face uses ridge, across and height.
   blocks?: [u0:number,u1:number,v0:number,v1:number,bottom:number,top:number,tint:string][];
   sheets?: [corners:[number,number,number][],tint:string][];
