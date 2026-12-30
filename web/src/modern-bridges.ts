@@ -1,3 +1,4 @@
+import { artTags } from './art-tags';
 import {deckWithinReach} from './bridge-contact';
 import {GeomHasher,hashStreams,type BakedBridgeDecks,type BakedBridgeSpan} from './bridge-decks';
 import * as THREE from 'three';
@@ -1326,7 +1327,9 @@ export class ModernBridges {
       return {base,cross:toe.nx*ax+toe.nz*az};
     };
     const startFrame=toeFrame(-r.startLength),endFrame=toeFrame(r.length+r.endLength);
-    const tone=r.road.deckSection?.asphaltTone??0;
+    // The deck shares its aggregate with the road shader only when
+    // the matching finish is active on the ground.
+    const tone=this.terrain.paved?.streetFinish && !artTags.on ? r.road.deckSection?.asphaltTone??0 : 0;
     const asphalt=r.road.kind===2 && tone>=.04 && tone<=.20 && !r.timber && !r.road.ponyTruss;
     const vertexApproach=(v:number,code:number,half:number,part:number)=>{
       if(!code){surface.push(0,0,0,0);return;}

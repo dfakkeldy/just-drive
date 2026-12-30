@@ -1,3 +1,4 @@
+import { artTags } from './art-tags';
 import type { Site, SiteSurface } from './terrain';
 
 type Point = [number, number];
@@ -167,6 +168,17 @@ export class StreetField implements Site {
         '    if (rkind == 2.0 && rflags >= 128.0) {\n' +
         '      shoulder *= 1.0 - smoothstep(rhalf + 0.16, rhalf + 0.76 + aa, rdist);\n' +
         '      gravel *= vec3(0.40, 0.45, 0.49);\n    }\n' + shoulder);
+    if (this.infield) {
+      // Compact grey-brown fines on the playing surface. Keep the loose
+      // sand in other parts of the map and the underlying tyre contact.
+      const [x,z] = this.infield, slab = 'vec3 slab =';
+      const dirt = 'if (distance(vWorld.xz, vec2(' + x.toFixed(2) + ', ' + z.toFixed(2)
+        + ')) < 33.0) sand *= vec3(0.41, 0.45, 0.51);';
+      material.fragmentShader = material.fragmentShader.replace(slab, dirt + '\n      ' + slab);
+    }
+    // Styled roads classify lines by brightness. Keep the surveyed
+    // edges but let each style mix its own stone and reflectors.
+    if(artTags.on)return;
     // The wide part at the shops keeps the baked taper and markings.
     // Its nearest sample still has the plain highway code and width.
     let through = '';
@@ -223,14 +235,6 @@ export class StreetField implements Site {
         material.fragmentShader=code.replace(at,finish+'\n'+at)
           .replace(surface,'    if (rkind <= 2.0) asphalt = atLights(p, asphalt, speck);\n'+surface);
       }
-    }
-    if (this.infield) {
-      // Compact grey-brown fines on the playing surface. Keep the loose
-      // sand in other parts of the map and the underlying tyre contact.
-      const [x,z] = this.infield, slab = 'vec3 slab =';
-      const dirt = 'if (distance(vWorld.xz, vec2(' + x.toFixed(2) + ', ' + z.toFixed(2)
-        + ')) < 33.0) sand *= vec3(0.41, 0.45, 0.51);';
-      material.fragmentShader = material.fragmentShader.replace(slab, dirt + '\n      ' + slab);
     }
   }
 

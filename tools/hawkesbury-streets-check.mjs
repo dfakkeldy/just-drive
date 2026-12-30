@@ -58,6 +58,9 @@ import { fitCourts } from '../web/src/hawkesbury-court-roads.ts';
 const surveyStreets=[...regularStreets,...courts];
 import { hiramFronts } from '../web/src/hawkesbury-shopfronts.ts';
 import { townStreets } from '../web/src/hawkesbury-streets.ts';
+import { artTags } from '../web/src/art-tags.ts';
+import { STYLES } from '../web/src/art-styles.ts';
+import { restyle } from '../web/src/art-style.ts';
 import { edgesAt, StreetField } from '../web/src/hawkesbury-road-field.ts';
 import { terrainPixels } from '../web/src/terrain-png.ts';
 import { paintSiteSurface, drawnRoadBytes, Terrain } from '../web/src/terrain.ts';
@@ -366,6 +369,30 @@ for(const [query,expected] of [['',true],['&season=off',false],['&season=winter'
   assert.equal(summerFoliage(+weather.date.slice(5,7),weather.season),expected,'July '+weather.season);
 }
 for(const month of [5,6,9,10])assert.equal(summerFoliage(month,'date'),month===6 || month===9);
+// The alternate styles infer stripes from the brightness of the road.
+// Let their own asphalt reach that threshold test, even at the lights.
+{
+  const junction=new StreetField([628151.016,5052750.5]);
+  junction.reevesJunction=[629035.91,5052262.14];
+  junction.infield=[32.1,-63.6];
+  const saved=artTags.on;
+  try{
+    for(const style of Object.values(STYLES))for(const wet of [false,true])for(const paved of [false,true]){
+      const base=weatherTerrainFragment(summerCanopy(TERRAIN_FRAG),false,wet);
+      const shader={fragmentShader:paved?pavedGroundShader(base):base};
+      artTags.on=true;
+      junction.applyGround(shader);
+      const painted=restyle(shader.fragmentShader,style);
+      assert.ok(!painted.includes('pavementTone') && !painted.includes('atLights('));
+      assert.ok(painted.includes('mark = smoothstep(0.14, 0.34, most)'));
+      assert.ok(painted.includes('if (curb) shoulder = 0.0;'),'retain the surveyed verge');
+      assert.ok(painted.includes('vec2(32.10, -63.60)) < 33.0) sand *= vec3(0.41, 0.45, 0.51);'),
+        'keep the playing surface in every style');
+      if(style.clay)assert.ok(painted.includes('artStripe = mark * onRoad'));
+    }
+  }finally{artTags.on=saved;}
+}
+
 const green=summerCanopy(TERRAIN_FRAG);
 assert.notEqual(green,TERRAIN_FRAG);
 assert.equal(summerCanopy(TERRAIN_FRAG),green);
@@ -5756,8 +5783,9 @@ if (existsSync(land + '/roads.json')) {
     }
     const carry=roadLines.filter(r=>r.deckSection);
     assert.deepEqual(carry.map(r=>r.id).sort(),[106,107]);
-    const crossings=new Roads({...data,roads:roadLines},village,{...terrain,manifest:load('manifest'),exag:1,seaLevel:0,
-      surfaceAt:()=>({level:8,height:3,kind:2})});
+    const bridgeLand={...terrain,manifest:load('manifest'),exag:1,seaLevel:0,
+      surfaceAt:()=>({level:8,height:3,kind:2}),paved:{streetFinish:kit.streetFinish}};
+    const crossings=new Roads({...data,roads:roadLines},village,bridgeLand);
     for(const [east,north] of [[628422.09,5051628.63],[628529.84,5051787.71]]) {
       const bed=kit.streetFinish.surface(east-village[0],village[1]-north);
       assert.ok(bed && bed.dist<.3 && bed.half===2.6 && bed.kind===3,'gravel under each paved deck');
@@ -5804,12 +5832,29 @@ if (existsSync(land + '/roads.json')) {
       checkAsphalt(span);
       span.geometry.dispose();
     }
+    // Neither a disabled or missing paving pack nor a style with its
+    // own lane colours should change the deck alone.
+    for(const [paved,styled]of [[null,false],[{},false],[bridgeLand.paved,true]]){
+      const saved=artTags.on;
+      try{
+        artTags.on=styled;
+        const base=new Roads({...data,roads:roadLines},village,{...bridgeLand,paved});
+        const normal=base.modern.spans.filter(span=>span.road.deckSection);
+        assert.equal(normal.length,2);
+        for(const span of normal){
+          const p=base.modern.at(span,span.length/2);
+          assert.ok(base.deckHeight(p.x,p.z)>3);
+          const brush=span.geometry.getAttribute('approach');
+          for(let j=0;j<span.triangleDeck.length*3;j++)assert.notEqual(brush.getX(j),2);
+          span.geometry.dispose();
+        }
+      }finally{artTags.on=saved;}
+    }
     const west=BRIDGE_CROSSINGS.find(c=>c.area==='pointtupper' && c.road===107);
     const explicit={...west,bridge:true,id:-1000000,washboard:false};
     for (const match of [true,false]) {
       const baked=match?explicit:{...explicit,pts:explicit.pts.slice(1)};
-      const withSpan=new Roads({roads:roadLines,bridgeSpans:[baked]},village,
-        {...terrain,manifest:load('manifest'),exag:1,seaLevel:0,surfaceAt:()=>({level:8,height:3,kind:2})});
+      const withSpan=new Roads({roads:roadLines,bridgeSpans:[baked]},village,bridgeLand);
       const carried=withSpan.modern.spans.filter(span=>span.road.sourceRoad===107);
       assert.equal(carried.length,1);
       const span=carried[0], p=withSpan.modern.at(span,span.length/2);
