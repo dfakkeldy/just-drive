@@ -71,8 +71,8 @@ export class ParkFixtures {
   private sections: {probes: Point[]; pieces: Builder[]; solids: Solid[]; heights: number[]}[]=[];
   private next=0;
   private meshFence?: THREE.Mesh;
-  constructor(private village: readonly [number,number], private low:boolean, private island=false) {
-    this.group.name=island?'Gillis Crescent':'Community Park';
+  constructor(private village: readonly [number,number], private low:boolean, private location:'park'|'island'|'ridge'='park') {
+    this.group.name=location==='ridge'?'Pine Ridge ball field':location==='island'?'Gillis Crescent':'Community Park';
     this.group.visible=false;
   }
   /** A fence line or a piece of equipment loads with its own contact boxes.
@@ -84,7 +84,11 @@ export class ParkFixtures {
   }
   resolveSolids(car: Pushable) {
     const e=car.x+this.village[0], n=this.village[1]-car.z;
-    if(this.island ? Math.hypot(e-629095,n-5052190)<62 :
+    if(this.location==='ridge'){
+      if(Math.hypot(e-628273,n-5053286)<86)pushOut(car,this.contacts,true);
+      return;
+    }
+    if(this.location==='island' ? Math.hypot(e-629095,n-5052190)<62 :
       Math.abs(e-628710)<211 && Math.abs(n-5052919)<143) pushOut(car,this.contacts);
   }
   private solid(a:Point,b:Point,thickness=.072) {
@@ -133,7 +137,7 @@ export class ParkFixtures {
       const floor=at(base,0).y, p=at(end,0);p.y=floor+3.44;
       shape.pole(at(base,-.1),at(base,3.67),.094,dark,6);
       shape.pole(at(base,3.52),p,.079,dark,6);
-      if(this.island) {
+      if(this.location==='island') {
         shape.box(at(base,.096),.72,.216,1.07,.28,0x292a30);
         shape.box(p,1.23,.71,.093,bearing,blue);
         shape.box(p,1.07,.54,.104,bearing,white);
@@ -465,7 +469,8 @@ export class ParkFixtures {
     this.group.add(opaque,fence);
   }
   update(camera:THREE.Vector3,terrain:Ground,now=performance.now()) {
-    const e=this.island?629095:628710, n=this.island?5052190:5052903;
+    const e=this.location==='ridge'?628273:this.location==='island'?629095:628710;
+    const n=this.location==='ridge'?5053286:this.location==='island'?5052190:5052903;
     const d2=(camera.x+this.village[0]-e)**2+(this.village[1]-camera.z-n)**2;
     if(d2>(this.low?385:558)**2) {this.group.visible=false;this.next=0;return;}
     if(now>=this.next) {

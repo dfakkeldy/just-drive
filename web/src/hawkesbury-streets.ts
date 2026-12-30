@@ -215,7 +215,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const walls: Solid[] = [];
   const bays: Parked[][] = [];
   let stock: Stockyard|undefined;
-  let play: ParkFixtures|undefined;
+  let play: ParkFixtures|undefined,diamond:ParkFixtures|undefined;
   let gate: UnityGate|undefined;
   const clearedTiles = new Set<number>();
   const field = new StreetField(village);
@@ -431,7 +431,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       // The overhead line ends at the upper subdivision. On the last
       // section, ground cabinets and stand-alone streetlights take over.
       buriedServices.add(pieces[2].id);
-      sites.push(pineRidgeField(village, lamps, lots, roads, buildings, clearTree));
+      const park=pineRidgeField(village,lamps,lots,roads,buildings,clearTree,low,!!pine);
+      sites.push(park.site);
+      diamond=park.diamond;
       field.ridgeStone=!!pine;
       if(pine)clearTree(628165,5053295);
       for (let x = 628158; x <= 628320; x += 2) for (let y = 5053244; y <= 5053326; y += 2) lawnAt(x, y, true);
@@ -1242,7 +1244,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const other=roads.filter(r=>!community.has(r.id));
     if (openSite(other,buildings,629093,5052190,0,12,11) &&
         openSite(other,buildings,629102,5052149,0,2,2)) {
-      play=new ParkFixtures(village,low,true);
+      play=new ParkFixtures(village,low,'island');
       play.gillis();
       // Wood chips, the bench pad and gravel at the bin on Trainor.
       lots.push({surface:2,ring:[[629082.3,5052185.46],[629100.94,5052178.44],
@@ -1463,7 +1465,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   if(pine)ridgeBrush(garden,village);
   const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
   const walkCanopy=harbour.length===2 ? promenadeCanopy(surfaces,origin) : null;
-  return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, fleet, partsDisplay, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearedTiles, cleared),
+  return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, fleet, partsDisplay, play, diamond, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearedTiles, cleared),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) ||
       (harbour.length===2 && openVerge(e,n,road,harbour[0].pieces[0].id)) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),

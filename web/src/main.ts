@@ -954,6 +954,7 @@ if (townStreets && hawkesburySite) {
   hawkesburySite.fleet = townStreets.fleet;
   hawkesburySite.partsDisplay = townStreets.partsDisplay;
   hawkesburySite.play = townStreets.play;
+  hawkesburySite.diamond = townStreets.diamond;
 }
 // Open designated pavement (NSTDB lots): on by default in an area whose bake lists it.
 // paved=0 turns it off; paved=1 forces a load (work-bake previews). Absent data means no request. A missing chunk shows Retry; a bad index warns.
@@ -1444,19 +1445,17 @@ const mainLamps = StreetLanterns.forArea(AREA.id, manifest.village, terrain, ERA
 const lights = townStreets ? StreetLanterns.clusters(townStreets.lamps, manifest.village, terrain, !!nightShading, LOW) : [];
 if (mainLamps) lights.unshift(mainLamps);
 for (const cluster of lights) scene.add(cluster.group);
-const parkFixtures = townStreets?.recreation?.fixtures;
-const playArea = townStreets?.play;
+const parks = [townStreets?.recreation?.fixtures, townStreets?.play, townStreets?.diamond]
+  .filter(p => p !== undefined);
 const barriers = townStreets?.barriers;
 if (barriers) scene.add(barriers.group);
 const unityGate = townStreets?.gate;
 if (unityGate) scene.add(unityGate.group);
-if (parkFixtures) scene.add(parkFixtures.group);
-if (playArea) scene.add(playArea.group);
-const streetLanterns = lights.length || parkFixtures || playArea || unityGate || barriers ? {
+for (const park of parks) scene.add(park.group);
+const streetLanterns = lights.length || parks.length || unityGate || barriers ? {
   update(position: THREE.Vector3) {
     for (const cluster of lights) cluster.update(position);
-    parkFixtures?.update(position, terrain);
-    playArea?.update(position, terrain);
+    for (const park of parks) park.update(position, terrain);
     barriers?.update(position, terrain, roads);
     unityGate?.update(position, vehicle, terrain);
   },

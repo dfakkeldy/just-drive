@@ -1012,6 +1012,7 @@ export class PortHawkesbury implements HandBuiltPlace {
     if (this.site.streetWalls.length) pushOut(car, this.site.streetWalls, true);
     this.site.park?.resolveSolids(car);
     this.site.play?.resolveSolids(car);
+    this.site.diamond?.resolveSolids(car);
   }
 }
 

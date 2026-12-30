@@ -5439,6 +5439,70 @@ async function checkPineRidge(kit,data,load,village,low,origin){
     const cover=townStreets(list,village,low,origin,[wall]);
     assert.equal(diamonds(cover).length,5);
   }
+  const {TRUCK_SPEC}=await import('../web/src/truck.ts');
+  const diamond=kit.diamond;
+  assert.ok(diamond && !diamond.group.visible);
+  const near=new THREE.Vector3(628174-village[0],0,village[1]-5053281);
+  const far=new THREE.Vector3(near.x+680,0,near.z);
+  const move=(e,n,bearing,spec=CAR_SPEC)=>{
+    const car={x:e-village[0],z:village[1]-n,heading:bearing,speed:2,vx:2,vz:0,spec};
+    diamond.resolveSolids(car);
+    return Math.hypot(car.x+village[0]-e,village[1]-n-car.z);
+  };
+  const hit=()=>move(628269,5053324.98,Math.PI/2);
+  assert.equal(hit(),0);
+  diamond.update(near,{heightAt:()=>null},0);
+  assert.ok(!diamond.group.visible);
+  const partial={heightAt:x=>x+village[0]>628241 ? null : 3};
+  diamond.update(near,partial,600);
+  assert.ok(diamond.group.visible && diamond.contacts.length>=2 && diamond.contacts.length<20);
+  assert.equal(hit(),0);
+  assert.ok(move(628228,5053273,0)>.3);
+  const grade={heightAt:(x,z)=>18+.011*x-.02*z};
+  diamond.update(near,grade,1200);
+  assert.equal(diamond.contacts.length,20);
+  assert.equal(diamond.group.children.length,2);
+  const [rails,mesh]=diamond.group.children;
+  const tri=rails.geometry.attributes.position.count/3;
+  assert.ok(mesh.visible && tri>900 && tri<3600,'field rails '+tri);
+  const start=mesh.geometry.attributes.position;
+  assert.ok(start.count>320 && start.array.every(Number.isFinite));
+  assert.ok(Math.abs(start.getY(0)-grade.heightAt(start.getX(0),start.getZ(0))-.035)<.003);
+  assert.ok(hit()>.3);
+  // Keep the opening at the lot big enough for a car and the
+  // entire access track clear for a truck with its trailer.
+  const centre=[628228.42,5053281.28],heading=Math.atan2(2.56,-1.4);
+  for(let i=-4;i<=4;i++)assert.ok(move(centre[0]+i*Math.sin(heading),
+    centre[1]+i*Math.cos(heading),heading)<.001);
+  for(const q of diamond.contacts)for(const lamp of fresh){
+    const dx=lamp.east-village[0]-q.x,dz=village[1]-lamp.north-q.z;
+    const a=Math.sin(q.heading),b=Math.cos(q.heading);
+    assert.ok(Math.hypot(Math.max(Math.abs(dx*a-dz*b)-q.half,0),Math.abs(dx*b+dz*a))>.53);
+  }
+  for(let i=16;i<50;i++){
+    const [x,y]=track.pts[i-1],[e,n]=track.pts[i];
+    const az=Math.atan2(e-x,n-y);
+    for(let j=0;j<8;j++)for(const kind of [GT_SPEC,TRUCK_SPEC,TRAILER_SPEC]){
+      assert.ok(move(x+j*(e-x)/8,y+j*(n-y)/8,az,kind)<.001,'access track stays open');
+    }
+  }
+  diamond.update(far,grade,1250);
+  assert.ok(!diamond.group.visible);
+  diamond.update(near,{heightAt:()=>12},1300);
+  assert.equal(diamond.contacts.length,20);
+  assert.ok(diamond.group.visible && mesh.visible && mesh.geometry.attributes.position!==start);
+  assert.ok(Math.abs(mesh.geometry.attributes.position.getY(0)-12.035)<.002);
+  for(const o of diamond.group.children){o.geometry.dispose();o.material.map?.dispose();o.material.dispose();}
+  if(low){
+    const across=[[628235,5053160],[628235,5053510]],clear=[[628440,5053160],[628440,5053510]];
+    const rows=[...list,track];
+    for(const [pts,tour]of [[across,clear],[clear,across]]){
+      const lane={...track,id:9931,pts,tourRoute:{pts:tour}};
+      assert.equal(townStreets(rows.concat(lane),village,low,origin).diamond,undefined);
+    }
+    assert.equal(townStreets(rows,village,low,origin,[{id:33,x:628283,y:5053325,
+      length:3,width:4,axisDeg:30}]).diamond,undefined);
+  }
   const trailParts=scene=>scene.lots.filter(p=>p.surface===2 && !p.driveway && p.ring.length===4 &&
     p.ring.every(([e,n])=>e>628095 && e<628141 && n>5053326 && n<5053342)).map(p=>p.ring);
   const trail=trailParts(kit);
@@ -5722,6 +5786,7 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   ]){
     const old=townStreets(trial,village,low,origin);
     assert.equal(old.replacedLines.size,0,'keep the earlier overlay on an unmatched junction');
+    assert.equal(old.diamond,undefined);
     assert.equal(trailParts(old).length,0);
     assert.equal(woodEdge(old).length,0);
     assert.deepEqual(localStone(old),[false,false]);
