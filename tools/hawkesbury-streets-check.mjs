@@ -1,5 +1,6 @@
 import { gardenTrees } from '../web/src/hawkesbury-gardens.ts';
 import { openSite } from '../web/src/hawkesbury-court-roads.ts';
+import { drawFleet,haulageYard } from '../web/src/hawkesbury-haulage.ts';
 import { schoolParking } from '../web/src/hawkesbury-dropoff.ts';
 import { busWalk } from '../web/src/hawkesbury-buswalk.ts';
 import { schoolDrive } from '../web/src/hawkesbury-tamarac.ts';
@@ -1148,6 +1149,86 @@ function checkPlantingEdges(){
 }
 checkPlantingEdges();
 
+function checkHaulage(roads,faces,village,origin,low,kit){
+  const create=(list=roads,blocks=faces)=>{
+    const lots=[],bars=[],bays=[],lights=[],lawn=[];
+    const fleet=haulageYard(list,blocks,village,lots,bays,bars,lights,(e,n)=>lawn.push([e,n]));
+    return {lots,bars,bays,lights,lawn,fleet};
+  };
+  const {lots,bars,bays,lights,lawn,fleet}=create();
+  assert.equal(fleet.length,8);
+  assert.equal(fleet,kit.fleet);
+  assert.deepEqual(fleet.slice(0,3).map(q=>q[0]),['silver','lime','white']);
+  assert.equal(bars.length,fleet.length);
+  assert.equal(lights.length,1);
+  assert.equal(bays.flat().length,1);
+  assert.ok(lawn.every(q=>kit.lawnAt(...q)));
+  const paving=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
+    side:128,tiles:[]},'',village,()=>0,lots);
+  const rings=[];
+  for(const [i,[kind,e,n,az,length,,wheels]] of fleet.entries()){
+    const m={e,n,az};
+    const s=Math.sin(az*Math.PI/180),c=Math.cos(az*Math.PI/180);
+    const contact=bars[i];
+    assert.deepEqual(contact,{x:e-village[0],z:village[1]-n,heading:az*Math.PI/180,half:length/2,halfWidth:1.29});
+    assert.ok(kit.walls.some(p=>p.x===contact.x && p.z===contact.z && p.heading===contact.heading));
+    const ring=bounds({x:e,y:n,axisDeg:az,length,width:contact.halfWidth*2});
+    assert.ok(!rings.some(q=>overlap(q,ring)),'leave a gap between the trucks');
+    rings.push(ring);
+    const gap=(x,z,r)=>{
+      const dx=x-contact.x,dz=z-contact.z;
+      return Math.hypot(Math.max(0,Math.abs(dx*s-dz*c)-contact.half),Math.max(0,Math.abs(dx*c+dz*s)-contact.halfWidth))>r;
+    };
+    for(const p of kit.planting)assert.ok(gap(p.x,p.z,p.radius+.09));
+    for(const p of kit.lamps)assert.ok(gap(p.east-village[0],village[1]-p.north,.35));
+    for(const p of kit.bays.flat())assert.ok(gap(p.x,p.z,2.81));
+    const axles=[length/2-1.54,1.38-length/2,2.82-length/2];
+    assert.equal(wheels.length,kind==='short'?2:3);
+    for(const [j] of wheels.entries())for(const z of [-.99,.99]){
+      const [x,y]=yardPoint(m,axles[j],z);
+      const u=Math.floor((x-origin[0])/2),v=Math.floor((origin[1]-y)/2);
+      const tile=paving.local.get(Math.floor(u/128)+'_'+Math.floor(v/128)+'.r8');
+      assert.equal(tile?.[v%128*128+u%128],2,'each tyre sits on the gravel apron');
+    }
+    for(const scale of [1,1.5,3]){
+      const sea=-.2,detail=new Kit(low,village,()=>0,true,low);
+      drawFleet(detail,[fleet[i]],scale,sea);
+      const taps=wheels.map(()=>[Infinity,Infinity]);
+      for(const mesh of detail.parts.get(null)){
+        const p=mesh.attributes.position;
+        assert.equal(mesh.attributes.snowHeight.count,p.count);
+        for(let k=0;k<p.count;k++){
+          const dx=p.getX(k)-contact.x,dz=p.getZ(k)-contact.z;
+          const x=dx*s-dz*c,z=dx*c+dz*s;
+          assert.ok(Math.abs(x)<=contact.half+.12 && Math.abs(z)<=contact.halfWidth+.035,'body within parking space');
+          for(let j=0;j<taps.length;j++)if(Math.abs(x-axles[j])<.016 && Math.abs(Math.abs(z)-.99)<.28){
+            const side=z<0?0:1;
+            taps[j][side]=Math.min(taps[j][side],p.getY(k));
+          }
+        }
+        mesh.dispose();
+      }
+      for(const [j,ends] of taps.entries())for(const [k,y] of ends.entries()){
+        assert.ok(Math.abs(y-(sea+(wheels[j][k]-sea)*scale-.01))<.001,'tyre meets its own side of the axle');
+      }
+    }
+  }
+  paving.texture.dispose();
+  if(low)return;
+  const [,,n]=fleet[0],e=fleet[0][1];
+  const wall={...faces[0],x:e,y:n,width:2,length:2,id:90003};
+  const road={...roads[0],pts:[[e-3,n-3],[e+3,n+3]],id:90005,name:null};
+  const [x,y]=yardPoint({e:629263.33,n:5052324.84,az:38.66},45,32);
+  const edge={...wall,x,y};
+  const turn={...road,pts:[[x-2,y+1],[x+1,y+2]]};
+  for(const q of [create(roads,faces.concat(wall)),create(roads.concat(road)),
+      create(roads,faces.concat(edge)),create(roads.concat(turn)),create(roads,faces.map(p=>({...p}))),
+      create(roads,faces.filter(p=>p.id!==28))]){
+    assert.ok(!q.fleet && !q.lots.length && !q.bars.length && !q.lights.length && !q.bays.length && !q.lawn.length);
+  }
+  assert.ok(!townStreets(roads.filter(p=>p.id!==281),village,false,origin,faces).fleet);
+}
+
 function checkShopYard(roads,walls,village,origin,low,shop,store) {
   const measure=(source,list)=>{
     const lots=[],paint=[],rows=[],plants=[],mown=[];
@@ -1174,6 +1255,7 @@ function checkShopYard(roads,walls,village,origin,low,shop,store) {
   const kit=townStreets(roads,village,low,origin,walls);
   assert.deepEqual(kit.surfaces.filter(s=>s.street==='Auto parts stalls'),plan.paint);
   assert.deepEqual(kit.bays.at(-1),plan.rows[0]);
+  checkHaulage(roads,walls,village,origin,low,kit);
   const bay=plan.lots[0].ring;
   const paved=new Paved({version:1,epsg:2961,area:'pointtupper',origin,tileMetres:256,resolution:2,
     side:128,tiles:[]},'',village,()=>0,plan.lots);

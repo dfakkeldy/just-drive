@@ -950,6 +950,7 @@ if (townStreets && hawkesburySite) {
   hawkesburySite.park = townStreets.recreation?.fixtures;
   hawkesburySite.bays = townStreets.bays;
   hawkesburySite.stock = townStreets.stock;
+  hawkesburySite.fleet = townStreets.fleet;
   hawkesburySite.play = townStreets.play;
 }
 // Open designated pavement (NSTDB lots): on by default in an area whose bake lists it.

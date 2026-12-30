@@ -1,3 +1,4 @@
+import { haulageYard } from './hawkesbury-haulage';
 import { schoolParking } from './hawkesbury-dropoff';
 import { busWalk,type SchoolLane } from './hawkesbury-buswalk';
 import { officeParking } from './hawkesbury-civiclot';
@@ -1253,6 +1254,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   if(schoolDrive!==undefined)schoolYard(roads,buildings,schoolDrive,village,origin,low,surfaces,lots,bays,walls,lamps,
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
+  const fleet=shopLane && haulageYard(roads,buildings,village,lots,bays,walls,lamps,
+    (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   if(shopLane)shopGrounds(shopLane,roads,buildings,village,origin,lots,surfaces,bays,garden,
     (e,n)=>{lawnAt(e,n,true);clearTree(e,n);});
   const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
@@ -1261,7 +1264,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     planters(roads,buildings,village,surfaces,walls,low);
   }
   const walkCanopy=harbour.length===2 ? promenadeCanopy(surfaces,origin) : null;
-  return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, fleet, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) ||
       (harbour.length===2 && openVerge(e,n,road,harbour[0].pieces[0].id)) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),

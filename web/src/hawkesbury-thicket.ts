@@ -27,10 +27,15 @@ export function shopGrounds(side:ShopLane,roads:readonly Road[],walls:readonly B
   // along the fence where the parked trucks are visible.
   for(let i=0;i<41;i++){
     const m=3.98+i*2.14+.263*Math.sin(i*4.61);
-    patch(m,7.44+.47*Math.sin(i*5.71),3.07+.69*Math.cos(i*2.03),2.048,4,19*i+12);
+    const opening=m>54.14;
+    patch(m,7.44+.47*Math.sin(i*5.71),opening ? 1.69+.35*Math.cos(i*2.03) : 3.07+.69*Math.cos(i*2.03),
+      opening?1.68:2.048,4,19*i+12);
     if(i<25 || (i<39 && i%3!==2)){
       const fir=i>23 || i%6===1;
-      patch(m+.46,10.82+.818*Math.cos(i),i<22 ? 6.12+2.01*Math.sin(i*3.63) : 5.15,
+      // The taller evergreens stand on the road side of the
+      // gravel edge. Leave the backs of the tankers visible.
+      const offset=m>66 ? 8.67+.27*Math.cos(i) : 10.82+.818*Math.cos(i);
+      patch(m+.46,offset,i<22 ? 6.12+2.01*Math.sin(i*3.63) : 5.15,
         fir ? 1.96 : 2.77,fir ? 0 : 1,i*41+19);
     }
     if(i<20){
