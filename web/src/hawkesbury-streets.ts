@@ -1,3 +1,4 @@
+import { kioskFixtures } from './hawkesbury-kiosks';
 import { harbourEdge, waterStreet, openVerge, promenadeCanopy } from './hawkesbury-quayside';
 import { apronPanels } from './hawkesbury-concrete';
 import { gardenTrees } from './hawkesbury-gardens';
@@ -1209,6 +1210,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const moveMail=(boxes: Parameters<typeof vergeMail>[0], excludes?: (x:number,y:number)=>boolean)=>
     vergeMail(boxes,surveyedRoads,excludes);
   const planting=hedges.concat(gardenTrees(garden,village,field,roads,lots,buildings));
+  if(harbour.length===2)kioskFixtures(buildings,roads,village,surfaces,walls,low);
   const walkCanopy=harbour.length===2 ? promenadeCanopy(surfaces,origin) : null;
   return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
