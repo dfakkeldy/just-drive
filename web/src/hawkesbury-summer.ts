@@ -31,3 +31,26 @@ export function summerCanopy(source:string){
   summer.set(source,variant);
   return variant;
 }
+
+// Open fields, mown yards and the power cut are still green in summer.
+// Leave the forest floor, wetlands, rock, rail beds and water alone.
+// Terrain and individual blades both use the same groundColor function.
+const summerGrounds = new Map<string,string>();
+export function summerGround(source:string) {
+  const saved=summerGrounds.get(source);
+  if(saved)return saved;
+  const grain='  albedo *= (0.85 + 0.3 * fine)';
+  const lawn='vec3 lawn = mix(';
+  const ground='vec3 groundColor(';
+  const variant=source
+    .replace(ground,`bool summerGrassClass(float cls) {
+  return cls < 0.5 || cls == 2.0 || cls == 3.0 || cls == 5.0 || cls == 11.0 || cls == 13.0;
+}
+`+ground)
+    .replace(grain,`  if (summerGrassClass(cls))
+    albedo *= vec3(0.58, 0.575, 0.86);
+`+grain)
+    .replace(lawn,'vec3 lawn = vec3(0.58, 0.575, 0.86) * mix(');
+  summerGrounds.set(source,variant);
+  return variant;
+}

@@ -4,7 +4,7 @@ import type { NightShading } from './night';
 import type {HistoryBridgeApproaches} from './eras/history-approaches';
 import type {EraRoadRestore} from './eras/era-road-restore';
 import type { EarlyRead } from './boot-tasks';
-import { summerCanopy } from './hawkesbury-summer';
+import { summerCanopy, summerGround } from './hawkesbury-summer';
 import { CART_TERRAIN_FRAG, CART_WATER_MASK_FRAG } from './eras/cart-shaders';
 import * as THREE from 'three';
 import {STUNT_TERRAIN_FRAG} from './stunt-ground-style';
@@ -474,9 +474,9 @@ export class Terrain {
   }
   readonly uniforms: Record<string, THREE.IUniform>;
 
-  private readonly summerLeaves: boolean;
+  readonly summerLeaves: boolean;
   private applyWeather(material: THREE.ShaderMaterial): void {
-    if(this.summerLeaves)material.fragmentShader=summerCanopy(material.fragmentShader);
+    if(this.summerLeaves)material.fragmentShader=summerGround(summerCanopy(material.fragmentShader));
     if (!this.cartRoads && (this.uniforms.winterCover || this.uniforms.rainWet)) {
       material.fragmentShader = weatherTerrainFragment(material.fragmentShader, !!this.uniforms.winterCover, !!this.uniforms.rainWet);
     }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { growsGroundGrass } from './ground-cover';
+import { summerGround } from './hawkesbury-summer';
 import { toggle } from './settings';
 import { GROUND_COLOR, LAND_LIGHT, SUN_SHADOW } from './shaders';
 import type { Terrain } from './terrain';
@@ -30,6 +31,9 @@ varying float vTip;
 varying float vSeed;
 varying float vDry;
 varying float vMown;
+#ifdef SUMMER_GRASS
+varying float vSummerGrass;
+#endif
 varying vec3 vTint;
 varying vec3 vFace;
 void main() {
@@ -63,6 +67,9 @@ void main() {
   vTip = h;
   vSeed = seedHead;
   vMown = 1.0 - step(0.2, shape.x);
+#ifdef SUMMER_GRASS
+  vSummerGrass = summerGrassClass(shape.w) ? 1.0 : 0.0;
+#endif
   vDry = step(0.84, hue) * (1.0 - vMown);
   vNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
   vec2 p = base.xz;
@@ -86,6 +93,9 @@ varying float vTip;
 varying float vSeed;
 varying float vDry;
 varying float vMown;
+#ifdef SUMMER_GRASS
+varying float vSummerGrass;
+#endif
 varying vec3 vTint;
 varying vec3 vFace;
 void main() {
@@ -93,8 +103,16 @@ void main() {
   // Shaded roots close the gaps; varied pale tips stay legible against the ground.
   float tip = clamp(vTip, 0.0, 1.0);
   vec3 paint = vPaint * vTint;
-  paint = mix(paint, vec3(0.105, 0.180, 0.035), vMown * 0.25);
-  paint = mix(paint, vec3(0.27, 0.225, 0.095), vDry * 0.65 + vSeed * 0.3);
+#ifdef SUMMER_GRASS
+  if (vSummerGrass > 0.5) {
+    paint = mix(paint, vec3(0.064, 0.106, 0.031), vMown * 0.25);
+    paint = mix(paint, vec3(0.169, 0.160, 0.078), vDry * 0.38 + vSeed * 0.22);
+  } else
+#endif
+  {
+    paint = mix(paint, vec3(0.105, 0.180, 0.035), vMown * 0.25);
+    paint = mix(paint, vec3(0.27, 0.225, 0.095), vDry * 0.65 + vSeed * 0.3);
+  }
   paint *= mix(0.38, 1.48, sqrt(tip));
   float shade = 1.0;
 #ifdef SHADOWS
@@ -167,8 +185,9 @@ export class Grass {
     this.group.visible = this.on;
     this.focus = terrain.uniforms.grassFocus.value as THREE.Vector3;
     this.material = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
-      defines: { ...(terrain.shadows ? { SHADOWS: 1 } : {}), ...(terrain.groundClasses ? { GROUND_CLASSES: 1 } : {}) },
+      vertexShader: terrain.summerLeaves ? summerGround(VERT) : VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
+      defines: { ...(terrain.summerLeaves ? { SUMMER_GRASS: 1 } : {}),
+        ...(terrain.shadows ? { SHADOWS: 1 } : {}), ...(terrain.groundClasses ? { GROUND_CLASSES: 1 } : {}) },
       uniforms: { ...terrain.uniforms, grassClock: this.clock, grassCar: this.car, grassFootprint: this.footprint, nearLayer: { value: 0 } },
     });
     terrain.paved?.applyGrass(this.material);

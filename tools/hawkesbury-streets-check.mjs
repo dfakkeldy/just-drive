@@ -22,7 +22,7 @@ import { partsShop } from '../web/src/hawkesbury-workshop.ts';
 import { provincialWalks } from '../web/src/hawkesbury-forecourt.ts';
 import { weatherTerrainFragment } from '../web/src/weather-surfaces.ts';
 import { weatherSettings } from '../web/src/weather.ts';
-import { summerCanopy, summerFoliage } from '../web/src/hawkesbury-summer.ts';
+import { summerCanopy, summerFoliage, summerGround } from '../web/src/hawkesbury-summer.ts';
 import { provincialShaft } from '../web/src/hawkesbury-provincial.ts';
 import { fitLaneways } from '../web/src/hawkesbury-laneways.ts';
 import { marketCorner, marketWalk } from '../web/src/hawkesbury-market.ts';
@@ -61,7 +61,8 @@ import { townStreets } from '../web/src/hawkesbury-streets.ts';
 import { edgesAt, StreetField } from '../web/src/hawkesbury-road-field.ts';
 import { terrainPixels } from '../web/src/terrain-png.ts';
 import { paintSiteSurface, drawnRoadBytes, Terrain } from '../web/src/terrain.ts';
-import { TERRAIN_FRAG } from '../web/src/shaders.ts';
+import { Grass } from '../web/src/grass.ts';
+import { GROUND_COLOR, TERRAIN_FRAG } from '../web/src/shaders.ts';
 import { pavedGroundShader } from '../web/src/paved-shader.ts';
 import { northJunctions, northLanes } from '../web/src/hawkesbury-reeves-north.ts';
 import { buildTourGraph, TourPlanner, projectOnEdge, tourLaneOffset } from '../web/src/tour-rules.ts';
@@ -372,7 +373,7 @@ for(const active of [true,false])for(const wet of [true,false]){
   const uniforms=wet?{rainWet:{value:.2}}:{};
   const mat={fragmentShader:TERRAIN_FRAG};
   Terrain.prototype.applyWeather.call({summerLeaves:active,uniforms},mat);
-  assert.equal(mat.fragmentShader,weatherTerrainFragment(active ? green : TERRAIN_FRAG,false,wet));
+  assert.equal(mat.fragmentShader,weatherTerrainFragment(active ? summerGround(green) : TERRAIN_FRAG,false,wet));
   assert.equal(pavedGroundShader(mat.fragmentShader).includes('vec3(0.0380, 0.0671, 0.0495)'),active);
 }
 assert.throws(()=>summerCanopy(TERRAIN_FRAG.replace('vec3 FAR_RED =','vec3 noRed =')));
@@ -385,6 +386,37 @@ for(const line of golden(green)){
 }
 const original=TERRAIN_FRAG.split('\n');
 assert.equal(green.split('\n').filter((line,i)=>line!==original[i]).length,6);
+// Check the actual near and distant blade materials against the ground below.
+for(const active of [true,false]){
+  const prior=globalThis.document;
+  globalThis.document={getElementById:()=>null};
+  let grass;
+  try{
+    grass=new Grass({summerLeaves:active,uniforms:{grassFocus:{value:new THREE.Vector3()}}},'0');
+  }finally{
+    if(prior===undefined)delete globalThis.document;else globalThis.document=prior;
+  }
+  const ground=active?summerGround(GROUND_COLOR):GROUND_COLOR;
+  const terrain=active?summerGround(green):TERRAIN_FRAG;
+  assert.ok(terrain.includes(ground));
+  const use=ground.match(/bool summerGrassClass\(float cls\) \{\s*return ([^;]+);/);
+  if(active){
+    assert.ok(use && ground.includes('if (summerGrassClass(cls))'));
+    const eligible=new Function('cls','return '+use[1]);
+    for(let cls=0;cls<=13;cls++)assert.equal(eligible(cls),[0,2,3,5,11,13].includes(cls),'summer class '+cls);
+  }else assert.equal(use,null);
+  assert.equal(ground.includes('albedo *= vec3(0.58, 0.575, 0.86)'),active);
+  assert.equal(terrain.includes('vec3 lawn = vec3(0.58, 0.575, 0.86) * mix('),active);
+  for(const mat of [grass.material,grass.nearMaterial]){
+    assert.ok(mat.vertexShader.includes(ground));
+    assert.equal(mat.defines.SUMMER_GRASS===1,active);
+    assert.ok(mat.fragmentShader.includes('#ifdef SUMMER_GRASS'));
+    assert.ok(mat.vertexShader.includes('vSummerGrass = summerGrassClass(shape.w) ? 1.0 : 0.0;'));
+    assert.match(mat.fragmentShader,/if \(vSummerGrass > 0.5\) \{[\s\S]*vDry \* 0.38[\s\S]*\} else\s*#endif\s*\{[\s\S]*vDry \* 0.65/);
+    mat.dispose();
+  }
+  grass.geometry.dispose();
+}
 for (const source of [TERRAIN_FRAG, pavedGroundShader(TERRAIN_FRAG), green, pavedGroundShader(green)]) {
   const mat = { fragmentShader: source };
   field.applyGround(mat);
