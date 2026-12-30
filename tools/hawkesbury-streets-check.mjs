@@ -2661,12 +2661,18 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   reevesBanks(planned,village);
   const positions=new Set(planned.map(p=>[p.x,p.z].join(',')));
   const bank=p=>positions.has([p.x,p.z].join(','));
+  const {millBanks}=await import('../web/src/hawkesbury-tupper.ts');
+  const mill=[];
+  millBanks(mill,village);
+  const banks=new Set(mill.map(t=>[t.x,t.z].join(',')));
   function gardens(area){
     const all=area.planting.slice(area.hedges.length);
     const roots=all.filter(bank);
     assert.equal(roots.length,441);
     assert.equal(new Set(roots.map(p=>[p.x,p.z].join(','))).size,positions.size);
-    return all.filter(p=>!bank(p));
+    const woods=all.filter(p=>banks.has([p.x,p.z].join(',')));
+    assert.equal(woods.length,421);
+    return all.filter(p=>!bank(p) && !banks.has([p.x,p.z].join(',')));
   }
   for(const low of [true,false]){
     const fitted=townStreets(roads,village,low,load('manifest').origin,faces,
@@ -3960,6 +3966,27 @@ async function checkResidential(kit,data,load,village,low,origin){
 async function checkHenry(kit,data,load,village,low,origin){
   const {applyObservedGuardrails}=await import('../web/src/observed-guardrails.ts');
   const original=data.roads.find(r=>r.id===65);
+  const {millBanks}=await import('../web/src/hawkesbury-tupper.ts');
+  const trees=[];
+  millBanks(trees,village);
+  const places=new Map(trees.map(p=>[[p.x,p.z].join(','),p]));
+  const alongMill=p=>places.has([p.x,p.z].join(','));
+  const roadside=kit.planting.filter(alongMill);
+  assert.equal(places.size,421);
+  assert.deepEqual(roadside,trees);
+  assert.equal(roadside.filter(t=>t.kind===4).length,275);
+  assert.equal(roadside.filter(t=>t.kind===0).length,54);
+  for(const t of roadside){
+    const e=t.x+village[0],n=village[1]-t.z;
+    assert.ok(t.yard && t.height>2 && t.height<14);
+    assert.ok(!kit.streetFinish.excludesTree(e,n));
+    const a=282*Math.PI/180,s=Math.sin(a),c=Math.cos(a);
+    const x=e-original.pts[0][0],y=n-original.pts[0][1];
+    const m=x*s+y*c,d=x*c-y*s;
+    assert.ok(d<0 || m<54 || m>100,'keep the view across the strait');
+    assert.ok(!kit.signs.some(b=>Math.hypot(b.at[0]-e,b.at[1]-n)<t.radius+1.45));
+  }
+
   const terrain={heightAt:()=>28,cartRoads:false};
   const points=kit.surfaces.filter(q=>q.street===original.name);
   assert.ok(points.length>330 && points.filter(q=>q.colour==='yellow').length>=194);
@@ -3980,6 +4007,12 @@ async function checkHenry(kit,data,load,village,low,origin){
   };
   const {network,road}=fit(kit,data.roads);
   const signs=resolveObservedSigns(network.roads,village,true,kit.withRoadSigns(OBSERVED_ROAD_SIGNS));
+  for(const post of signs){
+    if(post.roadId!==65 && post.roadId!==107 && post.roadId!==187)continue;
+    const reach=post.entry.plaque==='← STRAIT SUPPLIES' ? .795 : post.width/2;
+    for(const t of roadside)assert.ok(Math.hypot(t.x-post.x,t.z-post.z)>t.radius+reach+.5,
+      'the planting clears the fitted signs, including the stop and speed limit');
+  }
   const blue=signs.find(q=>q.entry.colour==='blue' && q.entry.text?.startsWith('Point Tupper'));
   const industry=signs.find(q=>q.entry.text?.includes('NSPI Power Plant'));
   assert.ok(blue?.roadId===65 && blue.width>3 && blue.twoPost && industry?.roadId===107);
@@ -4008,6 +4041,7 @@ async function checkHenry(kit,data,load,village,low,origin){
   const back=fit(reverse,flipped);
   assert.ok(rails(back.road,back.network,length-244,length).some(q=>q.side===-1 && length-q.a.along<22));
   assert.deepEqual(points,reverse.surfaces.filter(q=>q.street===original.name));
+  assert.deepEqual(reverse.planting.filter(alongMill),trees);
   assert.equal(laneAt(road.throughLanes,263,false),undefined,'no change beyond the junction');
   for(const [m,yellow] of [[42,-2.47],[99,-1.8],[147,-.24],[188,2.11],[198,2.49]]){
     const a=laneAt(road.throughLanes,m,false),b=laneAt(road.throughLanes,m,true);
@@ -4035,6 +4069,7 @@ async function checkHenry(kit,data,load,village,low,origin){
       changed({bridge:true}),changed({openRange:[3,4]}),changed({throughLanes:[[0,1,1],[210,1,1]]})]){
     const stale=townStreets(input,village,true,origin);
     assert.ok(!stale.signs.some(q=>q.text?.startsWith('Point Tupper')));
+    assert.ok(!stale.planting.some(alongMill));
     assert.ok(!stale.surfaces.some(q=>q.street===original.name));
   }
 }

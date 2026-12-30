@@ -30,7 +30,7 @@ import type { PlantedTree } from './trees';
 import type { Road } from './roads';
 import type { Building } from './buildings';
 import observed from './observed-signals.json';
-import { henryPaint } from './hawkesbury-tupper';
+import { henryPaint, millBanks } from './hawkesbury-tupper';
 import { industrialOverpasses } from './hawkesbury-overpasses';
 import { ShoreBarriers } from './hawkesbury-closures';
 import { granvilleLink } from './hawkesbury-inlet';
@@ -283,6 +283,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const overpasses = industrialOverpasses(roads,active,field,surfaces,lots,clearTree,lawnAt,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   const henry=overpasses && henryPaint(roads,field,surfaces,lots,signs,anchoredMoves,refitted,clearTree);
+  if(henry)millBanks(garden,village);
   // Only upper Reynolds borders the recreation grounds.
   const recreation = recreationGrounds(active.filter(a=>a.street!==southReynolds), village, low, lots, surfaces, lamps);
   if (recreation) {

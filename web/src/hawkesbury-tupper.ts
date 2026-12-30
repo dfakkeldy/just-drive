@@ -4,6 +4,8 @@ import type { PaintShape } from './road-paint-rules';
 import type { LotPaint } from './paved';
 import { edgesAt, type Profile, type StreetField } from './hawkesbury-road-field';
 import type { Point } from './hawkesbury-survey';
+import type { PlantedTree } from './trees';
+import { frameToMap } from './site-kit';
 
 const street='Henry Paint Street';
 const start:Point=[628405.11,5051553.34],last:Point=[627057.91,5051720.14];
@@ -134,4 +136,90 @@ export function henryPaint(roads:readonly Road[],field:StreetField,paint:PaintSh
     }
     return {...road,throughLanes:lanes,guardrailRuns,railEdges:edges};
   };
+}
+
+// The road runs along a cut. Low alders reach the wires on the inland
+// side. The other side opens to the strait before the birch and spruce.
+export function millBanks(grove:PlantedTree[],village:readonly [number,number]){
+  const frame={e:start[0],n:start[1],az:282};
+  let seed=85736;
+  const random=()=>(seed=seed*16807%2147483647)/2147483647;
+  const first=grove.length;
+  const poles:Point[]=[[16.2,-20.1],[75,-18],[136.4,-14.4],[193.4,-10.7],[215.8,-13.4]];
+  const boards:Point[]=[[12.2,-22.6],[24.8,-15.1],[14.7,-10.2],[28,5.8],[54.6,5.48],
+    [96.4,5.21],[183.1,9]];
+  function put(m:number,d:number,height:number,radius:number,kind:number){
+    const [e,n]=frameToMap(frame,m,d);
+    const x=e-village[0],z=village[1]-n;
+    for(let i=first;i<grove.length;i++){
+      const t=grove[i],space=kind===4||t.kind===4?1.26:2.08;
+      if((t.x-x)**2+(t.z-z)**2<space**2)return;
+    }
+    if(poles.some(([u,v])=>Math.hypot(u-m,v-d)<radius+.51))return;
+    if(boards.some(([u,v])=>Math.hypot(u-m,v-d)<radius+1.55))return;
+    // Keep the sight line from the signal to the blue board.
+    if(m<26 && d<0 && d> -17.7)return;
+    // The service to the mill crosses the upper bank diagonally.
+    if(m>203 && d< -17)return;
+    if(m>47 && d< -10) {
+      if(kind===4)height=Math.min(height,m<137 ? 4.18 : 3.44);
+      if(kind===1 && m<90)height=Math.min(height,m<75 ? 5.7 : 4.57);
+    }
+    const shades=kind===0?[0x697962,0x738163,0x657861]:kind===4?
+      (d< -16 || d>13 ? [0x828b73,0x868e6b,0x8d906b] : [0x9ea481,0xa7a57e,0xabb386]):[0x879361,0x8e9667,0x8b945f];
+    grove.push({x,z,radius,height,kind,colour:shades[Math.floor(random()*3)],
+      seed:Math.floor(256*random()),yard:true});
+  }
+  // Measured front edge, in metres along and right of the cutting.
+  const bank=(line:Point[],side:number)=>{
+    for(let i=1;i<line.length;i++){
+      const [a,b]=line[i-1],[c,d]=line[i];
+      const count=Math.ceil((c-a)/2.2);
+      for(let j=0;j<count;j++){
+        const t=(j+.14+.67*random())/count;
+        const m=a+(c-a)*t,h=b+(d-b)*t;
+        const edge=h+side*random();
+        if(side<0){
+          put(m,edge,2.44+random()*1.75,1.65+random()*.62,4);
+          put(m+.61,h-2.77-random()*1.26,3.72+random()*1.79,1.9+random()*.74,4);
+          if(j%2===0){
+            const back=m<79 ? 6.48 : m<151 ? 10.24 : 8.77;
+            put(m,h-back-random()*1.31,4.84+random()*1.76,2.48+random()*.78,1);
+          }
+          if(j%2===1){
+            const fir=random()<.53;
+            put(m,h-(m<79 ? 11.77 : 14.29)-random()*2.31,8.76+random()*4.41,fir?2.53:3.56,fir?0:1);
+          }
+        }else{
+          put(m,edge,2.57+random()*2.14,1.59+random()*.62,4);
+          if(j%2===0){
+            const pine=m>132 && random()<.81;
+            const high=m<60?5.74:m<141?10.55:9.17;
+            put(m-.6,h+3.51+random()*2.12,high+random()*2.46,pine?2.56:3.27,
+              pine?0:m>112?2:1);
+          }
+        }
+      }
+    }
+  };
+  bank([[28,-13.2],[40,-11.64],[86,-11.22],[124,-10.94],[151,-9.7],
+    [181,-8.04],[193,-7.62],[200,-10.82],[211,-16.71]],-1);
+  bank([[16.04,9.84],[26,8.43],[39,8.61],[49.37,10.13]],1);
+  bank([[107,11.94],[126,10.69],[153,9.93],[170,10.54],[184,13.52],
+    [201,11.64],[215,12.6]],1);
+  for(const [m,d,h]of [[102,15,8.27],[109,14.38,11.23],[142,16.82,13.43],[149,16.62,12.59],
+    [161,15.78,11.53],[171,15.4,10.09],[178,17.3,11.68],[190,17.84,10.87]])
+    put(m,d,h,2.43,0);
+  // A broken second line of alder on the steep upper cut. Leave a
+  // strip under the pole line and a lower margin around the mill turn.
+  for(let m=24;m<203;m+=2.37){
+    const d=m<104 ? -23.06 : m<143 ? -21.06 : -18.24;
+    put(m+random()*.72,d+random()*.83,4.38+random()*2.06,2.45+random()*.55,4);
+    if(m>89 && m<192)put(m-.11,d-3.83-random()*1.8,5.32+random()*3.21,2.76,1);
+  }
+  for(let m=19;m<42;m+=2.38)put(m,-18.91-random(),4.4,1.89,4);
+  for(let m=142;m<207;m+=3.84)put(m,17.68+random(),7.82+random()*2.18,2.18,0);
+  for(const [m,d,h] of [[33,13,4.1],[45,12,4.3],[110,14,6.8],[121,15,7.1],[157,14,6.91],
+    [169,14.25,6.8],[180,15.52,7],[196,17.77,7],[205,16.5,6.89]])
+    put(m,d,h,2.57,4);
 }
