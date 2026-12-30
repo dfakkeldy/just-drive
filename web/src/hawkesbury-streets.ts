@@ -67,14 +67,17 @@ import { westSydney, southReynolds, westSydneyLanes, westSydneyCrossings, sydney
 import { sydneyCorner, sydney } from './hawkesbury-sydney';
 import { eastEntrance } from './hawkesbury-entrances';
 
+import { sideStreets, fitsSideStreet, fitsPhilpottTurn } from './hawkesbury-side-streets';
 import { streets, type Point, type Side, type Street } from './hawkesbury-survey';
 
-// On unmarked residential streets the two kerbs can both lie well
+// On residential streets the two kerbs can both lie well
 // to one side of the mapped centre. Keep the original road and joins.
 // Allow for the curb without following the flared corners into side roads.
 function residentialLanes(street:Street,road:Road,length:number,forward:boolean,roads:readonly Road[]){
   const survey=street.laneSurvey;
-  if(!survey || !street.profile || street.centre || street.followEdges ||
+  // Philpott has a short centre stripe on the approach to Reeves.
+  const philpott=street.name==='Philpott Street';
+  if(!survey || !street.profile || (street.centre && !philpott) || street.followEdges ||
       road.pts.length!==survey[0] || Math.abs(length-survey[1])>.025 ||
       road.kind!==2 || road.halfWidth!==3 || road.startDirection!==undefined ||
       road.railway || road.tags?.railway || road.deckSection || road.openRange || road.washboard ||
@@ -82,7 +85,9 @@ function residentialLanes(street:Street,road:Road,length:number,forward:boolean,
       roads.filter(r=>r.id===road.id).length!==1)return;
   const edges=street.profile.edges;
   const lanes=edges.map(([m,l,r],i):[number,number,number]=>{
-    const middle=(l+r)/2,side=Math.min(2,(r-l)*.235);
+    // Follow the centre of each half of Philpott, from the narrow
+    // railway crossing to the full width of the Reeves entrance.
+    const middle=(l+r)/2,side=philpott ? (r-l)/4 : Math.min(2,(r-l)*.235);
     // Profile stations round to the nearest metre on older surveys.
     return [!i?0:i===edges.length-1?length:m,side+middle,side-middle];
   });
@@ -273,6 +278,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const [r]=match.pieces;
       if(r.kind!==2 || r.halfWidth!==3 || r.washboard || roads.filter(q=>q.id===r.id).length!==1)continue;
     }
+    if(match && sideStreets.includes(street) && !fitsSideStreet(street,match.pieces,roads))continue;
     if(match && street===straitview && !fitsStraitview(roads,match.pieces[0],match.pts,buildings))continue;
     if(match && street===nova && !fitsNova(roads,match.pieces[0],buildings))continue;
     if(match)active.push(match);
@@ -367,6 +373,13 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   let sydneyAccess: Road['openRange'];
   let brush: PlantedTree[] = [];
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
+  const cornerStreet=active.find(a=>a.street.name==='Philpott Street');
+  const mainRoad=active.find(a=>a.street.name==='Reeves Street' && a.street.ends[0][0]===627525.81);
+  const cornerLanes=cornerStreet && cornerStreet.pieces.length===1
+    ? residentialLanes(cornerStreet.street,cornerStreet.pieces[0],cornerStreet.end,
+      roads.includes(cornerStreet.pieces[0]),roads) : undefined;
+  const joint=mainRoad && cornerStreet && cornerLanes &&
+    Math.abs(mainRoad.along[114]-456)<.01 && fitsPhilpottTurn(cornerStreet.pieces[0],mainRoad.pieces[0],roads);
   for (const {street, pieces, pts, along, end} of active) {
     const finish=end+(street.apronExtension??0);
     if (street.underground) for (const piece of pieces) buriedServices.add(piece.id);
@@ -385,7 +398,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     const shift=street.name==='Paint Street' && profile && pieces.length===1
       ? paintPath(roads,pieces[0],along,profile) : undefined;
     if(shift)centres.set(pieces[0].id,shift);
-    const sealed=street===pine?.street || street.name==='Hillcrest Drive' || street.name==='Hilltop Drive' || street.name==='MacKenzie Crt';
+    // The two curb returns open into Reeves. Only widen the surface here.
+    // The through lanes still follow the narrow approach to the stop line.
+    const philpottMouth=street===cornerStreet?.street && joint;
+    const sealed=street.name==='Chiavari Close' || street===pine?.street || street.name==='Hillcrest Drive' || street.name==='Hilltop Drive' || street.name==='MacKenzie Crt';
     const western=street===west?.street;
     const north = street===town?.street;
     if (profile) {
@@ -421,6 +437,12 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
           const direction=forward ? 1 : -1;
           field.add(pts.slice(0,23),along.slice(0,23),{...profile,refit:2},direction);
           field.add(pts.slice(22),along.slice(22),profile,direction);
+        }else if(philpottMouth){
+          // Let the wider through road own the ground past its near curb.
+          field.add(pts,along,{...profile,edges:[
+            ...profile.edges.filter(row=>row[0]<632.74),[632.74,-5.71,2.82],[634,-5.87,2.93],
+            [636,-6.59,3.46],[637,-7.45,4.12],[638,-9,5.48],[638.92,-10.86,8.18],
+          ]},forward?1:-1);
         }else if(street!==waye?.entry.street){
           field.add(pts, along, refit ? { ...profile, refit: 2 } : profile, forward ? 1 : -1);
           if(finish>end)field.add([pts.at(-1)!,onLine(finish)],[end,finish],profile,forward ? 1 : -1);
@@ -654,7 +676,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
             const lane = field.surface(u,v,y,level);
             if (lane && lane.dist - lane.half <= d - radius) return null;
           }
-          return { kind: 2, replaceRoad: true, dist: Math.max(0, d - radius + half), half, curb: field.drawCurbs, asphaltTone: tone };
+          return { kind: 2, replaceRoad: true, dist: Math.max(0, d - radius + half), half, curb: field.drawCurbs, asphaltTone: profile?.asphaltTone ?? tone };
         },
       });
       for (let i = -radius; i <= radius; i++) for (let j = -radius; j <= radius; j++) {
@@ -779,8 +801,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const length = piece.pts.slice(1).reduce((d, p, i) => d + dist(p, piece.pts[i]), 0);
       const forward = roads.find(r => r.id === piece.id) === piece;
       if(pieces.length===1 && street.laneSurvey){
-        const traffic=residentialLanes(street,piece,length,forward,roads);
+        const traffic=street===cornerStreet?.street ? cornerLanes : residentialLanes(street,piece,length,forward,roads);
         if(traffic)lanes.set(piece.id,traffic);
+        if(philpottMouth)junctions.set(piece.id,[{station:forward ? length : 0,roads:['Reeves Street']}]);
       }
       if (street===westSydney || street===southReynolds)lanes.set(piece.id,westSydneyLanes(street,length,forward));
       if (north) {
@@ -815,7 +838,29 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
       start += length;
     }
-    for (const [side, surface, ...runs] of street.walks) for (const [a, b] of runs) {
+    if(philpottMouth){
+      // Tie the curb and walk at the stop line to the ends of the
+      // measured Reeves strips at 445 m and 464 m.
+      const turn=(m:number,w:number):Point=>{
+        const right=w>0,d=Math.abs(w)-3,t=(m-632.74)/6,u=1-t;
+        const a=at(632.74,w);
+        const b=point((right?638.75:637.29)-d,right?2.82+d:-5.71-d);
+        const endX=right?627887.5884-.8042*d:627876.1762-.7784*d;
+        const endY=right?5053085.8272-.5944*d:5053100.606-.6278*d;
+        return [a[0]*u*u+2*b[0]*t*u+endX*t*t,a[1]*u*u+2*b[1]*t*u+endY*t*t];
+      };
+      const count=low?5:9;
+      for(let i=0;i<count;i++){
+        const a=632.74+i*6/count,b=632.74+(i+1)*6/count;
+        band(a,b,3,3.28,'curb',.06,turn);
+        band(a,b,-3.28,-3,'curb',.06,turn);
+        band(a,b,3.28,4.88,'concrete',.05,turn);
+        lots.push({surface:1,ring:[turn(a,3),turn(b,3),turn(b,4.88),turn(a,4.88)]});
+      }
+    }
+    for (const [side, surface, ...runs] of street.walks) for (const [a, to] of runs) {
+      const b=philpottMouth ? Math.min(to,632.74)
+        : joint && street===mainRoad.street && side===1 && to===449 ? 445 : to;
       const edge = 3 * side, lip = 3.28 * side;
       band(a, b, edge, lip, 'curb', 0.06);
       if (!low) band(a, b, edge - 0.1 * side, edge, 'edge');
