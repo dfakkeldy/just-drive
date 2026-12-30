@@ -1072,7 +1072,9 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const connections = aimDrops(props.serviceDrops).map(d=>site.fitDrop(d,roofs));
   const fitted = kit.serviceLines(connections, supports, fixes, faces, () => false);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
-  assert.equal(routed.size,51);
+  assert.equal(routed.size,53);
+  assert.deepEqual([routed.get(569).road,routed.get(569).n],[244,4],'short line from Ryans');
+  assert.deepEqual([routed.get(577).road,routed.get(577).n],[260,3],'the corner house uses the Sydney pole');
   // The two connections behind Harold share the rear Summit post.
   assert.ok(Math.abs(routed.get(652).height-2.52)<.001);
   for(const id of [651,652]){
@@ -1518,6 +1520,7 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
       }
     }
   }
+  if(roads.some(r=>r.name==='Ryans Road'))return;
   if(roads.some(r=>r.name==='Waye Crt')){
     for(let i=0;i<360;i++){
       const t=i*Math.PI/180;
@@ -2160,6 +2163,63 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(!root || root.dist>root.half+.4);
       assert.ok(!front.lots.some(q=>inCemetery([e,n],[...q.ring,q.ring[0]])));
     }
+    const ryansDrives=await (async()=>{
+      const r=data.roads.find(p=>p.id===244);
+      assert.equal(r.name,'Ryans Road');
+      const [normal,reverse]=[r,{...r,pts:[...r.pts].reverse()}].map(p=>{
+        const roads=[p],street=townStreets(roads,village,low,origin);
+        street.applyToRoads(roads);
+        return {road:roads[0],street,aprons:street.lots.filter(q=>q.driveway)};
+      });
+      assert.deepEqual(normal.road.pts,[...reverse.road.pts].reverse());
+      assert.deepEqual(normal.aprons,reverse.aprons);
+      assert.equal(normal.aprons.length,16);
+      assert.equal(normal.aprons.filter(p=>p.surface===2).length,9);
+      assert.equal(normal.street.signs.filter(q=>q.kind==='stop').length,1);
+      const concrete=normal.street.surfaces.filter(p=>p.street==='Ryans concrete gate posts');
+      assert.equal(concrete.length,15);
+      for(const piece of concrete) {
+        const [a,b,c,d]=piece.points;
+        const width=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+        const cap=piece.heights.every(h=>h===1.21);
+        assert.ok(Math.abs(width(a,b)-(cap ? .236 : .512))<.001 && Math.abs(width(c,d)-.236)<.001);
+        if(!cap)assert.deepEqual(piece.heights,[-.19,-.19,1.21,1.21]);
+      }
+      const posts=normal.street.walls.filter(w=>w.half===.256);
+      assert.equal(posts.length,3,'concrete posts around the front path');
+      const shop=bounds({axisDeg:250,length:25.04,width:15.34,x:628844.07,y:5052526.04});
+      for(const {ring} of normal.aprons){
+        assert.ok(!overlap(ring,shop),'side road stays clear of the Sydney office');
+        for(const post of normal.street.walls)assert.ok(!overlap(ring,bounds({axisDeg:post.heading*180/Math.PI,
+          length:post.half*2,width:post.halfWidth*2,x:post.x+village[0],y:village[1]-post.z})),'clear Ryans entrance');
+      }
+      const lines=[r];
+      kit.applyToRoads(lines);
+      assert.deepEqual(lines[0].pts[0],r.pts[0]);
+      assert.deepEqual(lines[0].pts.at(-1),r.pts.at(-1));
+      assert.deepEqual(lines[0].pts[27],r.pts[27],'keep the Bourinot turn connected');
+      for(const level of [7,8])await checkCourtPavement(land,load('manifest'),kit.streetFinish,lines,null,level,kit.sites);
+      for(const id of [570,575]){
+        const b=built.find(h=>h.id===id),door=pack.overrides[id].attachedGarage;
+        assert.ok(!door.end && door.doors===2);
+        const az=b.axisDeg*Math.PI/180,u=Math.sin(az),v=Math.cos(az);
+        for(const sign of [-1,1])for(const side of [-1,0,1])for(const d of [.25,1.25,3.25]){
+          const x=door.offset+sign*(door.width/2+.16)+side*(door.width/2-.23);
+          const y=door.side*(b.width/2+d),point=[b.x+x*u+y*v,b.y+x*v-y*u];
+          assert.ok(normal.aprons.some(a=>inCemetery(point,[...a.ring,a.ring[0]])),'entrance across both doors '+id);
+        }
+      }
+      for(const list of [[r,r],[r,{...r,name:'Other road'}],[{...r,kind:3}],[{...r,halfWidth:4}],
+          [{...r,washboard:true}],[{...r,bridge:true}],[{...r,pts:r.pts.map(([e,n],i)=>i===20?[e+.25,n]:[e,n])}]]){
+        const initial=list.slice();
+        const changed=townStreets(list,village,low,origin);
+        assert.equal(changed.lots.filter(p=>p.driveway).length,0);
+        assert.equal(changed.walls.length,0);
+        changed.applyToRoads(list);
+        assert.deepEqual(list,initial,'do not move a changed road or a reused road ID');
+      }
+      return normal.aprons;
+    })();
     const wayeDrives=await (async()=>{
       const waye=data.roads.filter(o=>o.name==='Waye Crt');
       const turnBack=waye.find(q=>q.id===274);
@@ -2250,7 +2310,7 @@ if (existsSync(land + '/roads.json')) {
       }
       return driveways;
     })();
-    for(const {ring} of access.slice(7).concat(haroldDrives,wayeDrives)) {
+    for(const {ring} of access.slice(7).concat(haroldDrives,wayeDrives,ryansDrives)) {
       assert.equal(ring.length,4);
       const corners=ring.map(([x,y],i)=>{
         const [e,n]=ring[(i+1)%4], [u,v]=ring[(i+2)%4];
@@ -3138,6 +3198,10 @@ if (existsSync(land + '/roads.json')) {
           assert.ok(span>.02 && span<1.53 && Math.max(...shape.heights)<=6.82,'flagstaff and hoop');
         } else if (['Hillcrest Drive fixtures','Hilltop Drive fixtures','MacKenzie Crt fixtures','Davis Drive fixtures'].includes(shape.street)) {
           assert.ok(span>.02 && span<1.34 && Math.max(...shape.heights)<=3.68,'valves and portable hoop');
+        } else if(shape.street==='Ryans Road fixtures'){
+          assert.ok(span>.269 && span<.421 && Math.max(...shape.heights)<=.81);
+        } else if(shape.street==='Ryans hydrant marker'){
+          assert.ok(Math.abs(span-.064)<.001 && Math.max(...shape.heights)===1.89);
         } else if(shape.street==='Waye Crt fixtures'){
           assert.ok(span>.063 && span<.95 && Math.max(...shape.heights)<=1.82);
         } else if(shape.street==='Harold Street fixtures'){

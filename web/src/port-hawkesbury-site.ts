@@ -477,6 +477,23 @@ export function layoutLot(lot: LotSpec, clear: Clearance): LotLayout {
 // Keep the survey centre for styling and mail. The drawing, solid,
 // service corner and vegetation clearance follow the measured roof.
 const setbacks = [
+  // The gable ends, double garages and split entrances on Ryans Road.
+  { x:629035.36, y:5052444.93, l:8.53, w:8.18, bearing:27, kind:'house',
+    e:629035.26, n:5052443.42, az:22.43, length:10.82, width:8.46, corner:0, bottom:37.68 },
+  { x:629022.79, y:5052447.49, l:13.47, w:9.72, bearing:112, kind:'house',
+    e:629021.19, n:5052447.64, az:112.53, length:8.58, width:7.92, corner:1, bottom:37.9 },
+  { x:629004.43, y:5052456.86, l:9.79, w:9.59, bearing:116, kind:'house',
+    e:629004.53, n:5052456.17, az:114.95, length:10.35, width:9.59, corner:1, bottom:37.72 },
+  { x:628979.84, y:5052467.81, l:8.88, w:8.87, bearing:9, kind:'house',
+    e:628980.36, n:5052467.31, az:21.2, length:10.7, width:9.42, corner:0, bottom:38.74 },
+  { x:628929.14, y:5052494.05, l:11.77, w:10.29, bearing:22, kind:'house',
+    e:628927.27, n:5052494.06, az:22.48, length:11.91, width:10.58, corner:3, bottom:36.95 },
+  { x:628994.45, y:5052503.81, l:29.07, w:16.15, bearing:119, kind:'barn',
+    e:628993.72, n:5052501.66, az:114.13, length:27.23, width:10.69, corner:3, bottom:40.01 },
+  { x:628954.44, y:5052516.75, l:14.66, w:9.21, bearing:31, kind:'house',
+    e:628952.23, n:5052514.99, az:30.04, length:11.89, width:6.84, corner:2, bottom:38.92 },
+  { x:628898.86, y:5052552.59, l:16.31, w:11.13, bearing:129, kind:'house',
+    e:628899.11, n:5052550.94, az:125.55, length:13.28, width:9.72, corner:2, bottom:37.97 },
   // Waye Court. Fit the garage sides and the houses around the central lawn.
   { x:628860.29, y:5052589.02, l:24.48, w:14.97, bearing:162, kind:'barn',
     e:628858.67, n:5052587.15, az:160.92, length:21.98, width:9.89, corner:3, bottom:38.52 },

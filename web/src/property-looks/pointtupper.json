@@ -19760,7 +19760,7 @@
         5052552.59
       ],
       "kind": "house",
-      "wall": "#f0eedd",
+      "wall": "#e8deb9",
       "trim": "#f4efe4",
       "roof": "#644f44",
       "roofShape": "gable",
@@ -19770,8 +19770,10 @@
         "end": false,
         "side": 1
       },
-      "entrance": "none",
-      "windowColumns": 3
+      "entrance": "deck",
+      "windowColumns": 3,
+      "shutters": true,
+      "door": "#eeeae3"
     },
     "583": {
       "group": "sydney-road",
@@ -28513,6 +28515,211 @@
       "ridge": 5.95,
       "storeys": 2,
       "door": "#ebebe5"
+    },
+    "569": {
+      "group": "ryans-road",
+      "road": "Ryans Road",
+      "at": [
+        629035.36,
+        5052444.93
+      ],
+      "wall": "#616369",
+      "roof": "#696560",
+      "trim": "#f3f2e9",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "small steps",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 2,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "eave": 4.94,
+      "ridge": 7.12,
+      "storeys": 2,
+      "door": "#eeefe8"
+    },
+    "570": {
+      "group": "ryans-road",
+      "road": "Ryans Road",
+      "at": [
+        629022.79,
+        5052447.49
+      ],
+      "wall": "#eae8df",
+      "roof": "#7a756e",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "eave": 2.94,
+      "ridge": 4.51,
+      "attachedGarage": {
+        "end": false,
+        "side": -1,
+        "doors": 2,
+        "offset": 0.11,
+        "width": 2.83,
+        "door": "#e8e8e4"
+      }
+    },
+    "571": {
+      "group": "ryans-road",
+      "road": "Ryans Road",
+      "at": [
+        629004.43,
+        5052456.86
+      ],
+      "wall": "#f0efec",
+      "roof": "#57514e",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": false,
+        "side": -1
+      },
+      "eave": 5.17,
+      "ridge": 7.31,
+      "storeys": 2,
+      "door": "#343538"
+    },
+    "572": {
+      "group": "ryans-road",
+      "road": "Ryans Road",
+      "at": [
+        628979.84,
+        5052467.81
+      ],
+      "wall": "#c7c6c2",
+      "roof": "#575551",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "hip",
+      "satelliteDish": false,
+      "entrance": "deck",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "eave": 5.08,
+      "ridge": 6.87,
+      "storeys": 2
+    },
+    "574": {
+      "group": "ryans-road",
+      "road": "Ryans Road",
+      "at": [
+        628929.14,
+        5052494.05
+      ],
+      "wall": "#a4a09a",
+      "roof": "#5c5550",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "eave": 4.24,
+      "ridge": 6.96,
+      "storeys": 2,
+      "door": "#efebe3"
+    },
+    "575": {
+      "group": "ryans-road",
+      "road": "Ryans Road",
+      "at": [
+        628994.45,
+        5052503.81
+      ],
+      "wall": "#d7d7d5",
+      "roof": "#615c59",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false,
+      "shutters": false,
+      "skirting": false,
+      "windowColumns": 4,
+      "kind": "house",
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "attachedGarage": {
+        "end": false,
+        "side": 1,
+        "doors": 2,
+        "offset": 4.03,
+        "width": 3.35,
+        "door": "#e8e8e4"
+      },
+      "eave": 3.26,
+      "ridge": 4.99
+    },
+    "576": {
+      "group": "ryans-road",
+      "road": "Ryans Road",
+      "at": [
+        628954.44,
+        5052516.75
+      ],
+      "wall": "#ced6df",
+      "roof": "#474449",
+      "trim": "#f1efe8",
+      "roofMaterial": "shingle",
+      "roofShape": "gable",
+      "satelliteDish": false,
+      "entrance": "front porch",
+      "chimney": false,
+      "dormer": false,
+      "shutters": true,
+      "skirting": false,
+      "windowColumns": 3,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "door": "#ebeadd"
     }
   }
 }
