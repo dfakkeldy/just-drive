@@ -912,9 +912,34 @@ function checkLandings(roads,buildings,village,low){
   const replacement={...buildings[0],x:627467,y:5052444,width:3,length:4};
   assert.equal(make(piers,roads,[...buildings,replacement]),undefined);
   for(const grade of [1,1.5,3]){
-    const {geometry,site}=make(piers,roads,buildings,grade);
+    const {geometry,site,roofs}=make(piers,roads,buildings,grade);
     assert.ok(geometry.attributes.position.array.every(Number.isFinite));
-    assert.ok(geometry.attributes.position.count/3<(low ? 2200 : 5000));
+    assert.ok(geometry.attributes.position.count/3<(low ? 4300 : 7050));
+    assert.equal(roofs.length,4);
+    assert.deepEqual(roofs.map(b=>b.ground),[-.2,-.2,-.2,-.2]);
+    const protection=roofHeights(roofs,village,grade,-.2);
+    const vertices=geometry.attributes.position;
+    for(const [i,boat] of roofs.entries()){
+      const heading=boat.axisDeg*Math.PI/180,c=Math.cos(heading),s=Math.sin(heading);
+      const x=boat.x-village[0],z=village[1]-boat.y;
+      assert.equal(site.groundHeight(x,z),null,'keep water between the pontoons');
+      let high=-Infinity,bottom=Infinity,seen=0;
+      for(let j=0;j<vertices.count;j++){
+        const dx=vertices.getX(j)-x,dz=vertices.getZ(j)-z;
+        if(Math.abs(dx*s-dz*c)>boat.length/2+.31 || Math.abs(dx*c+dz*s)>boat.width/2+.41)continue;
+        const h=vertices.getY(j);
+        assert.ok(protection(x+dx,z+dz)>=h,'drone clears the mast and boom');
+        high=Math.max(h,high);bottom=Math.min(h,bottom);seen++;
+      }
+      assert.ok(seen>300 && bottom<-.26 && high>(i<2?4.93:12),'waterline and rig '+i);
+      assert.ok(Math.abs(high-(boat.ground+boat.ridge-.045))<.001);
+    }
+    const berth=roofs[2];
+    const shed={...buildings[0],x:berth.x,y:berth.y,width:.4,length:.4};
+    const vacant=make(piers,roads,[...buildings,shed],grade);
+    assert.equal(vacant.roofs.length,3,'yield the berth to a replacement building');
+    assert.ok(!vacant.roofs.some(b=>b.x===berth.x));
+    vacant.geometry.dispose();
     const map=(e,n)=>[e-village[0],village[1]-n];
     assert.equal(site.height(...map(627475,5052444),.51),-.56);
     assert.equal(site.height(...map(627475,5052444),-.74),-.74);

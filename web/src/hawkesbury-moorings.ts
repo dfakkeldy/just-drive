@@ -1,3 +1,4 @@
+import { workboats } from './hawkesbury-workboats';
 import * as THREE from 'three';
 import { Mesher, type RGB } from './yard-kit';
 import type { WharfSource } from './wharf-source';
@@ -98,7 +99,11 @@ export function harbourDeck(sources:readonly WharfSource[],village:readonly numb
     mesh.at(p[0]-east,start,north-p[1],yaw,0,Math.atan(slope));
     mesh.box(h/2,-.139,0,h,.278,width,timber,false);
     if(lip)for(const side of [-1,1])mesh.box(h/2,.025,side*(half-.072),h,.079,.123,sand);
-    if(!low)for(let i=1;i<span-.5;i+=1.2)mesh.box(i,.006,0,.032,.015,width-.26,tar);
+    // Each plank joint is one upward face at the surface.
+    if(!low)for(let i=1;i<span-.5;i+=1.2){
+      const w=half-.13;
+      mesh.quad([[i,.012,w],[i+.032,.012,w],[i+.032,.012,-w],[i,.012,-w]],tar);
+    }
     const count=Math.max(1,Math.round(span/4.8));
     for(let j=0;j<count;j++){
       // Keep each float below the downhill corner of the plank.
@@ -151,7 +156,8 @@ export function harbourDeck(sources:readonly WharfSource[],village:readonly numb
     surface:()=>null,
     groundHeight:floorAt,deckHeight:floorAt,deckDriving:{kind:9,halfWidth:1},
   };
+  const roofs=workboats(mesh,village,sea,low,roads,buildings);
   const geometry=mesh.geometry();
   geometry.computeBoundingBox();
-  return {geometry,site};
+  return {geometry,site,roofs};
 }

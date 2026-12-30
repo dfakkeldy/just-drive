@@ -1797,6 +1797,7 @@ const extraRoofAt = ERA.modern ? (() => {
     (mabouSite ? mabouSite.drawn(mappedBuildings) : mappedBuildings).filter(b => !keptIds.has(b.id) && b.id !== princeBox?.id && b.id !== blackstoneBox?.id && b.id !== brookVillageBoxes?.store.id && b.id !== brookVillageBoxes?.church.id && b.id !== portHoodGasBox?.id && !postOfficeReplaced.has(b.id) && !creignishHallReplaced.has(b.id) && !granvilleGreenReplaced.has(b.id) && !canalBogusGroups.has(b.buildingId ?? b.id) && !goneIds.has(b.buildingId ?? b.id))
       .map(b => ({ ...b, floorGround: undefined }));
   if (hawkesburySite) extra.push(...hawkesburySite.roofBoxes());
+  if (marina) extra.push(...marina.roofs);
   if (shops) extra.push(...shops.roofs);
   if (shops?.rail) extra.push(shops.rail);
   if (shops) extra.push(...shops.outsideRoofs,...shops.porchRoofs);
