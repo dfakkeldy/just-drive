@@ -137,6 +137,7 @@ export const subdivision: Street[] = [{
   ],
 }, {
   name: 'Hiram Street',
+  laneSurvey: [130, 516.52],
   surveyedLength: 516.52,
   ends: [[627709.41, 5053137.44], [628007.41, 5052715.74]],
   profile: {

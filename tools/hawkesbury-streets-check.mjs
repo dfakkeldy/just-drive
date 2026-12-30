@@ -3893,6 +3893,70 @@ function checkWilson(kit,data,village,low,origin) {
   }
 }
 
+async function checkResidential(kit,data,load,village,low,origin){
+  const ids=[25,103,110,125,133,165];
+  const raw=data.roads.filter(r=>ids.includes(r.id)),source=structuredClone(raw);
+  const reversed=raw.map(r=>({...r,pts:[...r.pts].reverse()}));
+  const other=reversed.slice(),lines=data.roads.slice();
+  townStreets(reversed,village,low,origin).applyToRoads(other);
+  kit.applyToRoads(lines);
+  assert.equal(raw.length,ids.length);
+  assert.deepEqual(raw,source);
+  const through=lines.filter(r=>ids.includes(r.id));
+  const [e,n]=village,track=CAR_SPEC.track/2,level=low?7:8;
+  const world=lines.map(r=>({...r,pts:r.pts.map(([x,y])=>[x-e,n-y])}));
+  const graph=buildTourGraph(world),driver=new TourPlanner(graph);
+  await checkCourtPavement('data/baked/areas/pointtupper',load('manifest'),kit.streetFinish,
+    through,null,level,kit.sites,clearance=>{
+    for(const [i,r] of through.entries()){
+      const {id,pts,throughLanes:lanes}=r,length=roadLength(r);
+      assert.equal(pts,raw[i].pts,'retain the original street junctions');
+      assert.ok(lanes && lanes.length>8 && lanes[0][0]===0 && lanes.at(-1)[0]===length);
+      assert.ok(lanes.every(([m,f,b],j)=>f+b>3.33 && f+b<=4.001 && (!j || m>lanes[j-1][0])));
+      let start=0;
+      for(let j=1;j<pts.length;j++){
+        const [x,y]=pts[j-1],u=pts[j][0]-x,v=pts[j][1]-y,len=Math.hypot(u,v);
+        for(let k=0;k<=32;k++){
+          const m=start+len*k/32,f=laneAt(lanes,m,false),b=laneAt(lanes,m,true);
+          assert.ok(Math.abs(f-laneAt(other[i].throughLanes,length-m,true))<.0001);
+          assert.ok(Math.abs(b-laneAt(other[i].throughLanes,length-m,false))<.0001);
+          for(const offset of [f,f-track,f+track,-b,-b-track,-b+track]){
+            const margin=clearance(x+u*k/32+v*offset/len,y+v*k/32-u*offset/len,true);
+            // At Philpott the two-metre texture changes signed distance
+            // fields mid-crossing. Keep at least 30 cm of the 40 cm contact allowance.
+            const joint=low && id===103 && m>139 && m<142;
+            assert.ok(margin>(joint?-.10:0),r.name+' survey at '+m+' level '+level);
+          }
+        }
+        start+=len;
+      }
+      for(const reverse of [true,false]){
+        const links=graph.edges.filter(a=>a.roadId===id && (a.id>a.twin)===reverse);
+        assert.ok(links.length>0);
+        for(const leg of links){
+          const m=leg.length*.45,p={};
+          driver.setEdge(leg.id,m);
+          const aim=driver.sampleChain(m,CAR_SPEC.halfWidth,p);
+          const q=projectOnEdge(leg,aim.x,aim.z,{});
+          assert.ok(Math.abs(q.side-leg.throughLane(m))<.08,'tour follows both halves of '+r.name);
+        }
+      }
+    }
+  });
+  if(!low)return;
+  const old=raw.find(r=>r.id===133);
+  for(const change of [{pts:[...old.pts.slice(0,5),...old.pts.slice(6)]},{kind:3},{halfWidth:3.3},{railway:true},
+      {tags:{railway:true}},{tourRoute:false},{openRange:[1,8]},{startDirection:1},{washboard:true},
+      {throughLanes:[[0,1,1],[428,1,1]]},{turnLanes:[[0,1,1],[428,1,1]]},{sideJunctions:[]}]){
+    const entry={...old,...change},out=[entry];
+    townStreets([entry],village,low,origin).applyToRoads(out);
+    assert.equal(out[0].throughLanes,entry.throughLanes,'keep changed or restricted route');
+  }
+  const copy=[old,{...old,id:3637}];
+  townStreets(copy,village,low,origin).applyToRoads(copy);
+  assert.ok(copy.every(r=>!r.throughLanes));
+}
+
 async function checkSydneyApproach(kit,data,load,village,low,origin){
   const roads=data.roads,raw=[259,241].map(id=>roads.find(r=>r.id===id));
   const start=sydneyCorner(roads,village).updated;
@@ -4023,6 +4087,7 @@ async function checkPaintLine(kit,data,load,village,low,origin){
 async function checkUpperRoads(kit,data,load,village,low,origin) {
   checkWilson(kit,data,village,low,origin);
   await checkPaintLine(kit,data,load,village,low,origin);
+  await checkResidential(kit,data,load,village,low,origin);
   await checkSydneyApproach(kit,data,load,village,low,origin);
   const accessIds=[386,758,356,676,281];
   const access=data.roads.filter(r=>accessIds.includes(r.id));

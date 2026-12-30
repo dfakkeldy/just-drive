@@ -82,6 +82,7 @@ export const blocks: Street[] = [{
   ],
 }, {
   name: 'Kennedy Street',
+  laneSurvey: [113, 450.13],
   ends: [[627948.91, 5052205.84], [628141.31, 5052612.44]],
   profile: {
     edges: [
@@ -151,6 +152,7 @@ export const blocks: Street[] = [{
   ],
 }, {
   name: 'Macdonald Street',
+  laneSurvey: [108, 427.96],
   ends: [[628606.21, 5051924.14], [628792.01, 5052309.64]],
   profile: {
     edges: [

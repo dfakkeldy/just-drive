@@ -24,6 +24,8 @@ type Drive = [station: number, side: Side, width: number, depth: number, shift: 
 export type Street = {
   name: string;
   surveyedLength?: number;
+  /** Point count and length of an unmarked, two-way street with measured edges. */
+  laneSurvey?: [points:number, metres:number];
   /** For a closed court the two endpoints coincide. The next point identifies its direction. */
   loopNext?: Point;
   /** Follow the local tangent across the back of the driveway on narrow bends. */
@@ -123,11 +125,14 @@ export const streets: Street[] = [...harbour, ...townCentre, ...neighbourhoods, 
     [666, 10, 6, 2.5], [681, 8, 6, 2.3], [698, 9, 7, 2.8], [722, 9, 6, 2, true]],
 }, {
   name: 'Oak Cres',
+  laneSurvey: [190, 753.5],
   ends: [[629616.01, 5053115.14], [629485.71, 5053291.74]],
   profile: {
-    edges: [[5, -3.35, 5.3], [60, -3.75, 4.9], [145, -4.35, 4.1], [220, -4.55, 3.95],
+    // Carry the asphalt up to Tamarac at both ends. The curb and the
+    // walking path still stop short of the cross street.
+    edges: [[0, -3.35, 5.3], [5, -3.35, 5.3], [60, -3.75, 4.9], [145, -4.35, 4.1], [220, -4.55, 3.95],
       [370, -4.65, 3.75], [415, -5.25, 3.25], [462, -5.6, 3.1], [490, -3.35, 5.25],
-      [570, -2.9, 5.7], [715, -2.6, 5.9], [749, -3.6, 5.15]],
+      [570, -2.9, 5.7], [715, -2.6, 5.9], [749, -3.6, 5.15], [753.5, -3.6, 5.15]],
     curbs: [[5, 749]], wear: [[581, 749]],
   },
   walks: [[1, 'curb', [11, 744]], [-1, 'curb', [11, 151], [163, 557], [570, 744]]],

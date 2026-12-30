@@ -62,6 +62,26 @@ import { eastEntrance } from './hawkesbury-entrances';
 
 import { streets, type Point, type Side, type Street } from './hawkesbury-survey';
 
+// On unmarked residential streets the two kerbs can both lie well
+// to one side of the mapped centre. Keep the original road and joins.
+// Allow for the curb without following the flared corners into side roads.
+function residentialLanes(street:Street,road:Road,length:number,forward:boolean,roads:readonly Road[]){
+  const survey=street.laneSurvey;
+  if(!survey || !street.profile || street.centre || street.followEdges ||
+      road.pts.length!==survey[0] || Math.abs(length-survey[1])>.025 ||
+      road.kind!==2 || road.halfWidth!==3 || road.startDirection!==undefined ||
+      road.railway || road.tags?.railway || road.deckSection || road.openRange || road.washboard ||
+      road.tourRoute!==undefined || road.throughLanes || road.turnLanes || road.sideJunctions ||
+      roads.filter(r=>r.id===road.id).length!==1)return;
+  const edges=street.profile.edges;
+  const lanes=edges.map(([m,l,r],i):[number,number,number]=>{
+    const middle=(l+r)/2,side=Math.min(2,(r-l)*.235);
+    // Profile stations round to the nearest metre on older surveys.
+    return [!i?0:i===edges.length-1?length:m,side+middle,side-middle];
+  });
+  return forward?lanes:lanes.reverse().map(([m,a,b]):[number,number,number]=>[length-m,b,a]);
+}
+
 type Planting = { east: number; north: number; height: number; radius: number; spruce?: boolean };
 type PoleMove = { index: number; from?: readonly number[]; to: readonly number[] };
 
@@ -671,6 +691,10 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (const piece of pieces) {
       const length = piece.pts.slice(1).reduce((d, p, i) => d + dist(p, piece.pts[i]), 0);
       const forward = roads.find(r => r.id === piece.id) === piece;
+      if(pieces.length===1 && street.laneSurvey){
+        const traffic=residentialLanes(street,piece,length,forward,roads);
+        if(traffic)lanes.set(piece.id,traffic);
+      }
       if (street===westSydney || street===southReynolds)lanes.set(piece.id,westSydneyLanes(street,length,forward));
       if (north) {
         lanes.set(piece.id, northLanes(length, forward));
