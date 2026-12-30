@@ -41,14 +41,22 @@ export function openSite(roads:readonly Road[], walls:readonly Building[], e:num
   const s=Math.sin(bearing), c=Math.cos(bearing);
   const inside=(x:number,y:number,margin:number)=>
     Math.abs((x-e)*s+(y-n)*c)<=half+margin && Math.abs((x-e)*c-(y-n)*s)<=depth+margin;
-  if(walls.some(b=>inside(b.x,b.y,Math.hypot(b.length,b.width)/2+.3)))return false;
+  // Both world axes fit inside the sum of the two rotated extents.
+  // Include the wall diameter and both 30 cm margins in that bound.
+  const span=half+depth+1;
+  for(const b of walls) {
+    const reach=span+b.length+b.width;
+    if(Math.abs(b.x-e)>reach || Math.abs(b.y-n)>reach)continue;
+    if(inside(b.x,b.y,Math.hypot(b.length,b.width)/2+.3))return false;
+  }
   const r=Math.hypot(half,depth);
   for(const road of roads) {
     const margin=(road.halfWidth||3)+.65, reach=r+margin;
+    const west=e-reach,east=e+reach,south=n-reach,north=n+reach;
     for(let i=1;i<road.pts.length;i++){
       const a=road.pts[i-1],b=road.pts[i];
-      if(Math.max(a[0],b[0])<e-reach || Math.min(a[0],b[0])>e+reach ||
-         Math.max(a[1],b[1])<n-reach || Math.min(a[1],b[1])>n+reach)continue;
+      if((a[0]<west && b[0]<west) || (a[0]>east && b[0]>east) ||
+         (a[1]<south && b[1]<south) || (a[1]>north && b[1]>north))continue;
       const [x,y]=a,[u,v]=b;
       const steps=Math.max(1,Math.ceil(Math.hypot(u-x,v-y)));
       for(let j=0;j<=steps;j++)if(inside(x+(u-x)*j/steps,y+(v-y)*j/steps,margin))return false;

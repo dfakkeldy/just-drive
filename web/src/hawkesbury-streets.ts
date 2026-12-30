@@ -122,7 +122,8 @@ function pavedSection(road: Road, village: readonly [number, number]): Site {
 
 /** Add missed front-yard trees to the existing level-8 tile. The normal clearance,
  * season, distance and collision code then sees the same roots. */
-function streetTrees(plants: Planting[], origin: readonly [number, number], clear: ReadonlySet<number>) {
+function streetTrees(plants: Planting[], origin: readonly [number, number],
+    clearedTiles: ReadonlySet<number>, cleared: (e:number,n:number)=>boolean) {
   const byTile = new Map<string, (Planting & { localX: number; localZ: number })[]>();
   for (const tree of plants) {
     const east = tree.east - origin[0], south = origin[1] - tree.north;
@@ -136,13 +137,13 @@ function streetTrees(plants: Planting[], origin: readonly [number, number], clea
     // and mature shore pines can then be planted back at their observed sites.
     const [i, j] = key.split('_').map(Number);
     const baseE = origin[0] + i * 256, baseN = origin[1] - j * 256;
-    if (clear.has(-1 - (i * 1024 + j))) {
+    if (clearedTiles.has(i * 1024 + j)) {
       const bytes = new Uint8Array(data.byteLength);
       const src = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
       let used = 0;
       for (let k = 0; k < data.byteLength; k += 8) {
         const e = baseE + data.getUint16(k, true) / 256, n = baseN - data.getUint16(k + 2, true) / 256;
-        if (clear.has(Math.floor(e / 2) * 4194304 + Math.floor(n / 2))) continue;
+        if (cleared(e,n)) continue;
         bytes.set(src.subarray(k, k + 8), used); used += 8;
       }
       data = new DataView(bytes.buffer, 0, used);
@@ -212,7 +213,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   let stock: Stockyard|undefined;
   let play: ParkFixtures|undefined;
   let gate: UnityGate|undefined;
-  const clearRoots = new Set<number>();
+  const clearedTiles = new Set<number>();
   const field = new StreetField(village);
   if (roads.some(r => r.name === 'Reynolds Street' && r.pts.length > 1 &&
     dist(r.pts[0], [628400.01, 5052358.34]) < 1 && dist(r.pts.at(-1)!, [628604.91, 5052792.14]) < 1)) {
@@ -228,22 +229,30 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const sidePoles: [Point, Point][] = [];
   const anchoredMoves: [road:number,from:Point,to:Point][]=[];
   const polePlacement = new Map<number, (e: number, n: number) => Point | undefined>();
-  // Two-metre cells on mown verges and front lawns, looked up for each grass root.
-  const lawns = new Map<number, Uint8Array>();
-  function lawnAt(e: number, n: number, add = false) {
-    if(!add && field.walkClear?.(e,n))return true;
+  // Grass and trees use the same two-metre grid. A mown lawn may
+  // still have trees, so the two decisions need separate bits.
+  const mown = 1, open = 2;
+  const ground = new Map<number, Uint8Array>();
+  function flags(e: number, n: number, add = 0) {
     const i = Math.floor(e / 128), j = Math.floor(n / 128), key = i * 65536 + j;
-    let cell = lawns.get(key);
-    if (!cell && add) lawns.set(key, cell = new Uint8Array(64 * 64));
-    if (!cell) return false;
+    let cell = ground.get(key);
+    if (!cell && add) ground.set(key, cell = new Uint8Array(64 * 64));
+    if (!cell) return 0;
     const k = Math.floor((e - 128 * i) / 2) + 64 * Math.floor((n - 128 * j) / 2);
-    if (add) cell[k] = 1;
-    return cell[k] === 1;
+    if (add) cell[k] |= add;
+    return cell[k];
+  }
+  function lawnAt(e: number, n: number, add = false) {
+    if (!add && field.walkClear?.(e,n)) return true;
+    return (flags(e, n, add ? mown : 0) & mown) !== 0;
+  }
+  function cleared(e: number, n: number) {
+    return (flags(e, n) & open) !== 0;
   }
   function clearTree(e: number, n: number) {
-    clearRoots.add(Math.floor(e / 2) * 4194304 + Math.floor(n / 2));
+    flags(e, n, open);
     const i = Math.floor((e - origin[0]) / 256), j = Math.floor((origin[1] - n) / 256);
-    clearRoots.add(-1 - (i * 1024 + j));
+    clearedTiles.add(i * 1024 + j);
   }
   const active: { street: Street; pieces: Road[]; pts: Point[]; along: number[]; end: number }[] = [];
   const profiles = community ? [...streets, ...courts] : streets;
@@ -419,10 +428,17 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       const t = (d - along[i - 1]) / (along[i] - along[i - 1]), a = pts[i - 1], b = pts[i];
       return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
     }
-    function point(s: number, right: number): Point {
+    // Use one road tangent for all offsets in the same row.
+    function crossSection(s: number) {
       const p = onLine(s), a = onLine(s - 2), b = onLine(s + 2);
-      const k = right / Math.max(0.001, dist(a, b));
-      return [p[0] + k * (b[1] - a[1]), p[1] - k * (b[0] - a[0])];
+      const length = Math.max(0.001, dist(a, b));
+      return (right: number): Point => {
+        const k = right / length;
+        return [p[0] + k * (b[1] - a[1]), p[1] - k * (b[0] - a[0])];
+      };
+    }
+    function point(s: number, right: number): Point {
+      return crossSection(s)(right);
     }
     // The standard section extends three metres each way. Keep the curb, walk and
     // lights at their actual distance from the edge as the road widens.
@@ -605,9 +621,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       }
     }
     for (const [a, b, left, right] of street.openings ?? []) {
-      for (let m = a; m <= b; m++) for (let x = left; x <= right; x++) {
-        const [e,n] = point(m,x);
-        clearTree(e,n);
+      for (let m = a; m <= b; m++) {
+        const across = crossSection(m);
+        for (let x = left; x <= right; x++) clearTree(...across(x));
       }
     }
     collectSpans(spans, street, point);
@@ -647,9 +663,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       for (const c of single ? [0] : [-.115, .115]) band(a, b, c - .06, c + .06, 'yellow', 0, project);
     }
     for (const [a, b] of street.yards ?? []) {
-      for (let m = a; m < b; m++) for (let off = -15; off <= 15; off++) {
-        const [e, n] = point(m, off);
-        lawnAt(e, n, true);
+      for (let m = a; m < b; m++) {
+        const across = crossSection(m);
+        for (let off = -15; off <= 15; off++) lawnAt(...across(off), true);
       }
     }
     for (const [m, offset] of street.lights ?? []) {
@@ -1355,7 +1371,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     planters(roads,buildings,village,surfaces,walls,low);
   }
   const walkCanopy=harbour.length===2 ? promenadeCanopy(surfaces,origin) : null;
-  return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, fleet, partsDisplay, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearRoots),
+  return { walkCanopy, planting, barriers, gate, driveways, moveMail, stock, fleet, partsDisplay, play, recreation, hedges, serviceLines, addSupports:addMeasured, lots, sites, surfaces, signs, withRoadSigns, applyToRoads, lamps, addTrees: streetTrees(trees, origin, clearedTiles, cleared),
     streetFinish: Number.isFinite(field.box[0]) ? field : null, signals, movePoles, buriedServices,
     excludesPole: (e: number, n: number, road: number) => buriedServices.has(road) ||
       (harbour.length===2 && openVerge(e,n,road,harbour[0].pieces[0].id)) || !!waye?.retire(e,n,road) || !!highwayPole?.(e,n,road) || !!westPole?.(e,n,road),

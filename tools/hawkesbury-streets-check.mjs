@@ -1253,6 +1253,11 @@ function checkPlantingEdges(){
     assert.equal(openSite([road],[],...at(0,1),1.04,3,2),false);
     assert.equal(openSite([road],[],...at(0,8),1.04,3,2),true);
   }
+  // A wide building can reach across the rotated corner.
+  const wall={x:village[0]+24,y:village[1],length:20,width:1};
+  assert.equal(openSite([], [wall], ...at(0,0),Math.PI/4,7,7),false);
+  wall.x++;
+  assert.equal(openSite([], [wall], ...at(0,0),Math.PI/4,7,7),true);
   const moving={halfWidth:1,pts:[at(-70,20),at(0,30),at(70,20)]};
   assert.deepEqual(ids([moving],[]),[0,1,2,3,4,5,6]);
   moving.pts[1]=at(0,0);
@@ -5050,6 +5055,22 @@ if (existsSync(land + '/roads.json')) {
   for (const low of [true, false]) {
     const kit = townStreets(data.roads, village, low, origin);
     const hydrants=checkHydrants(kit,village,low);
+    // Around Waye Court, mowing a lawn and clearing a tree are independent.
+    // The planted trees follow the retained survey records in each tile.
+    for (const [e,n,mown,clear] of [
+      [628688.25,5052529.125,false,false],[628708.25,5052529.125,false,true],
+      [628742.25,5052579.125,true,true],[628756.25,5052533.125,true,false],
+    ]) {
+      const x=e-origin[0],z=origin[1]-n,i=Math.floor(x/256),j=Math.floor(z/256);
+      const root=new DataView(new ArrayBuffer(24),8,8);
+      root.setUint16(0,(x-256*i)*256,true);
+      root.setUint16(2,(z-256*j)*256,true);
+      root.setUint32(4,0xa1b9b7c2,true);
+      assert.equal(kit.lawnAt(e,n),mown);
+      const trees=kit.addTrees(i+'_'+j,root);
+      assert.equal(trees.byteLength>0 && trees.getUint32(4,true)===0xa1b9b7c2,!clear);
+      assert.equal(root.getUint32(4,true),0xa1b9b7c2);
+    }
     // A pad replaces the approach where its rim is farther from the
     // car. Check the last painted sample, including the display copy.
     const drawnTone=(east,north)=>{
