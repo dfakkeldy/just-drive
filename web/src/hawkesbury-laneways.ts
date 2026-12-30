@@ -108,6 +108,21 @@ const industrial:Lane={
     [121.74,-6.37,5.83]],
 };
 
+// The shopping centre lane continues across from MacIntosh Avenue.
+// Carry the finish into the cross aisle without moving the route endpoint.
+const shopping:Lane={
+  trace:[
+    [629697.61,5052652.64],[629700.72,5052655.23],[629703.83,5052657.81],[629706.94,5052660.40],
+    [629710.05,5052662.98],[629713.16,5052665.56],[629716.27,5052668.15],[629719.38,5052670.73],
+    [629722.49,5052673.32],[629725.60,5052675.90],[629728.72,5052678.49],[629731.83,5052681.07],
+    [629734.94,5052683.65],[629738.05,5052686.24],[629741.16,5052688.82],[629744.27,5052691.41],
+    [629747.38,5052693.99],[629750.49,5052696.57],[629753.60,5052699.16],[629756.71,5052701.74],
+  ],
+  half:3.65,curbs:[],wear:[[12,73]],
+  edges:[[0,-7.02,7.46],[11,-5.23,5.28],[32,-4.94,5.08],[52,-4.78,5.18],
+    [67,-5.04,5.63],[76.85,-7.07,6.26],[80.32,-7.07,6.26]],
+};
+
 const dist=([e,n]:Point,[x,y]:Point)=>Math.hypot(x-e,y-n);
 function same(r:Road,trace:Point[],reverse:boolean){
   return r.pts.length===trace.length && trace.every((p,i)=>dist(p,r.pts[reverse ? trace.length-1-i : i])<.014);
@@ -192,6 +207,13 @@ export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPain
       for(const s of [76.77,78.86])stripe(s,s+.116,-4.02,5.88);
       for(let i=0;i<10;i++)stripe(76.88,78.86,-3.78+i,-3.596+i);
       signs.push({road:'',unnamedRoad:id,kind:'stop',exact:true,at:point(166.11,4.82),bearing:77.47,side:1});
+    }
+  }
+  if(junction(roads,'MacInnis Road',75,2,[[629696.33,5052654.90],[629698.67,5052651.65],[629701.06,5052648.43]])){
+    const gate=fit(shopping);
+    if(gate){
+      gate.stripe(10.96,11.49,-4.85,-.64);
+      signs.push({road:'',unnamedRoad:gate.id,kind:'stop',exact:true,at:gate.point(10.86,-6.36),bearing:230.54,side:1});
     }
   }
   if(junction(roads,'Paint Street',378,2,[[629297.76,5052376.05],[629301.07,5052373.8],[629304.37,5052371.54]])){

@@ -1,4 +1,4 @@
-import { townName } from './hawkesbury-townname';
+import { restaurantName, townName } from './hawkesbury-townname';
 import type { Building } from './buildings';
 import type { Solid } from './parked';
 import type { GroupName, P2, PortHawkesburySite } from './port-hawkesbury-site';
@@ -741,6 +741,20 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     for (const turn of [180,0]) {
       const D = cladding(b,turn,grey,charcoal);
       if (turn) {
+        // The drive-through is on the long wall facing Reynolds. A pair of
+        // white caps stand clear of the existing grey fascia and its ribs.
+        panel(-D+.12,D-10.02,.34,3.58,.158,0xaaa9a7);
+        for (const x of [-8.79,Math.min(4.1,D-11.3)]) {
+          panel(x-1.16,x+1.16,.34,3.23,.21,blade);
+          panel(x-1.25,x+1.25,3.06,H,.5,white);
+          for (const end of [x-1.25,x+1.25]) endFace(end,.38,.50,3.06,H,white);
+          horizontal(x-1.25,x+1.25,.38,.50,H,white);
+          k.withSnow('none', () => {
+            panel(x-.62,x+.62,.91,2.54,.26,white);
+            for (const u of [x-.55,x+.04]) panel(u,u+.51,1.02,2.12,.31,0x465863);
+          });
+        }
+        restaurantName(k);
         panel(D-10,D-2.5,0.34,3.58,0.155,brown);
         panes(D-2.5,D,2,true);
         if (k.low) {
