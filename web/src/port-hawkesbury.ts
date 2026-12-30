@@ -704,7 +704,11 @@ export class PortHawkesbury implements HandBuiltPlace {
   readonly built = new Map<GroupName, Built>();
   private pending: { name: GroupName; x: number; z: number; probes: { x: number; z: number }[]; box: number[]; laid: Partial<Record<string, LotLayout>> }[];
   private nextProbe = 0;
+  private frameTime = 0;
   private nextLook = 0;
+  private lookX = Infinity;
+  private lookZ = Infinity;
+  private lookRevision = -1;
   private loading: Promise<void> | null = null;
   private pavedTiles = new Map<string, Uint8Array | null>();
   private failures = new Map<string, number>();
@@ -790,17 +794,37 @@ export class PortHawkesbury implements HandBuiltPlace {
   get done(): boolean { return this.pending.length === 0; }
   /** Groups built so far, by name. */
   get names(): GroupName[] { return [...this.built.keys()]; }
+  private groundFor(item: PortHawkesbury['pending'][number], view: { x: number; z: number }) {
+    const reach = this.low ? 380 : 520;
+    if (Math.hypot(view.x - item.x, view.z - item.z) > reach + 150) return null;
+    if (item.probes.some(p => this.terrain.levelAt(p.x, p.z) < 8)) return null;
+    return this.terrain.constructionHeightAt(item.x, item.z);
+  }
+  /** Only wait for groups the current view can actually build. A distant
+   * group, or one still outside level eight, may never load at this stop. */
+  waitingForView(view: { x: number; z: number }): boolean {
+    if (this.lookRevision !== this.terrain.dataRevision) return true;
+    if (Math.abs(view.x - this.lookX) > 1 || Math.abs(view.z - this.lookZ) > 1) return true;
+    for (const item of this.pending) if (this.groundFor(item, view) !== null) return true;
+    return false;
+  }
   update(view: { x: number; z: number }, now: number): void {
+    this.frameTime = now;
+    // A visitor row may gain its ground between these 400 ms checks.
+    // Remember a pending load even on skipped frames. The revision
+    // also catches a tile built after the town update in the same frame.
+    const loading = this.terrain.pending > 0;
+    if (loading) this.lookX = Infinity;
     if (now < this.nextLook) return;
+    if (!loading) this.lookX = view.x;
+    this.lookZ = view.z;
+    this.lookRevision = this.terrain.dataRevision;
     this.nextLook = now + 400;
     // The paint and the parked vehicles of a far group are left out (the models stay, like every building).
     for (const name of this.clusters.keys()) this.showNear(name, view);
     if (!this.pending.length || this.loading || now < this.nextProbe) return;
-    const reach = this.low ? 380 : 520;
     for (const item of [...this.pending]) {
-      if (Math.hypot(view.x - item.x, view.z - item.z) > reach + 150) continue;
-      if (item.probes.some(p => this.terrain.levelAt(p.x, p.z) < 8)) continue;
-      const fallback = this.terrain.constructionHeightAt(item.x, item.z);
+      const fallback = this.groundFor(item, view);
       if (fallback === null) continue;
       const keys = pavedKeys(item.box as [number, number, number, number]).filter(key => !this.pavedTiles.has(key));
       if (keys.length && this.terrain.paved) {
@@ -812,7 +836,11 @@ export class PortHawkesbury implements HandBuiltPlace {
           const n = (this.failures.get(key) ?? 0) + 1; this.failures.set(key, n); if (n >= 3) this.pavedTiles.set(key, null);
           if (n < 3) backoff = Math.max(backoff, 1000 * 2 ** n);
         })))
-          .then(() => { this.loading = null; this.nextProbe = backoff ? performance.now() + backoff : 0; });
+          .then(() => {
+            // Updates use the simulation clock, which stops during a pause.
+            this.loading = null;
+            this.nextProbe = backoff ? this.frameTime + backoff : 0;
+          });
         return;
       }
       // Without the paved layer (paved=0) no lot is painted: lines on grass would be wrong.

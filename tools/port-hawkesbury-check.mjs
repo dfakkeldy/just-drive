@@ -438,13 +438,53 @@ async function startGroups(){
    return ground(x,z);
   }};
  const scene=new PortHawkesbury(site,terrain,true,roads,baked,walls);
- for(let t=0;t<10000;t+=500){
-  scene.update(view,t);
-  await new Promise(resolve=>setImmediate(resolve));
- }
+ const levelAt=terrain.levelAt;
+ terrain.levelAt=()=>7;
+ scene.update(view,0);
+ assert.equal(scene.waitingForView(view),false,'coarse land does not hold a photo open');
+ terrain.levelAt=levelAt;
+ assert.ok(scene.waitingForView(view),'the next probe can build the plaza');
+ // Delay the first mask. Wall time and the frame clock can differ by
+ // minutes after a pause. One miss should wait two simulation seconds.
+ const mask=terrain.paved.treeMask;
+ let failed,again=0,time=500;
+ terrain.paved.treeMask=async key=>{
+  if(!failed){failed=key;throw Error('simulated missed mask');}
+  if(key===failed)again=time;
+  return mask(key);
+ };
+ const previous=globalThis.performance;
+ try{
+  globalThis.performance={now:()=>time+120000};
+  for(;time<15000;time+=500){
+   scene.update(view,time);
+   await new Promise(resolve=>setImmediate(resolve));
+  }
+ }finally{globalThis.performance=previous;}
+ assert.equal(again,2500,'mask retry matches the frame clock');
  const expected=['reeves','plaza']; // Point Tupper truck chase view on main.
  assert.deepEqual([...started],expected,'LOW group start order');
  assert.deepEqual(scene.names,expected,'LOW groups built at the start');
+ assert.equal(scene.waitingForView(view),false,'distant groups do not block the starter');
+ const far={x:view.x+6000,z:view.z};
+ assert.ok(scene.waitingForView(far),'refresh parked cars when the camera moves');
+ terrain.pending=1;
+ scene.update(far,15500);
+ terrain.pending=0;
+ assert.ok(scene.waitingForView(far),'refresh visitor bays after loading');
+ scene.update(far,16000);
+ assert.equal(scene.waitingForView(far),false);
+ terrain.pending=1;
+ scene.update(far,16010);
+ terrain.pending=0;
+ scene.update(far,16020);
+ assert.ok(scene.waitingForView(far),'a brief load between probes still requires a bay refresh');
+ scene.update(far,16400);
+ assert.equal(scene.waitingForView(far),false);
+ terrain.dataRevision=1;
+ assert.ok(scene.waitingForView(far),'a tile can arrive after the town update');
+ scene.update(far,16800);
+ assert.equal(scene.waitingForView(far),false);
  console.log('Point Tupper LOW start',scene.names);
 }
 await startGroups();

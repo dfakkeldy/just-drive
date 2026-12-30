@@ -1909,7 +1909,7 @@ export class Terrain {
     if (t.ready && t.countedFrame !== this.frame) { t.countedFrame = this.frame; this.wantedCount++; }
   }
 
-  update(camera: THREE.PerspectiveCamera, startMode = false) {
+  update(camera: THREE.PerspectiveCamera, startMode = false, pavingView?: { x: number; z: number }) {
     this.frame++;
     // While the game waits for the driver, a finished cut job uploads all its pages in one frame (no one drives yet,
     // and ready waits for it). While driving, one page per frame keeps each frame's upload small.
@@ -1920,7 +1920,10 @@ export class Terrain {
     this.drawnFine.clear();
     this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const cam = camera.position, body = this.body;
-    if (this.paved?.car) this.paved.update(this.paved.car.x, this.paved.car.z);
+    // The texture window, stall selection and distance fade share an
+    // origin. A still camera can move it without moving the live car.
+    const focus = pavingView ?? this.paved?.car;
+    if (this.paved && focus) this.paved.update(focus.x, focus.z, !!pavingView);
     // Driving builds one; paused/burst use 48/24 ms, at least one, capped by six outstanding tiles.
     // First update or >150 m camera/car movement starts burst; pending zero ends it after refinement.
     // Default flight stays driving; fast/boosted/capped-step flight and long-tab returns may burst harmlessly.
