@@ -1,3 +1,6 @@
+import { isDryGround, isSurfaceWet } from '../web/src/water-bounds.ts';
+import { harbourDeck } from '../web/src/hawkesbury-moorings.ts';
+import { WHARF_SOURCES } from '../web/src/wharf-source.ts';
 import { Trees } from '../web/src/trees.ts';
 import { Vehicle as RecoveryVehicle } from '../web/src/vehicle.ts';
 import { roadStarts, placeAtStart } from '../web/src/start-here.ts';
@@ -890,6 +893,80 @@ const overlap=(a,b)=>[a,b].every(ring=>ring.every(([x,y],j)=>{
   return Math.max(...p)>=Math.min(...q) && Math.max(...q)>=Math.min(...p);
 }));
 
+function checkLandings(roads,buildings,village,low){
+  const approach=roads.find(r=>r.id===132);
+  const make=(sources,axis=roads,list=buildings,scale=1)=>
+    harbourDeck(sources,village,-.2,scale,low,axis,list);
+  const piers=WHARF_SOURCES.filter(q=>q.name==='Port Hawkesbury waterfront');
+  assert.equal(piers.length,2);
+  for(const changed of [[],[piers[0]],[piers[1]],[...piers,piers[1]],
+      [piers[0],{...piers[1],outline:piers[1].outline.map(([e,n],i)=>i===30?[e+.1,n]:[e,n])}]])
+    assert.equal(make(changed),undefined);
+  const future={...approach,id:86447,name:'New access',pts:[[627441,5052447],[627446,5052401]]};
+  for(const lines of [roads.filter(r=>r!==approach),[...roads,approach],[...roads,future]])
+    assert.equal(make(piers,lines),undefined);
+  const cross={...future,pts:[[627465,5052422],[627480,5052433.1]]};
+  assert.equal(make(piers,[...roads,cross]),undefined);
+  const filled={...buildings[0],x:627465,y:5052422,width:3,length:4};
+  assert.equal(make(piers,roads,[...buildings,filled]),undefined);
+  const replacement={...buildings[0],x:627467,y:5052444,width:3,length:4};
+  assert.equal(make(piers,roads,[...buildings,replacement]),undefined);
+  for(const grade of [1,1.5,3]){
+    const {geometry,site}=make(piers,roads,buildings,grade);
+    assert.ok(geometry.attributes.position.array.every(Number.isFinite));
+    assert.ok(geometry.attributes.position.count/3<(low ? 2200 : 5000));
+    const map=(e,n)=>[e-village[0],village[1]-n];
+    assert.equal(site.height(...map(627475,5052444),.51),-.56);
+    assert.equal(site.height(...map(627475,5052444),-.74),-.74);
+    assert.equal(site.height(...map(627475,5052444),1.72),1.72);
+    assert.equal(site.height(...map(627502,5052464),.51),.51);
+    assert.equal(site.groundHeight(...map(627449,5052467)),null,'open harbour');
+    const tile={level:8,x0:site.box[0]-1,z0:site.box[1]-1,size:256,
+      ground:new Float32Array(257*257).fill(-.7),canopy:new Float32Array(257*257)};
+    const marine=Object.assign(Object.create(Terrain.prototype),{
+      sites:[site],eraDeckSites:[],eraContactSites:[],find:()=>tile,seaLevel:-.2,
+      roadCuts:{land:(_x,_z,h)=>h},groundClassAt:()=>0,waterLevelAt:()=>null});
+    for(const [e,n,dry] of [[627465.365,5052442.645,true],[627475.57,5052410.32,true],
+      [627391,5052485.5,true],[627449,5052467,false]]){
+      const [x,z]=map(e,n),h=site.groundHeight(x,z);
+      const surface=marine.surfaceAt(x,z,h??-.7);
+      const fields={surface,ground:surface.ground,seaLevel:-.2,coverClass:4};
+      assert.equal(!!surface.deck,dry,'only a mapped landing is dry at '+[e,n]);
+      assert.equal(isDryGround(fields),dry);
+      assert.equal(isSurfaceWet({...fields,canopy:surface.canopy,onDeck:!!surface.deck,
+        onRoad:false,y:surface.ground}),!dry);
+    }
+    const mesh=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial());
+    const verify=(e,n)=>{
+      const [x,z]=map(e,n),h=site.groundHeight(x,z);
+      assert.ok(h>0,'deck contact at '+[e,n]);
+      const ray=new THREE.Raycaster(new THREE.Vector3(x,16,z),new THREE.Vector3(0,-1,0));
+      const [first]=ray.intersectObject(mesh,false);
+      assert.ok(first && Math.abs(first.point.y-h)<.022,'top of deck at wheel height '+[e,n]);
+    };
+    const [px,pz]=map(627377.605,5052454.1);
+    const outside=new THREE.Vector3(15.94,0,-23.56).normalize();
+    const aim=new THREE.Vector3(px,.25,pz);
+    const wall=new THREE.Raycaster(aim.addScaledVector(outside,1),outside.negate(),0,1.2);
+    assert.ok(wall.intersectObject(mesh,false).length,'close the harbour side of the breakwater');
+    const length=Math.hypot(59.35,44.47);
+    verify(627495.04-593.5/length,5052464.88-444.7/length);
+    for(const [a,b] of [[[627373.5,5052448.8],[627359.4,5052462.07]],
+      [[627359.4,5052462.07],[627462.02,5052532.64]],
+      [[627495.04,5052464.88],[627435.69,5052420.41]],
+      [[627435.69,5052420.41],[627454.54,5052394.8]],
+      [[627454.54,5052394.8],[627496.6,5052425.84]]]){
+      for(let i=1;i<41;i++)verify(a[0]+(b[0]-a[0])*i/41,a[1]+(b[1]-a[1])*i/41);
+    }
+    for(const road of roads)for(const [x,y] of road.pts)
+      if(x>627330 && x<627525 && y>5052370 && y<5052550)
+        assert.equal(site.groundHeight(...map(x,y)),null,'no change to nearby roads');
+    const reversed=make(piers,roads.map(r=>r===approach?{...r,pts:[...r.pts].reverse()}:r),buildings,grade);
+    assert.deepEqual(reversed.geometry.attributes.position.array,geometry.attributes.position.array);
+    reversed.geometry.dispose();geometry.dispose();mesh.material.dispose();
+  }
+}
+
 async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const source = readFileSync(land + '/buildings.json','utf8');
   const {buildings} = JSON.parse(source);
@@ -901,6 +978,7 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   const shared = harmonizeSharedBuildings(active.buildings, styles, roads, new Set(Object.keys(active.styles)));
   const complete=site.trades.complete(shared?.buildings ?? active.buildings,roads,buildings);
   const faces = clearBuildingsForRoads(complete, village, roads);
+  for(const low of [true,false])checkLandings(roads,faces,village,low);
   await checkIslandDoors(land,load,village,roads,faces,shared?.styles ?? styles,site);
   const homes=[608,609,610,613,614,615,616,637,638,643,644,650,651,652,653]
     .map(id=>faces.find(b=>b.id===id));
@@ -1270,6 +1348,8 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
         const geometry=new Buildings(booths,village,grade,0,{},undefined,{value:0},undefined,
           low?10:undefined,all);
         assert.ok(geometry.triangles>200 && geometry.triangles<650);
+        const vertices=geometry.mesh.geometry.attributes.position;
+        for(let i=0;i<vertices.count;i++)assert.ok(vertices.getY(i)>grade*.9,'no kiosk walls through the harbour');
         assert.ok(geometry.mesh.geometry.attributes.position.array.every(Number.isFinite));
         for(const b of booths){
           const [e,n]=yardPoint({e:b.x,n:b.y,az:b.axisDeg},3.91,1.942);

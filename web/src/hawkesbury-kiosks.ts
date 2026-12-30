@@ -49,6 +49,9 @@ export function kioskFronts(list:readonly Building[],cabins:Map<Building,boolean
   for(const [b,cyan] of cabins){
     if(!list.includes(b)){cabins.delete(b);continue;}
     const {f,panel,box,at,foot,glass,span}=houseElevation(b,1,true,low,scale);
+    // The deep default block walls show through the far side of the
+    // bank in the low-detail water view. End at the foot of the deck.
+    f.footDepth=-foot;
     f.wall=cyan?'#35d9e2':'#ffe067';f.roof=metal;
     const deck=.135;
     box(0,width+.112,-.014,reach+.028,foot,deck,'#b28d63');

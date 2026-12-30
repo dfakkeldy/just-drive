@@ -305,6 +305,8 @@ export type Facade = {
   wall?:string; roof?:string; profile?:Building['roof']|'gambrel'|'hip';
   /** Half lengths of the hipped roof above an open platform, before the drip edge. */
   hipCover?:readonly [number,number];
+  /** Depth of a surveyed base below its floor, in drawn metres. */
+  footDepth?:number;
   // Solid trim in the building frame. A roof face uses ridge, across and height.
   blocks?: [u0:number,u1:number,v0:number,v1:number,bottom:number,top:number,tint:string][];
   sheets?: [corners:[number,number,number][],tint:string][];
@@ -450,7 +452,7 @@ export class Buildings {
       const roof = as(fitted?.roof ? rgb(fitted.roof) : style ? rgb(style.roof) : roofPalette[Math.floor(bHash(0.5) * roofPalette.length)], ART_PART.roof);
       // Walls and foundation run below the ground line so a slope never shows a gap.
       // Large mapped blocks span wide slopes and coarse parent terrain meshes, so scale depth with exaggeration.
-      const foot = foundationDepth(b.shape === 'block' ? 7 * Math.max(1, exag) : 3);
+      const foot = foundationDepth(fitted?.footDepth ?? (b.shape === 'block' ? 7 * Math.max(1, exag) : 3));
       const shape = fitted?.profile ?? style?.roofShape ?? (b.buildingId !== undefined && b.roof !== 'flat' ? 'gable' : b.roof);
       const flat = shape === 'flat';
       const shed = shape === 'shed';

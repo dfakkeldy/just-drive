@@ -1073,6 +1073,16 @@ if (grass) {
 }
 // Mapped public wharves (today, in the areas that have them); like airport, the dev key exists only there.
 const wharves = ERA.id === 'today' && hasWharves(AREA.id) ? new PublicWharves(AREA.id, terrain, manifest.village, SEA_LEVEL, (buildings ? buildingList ?? [] : []).map(b => b.footprint)) : null;
+const marina=wharves && townStreets?.walkCanopy && hawkesburyPart ?
+  hawkesburyPart.harbourDeck(wharves.sources,manifest.village,SEA_LEVEL,EXAG,LOW,
+    roadData.roads,drawnOrdinaryBuildings??[]) : undefined;
+const harbour=marina && wharves ? new THREE.Mesh(marina.geometry,wharves.batches.get('edge')!.material) : undefined;
+if(harbour && marina && wharves){
+  harbour.name='Water Street landings';
+  harbour.receiveShadow=true;
+  wharves.group.add(harbour);
+  terrain.sites.push(marina.site);
+}
 if (wharves) { scene.add(wharves.group); if (import.meta.env.DEV) expose({ wharves }); }
 
 const landmarks = AREA.landmarks ? new Landmarks(landmarkList, manifest.village, EXAG, SEA_LEVEL, shared.winterCover) : null;
@@ -3814,7 +3824,10 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   { name: 'stockpiles', segment: 'before-camera', ending: false, update: () => stockpiles?.update(camera.position) },
   { name: 'cemeteries', segment: 'before-camera', ending: false, update: () => cemeteries?.update(camera.position, vehicle) },
   { name: 'terrain', segment: 'landscape', ending: true, update: () => { updateNeighbourTerrain(); if (crossingCurtain?.active) terrain.warmArrival(vehicle.x, vehicle.z, vehicle.heading); terrain.update(camera, scenePaused() || !!crossingCurtain?.active); } },
-  { name: 'wharves', segment: 'landscape', ending: true, update: () => wharves?.update(camera.position) },
+  { name: 'wharves', segment: 'landscape', ending: true, update: () => {
+    wharves?.update(camera.position);
+    if(harbour)harbour.visible=harbour.geometry.boundingSphere!.center.distanceToSquared(camera.position)<850*850;
+  } },
   { name: 'novemberRoads', segment: 'landscape', ending: true, update: () => novemberRoads?.update(terrain, camera.position) },
   { name: 'roadPaint', segment: 'landscape', ending: true, update: () => roadPaint?.update(terrain, camera.position) },
   // After the terrain update, so the water lies on the tiles drawn this frame; endings and the replay keep it too.

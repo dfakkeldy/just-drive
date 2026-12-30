@@ -10,7 +10,7 @@ SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/mmm-wharf-browser-XXXXXX")"
 trap 'rm -rf "$SCRATCH"' EXIT
 BASELINE="$(git rev-parse origin/main)"
 mkdir -p "$SCRATCH/main" "$SCRATCH/main/data/audio"
-git archive "$BASELINE" web tools/mutation-source.mjs | tar -x -C "$SCRATCH/main"
+git archive "$BASELINE" web tools/mutation-source.mjs tools/showcase-page.mjs | tar -x -C "$SCRATCH/main"
 ln -s "$ROOT/web/node_modules" "$SCRATCH/main/web/node_modules"
 ln -s "$ROOT/data/baked" "$SCRATCH/main/data/baked"
 ln -s "$ROOT/data/audio/out" "$SCRATCH/main/data/audio/out"
