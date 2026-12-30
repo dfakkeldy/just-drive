@@ -20,7 +20,7 @@ type Cover=Pick<Building,'x'|'y'|'axisDeg'|'ground'|'length'|'width'|'eave'|'rid
 // The drone gives the main roof a metre of clearance on every side.
 // Only parts outside that box or higher than the ridge need a second
 // floor. Work in the same rotated coordinates as the finished wall.
-function protectFront(b:Building,face:Facade,out:Cover[]){
+export function protectFront(b:Building,face:Facade,out:Cover[]){
   const a=b.axisDeg*Math.PI/180;
   const boxes:[number,number,number,number,number][]=[];
   const cover=(l:number,r:number,p:number,q:number,h:number)=>{

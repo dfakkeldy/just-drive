@@ -945,7 +945,8 @@ if (townStreets && hawkesburySite) {
   if (hawkesburySite.court) terrain.sites.push(hawkesburySite.court);
   terrain.sites.push(...townStreets.sites);
   hawkesburySite.streetWalls = shops
-    ? [...townStreets.walls, ...shops.waterObstacles(manifest.village, solidGoneIds)]
+    ? [...townStreets.walls, ...shops.waterObstacles(manifest.village, solidGoneIds),
+       ...shops.stepObstacles(manifest.village, solidGoneIds)]
     : townStreets.walls;
   hawkesburySite.park = townStreets.recreation?.fixtures;
   hawkesburySite.bays = townStreets.bays;
