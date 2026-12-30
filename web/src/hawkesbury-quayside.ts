@@ -106,7 +106,7 @@ type Line=[m:number,inner:number,outer:number];
 // A strip over the bank can cut through a crest between its corners.
 // Split at the east, south and diagonal edges of the two-metre ground
 // triangles. The four-metre mesh has the same edges at every other cut.
-function drape(strip:Point[],origin:readonly number[]){
+export function drape(strip:Point[],origin:readonly number[]){
   let pieces=[strip];
   for(const axis of [(p:Point)=>p[0]-origin[0],(p:Point)=>origin[1]-p[1],
       (p:Point)=>p[0]-origin[0]+origin[1]-p[1]]){

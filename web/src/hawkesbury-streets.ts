@@ -1,3 +1,4 @@
+import { provincialWalks } from './hawkesbury-forecourt';
 import { fitLaneways } from './hawkesbury-laneways';
 import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
@@ -272,7 +273,8 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     joins.set(a,{id:b, start:westBack, side:westBack ? -1 : 1, heading:bearing+(westBack ? Math.PI : 0)});
     joins.set(b,{id:a, start:!townBack, side:townBack ? -1 : 1, heading:bearing+(townBack ? Math.PI : 0)});
   }
-  const laneways=fitLaneways(roads,field,lots,surfaces,signs,lamps);
+  const laneways=fitLaneways(roads,field,lots,surfaces,signs,lamps,()=>
+    provincialWalks(roads,buildings,village,origin,low,(e,n)=>{lawnAt(e,n,true);clearTree(e,n);},surfaces,lamps,garden));
   const entrances=town && wilsonEntrances(roads,village,field,signs,surfaces,walls,buildings,driveway,sidePoles,clearTree,hedges,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();

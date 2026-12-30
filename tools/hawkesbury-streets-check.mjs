@@ -1,3 +1,4 @@
+import { provincialWalks } from '../web/src/hawkesbury-forecourt.ts';
 import { weatherTerrainFragment } from '../web/src/weather-surfaces.ts';
 import { weatherSettings } from '../web/src/weather.ts';
 import { summerCanopy, summerFoliage } from '../web/src/hawkesbury-summer.ts';
@@ -783,6 +784,72 @@ async function checkIslandDoors(land,load,village,roads,walls,styles,place) {
   }
 }
 
+function checkProvincialWalks(faces,roads,village,origin,low){
+  const make=(walls,list=roads)=>{
+    const grass=[],paint=[],lights=[],trees=[];
+    provincialWalks(list,walls,village,origin,low,(e,n)=>grass.push([e,n]),paint,lights,trees);
+    return {grass,paint,lights,trees};
+  };
+  const raw=make(faces);
+  assert.ok(raw.grass.length>1000);
+  assert.equal(raw.lights.length,4);
+  assert.equal(raw.trees.length,13);
+  const walk=raw.paint.filter(p=>p.street==='Provincial walk');
+  const beds=raw.paint.filter(p=>p.street==='Lamp bed');
+  assert.equal(beds.length,4*(low?24:56));
+  assert.equal(walk.some(p=>p.lift>.06),!low);
+  const area=points=>points.reduce((sum,[x,y],j)=>{
+    const [e,n]=points[(j+1)%points.length];
+    return sum+(x-village[0])*(n-village[1])-(e-village[0])*(y-village[1]);
+  },0)*.5;
+  const slabs=walk.filter(p=>p.lift===.052);
+  assert.ok(slabs.length>60);
+  const total=slabs.reduce((m,p)=>m+area(p.points),0);
+  assert.ok(total>101 && total<101.15,'area of the six measured walks');
+  assert.ok(walk.every(p=>p.lift===.052 || p.lift===.061));
+  const door=faces.find(q=>q.id===84);
+  for(const depth of [11.01,11.79,12.55]){
+    const [e,n]=yardPoint({e:door.x,n:door.y,az:door.axisDeg},-9.42,depth);
+    assert.ok(slabs.some(({points})=>points.every(([x,y],j)=>{
+      const [u,v]=points[(j+1)%points.length];
+      return (u-x)*(n-y)-(v-y)*(e-x)>=-1e-8;
+    })),'reach the open end of the slope between its rails');
+  }
+  for(const p of walk)assert.ok(area(p.points)>0,'concrete faces up');
+  for(const l of raw.lights){
+    assert.equal(l.kind,'plain-lantern');
+    assert.ok(beds.some(p=>p.levelAt[0]===l.east && p.levelAt[1]===l.north));
+  }
+  const same=(plan)=>{
+    const list=plan.surfaces.filter(p=>p.street==='Provincial walk' || p.street==='Lamp bed');
+    assert.deepEqual(list,raw.paint);
+    assert.ok(raw.grass.every(([e,n])=>plan.lawnAt(e,n)));
+    for(const v of [9.12,9.76,10.4]){
+      assert.ok(plan.lawnAt(...yardPoint({e:door.x,n:door.y,az:door.axisDeg},38.41,v)),'clear the end of the side path');
+    }
+    assert.ok(!plan.lawnAt(...yardPoint({e:door.x,n:door.y,az:door.axisDeg},36,14)),'leave the far corner alone');
+    for(const tree of raw.trees)assert.ok(plan.planting.some(t=>t.x===tree.x && t.z===tree.z));
+  };
+  same(townStreets(roads,village,low,origin,faces));
+  const flip=roads.map(r=>r.id===386?{...r,pts:[...r.pts].reverse()}:r);
+  same(townStreets(flip,village,low,origin,faces));
+  const drift=roads.map(r=>r.id===386?{...r,halfWidth:2.6}:r);
+  assert.ok(!townStreets(drift,village,low,origin,faces).surfaces.some(p=>p.street==='Provincial walk' || p.street==='Lamp bed'));
+  const hall=faces.find(b=>b.id===84);
+  const point=(u,v)=>yardPoint({e:hall.x,n:hall.y,az:hall.axisDeg},u,v);
+  const [x,y]=point(-8,15);
+  const lift=faces.find(b=>b.buildingId===hall.id);
+  const [u,v]=point(-12,9.9);
+  const blocked=provincialShaft([hall],[hall,{...hall,id:8003,x:u,y:v,length:1.5,width:1.5}],roads);
+  assert.equal(blocked.steps.length,0);
+  for(const q of [make([hall,blocked.shaft]),make([hall,{...lift}]),make([hall,{...lift,shape:'tank'}]),
+      make(faces.filter(p=>p!==hall)),make(faces.filter(p=>p.buildingId!==hall.id)),
+      make(faces.concat(hall)),make(faces.concat({...hall,id:8000,x,y,length:5,width:5})),
+      make(faces,roads.concat({halfWidth:1.5,pts:[point(-10,17),point(18,17)]}))]){
+    assert.deepEqual(q,{grass:[],lights:[],trees:[],paint:[]});
+  }
+}
+
 function checkHillside(site,faces,roads,village,survey,styles,origin) {
   const additions=site.trades.outsideRoofs;
   assert.equal(additions.length,8);
@@ -807,6 +874,7 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
     assert.ok(Math.abs(reach-deck.width/2+.08)<.002,'gravel meets the threshold');
   }
   for(const scale of [1,1.5,3])for(const low of [true,false]){
+    if(scale===1)checkProvincialWalks(faces,roads,village,origin,low);
     const fronts=site.trades.fronts(faces,low,scale);
     assert.equal(fronts.size,111,'shops, hillside, Waye, Ryans, Bourinot, waterfront plaza and provincial fronts');
     {
