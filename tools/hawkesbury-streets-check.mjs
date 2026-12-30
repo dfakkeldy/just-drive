@@ -4231,7 +4231,18 @@ async function checkServiceDrops(land, load, village, roads, pack, kit) {
   checkCrandallWires({...props,poles:supports,serviceDrops:fitted},village,fixes);
   const routed = new Map(fitted.filter((d,i)=>d!==connections[i]).map(d=>[d.building,d]));
   const corners=[[1364,114,1],[1371,131,6],[1373,131,6],[1379,131,4]];
-  assert.equal(routed.size,88+corners.length);
+  const granville=[[1144,32+2/3,4],[1145,33,16],[1146,33,12]];
+  assert.equal(routed.size,88+corners.length+granville.length);
+  for(const [id,n,limit] of granville){
+    const d=routed.get(id);
+    assert.deepEqual([d?.road,d?.n],[49,n]);
+    const post=supports.find(p=>p.road===49 && p.n===n);
+    const [e,y]=fixes.find(p=>p.index===supports.indexOf(post))?.to ?? [post.x,post.y];
+    assert.ok(Math.hypot(e-d.x,y-d.y)<limit,'short service from the Granville verge');
+    const old=connections.find(a=>a.building===id);
+    const skip=(x,z)=>Math.hypot(x-e,z-y)<.1;
+    assert.equal(kit.serviceLines([old],supports,fixes,faces,skip)[0],old,'keep the original if the pole is hidden');
+  }
   for(const [id,road,n] of corners){
     const d=routed.get(id);
     assert.deepEqual([d?.road,d?.n],[road,n]);
