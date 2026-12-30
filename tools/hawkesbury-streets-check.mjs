@@ -1,3 +1,4 @@
+import { fitLaneways } from '../web/src/hawkesbury-laneways.ts';
 import { marketCorner, marketWalk } from '../web/src/hawkesbury-market.ts';
 import { isDryGround, isSurfaceWet } from '../web/src/water-bounds.ts';
 import { harbourDeck } from '../web/src/hawkesbury-moorings.ts';
@@ -2336,6 +2337,13 @@ async function checkCourtPavement(land,manifest,field,roads,lamps,level,sites=[f
       }
     }
   }
+  if(roads.length===5 && roads.every(r=>r.name===null && r.kind===4)){
+    // Both ends of these bends used to keep the dirt tracks.
+    assert.ok(clearance(628242.57,5053046.01)>.49,'bend behind the provincial building');
+    assert.ok(clearance(629268.78,5053523.51)>.87,'west end of the school road');
+    assert.ok(clearance(629228.72,5052276.72)>.68,'south end behind the workshops');
+    return;
+  }
   if(roads.some(r=>r.name==='Ryans Road' || r.name==='Water Street'))return;
   if(roads.some(r=>r.name==='Waye Crt')){
     for(let i=0;i<360;i++){
@@ -2466,6 +2474,75 @@ function checkWilson(kit,data,village,low,origin) {
 
 async function checkUpperRoads(kit,data,load,village,low,origin) {
   checkWilson(kit,data,village,low,origin);
+  const accessIds=[386,758,356,676,281];
+  const access=data.roads.filter(r=>accessIds.includes(r.id));
+  assert.ok(access.length===5 && access.every(r=>r.kind===4 && r.halfWidth===1.5));
+  const original=JSON.stringify(access);
+  const drawn=access.slice();
+  kit.applyToRoads(drawn);
+  assert.equal(JSON.stringify(access),original,'keep original access traces for the land pass');
+  const planned=new Map([[386,3.22],[758,2.14],[356,3.42],[676,2.91],[281,3.1]]);
+  for(const r of drawn){
+    const before=access.find(p=>p.id===r.id);
+    assert.equal(r.halfWidth,planned.get(r.id));
+    assert.equal(r.kind,4,'retain the access class in the route graph');
+    assert.deepEqual([r.pts[0],r.pts.at(-1)],[before.pts[0],before.pts.at(-1)]);
+    for(let i=1;i<r.pts.length;i++){
+      assert.ok(Math.hypot(r.pts[i][0]-r.pts[i-1][0],r.pts[i][1]-r.pts[i-1][1])>2.4);
+    }
+  }
+  await checkCourtPavement(land,load('manifest'),kit.streetFinish,drawn,null,low?7:8,kit.sites);
+  const fit=roads=>{
+    const lots=[],paint=[],signs=[],lamps=[];
+    const pieces=fitLaneways(roads,new StreetField(village),lots,paint,signs,lamps);
+    return {pieces,lots,paint,signs,lamps};
+  };
+  // Paint Street crosses the commercial lane at a skew. Keep
+  // both wires on the grassy plots, including the outer shoulder.
+  const poles=load('props').poles,workshop=drawn.find(r=>r.id===281);
+  const moves=kit.movePoles(poles);
+  for(const [peg,e,n] of [[1,629261.42,5052387.52],[2,629311.83,5052354.15]]){
+    const i=poles.findIndex(p=>p.road===174 && p.n===peg);
+    const move=moves.find(p=>p.index===i);
+    assert.ok(move && Math.hypot(move.to[0]-e,move.to[1]-n)<.075);
+    assert.ok(workshop.pts.every(([x,y])=>Math.hypot(x-e,y-n)>19));
+  }
+  const complete=fit(data.roads);
+  assert.equal(complete.pieces.size,5);
+  assert.equal(complete.lamps.length,5);
+  assert.equal(complete.signs.length,2);
+  assert.deepEqual(complete.signs.map(q=>q.unnamedRoad).sort(),[281,356]);
+  assert.equal(complete.paint.length,59);
+  assert.equal(new Set(complete.paint.map(p=>p.street)).size,3,'a separate paint group for each lane');
+  const nonRail=fit(data.roads.map(r=>({...r,railway:'no'})));
+  assert.equal(nonRail.pieces.size,5);
+  const flipped=fit(data.roads.map(r=>({...r,pts:[...r.pts].reverse()})));
+  assert.equal(flipped.pieces.size,5);
+  for(const r of drawn)assert.deepEqual([...flipped.pieces.get(r.id).pts].reverse(),r.pts);
+  for(const key of ['paint','signs','lamps','lots'])assert.deepEqual(flipped[key],complete[key]);
+  for(const item of access){
+    for(const patch of [{name:'new'},{bridge:true},{kind:2},{washboard:true},{halfWidth:1.9},
+        {pavement:'gravel'},{correction:'width:access'},{taper:[1,2]},
+        {openRange:[0,12]},{railway:'rail'},{tags:{railway:true}},
+        {pts:item.pts.map(([x,y],i)=>i===12?[x+.075,y]:[x,y])}]){
+      const updated=data.roads.map(r=>r===item?{...r,...patch}:r);
+      assert.ok(!fit(updated).pieces.has(item.id),'stale access '+item.id);
+    }
+    for(const variant of [{},{kind:3},{washboard:true},{bridge:true}]){
+      const duplicate={...item,...variant,id:9009,pts:[...item.pts].reverse()};
+      assert.ok(!fit(data.roads.concat([duplicate])).pieces.has(item.id));
+    }
+    assert.ok(!fit(data.roads.concat([{...item,name:'other'}])).pieces.has(item.id));
+  }
+  for(const [id,omit] of [[129,[386,758]],[130,[386,758]],[132,[386,758]],[261,[356,676]],[174,[281]]]){
+    const source=data.roads.find(p=>p.id===id);
+    for(const altered of [data.roads.filter(p=>p.id!==id),data.roads.concat([{...source,id:9009,bridge:true}]),
+        ...[{correction:'width:access'},{openRange:[0,12]},{railway:true},{tags:{railway:'rail'}}].map(patch=>
+          data.roads.map(p=>p===source?{...p,...patch}:p))]){
+      const stale=fit(altered);
+      for(const key of omit)assert.ok(!stale.pieces.has(key));
+    }
+  }
   const lined=data.roads.slice();kit.applyToRoads(lined);
   const street=id=>lined.find(r=>r.id===id);
   const hill=street(19), west=street(96), end=roadLength(west);

@@ -1,3 +1,4 @@
+import { fitLaneways } from './hawkesbury-laneways';
 import { plazaApproach } from './hawkesbury-lotrows';
 import { planters } from './hawkesbury-riprap';
 import { lookouts } from './hawkesbury-boardwalk';
@@ -271,6 +272,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     joins.set(a,{id:b, start:westBack, side:westBack ? -1 : 1, heading:bearing+(westBack ? Math.PI : 0)});
     joins.set(b,{id:a, start:!townBack, side:townBack ? -1 : 1, heading:bearing+(townBack ? Math.PI : 0)});
   }
+  const laneways=fitLaneways(roads,field,lots,surfaces,signs,lamps);
   const entrances=town && wilsonEntrances(roads,village,field,signs,surfaces,walls,buildings,driveway,sidePoles,clearTree,hedges,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
@@ -1166,6 +1168,9 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     for (let i = 0; i < lines.length; i++) {
       if (bend && lines[i].id === bend.road.id) lines[i] = { ...lines[i], pts:bend.updated.pts };
       if (corner && lines[i].id === corner.road.id) lines[i] = { ...lines[i], pts:corner.updated.pts };
+      const service=laneways.get(lines[i].id);
+      if(service && lines[i].name===null && lines[i].kind===4)
+        lines[i]={...lines[i],pts:service.pts,halfWidth:service.half};
       if(entrances && lines[i].id===entrances.id)lines[i]={...lines[i],pts:entrances.pts,halfWidth:3.24};
       if(entrances && lines[i].id===entrances.hill)lines[i]={...lines[i],railEdges:entrances.edges};
       if(waye && lines[i].id===waye.loop.id && lines[i].name===waye.loop.name){
