@@ -346,7 +346,22 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   const laneways=fitLaneways(roads,field,lots,surfaces,signs,lamps,drive=>{
     schoolDrive=drive;
     provincialWalks(roads,buildings,village,origin,low,(e,n)=>{lawnAt(e,n,true);clearTree(e,n);},surfaces,lamps,garden);
-  },point=>{shopLane=point;},(entry,bus)=>{campus=[entry,bus];});
+  },point=>{shopLane=point;},(entry,bus)=>{campus=[entry,bus];},point=>{
+    // The open bank to the west gives way to trees above the entrance.
+    for(let m=11;m<535;m+=1.35){
+      const left=m<94 ? -34 : -6.2,right=m<27 ? 8 : 6.4;
+      for(let d=left;d<right;d+=1.35){
+        const [e,n]=point(m,d);
+        lawnAt(e,n,true);
+        clearTree(e,n);
+      }
+    }
+    for(let i=0;i<9;i++){
+      const [e,n]=point(19.08+i*.75,-10.36+(i%3-1)*.17);
+      hedges.push({x:e-village[0],z:village[1]-n,kind:4,seed:i*29,
+        radius:.55+i%3*.045,height:.62+i%4*.09,colour:i%2 ? 0x5e7439 : 0x77783d});
+    }
+  });
   const entrances=town && wilsonEntrances(roads,village,field,signs,surfaces,walls,buildings,driveway,sidePoles,clearTree,hedges,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   const rails = new Map<number, { start: number; end: number; side: Side; offset: number }[]>();
