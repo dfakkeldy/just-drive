@@ -1,16 +1,18 @@
 /**
- * The self-driving cab's driver, and its trips. It gives the vehicle only what a player gives it: pedal, wheel and
- * handbrake. It never places the car. No DOM and no three.js.
+ * The cab's trips. The regular cab uses the pedals and wheel.
+ * Crazy Cab guides each physics step along the same lanes.
  *
  * The calls for a taxi job are `request`, `stop`, `resume`, `cancel`, `state` and `onResult` (see cab/README.md).
  */
+import type { Guide } from '../vehicle';
+import { CrazyLine, CRAZY_SPEED, connector, continuous } from './crazy';
 import { Overtake } from './passing';
 import { canPass, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
 import { CURB_REACH, curbAt, curbsNear, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
 
 export interface CabMotion { readonly x: number; readonly z: number; readonly heading: number; readonly speed: number; readonly surfaceName: string }
 export interface CabSpec extends CabBody { readonly gripLock: number; readonly cornering: number }
-export interface Pedals { throttle: number; steer: number; handbrake: boolean }
+export interface Pedals { guide?: Guide; throttle: number; steer: number; handbrake: boolean }
 /** Another vehicle, a person's car or anything solid on the road. */
 export interface RoadBody { readonly x: number; readonly z: number; readonly heading: number; readonly vx: number; readonly vz: number; readonly halfLength: number; readonly halfWidth: number }
 export interface Surroundings {
@@ -37,7 +39,7 @@ export type TripState =
   | 'blocked'
   | 'arrived';
 export type TripEnd = 'arrived' | 'cancelled' | 'replaced' | 'moved';
-export interface Trip { readonly id: number; readonly label: string; readonly want: StopRequest; readonly curb: Curb }
+export interface Trip { readonly crazy?: boolean; readonly id: number; readonly label: string; readonly want: StopRequest; readonly curb: Curb }
 export interface TripResult {
   readonly id: number; readonly label: string; readonly end: TripEnd;
   /** Where the cab stood. */
@@ -87,6 +89,14 @@ export class CabDriver {
   /** Metres driven along `line`. */
   along = 0;
   private lines: DriveLine[] = [];
+  private express?: CrazyLine;
+  crossing = false;
+  get crossed() { return this.crossing && this.express?.done; }
+  /** Smooth out the one-metre samples and start looking into the turn. */
+  cameraHeading(at: CabMotion): number | undefined {
+    if (!this.express || this.state !== 'driving' || this.express.done) return;
+    return this.express.ahead(at);
+  }
   private index = 0;
   private round: Round | null = null;
   private next = 1;
@@ -142,16 +152,16 @@ export class CabDriver {
   }
 
   /** Ask for a trip to the curb by a point. A trip that runs already ends as 'replaced', but only when this one is possible. */
-  request(at: CabMotion, want: StopRequest, label: string): TripAnswer {
-    const near = this.curbHere(at, want), route = near ?? planRoute(this.net, at, want, this.spec.halfWidth, { speed: at.speed });
+  request(at: CabMotion, want: StopRequest, label: string, crazy = false): TripAnswer {
+    const near = this.curbHere(at, want), route = near ?? planRoute(this.net, at, want, this.spec.halfWidth, { speed: crazy ? 0 : at.speed });
     if (typeof route === 'string') return { ok: false, reason: route, text: REFUSAL[route] };
     if (this.trip) this.finish('replaced', at);
-    const trip = this.trip = { id: this.next++, label, want, curb: route.curb };
+    const trip = this.trip = { id: this.next++, label, want, curb: route.curb, crazy };
     this.count = { metres: 0, seconds: 0, rounds: 0, reroutes: 0, recoveries: 0, takeovers: 0 };
     this.avoid.clear(); this.last = null;
     if (near) { this.clear('driving'); this.there = true; } else this.follow(route, at);
     this.tell();
-    return { ok: true, trip, metres: route.metres, seconds: route.seconds };
+    return { ok: true, trip, metres: route.metres, seconds: crazy ? route.metres / CRAZY_SPEED : route.seconds };
   }
   /** At rest within a car's length of a good curb for the point: the cab is there. */
   private curbHere(at: CabMotion, want: StopRequest): Route | null {
@@ -163,6 +173,7 @@ export class CabDriver {
   /** Pull over soon and wait. The destination stays. */
   stop(at: CabMotion): void {
     if (this.state !== 'driving' && this.state !== 'blocked') return;
+    if (this.trip?.crazy) { this.state = 'stopped'; this.doing = 'Stopped'; return; }
     this.there = false;
     if (this.round || this.state === 'blocked' || Math.abs(at.speed) < .5 || !this.line) { this.state = 'stopping'; this.round = null; this.line = null; return; }
     this.state = 'stopping'; this.pullOver(at);
@@ -170,13 +181,17 @@ export class CabDriver {
   /** Go on to the kept destination, from wherever the cab is now. */
   resume(at: CabMotion): TripAnswer {
     if (!this.trip) return { ok: false, reason: 'not-ready', text: 'There is no trip to go on with.' };
+    if (this.trip.crazy && this.state === 'stopped' && (this.express || this.there)) {
+      this.state = 'driving';
+      return { ok: true, trip: this.trip, metres: this.left, seconds: this.left / CRAZY_SPEED };
+    }
     if (this.state === 'driving') return { ok: true, trip: this.trip, metres: this.left, seconds: 0 };
     this.avoid.clear();
-    const near = this.curbHere(at, this.trip.want), route = near ?? planRoute(this.net, at, this.trip.want, this.spec.halfWidth, { speed: at.speed });
+    const near = this.curbHere(at, this.trip.want), route = near ?? planRoute(this.net, at, this.trip.want, this.spec.halfWidth, { speed: this.trip.crazy ? 0 : at.speed });
     if (typeof route === 'string') return { ok: false, reason: route, text: REFUSAL[route] };
     this.trip = { ...this.trip, curb: route.curb };
     if (near) { this.clear('driving'); this.there = true; } else this.follow(route, at);
-    return { ok: true, trip: this.trip, metres: route.metres, seconds: route.seconds };
+    return { ok: true, trip: this.trip, metres: route.metres, seconds: this.trip.crazy ? route.metres / CRAZY_SPEED : route.seconds };
   }
   /** The player takes the wheel. */
   takeOver(): void {
@@ -191,6 +206,7 @@ export class CabDriver {
 
   private clear(state: TripState): void {
     this.pass = undefined; this.mergeWait = 0;
+    this.express = undefined; this.crossing = false;
     this.state = state; this.route = null; this.line = null; this.lines = []; this.index = 0; this.round = null; this.doing = ''; this.there = false;
     this.rest = this.held = this.stalled = this.heldBack = this.reverse = this.waited = this.lost = this.scrapes = 0; this.gaveWay.clear();
   }
@@ -210,7 +226,13 @@ export class CabDriver {
     this.clear('driving');
     this.last = null;   // the player may have driven since the last frame of the cab
     this.route = route; this.lines = driveLines(this.net, route, this.spec);
-    if (route.startRound) this.turnRound(at, this.lines[0], this.net.graph.edges[route.legs[0].edge].twin);
+    if (this.trip?.crazy) {
+      this.count.rounds += this.lines.length - 1 + Number(route.startRound);
+      this.line = continuous(this.lines, at, route.startRound, route.curb);
+      this.lines = [this.line];
+      this.along = 0;
+      this.express = new CrazyLine(this.line, 0);
+    } else if (route.startRound) this.turnRound(at, this.lines[0], this.net.graph.edges[route.legs[0].edge].twin);
     else this.take(0, at);
   }
   private take(index: number, at: CabMotion): void {
@@ -254,9 +276,53 @@ export class CabDriver {
     limits(this.line.pts, this.line.along, stop);
   }
 
+  /** The gate detector supplies the destination map's exact entry position. */
+  cross(at: CabMotion, to: { x: number; z: number; heading: number }): void {
+    this.crossing = true;
+    this.line = connector(this.line!, at, to);
+    this.express = new CrazyLine(this.line, 0);
+    this.along = 0;
+  }
+
+  private readonly guide: Guide = (v, dt, ground) => {
+    const line = this.express;
+    if (!line || line.done || this.state !== 'driving')
+      return { x: v.x, y: v.y, z: v.z, heading: v.heading, speed: 0 };
+    const p = line.step(v, dt, this.crossing ? () => null : ground);
+    const metres = Math.hypot(p.x - v.x, p.y - v.y, p.z - v.z);
+    this.count.metres += metres;
+    this.count.seconds += line.done ? metres / CRAZY_SPEED : dt;
+    this.along = line.along;
+    if (line.done) {
+      if (this.crossing) { p.speed = CRAZY_SPEED; p.endFrame = true; }
+      else if (this.line?.finish === 'exit') {
+        this.state = 'blocked';
+        this.doing = 'Could not cross here';
+      } else {
+        this.there = true;
+        this.rest = 0;
+      }
+    }
+    return p;
+  };
+
   /** One frame. Null: the player drives. */
   drive(dt: number, at: CabMotion, around: Surroundings): Pedals | null {
     this.clock += dt;
+    if (this.trip?.crazy && this.engaged) {
+      this.last = null;
+      if (this.state === 'driving' && this.there) {
+        this.doing = 'Arriving';
+        this.rest += dt;
+        if (this.rest >= REST_TIME) {
+          this.finish('arrived', at); this.clear('arrived'); this.doing = 'Arrived'; this.tell();
+        }
+      } else if (this.state === 'driving' && this.express) {
+        if (!this.crossing) this.express.look(around.bodies);
+        this.doing = this.crossing ? 'Crossing to the next map' : 'Crazy Cab';
+      }
+      return { steer: 0, throttle: 1, handbrake: false, guide: this.guide };
+    }
     // Also while the player drives: a tow from the water or a jump ends a trip that waits.
     if (this.trip && this.last) {
       const step = Math.hypot(at.x - this.last.x, at.z - this.last.z);

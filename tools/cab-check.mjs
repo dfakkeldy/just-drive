@@ -67,6 +67,44 @@ await brakingSweep(false);
   assert.ok(!RIDE_KINDS.includes('cab') && !GARAGE.some(e => e.id === 'cab'));
 }
 
+// A slow leader, a thin contact and a red light in the same 5 fps ride.
+// Measure position after collision resolution, before the next substep.
+{
+  const road = street(1, 'Main', [[-1600,0],[1600,0]], {
+    kind: 1, halfWidth: 7.55, throughLanes: [[0,1.8,1.8],[3200,1.8,1.8]],
+  });
+  const { driver:d, v } = start([road],0,1.8,Math.PI/2);
+  assert.ok(d.request(v,{x:620,z:1.8},'Express',true).ok);
+  const post = {x:260,z:1.8,half:.05,halfWidth:.05,heading:0};
+  let x=v.x,z=v.z,t=0,clearance=Infinity,hits=0,steps=0;
+  const step = v.guidedStep.bind(v);
+  v.guidedStep = (...args) => {
+    step(...args);
+    const kmh = Math.hypot(v.x-x,v.z-z)*120*3.6;
+    if (v.speed) { assert.ok(Math.abs(kmh-200)<1e-6); steps++; }
+    clearance=Math.min(clearance,Math.hypot(v.x-(80+8*t),v.z-1.8));
+    x=v.x;z=v.z;t+=1/120;
+  };
+  for(let i=0;i<100 && d.state==='driving';i++){
+    const input = d.drive(.2,v,{...quiet(),signal:0,bodies:[body(80+t*8,1.8,Math.PI/2,8)]});
+    v.update(.2,input,()=>{ if(pushOut(v,[post])>0) hits++; });
+    if(i===30){
+      d.stop(v);
+      v.update(.2,d.drive(.2,v,quiet()));
+      assert.equal(v.speed,0);
+      assert.ok(d.resume(v).ok);
+    }
+  }
+  arrived(d);
+  assert.ok(steps>1200 && clearance>3 && hits>0, JSON.stringify({steps,clearance,hits}));
+  assert.ok(d.request(v,{x:1000,z:1.8},'Regular').ok);
+  const pedals=d.drive(.1,v,quiet());
+  assert.equal(pedals.guide,undefined);
+  v.update(.1,pedals);
+  assert.ok(v.speed<1);
+  console.log('Crazy Cab at 5 fps', {steps,clearance,hits});
+}
+
 // Same geometry in both directions. A 30 m lead at 8 m/s used to
 // hold the cab at 28.8 km/h for the entire minute.
 for (const dir of [1, -1]) for (const test of ['clear','leader','boxed','behind','oncoming','drop','junction','single','pocket','queue','merge','catch','late','released','accelerate']) {

@@ -165,3 +165,42 @@ for (const [area, main, access, street, e, n, heading, toE, toN] of [
     console.log('PASS',area,access,'to',want.street,Math.round(d.result.metres),'m in',Math.round(d.result.seconds),'s');
   }
 }
+
+// Measure the real vehicle after each physics step. Neither the dash nor
+// the trip counter supplies the distance, speed or clock.
+for (const [label, e, n, heading, toE, toN, street] of [
+  ['Reeves to Point Tupper',628086.7,5052826.7,140,627529.5,5051763.5],
+  ['Troy Hill approach',621970.24,5059675.22,142.73,622053.52,5059732.11,'Troy Drive'],
+]) {
+  const land = readMap('pointtupper',landDir('pointtupper')), world = openLand(land);
+  const net = maps.get('pointtupper').net, start = land.at(e,n);
+  await world.load(start.x,start.z);
+  const v = car(world,CAB_SPEC,start.x,start.z,heading*Math.PI/180), d = new CabDriver(net,CAB_SPEC);
+  const want = {...land.at(toE,toN),street};
+  const answer = d.request(v,want,label,true);
+  assert.ok(answer.ok,label);
+  let metres=0,steps=0,slow=0,turn=0,rise=0,access=0,peak=0;
+  let {x,y,z,heading:h}=v;
+  for(let frame=0;frame<1200 && d.state==='driving';frame++){
+    if(frame%6===0) await world.load(v.x,v.z);
+    const input = d.drive(.2,v,{held:false,signal:0,bodies:[],signalled:()=>true});
+    v.update(.2,input,()=>{
+      const run=Math.hypot(v.x-x,v.y-y,v.z-z);
+      if(run>1e-9){
+        const kmh=run*120*3.6;
+        if(kmh<199.99999) { slow++; assert.ok(v.speed===0 && Math.hypot(v.x-answer.trip.curb.x,v.z-answer.trip.curb.z)<.001); }
+        else { assert.ok(kmh<200.00001); steps++; }
+        peak=Math.max(peak,kmh);
+        turn=Math.max(turn,Math.abs(Math.atan2(Math.sin(v.heading-h),Math.cos(v.heading-h))));
+        rise+=Math.abs(v.y-y);
+        if(world.roads.nearest(v.x,v.z,5)?.road.name==='Troy Hill Drive') access++;
+        metres+=run;
+      }
+      ({x,y,z,heading:h}=v);
+    });
+  }
+  assert.equal(d.result?.end,'arrived');
+  assert.ok(steps>100 && slow<=1 && d.result.curbError<.01 && rise>1);
+  if(street) assert.ok(access>40);
+  console.log(label,{metres,steps,seconds:steps/120,peak,turn,rise,access,slow,curb:d.result.curbError});
+}

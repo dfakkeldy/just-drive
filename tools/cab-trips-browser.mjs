@@ -29,7 +29,7 @@ async function drive(area, next, mode) {
   for(let i=0;i<1200;i++) {
     const result = await read(`(()=>{const m=window.mmm,c=m?.cab,v=m?.vehicle;if(!c||c.map.area!==${JSON.stringify(area)}) return null;
       let step=0;
-      for(let j=0;j<45 && !m.areaCrossings.pendingCross && !m.areaCrossings.navigating && !m.crossingCurtain?.active &&
+      for(let j=0;j<45 && !c.crossingDone && !m.areaCrossings.pendingCross && !m.areaCrossings.navigating && !m.crossingCurtain?.active &&
         m.terrain.surfaceAt(v.x,v.z)?.level!==undefined && c.driver.state==='driving';j++){
         let {x,z}=v;
         m.driveVehicle(1/60,c.input(1/60,{throttle:0,steer:0,handbrake:false}));
@@ -64,15 +64,37 @@ try {
   for (let i=0;i<100 && !await read("mmm.bigMap.neighbourLines.has('porthood')");i++) await sleep(150);
   assert.ok(await read("mmm.bigMap.neighbourLines.has('porthood')"));
   // Click a road shown beyond this map. The pin stays in world metres.
-  const pin = await read(`(()=>{const m=mmm.bigMap;m.open();mapWhole.click();m.view(619767.02,5087314.17,40);
+  await read(`mmm.cab.ui.open();cabMode.value='crazy';cabMode.dispatchEvent(new Event('change'));cabMap.click()`);
+  const pin = await read(`(()=>{const m=mmm.bigMap;mapWhole.click();m.view(619767.02,5087314.17,40);
     const r=bigMapCanvas.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
   await wait(s=>s.ready);
   await sleep(250);
   for (const type of ['mousePressed','mouseReleased']) await page.send('Input.dispatchMouseEvent',{type,...pin,button:'left',clickCount:1});
   await read('document.querySelector("#mapRide").click()');
   await wait(s=>s.state==='driving' || !!s.why);
-  assert.equal(await read(`(()=>{const c=mmm.cab,t=c.itinerary?.stops[0];c.driver.cancel(mmm.vehicle);
-    return t?.area==='porthood'&&Math.hypot(t.east-619767.02,t.north-5087314.17)<3;})()`),true);
+  assert.equal(await read(`(()=>{const c=mmm.cab,t=c.itinerary?.stops[0],mode=c.itinerary?.mode;c.driver.cancel(mmm.vehicle);
+    return mode==='crazy'&&t?.area==='porthood'&&Math.hypot(t.east-619767.02,t.north-5087314.17)<3;})()`),true);
+  // Read actual positions around the physics tick, including collision
+  // response and the connector. Keep only totals across page loads.
+  await page.send('Page.addScriptToEvaluateOnNewDocument', {source:`
+    function meter(){
+      const v=window.mmm?.vehicle;
+      if(!v||!mmm.cab) return requestAnimationFrame(meter);
+      const step=v.guidedStep.bind(v), d=mmm.cab.driver;
+      const log=window.measure={area:mmm.cab.map.area,steps:0,metres:0,seam:0,min:Infinity,max:0,partial:[],rest:0};
+      v.guidedStep=(...args)=>{
+        const {x,y,z}=v;
+        const endFrame=step(...args);
+        const run=Math.hypot(v.x-x,v.y-y,v.z-z), kmh=run*120*3.6;
+        if(!run){log.rest++;return endFrame;}
+        log.metres+=run;
+        if(d.crossing) log.seam+=run;
+        if(kmh<199.99999){log.partial.push(d.crossed?'entry':d.there?'curb':'unexpected');return endFrame;}
+        log.min=Math.min(kmh,log.min);log.max=Math.max(kmh,log.max);log.steps++;return endFrame;
+      };
+      addEventListener('pagehide',()=>sessionStorage.setItem('meter-'+log.area,JSON.stringify(log)));
+    }
+    requestAnimationFrame(meter);`});
   await page.navigate(start);
   // Load a different map from the picker before leaving the first one.
   await read(`mmm.cab.ui.open();cabArea.value='glencoe';cabArea.dispatchEvent(new Event('change'))`);
@@ -108,6 +130,14 @@ try {
   assert.equal(await read(`(()=>{const c=mmm.cab;c.input(.01,{steer:.5,throttle:0,handbrake:false});return c.driver.state==='manual'&&c.resume().ok})()`),true);
   await drive('porthood','glencoe','crazy');
   await drive('glencoe',null,'crazy');
+  const logs=await read(`['judique','porthood'].map(a=>JSON.parse(sessionStorage.getItem('meter-'+a))).concat(window.measure)`);
+  console.log('Crazy Cab world steps',JSON.stringify(logs));
+  for(const [i,log] of logs.entries()){
+    assert.ok(log.steps>50 && log.max<200.00001 && log.min>199.99999);
+    assert.ok(log.partial.length<=1 && log.partial.every(k=>k===(i===2?'curb':'entry')));
+    if(i===0)assert.ok(log.seam>5 && log.seam<12);
+    if(i===1)assert.ok(log.seam>250);
+  }
   const back = await read(`(async()=>{const c=mmm.cab,[e,n]=(await c.load('judique')).village;
     const a=await c.startTrip([{area:'judique',label:'Return',x:619498.69-e,z:n-5086767.87,street:'Rear Intervale Road'}]);
     return a.ok ? c.itinerary.gates : a;})()`);

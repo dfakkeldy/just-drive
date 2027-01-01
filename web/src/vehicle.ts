@@ -22,7 +22,9 @@ export interface VehiclePlacement { x: number; z: number; heading: number; y?:nu
 /** The most the touch speed limit brakes beyond taking the engine away, in m/s². */
 export const LIMIT_BRAKE = 1.2;
 /** `held`: the game holds the car (an animal ahead): its handbrake is a brake and never starts a slide. */
-export interface Input { throttle: number; steer: number; handbrake: boolean; touch?: boolean; held?: boolean }
+export interface GuidedPose extends VehiclePlacement { y: number; speed: number; endFrame?: boolean }
+export type Guide = (v: Vehicle, dt: number, ground: (x: number, z: number) => number | null) => GuidedPose;
+export interface Input { throttle: number; steer: number; handbrake: boolean; touch?: boolean; held?: boolean; guide?: Guide }
 
 /** Water drag per metre of wheel sunk in a puddle, per m/s: a lane-wide pond at 50 km/h slows the car about 0.4 g. */
 export const PUDDLE_DRAG = 0.7;
@@ -820,9 +822,47 @@ export class Vehicle {
       this.drivingHelp ??= DrivingHelp.for(this.roads);
       this.junctionClear = this.drivingHelp.clear(this.x, this.z);
     } else { this.touchRoad = null; this.junctionClear = 0; }
+    if (input.guide) {
+      this.acc += dt;
+      while (this.acc >= STEP) {
+        if (this.guidedStep(input.guide, afterStep)) { this.acc = 0; break; }
+        this.acc -= STEP;
+      }
+      this.sync(dt);
+      return;
+    }
     this.acc = Math.min(this.acc + dt, 0.1);
     while (this.acc >= STEP) { this.step(STEP, this.beforeStep ? this.beforeStep(STEP, input) : input); afterStep?.(); this.acc -= STEP; }
     this.sync(dt);
+  }
+
+  /** A motor constrained to a path. Gate and contact handlers see every
+   * substep and can move struck objects. Their impulses cannot push the
+   * motor off its track. Manual input drops the constraint immediately. */
+  private guidedStep(guide: Guide, afterStep?: () => void) {
+    const { x, y, z, heading } = this;
+    const p = guide(this, STEP, this.hoofGround);
+    const distance = Math.hypot(p.x - x, p.y - y, p.z - z);
+    const scale = distance > 0 ? p.speed / distance : 0;
+    const vx = (p.x - x) * scale, vz = (p.z - z) * scale;
+    this.airborne = false;
+    this.vy = 0;
+    this.prevGround = p.y;
+    this.pitch += (Math.atan2(p.y - y, Math.hypot(p.x - x, p.z - z)) - this.pitch) * .1;
+    this.roll *= .9;
+    const turn = Math.atan2(Math.sin(p.heading - heading), Math.cos(p.heading - heading));
+    this.steerAngle = THREE.MathUtils.clamp(Math.atan2(turn * this.spec.wheelbase, distance), -this.spec.maxSteer, this.spec.maxSteer);
+    this.spin += distance / this.spec.wheelRadius;
+    this.lean.set(0, turn * p.speed / STEP);
+    this.shake = 0;
+    this.x = p.x; this.y = p.y; this.z = p.z; this.heading = p.heading;
+    this.vx = vx; this.vz = vz; this.speed = p.speed;
+    this.beforeClamp?.(x, z, p.x, p.z, vx, vz, p.heading, p.speed);
+    this.roads.guardrails?.block(this, STEP);
+    afterStep?.();
+    this.x = p.x; this.y = p.y; this.z = p.z; this.heading = p.heading;
+    this.vx = vx; this.vz = vz; this.speed = p.speed;
+    return p.endFrame;
   }
 
   private step(dt: number, input: Input) {

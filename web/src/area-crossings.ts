@@ -106,6 +106,7 @@ export interface CrossingHost {
   readonly boundsExtension?: () => Bounds | null;
   readonly onRoadCorridor?: RoadCorridorCheck;
   readonly resolveCrossing?: (crossing: AreaCrossing) => Promise<AreaCrossing>;
+  readonly cabCross?: (crossing: AreaCrossing) => boolean;
   readonly cabTransfer?: (crossing: AreaCrossing) => unknown;
   readonly captureFrame?: () => string;
   readonly navigate?: (url: string) => void;
@@ -298,7 +299,7 @@ export class AreaCrossings {
       this.host.boundsExtension?.() ?? null,
       this.host.onRoadCorridor ?? null,
     );
-    if (ev?.kind === 'cross') {
+    if (ev?.kind === 'cross' && !this.host.cabCross?.(ev.crossing)) {
       this.pendingCross = ev.crossing;
       this.pendingCrossSpeed = Math.max(0, speed);
     }
