@@ -1557,6 +1557,7 @@ export class RoadSigns {
     modern = true,
     entries: readonly ObservedRoadSign[] = OBSERVED_ROAD_SIGNS,
     private readonly props?: Pick<Props,'signPole'|'signGround'|'onPoleUpdate'> | null,
+    private readonly darkness = 0,
   ) {
     this.group.name = 'Observed road signs';
     this.cullRange = low ? CULL_LOW : CULL_HIGH;
@@ -1647,7 +1648,7 @@ export class RoadSigns {
     reflector.channel = 1;
     reflector.needsUpdate = true;
     this.material = new THREE.MeshLambertMaterial({
-      map: atlas, vertexColors: true, lightMap: reflector, lightMapIntensity: .55,
+      map: atlas, vertexColors: true, lightMap: reflector, lightMapIntensity: .55 + 1.5 * this.darkness,
       alphaTest: 0.5,
       side: THREE.FrontSide,
     });

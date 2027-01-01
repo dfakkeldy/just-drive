@@ -1316,7 +1316,7 @@ const judiqueSigns = judiqueHighways && OBSERVED_ROAD_SIGNS.concat(judiqueHighwa
   judiqueHighways.shoreSigns, judiqueHighways.inlandSigns, bridgeMarkers);
 const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
   judiqueSigns ? highway105?.turns.withStops(judiqueSigns) ?? judiqueSigns
-    : townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS), props) : null;
+    : townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS), props, nightLook?.level ?? 0) : null;
 if (import.meta.env.DEV) expose({ roadSigns }, false);
 if (roadSigns) scene.add(roadSigns.group);
 // Optional scenery starts after a drawn frame and Start; it never delays boot.

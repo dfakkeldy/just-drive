@@ -96,7 +96,10 @@ These are **game limits**. The actual extent of each zone is uncertain.
   [Way 626390420](https://www.openstreetmap.org/way/626390420) and
   [way 295033946](https://www.openstreetmap.org/way/295033946) cover different parts of Reeves Street.
   The [town study, sections 2.1.1 and 2.1.2](https://townofporthawkesbury.ca/wp-content/uploads/2023/11/1438272316Reeves-St.-Report.pdf#page=5)
-  also describes a 70 approach and a 50 urban section. The study is historical.
+  also describes a 70 approach and a 50 urban section.
+  [Table 6.38 in the Bear Head study](https://www.novascotia.ca/nse/ea/bearHeadLNGTerminal/Section_6_Pg_33-110.pdf#page=79)
+  describes the change from 60 to 70 south of Point Tupper Road. Both studies are historical.
+  The game uses the fitted board positions for the two directions.
 * `inferred` carries a local speed through a gap, or aligns a zone with the sign on that approach.
   In particular the south end of Industrial Park Road lacks continuous tag coverage.
 * `fallback` means a game choice of 70 on a highway, 50 on other pavement or 35 on gravel.

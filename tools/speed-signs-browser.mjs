@@ -1,7 +1,10 @@
 // Photograph the generated 70 on Reeves and the fitted 60 on Industrial Park Road.
+import { mkdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { open, sleep } from './cdp.mjs';
 const [out, first] = process.argv.slice(2);
+const shots = out + '/evidence/speed';
+mkdirSync(shots, { recursive: true });
 const host = new URL(first).origin;
 for (const [name, e, n, heading, value, low] of [
   ['reeves', 627889, 5053112, 321, 70, false],
@@ -22,12 +25,29 @@ for (const [name, e, n, heading, value, low] of [
       if (!s) return null;
       const v = m.camera.position.clone().set(s.x, m.terrain.heightAt(s.x,s.z) + s.bottomY + s.height/2, s.z);
       const facing = (m.camera.position.x-s.x)*Math.sin(s.yaw) + (m.camera.position.z-s.z)*Math.cos(s.yaw);
-      return { low:m.low, text:s.entry.text, generated:signs.network.generated.includes(s), facing,
+      const top = v.clone(); top.y += s.height/2;
+      const height = v.clone().project(m.camera).y - top.project(m.camera).y;
+      return { height:Math.abs(height), aspect:s.width/s.height, low:m.low, text:s.entry.text, generated:signs.network.generated.includes(s), facing,
         position:v.project(m.camera).toArray(), meshes:signs.group.children.length, error:m.renderer.getContext().getError() };
     })()`);
     console.log(name, state);
-    await p.shot(out + '/speed-' + name + '.png');
+    const file = shots + '/' + name + '.png';
+    await p.shot(file);
     assert.ok(state && +state.text === value && state.low === low && state.generated === name.startsWith('reeves'));
     assert.ok(state.error === 0 && state.meshes > 0 && state.facing > 10 && state.position.every(v => Math.abs(v) < 1));
+    // Read the finished frame, including night shading, fog and LOW resolution.
+    const contrast = await p.read(`(async () => {
+      const img = new Image(); img.src = 'data:image/png;base64,${readFileSync(file).toString('base64')}';
+      await img.decode();
+      const x = img.width*(1+${state.position[0]})/2, y = img.height*(1 - ${state.position[1]})/2;
+      const h = img.height*${state.height}, w = h*${state.aspect};
+      const ctx = new OffscreenCanvas(img.width, img.height).getContext('2d');
+      ctx.drawImage(img,0,0);
+      const pixels = ctx.getImageData(x-w*.35, y-h*.05, w*.7, h*.38).data;
+      const levels = Array.from(pixels).filter((_,i) => i%4===1).sort((a,b)=>a-b);
+      return { ink:levels[Math.floor(levels.length*.1)], face:levels[Math.floor(levels.length*.9)] };
+    })()`);
+    console.log(name, contrast);
+    assert.ok(contrast.face >= 130 && contrast.face - contrast.ink >= 85, name + ' numerals must stand out');
   } finally { await p.close(); }
 }
