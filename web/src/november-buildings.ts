@@ -3,6 +3,8 @@ import { clearBoxes, type Building, type BuildingStyle } from './buildings';
 import { pushOut, type Solid } from './parked';
 import { frameToMap } from './site-kit';
 import { Mesher, type RGB } from './yard-kit';
+import { drawCove } from './november-judique-cove';
+import { drawFinlayWharf } from './finlay-wharf';
 
 type Model = Pick<Building, 'id' | 'x' | 'y' | 'ground' | 'axisDeg' | 'length' | 'width' | 'eave' | 'ridge'>;
 const paint = (colour: number): RGB => {
@@ -23,9 +25,14 @@ const VALLEY_HOUSE: Model = { id: 900016, x: 619147, y: 5110338, ground: 19.29, 
 const VALLEY_SHED: Model = { id: 900017, x: 619148, y: 5110319, ground: 19.04, axisDeg: 26, length: 7, width: 5, eave: 2.3, ridge: 3.4 };
 // The provincial point and a low, level roof just south of it place the shop.
 const DUNMORE: Model = { id: 900018, x: 614477, y: 5096378, ground: 25.72, axisDeg: 63, length: 10, width: 7, eave: 3.1, ridge: 4.5 };
+// The 1 m surface model shows this roof at the top of a farm lane off Rankinville Road: a long roof with an uneven
+// back slope, and a front-gabled garage wing. The ground is the apron at the garage door. The ridge is 0.6 m in front
+// of the centre. Local x runs to the north end and local -z faces the lane.
+const FARM_HOUSE: Model = { id: 900024, x: 626698.18, y: 5102571.85, ground: 67.95, axisDeg: 14, length: 14.6, width: 16.6, eave: 3.3, ridge: 7.5 };
+const FARM_GARAGE = { x: 3, half: 3.4, front: -10.5, ridge: 6.4 };
 const HILLSIDE = new Set([900007, 900008, 900009]);
 export const isHillsideBuilding = (b: Building): boolean => HILLSIDE.has(b.id);
-export const novemberFootprints = { mabou: [VILLAGE_HOUSE, VILLAGE_BARN, NORTH_HOUSE, VALLEY_HOUSE, VALLEY_SHED], porthood: [DUNMORE] };
+export const novemberFootprints = { mabou: [VILLAGE_HOUSE, VILLAGE_BARN, NORTH_HOUSE, VALLEY_HOUSE, VALLEY_SHED, FARM_HOUSE], porthood: [DUNMORE] };
 
 const plainHouse: BuildingStyle = {
   wall: '#f4f1e9', roof: '#535354', trim: '#fcfaf5', door: '#dfddd5', roofMaterial: 'shingle',
@@ -275,6 +282,89 @@ function hillsideShed(m: Mesher, b: Model, low: boolean) {
   for (const x of [-.68,0,.68]) opening(m,false,z,x,2.27,.55,.34,trim);
 }
 
+function farmHouse(m: Mesher, b: Model, low: boolean, exag: number) {
+  const yellow = paint(0xe2d27c), seam = paint(0xb5a65c), shingle = paint(0x5b5652), brown = paint(0x3a2e26), door = paint(0x4a3a31);
+  const L = b.length / 2, back = b.width / 2, wall = -6.5, porch = -back, ridgeAt = -.6, eaveFront = porch - .2, eaveBack = back + .45;
+  const { x: gx, half: gw, front, ridge: gr } = FARM_GARAGE;
+  // The ground falls 1.7 m behind the north end, so the foundation reaches down with the hill height.
+  const foot = -1.75 * exag - .3, rise = b.ridge - b.eave, slope = rise / (ridgeAt - eaveFront);
+  const roofAt = (z: number) => z < ridgeAt ? b.ridge - (ridgeAt - z) * slope : b.ridge - (z - ridgeAt) * (rise + .1) / (eaveBack - ridgeAt);
+  m.box(0, (foot + b.eave) / 2, (wall + back) / 2, b.length, b.eave - foot, back - wall, yellow);
+  m.box(gx, (foot + b.eave) / 2, (front + wall) / 2, gw * 2, b.eave - foot, wall - front, yellow);
+  for (const x of [-L, L]) {
+    const top = [[x, b.eave, back], [x, roofAt(back), back], [x, b.ridge, ridgeAt], [x, b.eave, x > 0 ? wall : eaveFront]];
+    m.quad(x > 0 ? top.reverse() : top, yellow);
+  }
+  // The front wall north of the garage meets the roof. There is no porch on that side.
+  m.tri(L, b.eave, wall, L, roofAt(wall), wall, L, b.ridge, ridgeAt, yellow);
+  m.quad([[L, b.eave, wall], [gx + 2, b.eave, wall], [gx + 2, roofAt(wall), wall], [L, roofAt(wall), wall]], yellow);
+  // Main roof. North of the garage ridge the front slope stops at the wall.
+  const x0 = -L - .3, x1 = L + .3, short = wall - .3;
+  m.quad([[x0, b.eave, eaveFront], [x0, b.ridge, ridgeAt], [gx, b.ridge, ridgeAt], [gx, b.eave, eaveFront]], shingle);
+  m.quad([[gx, roofAt(short), short], [gx, b.ridge, ridgeAt], [x1, b.ridge, ridgeAt], [x1, roofAt(short), short]], shingle);
+  m.quad([[x0, b.ridge, ridgeAt], [x0, b.eave - .1, eaveBack], [x1, b.eave - .1, eaveBack], [x1, b.ridge, ridgeAt]], shingle);
+  // The garage roof runs back into the main slope.
+  const out = front - .3, half = gw + .3, valley = ridgeAt - (b.ridge - gr) / slope;
+  for (const side of [-1, 1]) {
+    const edge = gx + side * half;
+    // Corners run the other way round on the second side.
+    const face = (p: number[][], colour: RGB) => m.quad(side > 0 ? p : p.reverse(), colour);
+    face([[edge, b.eave, out], [gx, gr, out], [gx, gr, valley], [edge, b.eave, side > 0 ? wall : eaveFront]], shingle);
+    face([[gx, gr - .24, out], [gx, gr, out], [edge, b.eave, out], [edge, b.eave - .2, out]], white);
+  }
+  m.tri(gx + gw, b.eave, front, gx - gw, b.eave, front, gx, gr - .2, front, yellow);
+  // White eave and gable boards, and the porch ceiling.
+  m.box((x0 + gx - half) / 2, b.eave - .07, eaveFront, gx - half - x0, .18, .06, white);
+  for (const [z, y] of [[eaveFront, b.eave], [eaveBack, b.eave - .1]]) {
+    const board = [[x0, y - .2, z], [x0, y, z], [x0, b.ridge, ridgeAt], [x0, b.ridge - .22, ridgeAt]];
+    m.quad(z < ridgeAt ? board.reverse() : board, white);
+  }
+  m.quad([[x0, b.eave - .1, eaveFront], [gx - gw, b.eave - .1, eaveFront], [gx - gw, b.eave - .1, wall], [x0, b.eave - .1, wall]], white);
+  // Shed dormer above the porch.
+  const d0 = -6.4, d1 = -2.1, dz = -5.3, dy = 6.05, dBack = ridgeAt - .5;
+  m.quad([[d1, roofAt(dz), dz], [d0, roofAt(dz), dz], [d0, dy, dz], [d1, dy, dz]], yellow);
+  m.tri(d0, roofAt(dz), dz, d0, roofAt(dBack), dBack, d0, dy, dz, yellow);
+  m.tri(d1, dy, dz, d1, roofAt(dBack), dBack, d1, roofAt(dz), dz, yellow);
+  m.quad([[d0 - .25, dy - .08, dz - .35], [d0 - .25, roofAt(dBack) + .05, dBack], [d1 + .25, roofAt(dBack) + .05, dBack], [d1 + .25, dy - .08, dz - .35]], shingle);
+  m.box((d0 + d1) / 2, dy - .16, dz - .35, d1 - d0 + .5, .17, .06, white);
+  for (const u of [-.72, 0, .72]) opening(m, false, dz, (d0 + d1) / 2 + u, 5.52, .74, .6, white);
+  // Garage door, its gable window and the porch openings.
+  opening(m, false, front, gx, 1.14, 4.9, 2.34, white, door);
+  if (!low) for (const y of [.62, 1.14, 1.66]) wallPanel(m, false, front - .075, gx - 2.35, gx + 2.35, y, y + .035, brown);
+  for (const u of [-.42, .42]) opening(m, false, front, gx + u, 4.35, .86, .98, white);
+  opening(m, false, wall, -1.75, 1.68, 1.06, 2.14, white, door);
+  for (const u of [-.52, .52]) opening(m, false, wall, -4.7 + u, 1.68, 1.06, 2.14, white);
+  // South end: two tall windows, a small high one and two in the basement.
+  for (const [z, y, w, h] of [[-4.4, 1.72, .8, 1.8], [-.6, 1.72, .8, 1.8], [3, 2.1, 1, .7], [-4.2, -.1, .7, .6], [-1.2, -.1, .7, .6]]) opening(m, true, -L, z, y, w, h, white);
+  for (const z of [0, 4.5]) opening(m, true, L, z, 1.72, .9, 1.4, white);
+  for (const u of [-4.5, 0, 4.5]) opening(m, false, back, u, 1.72, 1.3, 1.3, white);
+  // Brown porch: a skirted deck, steps up from the garage side, twin posts and a rail.
+  const floor = .6, s0 = -2.5;
+  m.box((s0 - L) / 2, (floor + foot) / 2, (porch + wall) / 2, s0 + L, floor - foot, wall - porch, brown);
+  for (let i = 0; i < 3; i++) m.box(s0 + .2 + i * .4, (.45 - i * .15 + foot) / 2, (porch + wall) / 2, .4, .45 - i * .15 - foot, wall - porch, brown);
+  for (const x of [s0 - .15, s0 - .55, -L + 1.5]) m.box(x, (floor + b.eave) / 2 - .05, porch + .12, .2, b.eave - floor - .1, .2, brown);
+  const z = porch + .1;
+  for (const y of [.75, 1.5]) {
+    m.box((s0 - .5 - L) / 2, y, z, s0 - .5 + L, .07, .07, brown);
+    m.box(-L + .06, y, (porch + wall) / 2, .07, .07, wall - porch, brown);
+  }
+  if (!low) {
+    for (let x = -L + .2; x < s0 - .6; x += .24) m.quad([[x, .7, z], [x + .035, .7, z], [x + .035, 1.5, z], [x, 1.5, z]], brown);
+    for (let u = porch + .3; u < wall; u += .24) m.quad([[-L + .06, .7, u], [-L + .06, .7, u + .035], [-L + .06, 1.5, u + .035], [-L + .06, 1.5, u]], brown);
+    // Clapboard shadow lines on the two walls seen from the lane.
+    for (let y = .3; y < b.eave; y += .3) {
+      wallPanel(m, true, -L - .02, wall, back, y, y + .025, seam);
+      if (y > 2.4) wallPanel(m, false, front - .02, gx - gw, gx + gw, y, y + .025, seam);
+    }
+    for (let y = b.eave + .1; y < 6.9; y += .3) {
+      const near = ridgeAt - (b.ridge - y) / slope, far = ridgeAt + (b.ridge - y) * (eaveBack - ridgeAt) / (rise + .1);
+      wallPanel(m, true, -L - .02, near + .1, far - .1, y, y + .025, seam);
+      const w = gw * (gr - .2 - y) / (gr - .2 - b.eave) - .08;
+      if (w > .2) wallPanel(m, false, front - .02, gx - w, gx + w, y, y + .025, seam);
+    }
+  }
+}
+
 type Footprint = { e: number; n: number; az: number; length: number; width: number };
 
 // The Judique Flyer Trail where it crosses Baxters Cove Road: a mown lot south of the road and west of the trail,
@@ -336,7 +426,8 @@ function trailhead(m: Mesher, place: (e: number, n: number, y: number, az?: numb
       const t = j / posts, e = ae + (be - ae) * t, n = an + (bn - an) * t;
       place(e, n, lift(ag + (bg - ag) * t), az);
       m.noSnow();
-      m.cyl(0, .35, 0, .09, 1.6, post, 'y', low ? 5 : 8);
+      // Posts extend 45 cm into the bank. Only the upper caps show.
+      m.cyl(0, .35, 0, .09, 1.6, post, 'y', low ? 5 : 8, .09, post, true);
       solid({ e, n, az, length: .18, width: .18 });
     }
     // The rails slope from end post to end post, so they meet every post at every Hill height. Faces point outward.
@@ -397,7 +488,7 @@ export class NovemberBuildings {
   resolveSolids(body: Parameters<typeof pushOut>[0]): void { pushOut(body, this.solids, true); }
 
   constructor(area: string, mapped: readonly Building[], village: [number, number], exag: number, sea: number, low: boolean, winter = false) {
-    this.drawing = new Mesher(winter);
+    this.drawing = new Mesher(winter, area === 'judique');
     const m = this.drawing;
     const place = (m: Mesher, e: number, n: number, y: number, az = 90) => {
       m.at(e-village[0],y,village[1]-n,Math.PI/2-THREE.MathUtils.degToRad(az));
@@ -425,6 +516,22 @@ export class NovemberBuildings {
     }
     if (area === 'judique') {
       trailhead(m, (e, n, y, az) => place(m, e, n, y, az), solid, exag, sea, low);
+      drawCove(m, (e, n, y, az) => place(m, e, n, y, az), solid, sea, exag, low);
+      // Rust-red storage container behind the ditch south of Keltic Drive.
+      // Its long side faces the highway. Embed the base along the slight grade.
+      const bin = { e: 617142.6, n: 5081147.9, az: 357, length: 12.2, width: 2.46 };
+      const y = sea + (5.6 - sea) * exag;
+      place(m, bin.e, bin.n, y, bin.az);
+      m.snowBase(y, 'metal').box(0, 1.11, 0, bin.length, 2.86, bin.width, paint(0xa3442c));
+      m.noSnow();
+      for (const x of [-6.1, -3.05, 0, 3.05, 6.1]) {
+        m.quad([[x-.055,0,1.24],[x+.055,0,1.24],[x+.055,2.53,1.24],[x-.055,2.53,1.24]], paint(0x85321e));
+      }
+      solid(bin);
+      // The short gravel pull-off between the barn and the stored boat on River Denys Road.
+      this.clear.push([618502 - village[0], village[1] - 5081344, 618514 - village[0], village[1] - 5081330]);
+      // Clear the spurious spruce at the boat stands.
+      this.clear.push([616244 - village[0], village[1] - 5079338, 616250 - village[0], village[1] - 5079332]);
       this.clear.push([TRAILHEAD_BOX[0] - village[0], village[1] - TRAILHEAD_BOX[3],
         TRAILHEAD_BOX[2] - village[0], village[1] - TRAILHEAD_BOX[1]]);
       return;
@@ -449,6 +556,14 @@ export class NovemberBuildings {
       shell(m,b,stone); siding(m,b,stone,true,low);
       opening(m,true,b.length/2,0,1.03,1.25,1.85,timber);
     });
+    build(FARM_HOUSE, (m, b, low) => farmHouse(m, b, low, exag));
+    {
+      // The garage stands 2.2 m in front of the porch line.
+      const { x, half, front } = FARM_GARAGE, depth = -FARM_HOUSE.width / 2 - front, frame = { e: FARM_HOUSE.x, n: FARM_HOUSE.y, az: FARM_HOUSE.axisDeg };
+      const [e, n] = frameToMap(frame, x, front + depth / 2);
+      solid({ e, n, az: FARM_HOUSE.axisDeg, length: half * 2, width: depth });
+    }
+    drawFinlayWharf(m, (e, n, y, az) => place(m, e, n, y, az), solid, sea, exag, low);
     const builders = new Map([[900008,hillsideGarage],[900009,hillsideShed]]);
     for (const b of mapped) {
       const draw = builders.get(b.id);

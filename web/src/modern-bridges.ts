@@ -70,6 +70,13 @@ if (vApproach.x > 0.5) {
     bSurf = mix(bDust, bDust * 0.88, bWorn);
     float bEdge = bDist + (bridgeNoise(bp * 1.9) - 0.5) * 0.16;
     bSurf = mix(bSurf, bGravel, smoothstep(bHalf - 0.25, bHalf + 0.08, bEdge));
+    // The two Flyer approaches use the warmer 5.25 finish. Stay within
+    // the unploughed trail band for snow, fog and wet-weather lighting.
+    if (bKind > 5.125) {
+      float edge = smoothstep(1.04, 1.53, bDist + .2 * (bridgeNoise(bp*.9) - .5));
+      bSurf = mix(bSurf * vec3(.83,.685,.65) * (.88 + .21 * bSpeck),
+        vec3(.15,.168,.052) * (.7 + .58 * bSpeck), edge);
+    }
   } else if (bKind > 3.5 && bKind < 4.5) {
     // Dirt track (kind 4): dirt ruts with a grassy centre matching TERRAIN_FRAG.
     float bRut = 1.0 - smoothstep(0.2, 0.45, abs(bDist - 0.75));
@@ -1311,6 +1318,25 @@ export class ModernBridges {
     const approachRanges:number[]=[];
     const approach=(emit:()=>void)=>{const from=m.pos.length/3;emit();const to=m.pos.length/3;if(to===from)return;
       if(approachRanges.length&&approachRanges[approachRanges.length-1]===from)approachRanges[approachRanges.length-1]=to;else approachRanges.push(from,to);};
+    const plankRail = r.road.plankRail && !r.timber && !r.road.ponyTruss && !r.road.deckSection;
+    // The opening at Cameron's Pond is shorter than the timber walk over it.
+    // Use the solved approach triangles for the last boards. Keep the original
+    // deck, road contacts, creek profile and cached land samples intact.
+    const trail = this.terrain.judiqueRoads && r.road.kind === 5 && r.timber && !r.road.deckSection
+      && r.pts.length === 2 && !r.narrowRail && r.road.halfWidth === 1.6;
+    const ends = (ax:number, az:number, bx:number, bz:number) =>
+      Math.hypot(r.pts[0][0]-ax, r.pts[0][1]-az) < .1 && Math.hypot(r.pts[1][0]-bx, r.pts[1][1]-bz) < .1;
+    const pond = trail && r.road.id === 1009 && ends(344.029,-2244.887,342.843,-2241.704);
+    const flyer = pond || (trail && r.road.sourceRoad === 1000 && ends(222.746,-2009.297,219.427,-2002.381));
+    // Riverside continues over the brook on unbroken asphalt without
+    // exposed rails. Keep the solved heights, approaches and wheel surface.
+    const riverside = this.terrain.judiqueRoads && r.road.sourceRoad === 102 && r.road.name === 'Riverside Road'
+      && r.road.kind === 2 && r.road.halfWidth === 3 && !r.timber && !r.road.deckSection && !r.road.ponyTruss
+      && !plankRail && !r.narrowRail && r.pts.length === 4
+      && ends(13520.336,10179.343,13523.575,10180.271)
+      && Math.hypot(r.pts[2][0]-13527.425,r.pts[2][1]-10181.361) < .1
+      && Math.hypot(r.pts[3][0]-13529.183,r.pts[3][1]-10181.854) < .1;
+    const timbers = pond ? Math.min(4, r.startLength) : 0;
     const stride=columns+1,surface:number[]=[];
     const hasWash=!!(r.road.washboard||r.start?.road.washboard||r.end?.road.washboard);
     const WASH_PERIOD=(2*Math.PI)/10.134;
@@ -1360,10 +1386,27 @@ export class ModernBridges {
       const road=(s<0?r.start?.road:r.end?.road)??r.road,kind=road.kind;
       const washboard=!!(r.road.washboard||road.washboard);
       const code=deck||kind<=2?0:kind===3?(washboard?6:3):kind===5?5:4;
-      const surfaceCode=asphalt && code===0 ? 2 : code;
+      const onBoards = flyer && s >= -timbers && s <= r.length;
+      const surfaceCode=onBoards ? 0 : flyer && code===5 ? 5.25 : asphalt && code===0 ? 2 : code;
       const half=r.road.deckSection?r.width:r.narrowRail?1.25:road.halfWidth;
       const uMid=-r.width+2*r.width*(j+.5)/columns;
-      const color:RGB=deck?(r.road.ponyTruss?(Math.abs(uMid)<=PONY_TRUSS.clearHalf?[.16,.165,.17]:[.42,.41,.39]):r.timber?[.31+(i%3)*.012,.225+(i%3)*.008,.14]:[.205,.215,.21]):kind<=2?[.16,.16,.17]:kind===3?[.25,.225,.19]:kind===5?[.34,.32,.28]:[.17,.13,.09];
+      const color:RGB=deck&&!riverside?(r.road.ponyTruss?(Math.abs(uMid)<=PONY_TRUSS.clearHalf?[.16,.165,.17]:[.42,.41,.39]):r.timber?[.31+(i%3)*.012,.225+(i%3)*.008,.14]:[.205,.215,.21]):kind<=2?[.16,.16,.17]:kind===3?[.25,.225,.19]:kind===5?[.34,.32,.28]:[.17,.13,.09];
+      if (onBoards) {
+        const grey = .43 + (i%3) * .032;
+        color[0] = grey;
+        color[1] = grey * .92;
+        color[2] = grey * .79;
+      }
+      // The ends of this short deck show bare boards beside dark asphalt repairs.
+      // Tint the solved triangles in place, including the two worn tracks down the middle.
+      if (plankRail) {
+        const end = Math.min(s, r.length-s);
+        const shade = end < 0 ? (end > -2 ? .076 : .155) : end < .95 ? .41
+          : (.24 + (i%3)*.021) * (Math.abs(Math.abs(uMid)-1.06) < .45 ? .76 : 1);
+        color[0] = shade;
+        color[1] = shade * (deck ? .9 : 1);
+        color[2] = shade * (deck ? .74 : 1.03);
+      }
       triangle(a,c,b,color,part,surfaceCode,half);triangle(b,c,d,color,part,surfaceCode,half);
     }
     r.triangleDeck=deckFlags;r.triangles=top;r.cells.clear();r.skinBox.set([Infinity,Infinity,-Infinity,-Infinity]);
@@ -1374,6 +1417,8 @@ export class ModernBridges {
       for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){const k=key(x*TRI_CELL,z*TRI_CELL,TRI_CELL);let list=r.cells.get(k);if(!list)r.cells.set(k,list=[]);list.push(i);}
     }
     const section=r.road.deckSection;
+    // A separately listed crossing inherits the markings of its source road.
+    const bridgeEdge=r.road.bridgeEdge??r.start?.road.bridgeEdge??r.end?.road.bridgeEdge;
     if(r.parapet)r.parapet.length=0;
     if(section) {
       // Sample the solved surface at each side of every stripe. The
@@ -1403,11 +1448,54 @@ export class ModernBridges {
       const s0=along(i),s1=along(i+1);
       if(s0>=0&&s1<=r.length)continue;
       const road=(s0<0?r.start?.road:r.end?.road)??r.road;
-      const doubleYellow=road.kind===1||(road.kind===2&&road.pavement==='double-yellow');
-      if(!doubleYellow)continue;
+      if (riverside) {
+        // Use the solved rows directly. Even a small rounding error at
+        // the outer edge can send top() past the mesh and consume an
+        // extra terrain sample from the saved deck.
+        const vertex=(u:number,t:number):[number,number,number]=>{
+          const point=(row:number,s:number,axis:number)=>{
+            const column=(1+u/this.widthAt(r,s))*columns/2, j=Math.floor(column);
+            const k=(row*stride+j)*3+axis;
+            return grid[k]+(grid[k+3]-grid[k])*(column-j);
+          };
+          const value=(axis:number)=>{
+            const a=point(i,s0,axis),b=point(i+1,s1,axis);
+            return a+(b-a)*t;
+          };
+          return [value(0),value(1)+.008,value(2)];
+        };
+        const yellow=(u:number,from=0,to=1)=>m.quad([
+          vertex(u-.06,from),vertex(u-.06,to),vertex(u+.06,to),vertex(u+.06,from)
+        ],[.55,.4,.04]);
+        // The solved approaches can extend 96 m. Continue the passing
+        // lines in observed-road-paint from the same stations, clipping
+        // each one-metre row at the ends of a three-metre dash.
+        const entry=s0<0, at=entry ? (r.start?.distance??304.395)+s0 : (r.end?.distance??313.592)+s0-r.length;
+        const solid=entry ? -.115 : .115; // The local z axis points south.
+        yellow(solid);
+        if (entry ? at>=268 : at<327) yellow(-solid);
+        else {
+          const phase=(at-(entry?100:327))%9;
+          if (phase<3) yellow(-solid,0,Math.min(1,3-phase));
+          else if (phase>8) yellow(-solid,9-phase,1);
+          else if (entry && at+1>268) yellow(-solid,268-at,1);
+        }
+        continue;
+      }
+      const doubleYellow=road.kind===1||(road.kind===2&&(road.pavement==='double-yellow'||bridgeEdge!==undefined));
+      if(!doubleYellow && !plankRail)continue;
       const a=this.at(r,s0),b=this.at(r,s1),ya=this.top(r,s0,a.x,a.z)+.008,yb=this.top(r,s1,b.x,b.z)+.008;
       const stripe=(u:number,width:number,color:RGB)=>m.quad([[a.x+a.nx*(u-width/2),ya,a.z+a.nz*(u-width/2)],[b.x+b.nx*(u-width/2),yb,b.z+b.nz*(u-width/2)],[b.x+b.nx*(u+width/2),yb,b.z+b.nz*(u+width/2)],[a.x+a.nx*(u+width/2),ya,a.z+a.nz*(u+width/2)]],color);
-      for(const side of[-1,1]){stripe(side*.115,.12,[.55,.4,.04]);if(road.kind===1)stripe(side*(road.halfWidth-.27),.12,[.55,.55,.52]);}
+      // Use the same yellow for single and double lines. Tide recognises it on both faces.
+      const yellow = (offset: number, width: number) => stripe(offset,width,[.55,.4,.04]);
+      if (plankRail) {
+        if (s1 <= -2 || s0 >= r.length+2) yellow(0,.14);
+        continue;
+      }
+      for(const side of[-1,1]){
+        yellow(side*.115,.12);
+        if(road.kind===1||bridgeEdge!==undefined)stripe(side*(bridgeEdge??road.halfWidth-.27),.12,[.55,.55,.52]);
+      }
     }});
     // Approach fill closes the road edge down to the original soil; it is not a deck-coloured slab.
     approach(()=>{for(let i=0;i<rows;i++){
@@ -1419,7 +1507,8 @@ export class ModernBridges {
     }});
     const concrete:RGB=[.36,.38,.36],steel:RGB=[.38,.42,.42],wood:RGB=[.27,.19,.115],rail:RGB=r.timber?[.39,.29,.18]:steel;
     // The underside follows the same triangles. A coarse box must never stick through the driving top.
-    const fascia=r.timber?wood:concrete;
+    const boards:RGB=[.49,.465,.38];
+    const fascia=plankRail?boards:r.timber?wood:concrete;
     const bottom=(a:number,b:number,c:number)=>{
       if((grid[b+2]-grid[a+2])*(grid[c]-grid[a])-(grid[b]-grid[a])*(grid[c+2]-grid[a+2])>0){const swap=b;b=c;c=swap;}
       m.tri(grid[a],grid[a+1]-.45,grid[a+2],grid[b],grid[b+1]-.45,grid[b+2],grid[c],grid[c+1]-.45,grid[c+2],fascia);
@@ -1446,22 +1535,65 @@ export class ModernBridges {
           m.box(-offset,edge+.34,0,.36,.68,run*stretch+.03,concrete);
           m.box(-offset,edge+.96,0,.13,.12,run*stretch+.03,steel);
           m.box(-offset,edge+.81,0,.085,.3,.085,steel);
-        }else{
+        } else if (plankRail) {
+          m.box(side*(r.width-.12),edge+.13,0,.25,.22,run*stretch+.03,boards);
+          m.box(side*r.width,edge+.82,0,.12,.14,run*stretch+.03,boards);
+          m.box(side*r.width,edge+.48,0,.13,.23,run*stretch+.03,[.54,.55,.53]);
+        }else if (!flyer && !riverside) {
           m.box(side*(r.width-.12),edge+.11,0,.25,.22,run*stretch+.03,r.timber?wood:concrete);
           m.box(side*(r.width+.08),edge+.82,0,.12,.16,run*stretch+.03,rail);
           m.box(side*(r.width+.08),edge+.43,0,.09,.11,run*stretch+.03,rail);
         }
         if((this.land(p.x,p.z)??-Infinity)<y-.8)m.box(side*r.width*.72,-.8,0,.28,.5,run*stretch+.03,r.timber?wood:steel);
-        if(!section){m.at(p.x,y,p.z,p.yaw);m.box(side*(r.width+.08),edge+.45,0,.14,.9,.14,rail);m.at(p.x,y,p.z,p.yaw,pitch);}
+        if(!section && !flyer && !riverside){m.at(p.x,y,p.z,p.yaw);
+          if (plankRail) m.box(side*(r.width+.09),edge+.58,0,.17,1.16,.17,boards);
+          else m.box(side*(r.width+.08),edge+.45,0,.14,.9,.14,rail);
+          m.at(p.x,y,p.z,p.yaw,pitch);
+        }
       }
-      const deckYellow=(r.start?.road.kind??r.road.kind)===1||r.road.pavement==='double-yellow'||r.start?.road.pavement==='double-yellow'||r.end?.road.pavement==='double-yellow';
-      if(!section&&!r.timber&&deckYellow&&r.road.halfWidth>=2.8)for(const side of[-1,1])m.box(side*.115,.005,0,.12,.008,run*stretch+.01,[.55,.4,.04]);
+      const deckYellow=riverside||bridgeEdge!==undefined||(r.start?.road.kind??r.road.kind)===1||r.road.pavement==='double-yellow'||r.start?.road.pavement==='double-yellow'||r.end?.road.pavement==='double-yellow';
+      if(!section&&!r.timber&&deckYellow&&r.road.halfWidth>=2.8)for(const side of[-1,1]){
+        m.box(side*.115,.005,0,.12,.008,run*stretch+.01,[.55,.4,.04]);
+        if(bridgeEdge!==undefined)m.box(side*bridgeEdge,.005,0,.12,.008,run*stretch+.01,[.55,.55,.52]);
+      }
     }
     const support=(s:number,abutment:boolean)=>{const p=this.at(r,s),y=this.top(r,s,p.x,p.z),ground=this.land(p.x,p.z)??this.terrain.seaLevel-4,bottom=Math.min(y-.9,ground-.25),h=y-.45-bottom;
       m.at(p.x,bottom,p.z,p.yaw);
       if(r.timber){for(const side of[-1,1])m.box(side*r.width*.72,h/2,0,.28,h,.32,wood);m.box(0,h-.12,0,2*r.width,.26,.38,wood);}
       else m.box(0,h/2,0,abutment?2*(r.width+.2):2*r.width*.7,h,abutment?1.1:.75,concrete);
     };
+    if (flyer) {
+      // Both footbridges have three pale boards. Follow the solved outer
+      // edges so the rails still meet the posts on an exaggerated bank.
+      const first = r.startLength - timbers, last = r.startLength + coreRows;
+      for (const edge of [0, columns]) for (let i = first; ; i = Math.min(last, i + 2)) {
+        const a = (i * stride + edge) * 3;
+        m.at(grid[a],grid[a+1],grid[a+2]);
+        m.box(0,.48,0,.14,1.34,.14,boards);
+        if (i === last) break;
+        const b = (Math.min(last, i+2) * stride + edge) * 3;
+        const dx = grid[b]-grid[a], dy = grid[b+1]-grid[a+1], dz = grid[b+2]-grid[a+2];
+        const length = Math.hypot(dx,dy,dz);
+        m.at(grid[a]+dx/2,grid[a+1]+dy/2,grid[a+2]+dz/2,Math.atan2(dx,dz),-Math.atan2(dy,Math.hypot(dx,dz)));
+        for (const h of [.29,.67,1.05]) m.box(0,h,0,.085,.156,length+.04,boards);
+      }
+    }
+    // Face out at each end so the stripes on both sides slope down to the lane.
+    if (plankRail) for (const end of [false,true]) {
+      const s=end?r.length-.21:.21, p=this.at(r,s);
+      for (const side of [-1,1]) {
+        const offset=side*(end?-1:1)*(r.width+.08);
+        const x=p.x+p.nx*offset, z=p.z+p.nz*offset;
+        m.at(x,this.top(r,s,p.x,p.z),z,p.yaw+(end?0:Math.PI));
+        m.box(0,.76,0,.17,1.52,.17,boards);
+        m.box(0,1.16,.103,.34,.87,.048,[.53,.55,.52]);
+        m.quad([[-.168,.73,.136],[.168,.73,.136],[.168,1.59,.136],[-.168,1.59,.136]],[.92,.57,.025]);
+        for (const h of [.86,1.09,1.32]) {
+          const v=side*.119;
+          m.quad([[-.168,h-v,.148],[.168,h+v,.148],[.168,h+v+.11,.148],[-.168,h-v+.11,.148]],[.018,.02,.021]);
+        }
+      }
+    }
     support(0,true);support(r.length,true);
     if(r.timber)for(let s=8;s<r.length-4;s+=8)support(s,false);
     else if(r.length>35){support(r.length*.12,false);support(r.length*.88,false);}

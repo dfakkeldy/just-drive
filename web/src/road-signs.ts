@@ -38,8 +38,11 @@ export type WarningSymbol =
   | 'turn-right'
   | 'winding'
   | 'reverse-curve'
+  | 'reverse-left'
   | 'hill'
   | 'bump'
+  | 'uneven-road'
+  | 'right-lane-ends'
   | 'narrow-road'
   | 'narrow-bridge'
   | 'one-lane-bridge'
@@ -55,6 +58,7 @@ export type WarningSymbol =
   | 'dead-end'
   | 'share-road'
   | 'cycle-crossing'
+  | 'trail-crossing'
   | 'deer'
   | 'moose'
   | 'school'
@@ -72,6 +76,8 @@ export interface ObservedRoadSign {
   readonly road: string;
   /** An exact survey can identify a service lane without giving it a name. */
   readonly unnamedRoad?: number;
+  /** Near a fork the same name can continue on a different arm. */
+  readonly roadPart?: number;
   readonly at: readonly [number, number];
   readonly bearing: number;
   readonly side: -1 | 1;
@@ -91,9 +97,13 @@ export interface ObservedRoadSign {
   /** Use the surveyed panel position and bearing instead of the road shoulder. */
   readonly exact?: true;
   readonly size?: readonly [number, number];
+  /** Narrow directional blade with one centre post, even when wider than a standard street sign. */
+  readonly singlePost?: true;
   readonly bottom?: number;
-  readonly colour?: 'blue' | 'white' | 'yellow' | 'red';
+  readonly colour?: 'blue' | 'white' | 'yellow' | 'red' | 'orange';
   readonly symbol?: WarningSymbol;
+  /** The arrow on the opposite face of a bend points the other way. */
+  readonly reverseChevron?: true;
   readonly parkBoard?: ParkBoard;
 }
 
@@ -149,7 +159,7 @@ export function signDimensions(entry: ObservedRoadSign): { width: number; height
   const defaults = defaultDimensions(entry);
   const [width, height] = entry.size ?? [defaults.width, defaults.height];
   // At the mill turn the narrow top board and wider lower one share a post.
-  const twoPost = millTurn(entry) ? false : defaults.twoPost || (entry.size !== undefined && width >= 1.35);
+  const twoPost = millTurn(entry) || entry.singlePost ? false : defaults.twoPost || (entry.size !== undefined && width >= 1.35);
   const bottomY=entry.bottom ?? defaults.bottomY;
   const dims={width,height,bottomY,twoPost};
   if(campusBoard(entry)){
@@ -231,6 +241,7 @@ export function matchObservedSign(
   village: readonly [number, number],
 ): PlacedRoadSign | null {
   if (road.bridge || (!entry.exact && road.kind > 3) || road.pts.length < 2) return null;
+  if (entry.roadPart !== undefined && (!entry.exact || road.id !== entry.roadPart)) return null;
   if (entry.unnamedRoad!==undefined) {
     if (!entry.exact || entry.road!=='' || road.name!==null || road.id!==entry.unnamedRoad) return null;
   } else if (road.name !== entry.road) return null;
@@ -355,6 +366,11 @@ function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
       entry:{road:sign.entry.road,at:sign.entry.at,bearing:sign.entry.bearing,side:sign.entry.side,
         kind:'regulatory',size:[width,height],text:sign.entry.plaque,colour:'red'}};
   }
+  if ((sign.entry.symbol === 'reverse-left' && sign.entry.plaque === '45 km/h') ||
+      (sign.entry.symbol === 'turn-right' && sign.entry.plaque === '50 km/h' && sign.entry.road === 'Gussieville Road')) {
+    return {...sign, width:.46, height:.51, bottomY:sign.bottomY-.55,
+      entry:{...sign.entry, kind:'regulatory', size:[.46,.51], text:sign.entry.plaque, symbol:undefined, plaque:undefined}};
+  }
   if(millTurn(sign.entry)){
     const width=1.59,height=.39;
     return {...sign,width,height,bottomY:sign.bottomY-height-.045,entry:{...sign.entry,
@@ -379,9 +395,15 @@ function campusBoard(e:ObservedRoadSign) {
   return e.kind==='guide' && e.colour==='blue' && e.text==='NSCC\nStrait Area Campus\nNautical Institute';
 }
 function twoSided(entry:ObservedRoadSign) {
-  return entry.parkBoard==='baseball' || campusBoard(entry);
+  return entry.parkBoard==='baseball' || campusBoard(entry) || !!entry.reverseChevron;
 }
 function panelsOnPost(sign:PlacedRoadSign) {
+  if (sign.entry.reverseChevron) {
+    const entry: ObservedRoadSign = { ...sign.entry, kind: 'chevron-left', bearing: (sign.entry.bearing + 180) % 360 };
+    const depth = POST_D + 2 * BACK_THICK;
+    return [sign, { ...sign, entry, yaw: sign.yaw + Math.PI,
+      x: sign.x - depth * Math.sin(sign.yaw), z: sign.z - depth * Math.cos(sign.yaw) }];
+  }
   if(twoSided(sign.entry))return [sign,{...sign,yaw:sign.yaw+Math.PI}];
   const panels=sign.entry.plaque ? [sign,lowerPlate(sign)] : [sign];
   const names=sign.entry.streetBlades;
@@ -531,6 +553,22 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
       ctx.restore();
       break;
     }
+    case 'trail-crossing': {
+      ctx.save();
+      ctx.translate(cx, cy); ctx.scale(r / 50, r / 50);
+      ctx.fillRect(-5, -34, 10, 68);
+      ctx.fillStyle = '#fadd28';
+      for (let y = -30; y < 31; y += 10) ctx.fillRect(-.8, y, 1.6, 5);
+      ctx.fillStyle = '#141515';
+      for (const x of [-31, -24, -17, -10, 10, 17, 24, 31]) ctx.fillRect(x - 1, -x * .13, 3, 3);
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(15, -20, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.stroke(new Path2D('M15 -16 L15 -10 M10 -6 L15 -10 L20 -6 M10 -13 L15 -16 L20 -12'));
+      for (const x of [-20, -10]) { ctx.beginPath(); ctx.arc(x, 16, 3, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.stroke(new Path2D('M-20 16 L-17 11 L-10 16 L-13 9 H-10 M-19 10 H-16'));
+      ctx.restore();
+      break;
+    }
     case 'cycle-crossing': {
       ctx.save();
       ctx.translate(cx,cy);ctx.scale(r/50,r/50);
@@ -604,7 +642,13 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
       break;
     }
     case 'winding':
-    case 'reverse-curve': {
+    case 'reverse-curve':
+    case 'reverse-left': {
+      if (symbol === 'reverse-left') {
+        ctx.save();
+        ctx.translate(2*cx, 0);
+        ctx.scale(-1, 1);
+      }
       ctx.lineWidth = r * 0.15;
       ctx.beginPath();
       ctx.moveTo(cx - r * 0.18, cy + r * 0.44);
@@ -618,8 +662,20 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
         [cx + r * 0.34, cy - r * 0.22],
       ]);
       ctx.fill();
+      if (symbol === 'reverse-left') ctx.restore();
       break;
     }
+    case 'right-lane-ends':
+      ctx.lineWidth = r * .115;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * .24, cy + r * .43);
+      ctx.lineTo(cx - r * .24, cy - r * .43);
+      ctx.moveTo(cx + r * .36, cy + r * .37);
+      ctx.lineTo(cx + r * .36, cy + r * .11);
+      ctx.lineTo(cx + r * .08, cy - r * .15);
+      ctx.lineTo(cx + r * .08, cy - r * .43);
+      ctx.stroke();
+      break;
     case 'narrow-road':
       ctx.lineWidth = r * .125;
       for (const side of [-1, 1]) {
@@ -676,6 +732,13 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
         if (symbol !== 'side-road-left') { ctx.moveTo(cx, cy); ctx.lineTo(cx + r * 0.36, cy); }
       }
       ctx.stroke();
+      break;
+    }
+    case 'uneven-road': {
+      drawPolygon(ctx, [[cx-r*.6, cy+r*.09], [cx-r*.43, cy+r*.09], [cx-r*.24, cy-r*.13],
+        [cx-r*.1, cy-r*.13], [cx+r*.04, cy], [cx+r*.2, cy-r*.2], [cx+r*.31, cy-r*.2],
+        [cx+r*.49, cy+r*.09], [cx+r*.6, cy+r*.09], [cx+r*.6, cy+r*.19], [cx-r*.6, cy+r*.19]]);
+      ctx.fill();
       break;
     }
     case 'bump': {
@@ -878,6 +941,45 @@ function paintPanel(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, pad:
       const body = new Path2D(wave);
       body.lineTo(100, h);
       body.lineTo(0, h);
+      if (text === 'Welcome to Judique') {
+        // A second welcome sign on Shore Road. Original lettering, fir trees and a gold ribbon.
+        ctx.fillStyle = '#f2eddb';
+        ctx.fill(body);
+        ctx.fillStyle = '#224c39';
+        for (const x of [35, 50, 65]) {
+          ctx.beginPath(); ctx.moveTo(x, 11); ctx.lineTo(x - 7, 25); ctx.lineTo(x + 7, 25); ctx.fill();
+          ctx.fillRect(x - 1, 24, 2, 4);
+        }
+        label('Welcome to', h * .31, 9);
+        ctx.font = 'bold 25px Georgia, serif';
+        ctx.fillText('Judique', 50, h * .475, 89);
+        ctx.fillStyle = '#b08b42';
+        ctx.fillRect(8, h * .62, 84, h * .105);
+        ctx.fillStyle = '#224c39';
+        label('CAPE BRETON', h * .672, 7);
+        label('Home of Celtic music', h * .818, 7);
+        break;
+      }
+      if (text === 'Judique') {
+        // South entrance. A pale board, a round tree emblem and a separate blue welcome strip.
+        ctx.fillStyle = '#f7f5e8';
+        ctx.fill(body);
+        ctx.fillStyle = '#bed7d8';
+        ctx.fillRect(3, h * .69, 94, h * .1);
+        circle(50, h * .19, 13);
+        ctx.fill();
+        ctx.fillStyle = '#306b69';
+        ctx.fill(new Path2D('M50 10 L43 22 H46 L39 29 H48 V35 H52 V29 H61 L54 22 H57 Z'));
+        ctx.fillStyle = '#254d76';
+        ctx.font = 'bold 24px Georgia, serif';
+        ctx.fillText('Judique', 50, h * .46, 88);
+        label('EXPLORE OUR ROOTS', h * .625, 7);
+        ctx.fillStyle = '#246892';
+        ctx.fillRect(3, h * .82, 94, h * .16);
+        ctx.fillStyle = white;
+        label('FÀILTE', h * .91, 12);
+        break;
+      }
       ctx.fill(body);
       ctx.strokeStyle = '#52c3bf';
       ctx.lineWidth = 3;
@@ -903,6 +1005,56 @@ function paintPanel(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, pad:
       break;
     }
     case 'highway-guide': {
+      // The board across Highway 105 pairs the route number and
+      // direction above each name, on either side of a white rule.
+      if (entry.exact && entry.road === 'Riverside Road' && text.startsWith('105 ')) {
+        panel('#189c72', white);
+        const rows = text.split('\n');
+        ctx.fillRect(2, h/2 - .54, 96, 1.08);
+        for (const i of [0,1]) {
+          const y = i*h/2 + 4;
+          ctx.lineWidth = .8;
+          ctx.strokeStyle = white;
+          for (const x of [41,72]) ctx.strokeRect(x,y+3,17,10);
+          label('105',y+8.1,6.8,49.5,15);
+          label(rows[i*3].slice(4),y+8.1,5.9,80.5,15);
+          ctx.strokeRect(14,y,13,16);
+          ctx.beginPath();
+          ctx.moveTo(20.5,y+2);
+          for (const [u,v] of [[22,6],[25,5],[24,8],[26,9],[22,12],[20.9,12],[20.9,14],
+              [20.1,14],[20.1,12],[19,12],[15,9],[17,8],[16,5],[19,6]]) ctx.lineTo(u,y+v);
+          ctx.fill();
+          label(rows[i*3+1],y+22,8.7,50,92);
+        }
+        break;
+      }
+      // The two guide boards across Highway 19 have small white route
+      // panels. The destinations and arrows differ on each approach.
+      if (entry.exact && (entry.road === 'Shore Road' || entry.road === 'Hillsdale Road') &&
+          text.startsWith('19 ')) {
+        panel('#189c72', white);
+        const rows = text.split('\n'), step = (h - 7) / (rows.length - .6);
+        let y = 3.5;
+        for (const row of rows) {
+          if (row === '-') {
+            ctx.fillRect(2, y + step * .2 - .6, 96, 1.2);
+            y += step * .4;
+            continue;
+          }
+          if (row.startsWith('19 ')) {
+            ctx.fillRect(22, y, 12, step);
+            ctx.fillRect(58, y, 23, step);
+            ctx.fillStyle = black;
+            label('19', y + step * .54, step * .85, 28, 11);
+            label(row.slice(3), y + step * .54, step * .65, 69.5, 21);
+            ctx.fillStyle = white;
+          } else {
+            label(row, y + step * .54, step * .81, 50, 92);
+          }
+          y += step;
+        }
+        break;
+      }
       panel('#0d6840', white);
       const lines = text.split('\n');
       const step = (h - 10) / (lines.length - 0.65);
@@ -1005,7 +1157,8 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
     case 'warning': {
       const r = w * 0.49;
       drawPolygon(ctx, [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]);
-      ctx.fillStyle = entry.symbol==='playground' && entry.colour!=='yellow' ? '#e2ed41' : '#eab308';
+      ctx.fillStyle = entry.colour === 'orange' ? '#f57430'
+        : entry.symbol === 'playground' && entry.colour !== 'yellow' ? '#e2ed41' : '#eab308';
       ctx.fill();
       drawPolygon(ctx, [[cx, cy - r * 0.90], [cx + r * 0.90, cy], [cx, cy + r * 0.90], [cx - r * 0.90, cy]]);
       ctx.strokeStyle = '#141515';
@@ -1076,11 +1229,27 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
         ctx.fillText(entry.text,cx,cy+1,w-20);
         break;
       }
+      if (entry.colour === 'yellow' && (entry.text === '45 km/h' ||
+          (entry.text === '50 km/h' && entry.road === 'Gussieville Road'))) {
+        ctx.font = 'bold 96px Arial, sans-serif';
+        ctx.fillText(entry.text.slice(0,2), cx, h*.4, w-26);
+        ctx.font = 'bold 32px Arial, sans-serif';
+        ctx.fillText('km/h', cx, h*.8, w-28);
+        break;
+      }
       if(entry.text==='CROSSING' || entry.text==='100 m') {
         ctx.fillStyle='#eab844';
         drawRoundRect(ctx,pad+8,pad+8,w-16,h-16,5);
         ctx.fill();
         ctx.fillStyle='#151818';
+      }
+      if(entry.text==='MAXIMUM\n15\ntonnes' && entry.road==='Shore Road') {
+        ctx.font='bold 27px Arial, sans-serif';
+        ctx.fillText('MAXIMUM',cx,h*.18,w-28);
+        ctx.fillText('tonnes',cx,h*.82,w-34);
+        ctx.font='bold 64px Arial, sans-serif';
+        ctx.fillText('15',cx,cy,w-26);
+        break;
       }
       if(entry.text==='NO\nENGINE\nBRAKING') {
         ctx.fillRect(69,20,61,30);
@@ -1201,13 +1370,48 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       }
       // Green blades use the original guide layout.
     case 'guide': {
+      if (entry.road === 'Highway 19' && entry.exact && entry.text === 'Celtic Shores\nCoastal Trail\nP →') {
+        const [coast, trail, parking] = entry.text.split('\n');
+        ctx.fillStyle = '#277b87';
+        ctx.fillRect(pad, pad, w, h);
+        ctx.fillStyle = '#f2efe5';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold ' + Math.round(h * .18) + 'px Arial, sans-serif';
+        ctx.fillText(coast, cx, cy - h * .23, w - 12);
+        ctx.fillText(trail, cx, cy + h * .02, w - 12);
+        ctx.fillRect(pad, pad + h * .69, w, h * .31);
+        ctx.fillStyle = '#245582';
+        ctx.font = 'bold ' + Math.round(h * .23) + 'px Arial, sans-serif';
+        ctx.fillText(parking, cx, cy + h * .35, w - 12);
+        break;
+      }
+      if (entry.unnamedRoad === 815 && entry.text === "Christy's Look-Off\nCeilidh Coastal Trail") {
+        const [title, trail] = entry.text.split('\n');
+        ctx.fillStyle = '#f3f1e9';
+        ctx.fillRect(pad, pad, w, h);
+        ctx.strokeStyle = '#8a5749';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pad + 4, pad + 4, w - 8, h - 8);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#176e51';
+        ctx.font = 'bold ' + Math.round(h * .52) + 'px Georgia, serif';
+        ctx.fillText(title, cx, cy - h * .14, w - 20);
+        ctx.fillRect(pad + 12, cy + h * .34, w - 24, h * .045);
+        ctx.fillStyle = '#393837';
+        ctx.font = 'bold ' + Math.round(h * .21) + 'px Arial, sans-serif';
+        ctx.fillText(trail, cx, cy + h * .18, w - 38);
+        break;
+      }
       if(campusBoard(entry) || (entry.colour==='blue' && entry.text==='Point Tupper\nHeavy Industrial Park')){
         paintPanel(ctx,entry,pad,w);
         break;
       }
       drawRoundRect(ctx, pad, pad, w, h, 7);
       const ink = entry.colour === 'white' || entry.colour === 'yellow' ? '#141515' : '#f5f6f2';
-      ctx.fillStyle = entry.colour === 'white' ? '#f5f6f2' : entry.colour === 'yellow' ? '#eab308' : entry.colour === 'red' ? '#b71e20' : '#0d6840';
+      ctx.fillStyle = entry.colour === 'white' ? '#f5f6f2' : entry.colour === 'yellow' ? '#eab308' : entry.colour === 'red' ? '#b71e20'
+        : entry.road === 'Judique Flyer Trail' && entry.colour === 'blue' ? '#195787' : '#0d6840';
       ctx.fill();
       drawRoundRect(ctx, pad + 5, pad + 5, w - 10, h - 10, 5);
       ctx.strokeStyle = ink;
@@ -1217,6 +1421,27 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const lines = (entry.text ?? entry.road.toUpperCase()).split('\n');
+      if (entry.exact && entry.road === 'Highway 105' && lines[0] === 'EXIT 2') {
+        const height = h * .37;
+        ctx.fillStyle = '#f2bd31';
+        ctx.fillRect(pad, pad, w, height);
+        ctx.strokeStyle = ctx.fillStyle = '#161714';
+        ctx.strokeRect(pad + 4, pad + 4, w - 8, height - 8);
+        ctx.font = 'bold ' + Math.round(height * .72) + 'px Arial, sans-serif';
+        ctx.fillText(lines[0], cx, pad + height * .52, w * .74);
+        ctx.fillStyle = ink;
+        ctx.font = 'bold ' + Math.round(h * .228) + 'px Arial, sans-serif';
+        for (let i = 1; i <= 2; i++) ctx.fillText(lines[i], cx, pad + h * (.222 + .297 * i), w - 21);
+        break;
+      }
+      // The Judique distance and turn boards are wide. The square atlas
+      // stretches to fit the board, so size the letters by row height here.
+      if (entry.exact && entry.kind === 'guide' && (entry.road === 'Highway 19' || entry.road === 'Highway 105' || entry.singlePost)) {
+        const step = (h - 18) / lines.length;
+        ctx.font = 'bold ' + Math.round(step * .79) + 'px Arial, sans-serif';
+        lines.forEach((line, i) => ctx.fillText(line, cx, cy + (i - (lines.length - 1) / 2) * step, w - 22));
+        break;
+      }
       if(entry.text==='Port Hawkesbury\n← Paper' || entry.text==='← STRAIT SUPPLIES'){
         // The atlas stretches a square tile to fit each wide panel.
         ctx.font='800 '+(lines.length===1?89:44)+'px Arial, sans-serif';
@@ -1521,7 +1746,9 @@ export class RoadSigns {
         else timber(0,topY+.025,frame.beam*2,.062,.09);
         timber(0,sign.bottomY-.026,sign.width,.068,.09);
       }
-      const postXs = shared || frame ? [] : sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];
+      const across105 = sign.entry.kind === 'highway-guide' && sign.entry.road === 'Riverside Road';
+      const postXs = shared || frame ? [] : across105 ? [-sign.width*.41, 0, sign.width*.41]
+        : sign.twoPost ? [-sign.width*.34, sign.width*.34] : [0];
       for (const px of postXs) {
         pushBox(sign.x, 0, sign.z, sign.yaw, px, postMidY, -POST_D * 0.5 - BACK_THICK, POST_W, postH, POST_D, 0.42, 0.44, 0.45);
       }

@@ -177,7 +177,7 @@ function wiring() {
   assert.match(main, /const night = nightShading \? new Night\(/);
   assert.match(main, /^if \(night\) scene\.onBeforeRender = \(r, _scene, view\) => night\.update\(r, view\);$/m, 'night render hook only on night pages');
   // A night has no sun to cast shadows: the terrain is made without them.
-  assert.match(main, /\nconst terrain = new Terrain\([^\n]*night: nightShading,[^\n]*\n  summerLeaves: autumn && summerLeaves,\n[^\n]*shadows: !LOW && params\.get\('shadows'\) !== '0' && !nightLook \}\);\n/);
+  assert.match(main, /\nconst terrain = new Terrain\([^\n]*night: nightShading,[^\n]*\n  summerLeaves: autumn && summerLeaves,\n  judiqueRoads: AREA\.id === 'judique' && ERA\.modern,\n[^\n]*shadows: !LOW && params\.get\('shadows'\) !== '0' && !nightLook \}\);\n/);
   assert.match(main, /directionFromAngles\(sun\.az, studyLightingElevation\(sun\.el, chosenClock\)\)/, 'the light still never comes from below');
   // The privacy inputs: every property (in world x/z), every mailbox and community box, and the sites' boxes.
   assert.match(main, /protectedPlaces: \[\.\.\.properties\.map\(b => \(\{ x: b\.x - VE, z: VN - b\.y \}\)\), \.\.\.props\.mail, \.\.\.props\.sites\]/);

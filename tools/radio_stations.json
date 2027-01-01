@@ -6,7 +6,7 @@
       "licence": "the author's own",
       "source": "made with Suno",
       "date": "2026-11-10",
-      "text": "{dials} — lyrics by the author with AI writing help, music by Suno."
+      "text": "{dials} — the author with AI writing help, music by Suno."
     },
     "ai-suno": {
       "by": "words by Claude; music made with Suno",
@@ -27,7 +27,7 @@
       "licence": "ElevenLabs Music Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs Music API, model music_v2_5, song id Gnw1NFpeQ7nzeY9WhWs3",
       "date": "2026-11-11",
-      "text": "{dials} — songs about places around Mabou by Claude and ElevenLabs Music."
+      "text": "{dials} — around Mabou, Claude and ElevenLabs Music."
     },
     "talk": {
       "by": "words by the radio thread (Claude), written for the game; voices are ElevenLabs stock voices",
@@ -41,35 +41,35 @@
       "licence": "ElevenLabs Music Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs Music (Flows), model eleven_music_v2_5",
       "date": "2026-11-14",
-      "text": "{dials} — songs by Claude and ElevenLabs Music."
+      "text": "{dials} — Claude and ElevenLabs Music."
     },
     "ai-tunes": {
       "by": "ElevenLabs Music",
       "licence": "ElevenLabs Music Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs Music (Flows), model eleven_music_v2_5",
       "date": "2026-11-14",
-      "text": "{dials} — Cape Breton fiddle tunes by ElevenLabs Music, prompted by Claude."
+      "text": "{dials} — Cape Breton fiddle, ElevenLabs Music prompted by Claude."
     },
     "author-ai": {
       "by": "words by the author, edited with Claude; music made with ElevenLabs Music",
       "licence": "ElevenLabs Music Terms, Creator plan (commercial use; indie game)",
       "source": "ElevenLabs Music API, model music_v2_5",
       "date": "2026-11-19",
-      "text": "{dials} — the author’s lyrics edited with Claude, seven styles by ElevenLabs Music."
+      "text": "{dials} — the author’s lyrics edited with Claude, ElevenLabs Music."
     },
     "suno-gemini": {
       "by": "lyrics by Gemini, music by Suno",
       "licence": "Suno Pro, paid plan at creation",
       "source": "Suno v6",
       "date": "2026-12-12",
-      "text": "Judique songs on {dials} — Gemini lyrics, Suno music."
+      "text": "Judique {dials} — Gemini lyrics, Suno music."
     },
     "suno-codex": {
       "by": "lyrics by Codex, music by Suno",
       "licence": "Suno Pro, paid plan at creation",
       "source": "Suno v6",
       "date": "2026-12-12",
-      "text": "Judique songs on {dials} — Codex lyrics, Suno music."
+      "text": "Judique {dials} — Codex lyrics, Suno music."
     },
     "suno-suite": {
       "by": "music by Suno, prompted by Gemini",
@@ -77,6 +77,13 @@
       "source": "Suno v6",
       "date": "2026-12-12",
       "text": "{dials} — Judique instrumental by Suno, prompted by Gemini."
+    },
+    "codex-music": {
+      "by": "Codex",
+      "licence": "ElevenLabs Music terms",
+      "source": "ElevenLabs Music",
+      "date": "2027-01-01",
+      "text": "{dials} — Codex lyrics, ElevenLabs Music."
     }
   },
   "stations": [
@@ -181,37 +188,22 @@
           }
         },
         {
-          "source": "midnight-plough",
-          "title": "Midnight Plough",
+          "source": "straight-up",
+          "title": "Straight Up",
           "public": true,
-          "credit": "ai-mabou",
+          "credit": "codex-music",
           "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id yMtaHzOTANbp1wvUbCab",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
+            "source": "ElevenLabs Music v2.5, generation L7J5GtmpfnqmscTTsezW"
+          }
         },
         {
-          "source": "red-and-green-on-the-roof",
-          "title": "Red and Green on the Roof",
+          "source": "my-name-on-the-line",
+          "title": "My Name on the Line",
           "public": true,
-          "credit": "ai-songs",
+          "credit": "codex-music",
           "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id sZ1whcA0JkeW08w05ZGv",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
-        },
-        {
-          "source": "parcel-rush-beat",
-          "title": "Parcel Rush Beat",
-          "public": true,
-          "credit": "ai-mabou",
-          "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id gS6ujcTtnVMPc4ZLfwe8",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
+            "source": "ElevenLabs Music v2.5, generation b4hEevS3mugHbanjPFYf"
+          }
         }
       ]
     },
@@ -398,37 +390,22 @@
           }
         },
         {
-          "source": "frozen-latch-anthem",
-          "title": "Frozen Latch Anthem",
+          "source": "the-second-window",
+          "title": "The Second Window",
           "public": true,
-          "credit": "ai-songs",
+          "credit": "codex-music",
           "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id OrJ0IBftENr1laYYgIMP",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
+            "source": "ElevenLabs Music v2.5, generation 9X2k4kj3MpOYixMNxnnF"
+          }
         },
         {
-          "source": "glencoe-winter-road",
-          "title": "Glencoe Winter Road",
+          "source": "every-half-hour",
+          "title": "Every Half Hour",
           "public": true,
-          "credit": "ai-mabou",
+          "credit": "codex-music",
           "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id oe1WkXTBu1ugZdfJ8oFX",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
-        },
-        {
-          "source": "boxing-day-overtime",
-          "title": "Boxing Day Overtime",
-          "public": true,
-          "credit": "ai-songs",
-          "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id Iw4UEDqY6tHVIZqlb096",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
+            "source": "ElevenLabs Music v2.5, generation wlPiNUShA0R15RVMy2wO"
+          }
         }
       ]
     },
@@ -1910,37 +1887,31 @@
           }
         },
         {
-          "source": "december-on-the-ceilidh-trail",
-          "title": "December on the Ceilidh Trail",
+          "source": "less-the-driver",
+          "title": "Less the Driver",
           "public": true,
-          "credit": "ai-mabou",
+          "credit": "codex-music",
           "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id 4K0b1oUfaEBn285I8HOh",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
+            "source": "ElevenLabs Music v2.5, generation NAzaCLLeY9LxzdJ5oU6K"
+          }
         },
         {
-          "source": "winter-reel-at-west-mabou",
-          "title": "Winter Reel at West Mabou",
+          "source": "how-far-is-it-in-stitches",
+          "title": "How Far Is It in Stitches?",
           "public": true,
-          "credit": "ai-tunes",
+          "credit": "codex-music",
           "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id rLSvURck8oVpxDoUg3JH",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
+            "source": "ElevenLabs Music v2.5, generation bVWcpxcwd9IFRXQ5iqyw"
+          }
         },
         {
-          "source": "two-days-of-mail",
-          "title": "Two Days of Mail",
+          "source": "the-mill-across-the-river",
+          "title": "The Mill Across the River",
           "public": true,
-          "credit": "ai-mabou",
+          "credit": "codex-music",
           "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id ms7sOtE5MtSRf7ArlEu2",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
+            "source": "ElevenLabs Music v2.5, generation GI5U6IhZYC4oAJl152oO"
+          }
         }
       ]
     },
@@ -2027,8 +1998,261 @@
           "credit_overrides": {
             "source": "ElevenLabs Music API, model music_v2_5, song id icZDctNOY25g95pTWFLU",
             "date": "2026-12-08"
-          },
-          "season": "christmas"
+          }
+        },
+        {
+          "source": "midnight-plough",
+          "title": "Midnight Plough",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id yMtaHzOTANbp1wvUbCab",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "red-and-green-on-the-roof",
+          "title": "Red and Green on the Roof",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id sZ1whcA0JkeW08w05ZGv",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "parcel-rush-beat",
+          "title": "Parcel Rush Beat",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id gS6ujcTtnVMPc4ZLfwe8",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "frozen-latch-anthem",
+          "title": "Frozen Latch Anthem",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id OrJ0IBftENr1laYYgIMP",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "glencoe-winter-road",
+          "title": "Glencoe Winter Road",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id oe1WkXTBu1ugZdfJ8oFX",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "boxing-day-overtime",
+          "title": "Boxing Day Overtime",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id Iw4UEDqY6tHVIZqlb096",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "december-on-the-ceilidh-trail",
+          "title": "December on the Ceilidh Trail",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id 4K0b1oUfaEBn285I8HOh",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "winter-reel-at-west-mabou",
+          "title": "Winter Reel at West Mabou",
+          "public": true,
+          "credit": "ai-tunes",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id rLSvURck8oVpxDoUg3JH",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "two-days-of-mail",
+          "title": "Two Days of Mail",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id ms7sOtE5MtSRf7ArlEu2",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "frost-on-the-causeway",
+          "title": "Frost on the Causeway",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id hiBfDirgFVoNkqlInwn7",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "port-hood-winter-groove",
+          "title": "Port Hood Winter Groove",
+          "public": true,
+          "credit": "ai-mabou",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id 0MALEeZl5ZfPrURDpEIT",
+            "date": "2026-11-30"
+          }
+        },
+        {
+          "source": "tinsel-on-the-dash",
+          "title": "Tinsel on the Dash",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "ElevenLabs Music API, model music_v2_5, song id PMZe4swF60tDZJuCcKsA",
+            "date": "2026-11-30"
+          }
+        }
+      ]
+    },
+    {
+      "dial": "105.7",
+      "name": "THE LIFT",
+      "tracks": [
+        {
+          "source": "clock-me-back-in",
+          "title": "Clock Me Back In",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "LS5, ElevenLabs Music",
+            "date": "2026-12-21",
+            "by": "Codex"
+          }
+        },
+        {
+          "source": "cutaway",
+          "title": "Cutaway",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "LS5, ElevenLabs Music",
+            "date": "2026-12-21",
+            "by": "Codex"
+          }
+        },
+        {
+          "source": "just-one-centimetre",
+          "title": "Just One Centimetre",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "LS5, ElevenLabs Music",
+            "date": "2026-12-21",
+            "by": "Codex"
+          }
+        },
+        {
+          "source": "nobody-knows-its-there",
+          "title": "Nobody Knows It’s There",
+          "public": true,
+          "credit": "ai-songs",
+          "credit_overrides": {
+            "source": "LS5, ElevenLabs Music",
+            "date": "2026-12-22",
+            "by": "Claude"
+          }
+        },
+        {
+          "source": "six-bays-on-nineteen",
+          "title": "Six Bays on Nineteen",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "LS5, ElevenLabs Music",
+            "date": "2026-12-20",
+            "by": "Codex"
+          }
+        },
+        {
+          "source": "till-it-gets-to-number-five",
+          "title": "Till It Gets to Number Five",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "LS5, ElevenLabs Music",
+            "date": "2026-12-20",
+            "by": "Codex"
+          }
+        },
+        {
+          "source": "the-moon-at-noon",
+          "title": "The Moon at Noon",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "LS5, ElevenLabs Music",
+            "date": "2026-12-20",
+            "by": "Codex"
+          }
+        },
+        {
+          "source": "take-five",
+          "title": "Take Five, LS5",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "LS5, ElevenLabs Music",
+            "date": "2026-12-21",
+            "by": "Codex"
+          }
+        },
+        {
+          "source": "two-sets-of-keys",
+          "title": "Two Sets of Keys",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "LS5, ElevenLabs Music",
+            "date": "2026-12-21",
+            "by": "Codex"
+          }
+        },
+        {
+          "source": "leave-it-on",
+          "title": "Leave It On",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "LS5, ElevenLabs Music",
+            "date": "2026-12-21",
+            "by": "Codex"
+          }
+        },
+        {
+          "source": "three-miles-to-the-harbour",
+          "title": "Three Miles to the Harbour",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation TQhA5HjIveqG4BTpU1Ec"
+          }
+        },
+        {
+          "source": "the-dyers-glen",
+          "title": "The Dyer's Glen",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation XJlvYGblpD5xmlFPFXLI"
+          }
         }
       ]
     },
@@ -2240,37 +2464,274 @@
           }
         },
         {
-          "source": "frost-on-the-causeway",
-          "title": "Frost on the Causeway",
+          "source": "shes-a-boat-now",
+          "title": "She's a Boat Now",
           "public": true,
-          "credit": "ai-mabou",
+          "credit": "codex-music",
           "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id hiBfDirgFVoNkqlInwn7",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
+            "source": "ElevenLabs Music v2.5, generation yMhw2ClKmiPhXi02TgsS"
+          }
         },
         {
-          "source": "port-hood-winter-groove",
-          "title": "Port Hood Winter Groove",
+          "source": "dont-sell-the-boat",
+          "title": "Don't Sell the Boat",
           "public": true,
-          "credit": "ai-mabou",
+          "credit": "codex-music",
           "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id 0MALEeZl5ZfPrURDpEIT",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
+            "source": "ElevenLabs Music v2.5, generation bkc0DSv99kolfzZQdTle"
+          }
         },
         {
-          "source": "tinsel-on-the-dash",
-          "title": "Tinsel on the Dash",
+          "source": "ten-barrels-loose",
+          "title": "Ten Barrels Loose",
           "public": true,
-          "credit": "ai-songs",
+          "credit": "codex-music",
           "credit_overrides": {
-            "source": "ElevenLabs Music API, model music_v2_5, song id PMZe4swF60tDZJuCcKsA",
-            "date": "2026-11-30"
-          },
-          "season": "christmas"
+            "source": "ElevenLabs Music v2.5, generation NYrqZBXx0imgx8VQxGzn"
+          }
+        },
+        {
+          "source": "every-other-september",
+          "title": "Every Other September",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation z6zoZe1qRSRF3KbvxU7K"
+          }
+        },
+        {
+          "source": "meet-me-on-smokey",
+          "title": "Meet Me on Smokey",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation EfwOC70W2rPbQaofoMxG"
+          }
+        },
+        {
+          "source": "blue-hour-at-the-co-op",
+          "title": "Blue Hour at the Co-op",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation PtHEUkogAGP1WA0tiYvy"
+          }
+        },
+        {
+          "source": "two-cars-at-a-four-way-stop",
+          "title": "Two Cars at a Four-Way Stop",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation DUoN8jd9PHBKylDnngK4"
+          }
+        },
+        {
+          "source": "one-good-earbud",
+          "title": "One Good Earbud",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation NP0OjxuMLT9ro0eg2sxG"
+          }
+        },
+        {
+          "source": "west-mabou-in-reverse",
+          "title": "West Mabou in Reverse",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation c40fkin7x9KTt3EIbP60"
+          }
+        },
+        {
+          "source": "the-good-scissors",
+          "title": "The Good Scissors",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation 1u4EDUml2jZHGlU2Oqkx"
+          }
+        },
+        {
+          "source": "saturday-at-the-laundromat",
+          "title": "Saturday at the Laundromat",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation xSucDjHfphy0sPcdHPIa"
+          }
+        },
+        {
+          "source": "two-oclock-ferry-of-light",
+          "title": "Two O'Clock Ferry of Light",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation 0OMWN0Xgn36durT1bFyd"
+          }
+        },
+        {
+          "source": "salt-on-the-gauge",
+          "title": "Salt on the Gauge",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation 0NdtqJiPxPfKuqk1MD6V"
+          }
+        },
+        {
+          "source": "the-bridge-is-one-car-wide",
+          "title": "The Bridge Is One Car Wide",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation Gmzt62cJYa0rNgv2hBXH"
+          }
+        },
+        {
+          "source": "put-me-down-for-saturday",
+          "title": "Put Me Down for Saturday",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation w8S0kh0bwgzzxMEBe2L8"
+          }
+        },
+        {
+          "source": "last-bus-to-the-dance",
+          "title": "Last Bus to the Dance",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation dZtzjOsqObirCJ1QqVog"
+          }
+        },
+        {
+          "source": "mirror-ball-at-the-rink",
+          "title": "Mirror Ball at the Rink",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation CT6DN4FvzdsBljzghTFD"
+          }
+        },
+        {
+          "source": "the-quiet-side-of-the-strait",
+          "title": "The Quiet Side of the Strait",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation uzRPwarfg4j6IGDrM7bV"
+          }
+        },
+        {
+          "source": "over-the-hill-to-the-red-light",
+          "title": "Over the Hill to the Red Light",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation GRvvbi1DKsjvwYenVT9D"
+          }
+        },
+        {
+          "source": "gold-chain-on-a-work-shirt",
+          "title": "Gold Chain on a Work Shirt",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation X2rCM9KRFdpgxP3XYpKu"
+          }
+        },
+        {
+          "source": "backshift-breakfast",
+          "title": "Backshift Breakfast",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation mEOolMeIDtTIXHclW0FT"
+          }
+        },
+        {
+          "source": "nothing-on-the-roof",
+          "title": "Nothing on the Roof",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation ZBqS1VWsKG1ksPs4C64L"
+          }
+        },
+        {
+          "source": "low-gear-high-tide",
+          "title": "Low Gear, High Tide",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation HzOQztGlpUAXwtuLBOx9"
+          }
+        },
+        {
+          "source": "silver-boots-at-the-fire-hall",
+          "title": "Silver Boots at the Fire Hall",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation 0MreLGNPtOzFvftVVzaS"
+          }
+        },
+        {
+          "source": "borrowed-light",
+          "title": "Borrowed Light",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation KKxUfvSSzkAR9hP4HP6f"
+          }
+        },
+        {
+          "source": "the-last-house-on-the-plough-run",
+          "title": "The Last House on the Plough Run",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation 43SoD0FK45mWF3zfA2MK"
+          }
+        },
+        {
+          "source": "a-mile-of-yellow-line",
+          "title": "A Mile of Yellow Line",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation 4sjTSZ33PXVAmeJaBouF"
+          }
+        },
+        {
+          "source": "half-a-tank-to-heaven",
+          "title": "Half a Tank to Heaven",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation bAToUolULxdDp2Czf3CB"
+          }
+        },
+        {
+          "source": "where-the-river-loses-count",
+          "title": "Where the River Loses Count",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation 8CpbhwNMsU4tPlmuMze5"
+          }
+        },
+        {
+          "source": "the-long-way-to-your-door",
+          "title": "The Long Way to Your Door",
+          "public": true,
+          "credit": "codex-music",
+          "credit_overrides": {
+            "source": "ElevenLabs Music v2.5, generation eNpACxgpql5EVYvKF4tn"
+          }
         }
       ]
     }

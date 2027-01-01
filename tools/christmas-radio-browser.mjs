@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Browser check for Christmas radio (105.3 POSTMARK NORTH + December seasonal tracks on other stations).
+// Browser check for Christmas radio (105.3 POSTMARK NORTH + seasonal calls on The Party Line).
 // Verifies off-season default (Oct 10), in-season (?christmas=1 and ?playerDate=2026-12-20), ?christmas=0 override,
 // saved 105.3 fallback off-season, real audio playback on 105.3, and Settings toggle.
 // Optionally captures seat & chase pictures in day & dusk when SHOTS_OUT is set.
@@ -79,6 +79,12 @@ await runPage('demo=1&hud=1&christmas=1', async ({ read, until, key, shot }) => 
     const got = stations.find((s) => s.dial === exp.dial);
     check(got?.tracks.length === exp.tracks.length, `in-season ${exp.dial} has ${got?.tracks.length}/${exp.tracks.length} tracks`);
   }
+  const holiday = stations.find((s) => s.dial === '105.3');
+  check(holiday?.tracks.length === 20, 'Postmark North has all 20 Christmas songs');
+  const holidayFiles = new Set(holiday?.tracks.map((t) => t.file));
+  check(holidayFiles.size === 20 && stations.filter((s) => s.dial !== '105.3').every((s) =>
+    s.tracks.every((t) => !holidayFiles.has(t.file) && (s.dial === '94.9' || t.season !== 'christmas'))),
+    'Christmas songs are unique to Postmark North');
   const s94On = stations.find((s) => s.dial === '94.9');
   const exp94On = inSeasonExpected.find((s) => s.dial === '94.9');
   const s94OnFiles = s94On?.tracks.map((t) => t.file) ?? [];

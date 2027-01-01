@@ -364,7 +364,7 @@ for(const pin of ["crownTest.lobed = params.get('crowns')","treeLook.leafy = par
   const chosen=startup.indexOf(pin);
   assert.ok(chosen>=0 && chosen<foliage && foliage<canopy,'apply tree selections before the first tile');
 }
-assert.ok(startup.includes('!!hawkesburySite && summerFoliage(monthNumber, weather.season)'));
+assert.ok(startup.includes("(!!hawkesburySite || AREA.id === 'judique') && summerFoliage(monthNumber, weather.season)"));
 for(const [query,expected] of [['',true],['&season=off',false],['&season=winter',false]]){
   const params=new URLSearchParams('playerDate=2026-07-15&playerTime=12:00'+query);
   const weather=weatherSettings(params,{modern:true});

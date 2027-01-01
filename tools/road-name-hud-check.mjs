@@ -320,12 +320,14 @@ if (process.argv.includes('--mutations')) {
     ['rail-timber-as-trail', 'web/src/modern-bridges.ts', modernBridgesSource,
       "this.driving.kind=wash?road.kind:deck?(r.timber?(r.road.name==='Railroad'?road.kind:5):9):road.kind;",
       'this.driving.kind=wash?road.kind:deck?(r.timber?5:9):road.kind;'],
+    // Remove only the explicit pavement markings. Leave highway paint
+    // and the independent markings inherited from a bridge edge intact.
     ['no-kind2-deck-yellow', 'web/src/modern-bridges.ts', modernBridgesSource,
-      "const deckYellow=(r.start?.road.kind??r.road.kind)===1||r.road.pavement==='double-yellow'||r.start?.road.pavement==='double-yellow'||r.end?.road.pavement==='double-yellow';",
-      'const deckYellow=(r.start?.road.kind??r.road.kind)===1;'],
+      "||r.road.pavement==='double-yellow'||r.start?.road.pavement==='double-yellow'||r.end?.road.pavement==='double-yellow'",
+      ''],
     ['no-kind2-approach-yellow', 'web/src/modern-bridges.ts', modernBridgesSource,
-      "const doubleYellow=road.kind===1||(road.kind===2&&road.pavement==='double-yellow');",
-      'const doubleYellow=road.kind===1;'],
+      "road.pavement==='double-yellow'||bridgeEdge!==undefined",
+      'bridgeEdge!==undefined'],
     ['no-bridge-edge-margin', 'web/src/modern-bridges.ts', modernBridgesSource,
       '      if(h===null){\n        const pts=r.pts,half=r.road.halfWidth,limit=Math.max(r.width,half)+1;',
       '      if(h===null)continue;\n      if(false){\n        const pts=r.pts,half=r.road.halfWidth,limit=Math.max(r.width,half)+1;'],
