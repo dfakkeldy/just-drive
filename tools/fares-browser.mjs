@@ -10,13 +10,14 @@ const base = `${host}/?area=pointtupper&mode=explore&radio=0&hud=1&q=low`, night
 mkdirSync(out, { recursive: true });
 const page = await open(base + '&test=1' + night), { read, send } = page, shot = name => process.env.FARES_SHOTS === '1' ? page.shot(`${out}/fares-${name}.png`) : null;
 const state = `(()=>{const m=mmm,c=m.cab,j=c?.fares?.job;return {ride:m.vehicleId,on:c?.working,auto:j?.auto,paused:j?.paused,phase:j?.phase,clock:j?.clock,name:j?.call?.who.name,fares:j?.fares.length,lost:j?.lost,total:j?.total,trip:c?.driver.state,people:c?.fares?.scene.people,watching:c?.fares?.scene.watching,speed:m.vehicle.speed,x:m.vehicle.x,z:m.vehicle.z,
-  title:document.querySelector('#cabPanel strong')?.textContent,note:document.querySelector('#cabPanel div>span')?.textContent,shown:[...document.querySelectorAll('#cabPanel button')].filter(b=>!b.hidden&&b.getClientRects().length).map(b=>b.textContent).join('|')}})()`;
+  title:document.querySelector('#cabPanel strong')?.textContent,note:document.querySelector('#cabPanel div>span')?.textContent,shown:[...document.querySelectorAll('#cabPanel button')].filter(b=>!b.hidden&&b.style.visibility!=='hidden'&&b.getClientRects().length).map(b=>b.textContent).join('|')}})()`;
 async function waitFor(test, what, ms = 60000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(120)) { try { if (await read(test)) return; } catch (error) { if (!/context|navigat|Cannot find|undefined/i.test(String(error))) throw error; } }
   assert.fail('Timed out waiting for ' + what + ': ' + JSON.stringify(await read(state).catch(() => null)));
 }
 const key = (type, code) => send('Input.dispatchKeyEvent', { type, code, key: code, windowsVirtualKeyCode: { ArrowLeft: 37, ArrowUp: 38, KeyJ: 74, KeyR: 82, KeyV: 86 }[code] });
 const tap = async (code, ms = 200) => { await key('keyDown', code); await sleep(ms); await key('keyUp', code); };
+const tapEnter = async () => { for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, code: 'Enter', key: 'Enter', windowsVirtualKeyCode: 13 }); };
 // Extra steps for each frame, in the game's own order. `hand` gives the pedals of a player who knows the way.
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.short=()=>{
   // The lights keep real time, and this check does not. cab-browser has the stop at a red light.
@@ -36,7 +37,7 @@ if (parts.includes('watch')) {
   // From the ordinary car: one line in Places. The cab comes, and the shift runs with no other press, also past the title card.
   await page.navigate(base + '&test=1' + night); assert.equal((await read(state)).ride, 'car');
   const store = `JSON.stringify(Object.fromEntries(Object.entries(localStorage).filter(([k])=>!/shadows|fps|quality/i.test(k)).sort()))`, before = await read(store);
-  assert.equal(await read(`[...document.querySelectorAll('#placesList [data-place^=cab-]')].map(b=>b.dataset.place).join()`), 'cab-drive,cab-watch');
+  assert.equal(await read(`[...document.querySelectorAll('#placesList [data-place^=cab-]')].map(b=>b.dataset.place).join()`), 'cab-drive,cab-watch'); assert.ok(await read(`!mmm.places.marks.some(m=>/cab/i.test(m.label))`), 'no mark for a job');
   await read(`(()=>{window.before=1;setTimeout(()=>document.querySelector('[data-place=cab-watch]').click(),0)})()`);
   await waitFor('!window.before && window.mmm?.cab?.working && ' + settled, 'the cab at work');
   const going = await read(state); assert.ok(going.ride === 'cab' && going.auto, JSON.stringify(going));
@@ -47,23 +48,29 @@ if (parts.includes('watch')) {
   assert.ok(run.waiting && run.aboard && run.leaving && run.watching, 'somebody waits, rides and leaves, with a view at the stop'); assert.ok(run.open < .2 && run.jump < 2.6 && run.top < 21, 'driven, and still at every open door');
   assert.ok(await read(`mmm.cab.fares.job.fares.every(f=>f.self&&!f.tip)&&new Set(mmm.cab.fares.job.fares.map(f=>f.id)).size===3`));
   // The picture at a stop, the view from the bench, and nothing left over from fare to fare.
-  let s = await at(`j=>j.phase==='boarding'&&j.clock>.5`); assert.ok(s.watching && s.people.waiting && s.shown === 'End shift', JSON.stringify(s)); await shot('boarding');
+  let s = await at(`j=>j.phase==='boarding'&&j.clock>.5`); assert.ok(s.watching && s.people.waiting && s.shown === 'End shift' && await read(`fareThird.textContent==='End shift'&&fareFirst.style.visibility==='hidden'`), JSON.stringify(s)); await shot('boarding');
   const door = await read(`mmm.vehicle.car.root.getObjectByName('Cab door')?.children.length`); assert.equal(door, 5);
+  // V leaves the view at the stop, and only then turns it. A replay takes the people out of the picture, and play puts them back.
+  s = await at(`j=>j.phase==='riding'&&j.clock>.2`); assert.ok(s.watching); await tap('KeyV', 30); assert.ok(!(await read(state)).watching);
+  const still = await read(`(()=>{const f=mmm.cab.fares.scene,list=f.still();return new Promise(ok=>{const gone=!f.person.root.visible,n=list.length;f.update(.01);ok({gone,n,back:f.person.root.visible})})})()`); assert.ok(still.gone && still.back && still.n >= 2, JSON.stringify(still));
   s = await at(`j=>j.phase==='riding'&&j.clock>4`); assert.ok(!s.watching && s.people.aboard && s.shown === 'Pause|I drive|End shift', JSON.stringify(s)); await shot('outside');
   await tap('KeyV', 60); await sleep(300); await shot('inside'); await tap('KeyV', 60);
-  // Pause, and go on.
+  // Pause, and go on. A tap just after a button changed does nothing.
+  await sleep(350);
   await read(`document.getElementById('fareFirst').click()`); s = await at(`(j,c)=>c.driver.state==='stopped'&&j.paused`, 60); assert.ok(s.paused && Math.abs(s.speed) < .2 && /^Go on/.test(s.shown), JSON.stringify(s));
   await tap('KeyJ', 60); await sleep(300); s = await read(state); assert.ok(!s.paused && s.trip === 'driving' && await read('cabPick.hidden'), 'J goes on, and opens no list');
   // A reset keeps the passenger. Steering takes the cab, and the button gives it back. Still one fare.
   await work('(j,c)=>j.phase==="riding"&&mmm.vehicle.speed>6', false, 60); await tap('KeyR', 60); await sleep(500); s = await read(state); assert.ok(s.phase === 'riding' && s.people.aboard && s.auto, JSON.stringify(s));
-  await tap('ArrowLeft'); await sleep(300); s = await read(state); assert.ok(!s.auto && s.trip === 'manual' && s.phase === 'riding' && /Let it drive/.test(s.shown), JSON.stringify(s)); await shot('takeover');
+  await tap('ArrowLeft'); await sleep(350); s = await read(state); assert.ok(!s.auto && s.trip === 'manual' && s.phase === 'riding' && /Let it drive/.test(s.shown), JSON.stringify(s)); await shot('takeover');
   assert.match(await read(`(()=>{const a=mmm.cab.go(0,0,'x');return a.ok+' '+a.text})()`), /false .*on shift/);
-  await read(`document.getElementById('fareFirst').click()`); await work('j=>j.fares.length>=4', false, 400); assert.equal((await read(state)).fares, 4);
+  // The line in Places, during a shift, only changes who drives.
+  await read(`document.querySelector('[data-place=cab-watch]').click()`); s = await read(state); assert.ok(s.auto && s.fares === 3 && s.people.aboard, JSON.stringify(s));
+  await work('j=>j.fares.length>=4', false, 400); assert.equal((await read(state)).fares, 4);
   // What it costs beside the cab alone.
   const cost = await read(`(()=>{let n=0,t=0;const add=o=>o.traverse(q=>{if(q.isMesh){n++;t+=q.geometry.index?Math.min(q.geometry.drawRange.count,q.geometry.index.count)/3:q.geometry.attributes.position.count/3}});mmm.scene.children.filter(o=>/Fare mark/.test(o.name)||o.children.some(c=>c.name==='Passenger')).forEach(add);return {n,t,gl:mmm.renderer.getContext().getError()}})()`); console.log('cost', JSON.stringify(cost)); assert.ok(cost.n <= 5 && cost.t < 4000 && cost.gl === 0, JSON.stringify(cost));
   // The end, with somebody on board: a card with the money, and an empty cab that the player drives.
-  await work(`j=>j.phase==='riding'&&j.clock>3`); await read(`document.getElementById('fareThird').click()`); await sleep(300);
-  assert.equal(await read('cabCard.hidden'), false); assert.match(await read('cabCard.textContent'), /this shift.*4 fares/); await shot('summary'); await read('fareFree.click()'); await sleep(500);
+  await work(`j=>j.phase==='riding'&&j.clock>3`); await sleep(350); await read(`document.getElementById('fareThird').click()`); await sleep(300);
+  assert.equal(await read('cabCard.hidden'), false); assert.match(await read('cabCard.textContent'), /this shift.*4 fares/); assert.equal(await read('document.activeElement?.id'), 'fareFree', 'the card has the focus'); await shot('summary'); await tapEnter(); await sleep(500);
   s = await read(state); assert.ok(!s.on && !s.people.aboard && !s.people.waiting && s.trip === 'idle' && /Where to/.test(s.shown) && /Cab shift/.test(s.shown), JSON.stringify(s));
   assert.equal(await read(`!!mmm.vehicle.car.root.getObjectByName('Cab door')?.visible`), false);
   // Nothing of the mail game or any other saved thing changed.
@@ -83,7 +90,10 @@ if (parts.includes('drive')) {
   const run = await work('j=>j.fares.length>=2', true, 900); s = await read(state); console.log('drive', JSON.stringify(run), await read('JSON.stringify(mmm.cab.fares.job.fares)'));
   assert.ok(s.fares === 2 && s.lost === 0 && !s.auto && run.watching === 0, JSON.stringify(s)); assert.ok(await read('mmm.cab.fares.job.fares.every(f=>!f.self&&f.tip>0)'), 'tips for the player');
   await sleep(300); await read(`[...document.querySelectorAll('#cabPanel button')].find(b=>b.textContent==='End shift').click()`); await sleep(300); assert.match(await read('cabCard.textContent'), /2 fares.*in tips/); await shot('summary-drive');
-  await read('fareAgain.click()'); await sleep(200); await read('fareWatch.click()'); await waitFor('mmm.cab.working&&mmm.cab.fares.job.auto&&mmm.cab.fares.job.fares.length===0', 'a new shift'); console.log('PASS drive: the title card, the card, a call, the mark, two fares by hand with tips, the end, a new shift');
+  await read('fareAgain.click()'); await sleep(200); await read('fareWatch.click()'); await waitFor('mmm.cab.working&&mmm.cab.fares.job.auto&&mmm.cab.fares.job.fares.length===0', 'a new shift');
+  // A race in a room takes the road: the shift ends with one line, and no card stands over the start.
+  await read(`mmm.cab.world.refuse=()=>'Self-driving is off during a race or a game.'`); await waitFor('!mmm.cab.working', 'the end for a race'); await sleep(300); s = await read(state); assert.ok(await read('cabCard.hidden') && /shift ended/i.test(s.note), JSON.stringify(s));
+  console.log('PASS drive: the title card, the card, a call, the mark, two fares by hand with tips, the end, a new shift, a race');
 }
 if (parts.includes('phone')) for (const [name, w, h] of [['landscape', 844, 390], ['small', 667, 375], ['portrait', 390, 844]]) {
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true });
@@ -97,7 +107,7 @@ if (parts.includes('phone')) for (const [name, w, h] of [['landscape', 844, 390]
   const press = async id => { const r = await read(`(()=>{const r=document.getElementById('${id}').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`); await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [r] }); await sleep(60); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(350); };
   await sleep(300); await fits('cabPanel', 'idle'); await press('cabShift'); await fits('cabCard', 'choice'); await press('fareDrive'); await waitFor('mmm.cab.working', name + ': a shift'); await read('short()');
   await work('j=>!!j.call', false, 30); await sleep(350); await fits('cabPanel', 'call'); await press('fareFirst'); let s = await read(state); assert.equal(s.phase, 'pickup', name + ': a tap takes the call'); await fits('cabPanel', 'pickup');
-  await press('fareFirst'); assert.ok((await read(state)).auto, name + ': a tap lets it drive'); await sleep(400); await fits('cabPanel', 'self'); await work(`j=>j.phase==='boarding'&&j.clock>.3`); await fits('cabPanel', 'door'); await press('fareFirst'); await fits('cabCard', 'summary'); s = await read(state); assert.ok(!s.on);
+  await sleep(350); await press('fareFirst'); assert.ok((await read(state)).auto, name + ': a tap lets it drive'); await sleep(400); await fits('cabPanel', 'self'); await work(`j=>j.phase==='boarding'&&j.clock>.3`); await fits('cabPanel', 'door'); await sleep(350); await press('fareThird'); await fits('cabCard', 'summary'); s = await read(state); assert.ok(!s.on);
 }
 if (parts.includes('phone')) console.log('PASS phone: three screens, panel and cards, taps');
 assert.deepEqual(page.errors, []);

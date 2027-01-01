@@ -1812,6 +1812,8 @@ if (animals) {
 // drive: behind the car. fly: the camera drone (F, drone.active), or a free camera for the fixed views and ?cam.
 let mode: 'drive' | 'fly' = AREA.fixedShots && params.has('shot') || params.has('cam') ? 'fly' : 'drive';
 let view: 'chase' | 'seat' = params.get('view') === 'seat' ? 'seat' : 'chase';
+/** V: inside or outside. From the view beside a cab stop it first goes back to the cab. */
+function turnView(): void { if (!cab?.fares?.scene.leaveView()) view = view === 'chase' ? 'seat' : 'chase'; }
 let ferry: ReturnType<typeof import('./ferry-rehearsal').rehearseFerry | typeof import('./train-concert').trainConcert> | null = null;
 const devHooks = new DevHooks(params);
 const demo = devHooks.demo;   // seconds of self-driving, including production screenshot links
@@ -2756,7 +2758,7 @@ addEventListener('keydown', (ev) => {
   if (n >= 1 && n <= SHOTS.length) applyShot(SHOTS[n - 1]);
   // F launches the drone from the vehicle; F again sets it back on the roof (and leaves a fixed view).
   if (ev.code === 'KeyF' && !ev.repeat) { yardJob?.judge.cancel(); if (mode === 'drive') launchDrone(); else landDrone(); }
-  if (ev.code === 'KeyV') view = view === 'chase' ? 'seat' : 'chase';
+  if (ev.code === 'KeyV') turnView();
   if (ev.code === 'KeyR' && !ev.repeat) resetToRoad();
   if (ev.code === 'KeyH' && !ev.repeat && mode === 'drive') honk();
   if (ev.code === 'KeyX' && !ev.repeat && mode === 'drive' && !vehicle.flipped) { if (cattleRustling?.triggerAction()) ev.preventDefault(); }
@@ -2793,7 +2795,7 @@ const honk = () => { if (live() && !fleet?.busy && !document.hidden && !interior
 moveEndShiftToSettings();
 const pad = touchDevice && !noHud ? createTouchControls({
   reset: resetToRoad,
-  view: () => { if (!fleet?.busy) view = view === 'chase' ? 'seat' : 'chase'; },
+  view: () => { if (!fleet?.busy) turnView(); },
   horn: honk,
 }) : null;
 const touch = pad?.state ?? { steer: 0, throttle: 0, handbrake: false, chordAt: 0 };
@@ -2824,7 +2826,7 @@ const gamepad = createGamepad({
   horn: honk,
   mail: padAct(() => { if (bullPaint?.promptVisible) { void bullPaint.open(); return; } if (driveIn?.inLotNow && !mailMode && driveIn.triggerGamepadEnter()) return; if (churchParcel?.promptVisible) churchParcel.acceptPickup(); else if (mailMode) mailRequested = true; else if (!mountainHint?.accept()) airportDrag?.begin(); }),
   // B changes the view; inside a building (where every other driving button rests) it climbs out, as Esc does.
-  view: () => { if (bullPaint?.busy) bullPaint.leave(); else if (driveIn?.screenView) driveIn.setScreenView(false); else if (interiors.busy) interiors.leave(); else if (!fleet?.busy) view = view === 'chase' ? 'seat' : 'chase'; },
+  view: () => { if (bullPaint?.busy) bullPaint.leave(); else if (driveIn?.screenView) driveIn.setScreenView(false); else if (interiors.busy) interiors.leave(); else if (!fleet?.busy) turnView(); },
   pause: () => { if (bullPaint?.busy) bullPaint.leave(); else if (driveIn?.screenView) driveIn.setScreenView(false); else if (sunSeeker) closeSunSeeker(); else if (pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
   reset: () => { if (!interiors.busy && (!fleet?.busy || fleet.waitingForDeck)) resetToRoad(); },
   radio: padAct(() => radio?.next()),
@@ -3136,7 +3138,7 @@ const replay = new Replay({
   canvas, camera, ground: replayGround, wheelRadius: () => vehicleSpec.wheelRadius,
   floor: (x, z) => { const s = terrain.surfaceAt(x, z); return s ? Math.max(s.ground + s.canopy * 0.5 + 1.3, roads.deckHeight(x, z) ?? -Infinity) : replayGround(x, z); },
   // The towed trailer cannot follow the recording; a trailer parked with the truck while another ride drives stays.
-  hide: () => towing?.attached && (!fleet || fleet.driven.id === 'truck') ? [towing.trailer.root] : [],
+  hide: () => [...(towing?.attached && (!fleet || fleet.driven.id === 'truck') ? [towing.trailer.root] : []), ...(cab?.fares?.scene.still() ?? [])],
   brand: SITE.brand === 'just' ? 'just' : 'mail', phone: touchDevice,
   closed: () => {
     if (replayResume) pause.resume();

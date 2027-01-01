@@ -12,7 +12,7 @@ export interface CabActions {
 }
 export interface ShiftButton { readonly id: 'take' | 'skip' | 'pause' | 'self' | 'drive' | 'end'; readonly text: string; readonly main?: boolean }
 /** The panel during a cab shift. `total` is the number of fares and the money. */
-export interface ShiftView { readonly light: 'self' | 'player' | 'rest'; readonly head: string; readonly total: string; readonly title: string; readonly note: string; readonly buttons: readonly ShiftButton[] }
+export interface ShiftView { readonly light: 'self' | 'player' | 'rest'; readonly head: string; readonly total: string; readonly title: string; readonly note: string; /** Three places. The end of the shift is always the last one, so it never takes the place of another button. */ readonly buttons: readonly (ShiftButton | null)[] }
 export interface Summary { readonly title: string; readonly text: string; readonly rows: readonly (readonly [string, string])[] }
 export interface PanelView { readonly state: TripState; readonly label: string; readonly doing: string; readonly left: number; readonly message: string; readonly result: TripResult | null; readonly refuse: string | null; readonly turn: string }
 
@@ -52,7 +52,7 @@ export class CabUI {
   private readonly title = document.createElement('strong');
   private readonly note = document.createElement('span');
   private readonly head = document.createElement('small'); private readonly headText = document.createElement('span'); private readonly headTotal = document.createElement('b');
-  private readonly slots: HTMLButtonElement[] = [];
+  private readonly slots: HTMLButtonElement[] = []; private changed = 0;
   private readonly shiftButton: HTMLButtonElement;
   private readonly card = document.createElement('div');
   private readonly where: HTMLButtonElement; private readonly stopButton: HTMLButtonElement; private readonly goButton: HTMLButtonElement; private readonly endButton: HTMLButtonElement;
@@ -68,15 +68,15 @@ export class CabUI {
     document.head.appendChild(this.style);
     this.panel.id = 'cabPanel'; this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Self-driving cab');
     const text = document.createElement('div'); text.setAttribute('role', 'status'); this.head.hidden = true; this.head.append(this.headText, this.headTotal); text.append(this.head, this.title, this.note);
-    const press = (f: () => void) => () => { f(); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); };   // Space stays the brake
+    const press = (f: () => void) => () => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); f(); };   // Space stays the brake; a card that opens takes the focus
     this.where = button('cabWhere', act.touch ? 'WHERE TO' : 'Where to? · J', () => this.open()); this.where.className = 'main';
     this.stopButton = button('cabStop', 'Stop', press(() => act.stop()));
     this.goButton = button('cabResume', 'Resume', press(() => act.resume())); this.goButton.className = 'main';
     this.endButton = button('cabEnd', 'End trip', press(() => act.cancel()));
     this.shiftButton = button('cabShift', 'Cab shift', () => this.chooseShift()); this.shiftButton.hidden = !act.shift;
     this.panel.append(text, this.where, this.shiftButton, this.stopButton, this.goButton, this.endButton);
-    // The same three buttons for the whole shift, so a tap never falls on one that has just gone.
-    for (const id of ['fareFirst', 'fareSecond', 'fareThird']) { const b = button(id, '', press(() => { if (b.dataset.act) act.shift!.press(b.dataset.act as ShiftButton['id']); })); b.hidden = true; this.slots.push(b); this.panel.append(b); }
+    // The same three buttons for the whole shift. A tap on one that has only just changed was meant for the old one.
+    for (const id of ['fareFirst', 'fareSecond', 'fareThird']) { const b = button(id, '', press(() => { if (b.dataset.act && performance.now() - this.changed > 300) act.shift!.press(b.dataset.act as ShiftButton['id']); })); b.hidden = true; this.slots.push(b); this.panel.append(b); }
     this.card.id = 'cabCard'; this.card.hidden = true; this.card.setAttribute('role', 'dialog'); this.card.setAttribute('aria-modal', 'true'); this.card.setAttribute('aria-labelledby', 'cabCardTitle');
     this.pick.id = 'cabPick'; this.pick.hidden = true; this.pick.setAttribute('role', 'dialog'); this.pick.setAttribute('aria-modal', 'true'); this.pick.setAttribute('aria-labelledby', 'cabPickTitle');
     const card = document.createElement('section'), foot = document.createElement('footer');
@@ -95,7 +95,7 @@ export class CabUI {
         if (ev.code === 'Escape') { ev.preventDefault(); this.close(); }
         else if (ev.code === 'Tab') {
           ev.preventDefault();
-          const all = [...(this.card.hidden ? this.pick : this.card).querySelectorAll<HTMLElement>('input,button')], i = all.indexOf(document.activeElement as HTMLElement);
+          const all = [...(this.card.hidden ? this.pick : this.card).querySelectorAll<HTMLElement>('input,button:not(:disabled)')], i = all.indexOf(document.activeElement as HTMLElement);
           all[(i + (ev.shiftKey ? all.length - 1 : 1)) % all.length]?.focus();
         } else if (!this.card.hidden && (ev.code === 'Enter' || ev.code === 'Space')) { ev.preventDefault(); if (!ev.repeat && document.activeElement instanceof HTMLButtonElement && this.card.contains(document.activeElement)) document.activeElement.click();
         } else if (this.card.hidden && (ev.code === 'ArrowDown' || ev.code === 'ArrowUp')) {
@@ -127,7 +127,7 @@ export class CabUI {
     this.restore = null; this.act.pause(true);
     const box = document.createElement('section'), footer = document.createElement('footer'); footer.append(...foot);
     box.append(Object.assign(document.createElement('h2'), { id: 'cabCardTitle', textContent: title }), Object.assign(document.createElement('p'), { textContent: text }), middle, footer);
-    this.card.replaceChildren(box); this.card.hidden = false; box.querySelector<HTMLButtonElement>('.two button,footer button')?.focus();
+    this.card.replaceChildren(box); this.card.hidden = false; box.querySelector<HTMLButtonElement>('.two button:not(:disabled),footer button')?.focus();
   }
   /** Two ways to work a shift. Either one starts it. */
   chooseShift(): void {
@@ -175,7 +175,7 @@ export class CabUI {
       this.panel.dataset.shift = '1'; this.panel.dataset.light = shift.light; this.panel.dataset.state = 'shift'; this.head.hidden = false;
       this.headText.textContent = shift.head; this.headTotal.textContent = shift.total; this.title.textContent = shift.title; this.note.textContent = shift.note;
       for (const b of [this.where, this.shiftButton, this.stopButton, this.goButton, this.endButton]) b.hidden = true;
-      this.slots.forEach((b, i) => { const q = shift.buttons[i]; b.hidden = !q; b.dataset.act = q?.id ?? ''; b.className = q?.main ? 'main' : ''; b.textContent = q ? q.text + (q.main && !this.act.touch ? ' · J' : '') : ''; });
+      this.slots.forEach((b, i) => { const q = shift.buttons[i], act = q?.id ?? ''; if (b.dataset.act !== act) this.changed = performance.now(); b.hidden = false; b.style.visibility = q ? '' : 'hidden'; b.dataset.act = act; b.className = q?.main ? 'main' : ''; b.textContent = q ? q.text + (q.main && !this.act.touch ? ' · J' : '') : ''; });
       return;
     }
     if (this.panel.dataset.shift) { delete this.panel.dataset.shift; this.head.hidden = true; this.shown = ' '; for (const b of this.slots) b.hidden = true; }

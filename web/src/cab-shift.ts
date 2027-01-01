@@ -12,7 +12,7 @@ export const isCabShift = (id: string): id is CabShift => id === 'cab-drive' || 
 export const cabShiftArea = (area: string, modern: boolean): boolean => modern && area === 'pointtupper';
 
 export function cabShiftPlaces(): Place[] {
-  const row = (id: CabShift, name: string, note: string): Place => ({ id, area: 'pointtupper', name, kind: 'site', e: 628129.1, n: 5052721.6, note, sources: ['src/cab/fares/stops.ts'], mission: id });
+  const row = (id: CabShift, name: string, note: string): Place => ({ id, area: 'pointtupper', name, kind: 'site', e: 628129.1, n: 5052721.6, note, sources: ['src/cab/fares/stops.ts'], mission: id, mark: false });
   return [
     row('cab-drive', 'Drive a cab in Port Hawkesbury', 'Take the calls, find your passengers and earn your tips.'),
     row('cab-watch', 'Watch the self-driving cab at work', 'It takes the calls and drives every fare. You enjoy the town.'),

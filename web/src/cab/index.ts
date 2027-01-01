@@ -106,6 +106,8 @@ export class CabRide {
   async work(auto: boolean): Promise<boolean> {
     const { town } = this.world, ask = ++this.asked;
     if (!town || this.world.refuse()) return false;
+    // Already at work: the other choice only changes who drives, and keeps the fares and the passenger.
+    if (this.working) { if (auto) this.fares!.job.letDrive(); else this.fares!.job.takeWheel(); return true; }
     try { const part = await import('./fares'); if (ask !== this.asked) return false; this.fares ??= part.createFares(this, { ...this.world, town }, Math.floor(Math.random() * 2 ** 31)); }
     catch (error) { console.warn('The cab shift did not load.', error); this.say('The cab shift did not load. Try again.'); return false; }
     const on = this.fares.start(auto);
@@ -113,7 +115,8 @@ export class CabRide {
     return on;
   }
   private press(id: Parameters<NonNullable<CabRide['fares']>['press']>[0]): void { this.fares?.press(id); if (this.fares?.job.phase === 'over') this.finish(); }
-  private finish(): void { const f = this.fares!; f.job.close(); this.clock = 0; this.ui.summary(f.summary()); }
+  /** The shift is over. `card` false: a race or a game needs the road now, so one line in the panel has to do. */
+  private finish(card = true): void { const f = this.fares!, sum = f.summary(); f.job.close(); this.clock = 0; if (card) this.ui.summary(sum); else this.say(`The shift ended. ${sum.title}.`); }
   /** The camera at a stop, while the cab works by itself. False: the ordinary camera. */
   aim(camera: THREE.PerspectiveCamera, dt: number): boolean { return !!this.fares?.scene.aim(camera, dt); }
   /** Ask the cab to drive to the curb by a world point. */
@@ -140,10 +143,10 @@ export class CabRide {
     if (placed !== this.placed) { this.placed = placed; if (d.state !== 'idle') d.moved(v); }
     this.drove = true;
     const job = this.fares?.job;
-    if (job?.on && this.world.refuse()) { this.fares!.end(); this.finish(); }
+    if (job?.on && this.world.refuse()) { this.fares!.end(); this.finish(false); }
     // Nobody drives while a door is open. The driver still holds its brake, and hears a jump.
     if (job?.on && job.locked) { if (dt > 0) d.drive(dt, v, this.around); return { throttle: 0, steer: 0, handbrake: true }; }
-    if (job?.hold && !(Math.abs(own.throttle) > TAKE || Math.abs(own.steer) > TAKE || own.handbrake)) { if (dt > 0) d.drive(dt, v, this.around); return { throttle: v.speed > .5 ? -.4 : 0, steer: 0, handbrake: Math.abs(v.speed) < .6 }; }
+    if (job?.hold && !(Math.abs(own.throttle) > TAKE || Math.abs(own.steer) > TAKE || own.handbrake)) { if (dt > 0) d.drive(dt, v, this.around); return { throttle: v.speed > .5 ? -.4 : v.speed < -.5 ? .4 : 0, steer: 0, handbrake: Math.abs(v.speed) < .6 }; }
     const push = Math.abs(own.throttle) > TAKE || Math.abs(own.steer) > TAKE || own.handbrake;
     if (push && job?.on && job.auto) job.takeWheel();
     if (d.engaged && push) {

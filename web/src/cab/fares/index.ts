@@ -36,7 +36,7 @@ export class Fares {
   dispose(): void { this.job.dispose(); this.scene.dispose(); }
 
   /** The big button, also on the J key. */
-  main(): void { const b = this.view()?.buttons.find(q => q.main); if (b) this.press(b.id); }
+  main(): void { const b = this.view()?.buttons.find(q => q?.main); if (b) this.press(b.id); }
   press(id: ShiftButton['id']): void {
     const { job } = this;
     if (id === 'take') job.take(); else if (id === 'skip') job.skip(); else if (id === 'pause') job.pause();
@@ -58,8 +58,8 @@ export class Fares {
     else if (job.phase === 'boarding') { head = 'Getting in'; title = `${c!.who.name} gets in`; note = `Next: ${c!.to.name}`; }
     else if (job.phase === 'riding') { head = `On board · ${dollars(c!.fare)}`; title = `${c!.who.name} to ${c!.to.name}`; note = hand ? `${way} · ${job.comfort > .8 ? 'Smooth' : job.comfort > .5 ? 'A bit rough' : 'Rough'}` : way; }
     else { head = 'Getting out'; title = `${c!.who.name} gets out`; note = cap(c!.to.name); }
-    const end: ShiftButton = { id: 'end', text: 'End shift' }, buttons: ShiftButton[] = job.locked ? [end]
-      : hand ? job.phase === 'call' && c ? [{ id: 'take', text: 'Take call', main: true }, { id: 'skip', text: 'Skip' }, end] : [{ id: 'self', text: 'Let it drive' }, end]
+    const end: ShiftButton = { id: 'end', text: 'End shift' }, buttons: (ShiftButton | null)[] = job.locked ? [null, null, end]
+      : hand ? job.phase === 'call' && c ? [{ id: 'take', text: 'Take call', main: true }, { id: 'skip', text: 'Skip' }, end] : [{ id: 'self', text: 'Let it drive' }, null, end]
       : job.paused ? [{ id: 'self', text: 'Go on', main: true }, { id: 'drive', text: 'I drive' }, end] : [{ id: 'pause', text: 'Pause' }, { id: 'drive', text: 'I drive' }, end];
     return { light: hand ? 'player' : job.paused || job.locked ? 'rest' : 'self', head, total: `${job.fares.length} · ${dollars(job.total)}`, title, note: job.note || note, buttons };
   }

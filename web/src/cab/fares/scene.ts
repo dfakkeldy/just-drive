@@ -52,6 +52,14 @@ export class FareScene {
     const p = this.person, at = V.set(0, 0, 0); p?.root.getWorldPosition(at);
     return { waiting: !!p && p.root.parent === this.world.scene, aboard: !!p && p.root.parent === this.world.rig.body, leaving: this.leaving.length, x: at.x, z: at.z };
   }
+  /** The player turns the view: back to the cab, and no more of this stop. True when there was a view to leave. */
+  leaveView(): boolean { const on = !!this.shot; this.shot = null; return on; }
+  /** For a replay, which shows the cab at another time: the door shuts, and everybody is out of the picture. The next frame of play puts them back. */
+  still(): THREE.Object3D[] {
+    this.world.rig.setDoor(0);
+    if (this.person?.root.parent === this.world.rig.body) this.person.root.visible = false;
+    return [this.mark, ...(this.person ? [this.person.root] : []), ...this.leaving.map(l => l.figure.root)];
+  }
   /** The view from beside the stop is on. */
   get watching(): boolean { return !!this.shot; }
 
@@ -80,7 +88,7 @@ export class FareScene {
         else this.step(p, walk.pts[walk.pts.length - 1], Math.min(1, (t - wait) / STEP_TIME));
       } else if (phase === 'riding' || phase === 'alighting' && t < DOOR_TIME) this.sit(p);
       else if (phase === 'alighting' && walk) {
-        const out = (t - DOOR_TIME) / STEP_TIME;
+        const out = (t - DOOR_TIME) / STEP_TIME; this.last = walk.away;
         if (out < 1) this.step(p, walk.pts[0], 1 - out);
         else { this.person = null; world.scene.attach(p.root); this.leaving.push({ figure: p, pts: [...walk.pts, walk.away], m: 0 }); }
       }
