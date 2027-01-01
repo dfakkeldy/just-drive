@@ -467,6 +467,10 @@ crash-drive-browser	unproven	no	Hardware WebGL with all installed modern areas.
 smash-browser	unproven	no	Hardware WebGL with the Mabou land and a touch viewport.
 gt-view-browser	unproven	no	Hardware WebGL with the Mabou land and a touch viewport.
 racing-car-browser	unproven	no	Hardware WebGL with all installed modern areas.
+cab	portable	yes	Node check on made-up streets; no land data needed
+cab-mutations	portable	yes	Node mutation controls of the cab rules; no land data needed
+cab-real	portable	yes	Node check on installed Point Tupper land; skips without it
+cab-browser	unproven	no	Hardware WebGL on installed Point Tupper land
 boot-tasks	portable	no	Pure Node check of the early boot reads and the lazy junction index; no land data needed
 first-download	portable	yes	Pure Node import graph of the game's source; no land data needed
 terrain-worker	portable	yes	Pure Node check of the tile worker in a real thread; no land data needed

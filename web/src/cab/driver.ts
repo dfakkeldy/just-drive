@@ -1,0 +1,604 @@
+/**
+ * The self-driving cab's driver, and its trips. It gives the vehicle only what a player gives it: pedal, wheel and
+ * handbrake. It never places the car. No DOM and no three.js.
+ *
+ * The calls for a taxi job are `request`, `stop`, `resume`, `cancel`, `state` and `onResult` (see cab/README.md).
+ */
+import { canPass, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
+import { CURB_REACH, curbAt, curbsNear, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
+
+export interface CabMotion { readonly x: number; readonly z: number; readonly heading: number; readonly speed: number; readonly surfaceName: string }
+export interface CabSpec extends CabBody { readonly gripLock: number; readonly cornering: number }
+export interface Pedals { throttle: number; steer: number; handbrake: boolean }
+/** Another vehicle, a person's car or anything solid on the road. */
+export interface RoadBody { readonly x: number; readonly z: number; readonly heading: number; readonly vx: number; readonly vz: number; readonly halfLength: number; readonly halfWidth: number }
+export interface Surroundings {
+  readonly bodies: readonly RoadBody[];
+  /** Metres from the middle of the cab to a red or amber stop line ahead, or Infinity. */
+  readonly signal: number;
+  /** The game holds the car: an animal on the road, or a screen that takes the pedals. */
+  readonly held: false | 'animal' | 'screen';
+  /** True at a junction with traffic lights: nobody gives way there by the other rules. */
+  signalled(x: number, z: number): boolean;
+}
+
+export type TripState =
+  /** No trip. */
+  | 'idle'
+  | 'driving'
+  /** Pulling over because somebody pressed Stop. */
+  | 'stopping'
+  /** At rest on a Stop, with the destination kept. */
+  | 'stopped'
+  /** The player drives. The destination is kept. */
+  | 'manual'
+  /** Nothing gets past, and there is no other way. The cab waits at rest. */
+  | 'blocked'
+  | 'arrived';
+export type TripEnd = 'arrived' | 'cancelled' | 'replaced' | 'moved';
+export interface Trip { readonly id: number; readonly label: string; readonly want: StopRequest; readonly curb: Curb }
+export interface TripResult {
+  readonly id: number; readonly label: string; readonly end: TripEnd;
+  /** Where the cab stood. */
+  readonly x: number; readonly z: number; readonly heading: number;
+  /** Metres from the middle of the stopped cab to the requested point, and to the planned curb. */
+  readonly distance: number; readonly curbError: number;
+  readonly sameSide: boolean; readonly street: string | null;
+  readonly metres: number; readonly seconds: number;
+  readonly turnsRound: number; readonly reroutes: number; readonly recoveries: number; readonly takeovers: number;
+}
+export type TripAnswer = { readonly ok: true; readonly trip: Trip; readonly metres: number; readonly seconds: number }
+  | { readonly ok: false; readonly reason: NoRoute; readonly text: string };
+
+/** The player's words for a refusal. */
+export const REFUSAL: Record<NoRoute, string> = {
+  'off-road': 'The cab is not on a street. Drive onto a street, then ask again.',
+  'no-street': 'No street goes near there. Choose a place beside a street.',
+  'not-connected': 'The cab cannot get there. No street that it may use connects.',
+  blocked: 'The way there is blocked. Try again in a moment.',
+  'not-ready': 'The cab is not ready. Stop on a street, then ask again.',
+};
+
+/** The cab counts as stopped after this long at rest, seconds. */
+export const REST_TIME = 1;
+const REST_SPEED = .12;
+/** Gaps, metres from bumper to bumper. */
+const KEEP = 3.5, LOOK = 60;
+/** Behind something that stands in the road and is not in a queue at a light: room to swing out past it. */
+const KEEP_BACK = 9.5, SWING = 7.5, BESIDE = 2;
+/** Seconds behind something at rest before the cab goes past it, looks for another way, and gives up. */
+export const PASS_AFTER = 6, REROUTE_AFTER = 14, GIVE_UP_AFTER = 50;
+const clamp = (v: number, lo: number, hi: number) => v < lo ? lo : v > hi ? hi : v;
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+type Round = { heading: number; x: number; z: number; way: number; right: number; left: number; slack: number; room: number; back: boolean; time: number; still: number; moves: number; wait: number; since: number;
+  /** Metres to back up straight first: the end of the street is too near for the turn. */
+  backUp: number };
+
+export class CabDriver {
+  state: TripState = 'idle';
+  trip: Trip | null = null;
+  result: TripResult | null = null;
+  /** One short line for the screen: what the cab is doing now. */
+  doing = '';
+  route: Route | null = null;
+  line: DriveLine | null = null;
+  /** Metres driven along `line`. */
+  along = 0;
+  private lines: DriveLine[] = [];
+  private index = 0;
+  private round: Round | null = null;
+  private next = 1;
+  private rest = 0;
+  private held = 0;
+  private stalled = 0;
+  /** Backing up: metres still to go, and seconds left for it. */
+  private reverse = 0;
+  private reverseTime = 0;
+  /** Times that something solid stopped the cab on this line. */
+  private scrapes = 0;
+  private gaveWay = new Set<number>();
+  private waited = 0;
+  private lost = 0;
+  private last: { x: number; z: number } | null = null;
+  private avoid = new Map<number, number>();
+  private clock = 0;
+  private count = { metres: 0, seconds: 0, rounds: 0, reroutes: 0, recoveries: 0, takeovers: 0 };
+  private readonly out: Pedals = { throttle: 0, steer: 0, handbrake: false };
+  private readonly listeners: ((result: TripResult) => void)[] = [];
+  /** Results that nobody has heard yet: a listener may ask for the next trip, so it hears only after the change is complete. */
+  private news: TripResult[] = [];
+  /** The cab stands at the requested curb already. */
+  private there = false;
+  constructor(readonly net: CabNetwork, readonly spec: CabSpec) {}
+
+  /** True while the cab holds the wheel. */
+  get engaged(): boolean { return this.state === 'driving' || this.state === 'stopping' || this.state === 'stopped' || this.state === 'blocked' || this.state === 'arrived'; }
+  /** Metres still to go on the whole trip. */
+  get left(): number {
+    if (!this.line) return 0;
+    let sum = Math.max(0, this.line.end - this.along);
+    for (let i = this.index + 1; i < this.lines.length; i++) sum += this.lines[i].end;
+    return sum;
+  }
+  onResult(listener: (result: TripResult) => void): () => void {
+    this.listeners.push(listener);
+    return () => { const i = this.listeners.indexOf(listener); if (i >= 0) this.listeners.splice(i, 1); };
+  }
+
+  private tell(): void {
+    while (this.news.length) { const r = this.news.shift()!; for (const hear of [...this.listeners]) hear(r); }
+  }
+
+  /** Ask for a trip to the curb by a point. A trip that runs already ends as 'replaced', but only when this one is possible. */
+  request(at: CabMotion, want: StopRequest, label: string): TripAnswer {
+    const near = this.curbHere(at, want), route = near ?? planRoute(this.net, at, want, this.spec.halfWidth, { speed: at.speed });
+    if (typeof route === 'string') return { ok: false, reason: route, text: REFUSAL[route] };
+    if (this.trip) this.finish('replaced', at);
+    const trip = this.trip = { id: this.next++, label, want, curb: route.curb };
+    this.count = { metres: 0, seconds: 0, rounds: 0, reroutes: 0, recoveries: 0, takeovers: 0 };
+    this.avoid.clear(); this.last = null;
+    if (near) { this.clear('driving'); this.there = true; } else this.follow(route, at);
+    this.tell();
+    return { ok: true, trip, metres: route.metres, seconds: route.seconds };
+  }
+  /** At rest within a car's length of a good curb for the point: the cab is there. */
+  private curbHere(at: CabMotion, want: StopRequest): Route | null {
+    if (Math.abs(at.speed) > .5) return null;
+    const curbs = curbsNear(this.net, want, this.spec.halfWidth), best = curbs[0];
+    const curb = curbs.find(c => c.distance < best.distance + 6 && Math.hypot(c.x - at.x, c.z - at.z) < 5 && Math.cos(c.heading - at.heading) > .9);
+    return curb ? { legs: [], startRound: false, curb, metres: 0, seconds: REST_TIME } : null;
+  }
+  /** Pull over soon and wait. The destination stays. */
+  stop(at: CabMotion): void {
+    if (this.state !== 'driving' && this.state !== 'blocked') return;
+    if (this.round || this.state === 'blocked' || Math.abs(at.speed) < .5 || !this.line) { this.state = 'stopping'; this.round = null; this.line = null; return; }
+    this.state = 'stopping'; this.pullOver(at);
+  }
+  /** Go on to the kept destination, from wherever the cab is now. */
+  resume(at: CabMotion): TripAnswer {
+    if (!this.trip) return { ok: false, reason: 'not-ready', text: 'There is no trip to go on with.' };
+    if (this.state === 'driving') return { ok: true, trip: this.trip, metres: this.left, seconds: 0 };
+    this.avoid.clear();
+    const near = this.curbHere(at, this.trip.want), route = near ?? planRoute(this.net, at, this.trip.want, this.spec.halfWidth, { speed: at.speed });
+    if (typeof route === 'string') return { ok: false, reason: route, text: REFUSAL[route] };
+    this.trip = { ...this.trip, curb: route.curb };
+    if (near) { this.clear('driving'); this.there = true; } else this.follow(route, at);
+    return { ok: true, trip: this.trip, metres: route.metres, seconds: route.seconds };
+  }
+  /** The player takes the wheel. */
+  takeOver(): void {
+    if (!this.engaged) return;
+    if (this.state === 'arrived' || !this.trip) { this.clear('idle'); return; }
+    this.count.takeovers++;
+    this.clear('manual');
+  }
+  cancel(at: CabMotion): void { if (this.trip) this.finish('cancelled', at); this.clear('idle'); this.tell(); }
+  /** Something else placed the car: a reset, a jump to a place, a tow from the water or a new map. The trip is over. */
+  moved(at: CabMotion): void { if (this.trip) this.finish('moved', at); this.clear('idle'); this.tell(); }
+
+  private clear(state: TripState): void {
+    this.state = state; this.route = null; this.line = null; this.lines = []; this.index = 0; this.round = null; this.doing = ''; this.there = false;
+    this.rest = this.held = this.stalled = this.heldBack = this.reverse = this.waited = this.lost = this.scrapes = 0; this.gaveWay.clear();
+  }
+  private finish(end: TripEnd, at: CabMotion): void {
+    const trip = this.trip!;
+    const { curb, want } = trip, c = this.count;
+    this.result = {
+      id: trip.id, label: trip.label, end, x: at.x, z: at.z, heading: at.heading,
+      distance: Math.hypot(at.x - want.x, at.z - want.z), curbError: Math.hypot(at.x - curb.x, at.z - curb.z),
+      sameSide: curb.sameSide, street: curb.street, metres: c.metres, seconds: c.seconds,
+      turnsRound: c.rounds, reroutes: c.reroutes, recoveries: c.recoveries, takeovers: c.takeovers,
+    };
+    this.trip = null;
+    this.news.push(this.result);
+  }
+  private follow(route: Route, at: CabMotion): void {
+    this.clear('driving');
+    this.last = null;   // the player may have driven since the last frame of the cab
+    this.route = route; this.lines = driveLines(this.net, route, this.spec);
+    if (route.startRound) this.turnRound(at, this.lines[0], this.net.graph.edges[route.legs[0].edge].twin);
+    else this.take(0, at);
+  }
+  private take(index: number, at: CabMotion): void {
+    this.index = index; this.line = this.lines[index]; this.gaveWay.clear(); this.waited = 0; this.lost = 0;
+    this.along = joinLine(this.line, at.x, at.z);
+  }
+  /** Turn the street's own way, then `line` begins. `edge` is the street as the cab faces it now. */
+  private turnRound(at: CabMotion, line: DriveLine, edge: number): void {
+    const e = this.net.graph.edges[edge], place = locate(this.net, at.x, at.z, at.heading), s = place && (place.edge === edge || place.edge === e.twin)
+      ? place.edge === edge ? place.s : e.length - place.s : e.length * .5;
+    // The street's line near the cab: a point on it and its direction.
+    let i = 1, m = 0;
+    while (i < e.pts.length - 1 && e.cum[i] < s) i++;
+    m = (s - e.cum[i - 1]) / (e.cum[i] - e.cum[i - 1] || 1);
+    const [ax, az] = e.pts[i - 1], [bx, bz] = e.pts[i], way = Math.atan2(bx - ax, az - bz);
+    // Before a junction the turn also stays out of the other street.
+    const end = this.net.links[edge].some(l => l.round), wide = Math.max(...this.net.graph.nodes[e.to].outEdges.map(id => id === e.twin ? 0 : this.net.graph.edges[id].halfWidth), 0);
+    const room = Math.max(0, e.length - s - (end ? 0 : wide + .5));
+    this.round = { backUp: clamp(TURN_ROOM - room, 0, Math.max(0, s - 4)), heading: way + Math.PI, way, x: ax + (bx - ax) * m, z: az + (bz - az) * m, right: Math.max(e.halfWidth, curbAt(e, s, this.spec.halfWidth) + this.spec.halfWidth + .1),
+      left: Math.max(e.halfWidth, curbAt(this.net.graph.edges[e.twin], e.length - s, this.spec.halfWidth) + this.spec.halfWidth + .1), slack: .2, room,
+      back: false, time: 0, still: 0, moves: 0, wait: 0, since: 0 };
+    this.line = line; this.count.rounds++;
+  }
+  /** Draw a short line that ends at the curb ahead. */
+  private pullOver(at: CabMotion): void {
+    const line = this.line!, edges = this.net.graph.edges;
+    const need = at.speed * at.speed / (2 * 1.5) + 14;
+    // The stop keeps clear of the next junction when the street allows it.
+    let stop = Math.min(line.end, this.along + need);
+    const way = line.giveWays.find(g => g.at > this.along + 4 && g.at < stop + 10);
+    if (way && way.at - 9 > this.along + need * .6) stop = way.at - 9;
+    const from = Math.max(this.along, stop - 18);
+    for (let i = 0; i < line.pts.length; i++) {
+      const m = line.along[i], p = line.pts[i];
+      if (m < from) continue;
+      const half = edges[p.edge].halfWidth, t = clamp((m - from) / Math.max(4, stop - 3 - from), 0, 1), by = (Math.max(half - this.spec.halfWidth - .3, p.side) - p.side) * t * t * (3 - 2 * t);
+      p.x += Math.cos(p.heading) * by; p.z += Math.sin(p.heading) * by; p.side += by;
+    }
+    this.line = { ...line, end: stop, finish: 'curb', giveWays: line.giveWays.filter(g => g.at < stop) };
+    limits(this.line.pts, this.line.along, stop);
+  }
+
+  /** One frame. Null: the player drives. */
+  drive(dt: number, at: CabMotion, around: Surroundings): Pedals | null {
+    this.clock += dt;
+    // Also while the player drives: a tow from the water or a jump ends a trip that waits.
+    if (this.trip && this.last) {
+      const step = Math.hypot(at.x - this.last.x, at.z - this.last.z);
+      // Nobody drives this far in one frame: the car was placed.
+      if (step > 4 + Math.abs(at.speed) * dt * 3) { this.moved(at); return null; }
+      this.count.metres += step; this.count.seconds += dt;
+    }
+    this.last = { x: at.x, z: at.z };
+    if (!this.engaged) return null;
+    this.rest = Math.abs(at.speed) < REST_SPEED ? this.rest + dt : 0;
+    for (const [edge, until] of this.avoid) if (until < this.clock) this.avoid.delete(edge);
+    if (this.state === 'stopped' || this.state === 'arrived') return this.hold(at);
+    if (this.there) {
+      this.doing = 'Arriving';
+      if (this.rest > REST_TIME) { this.finish('arrived', at); this.clear('arrived'); this.doing = 'Arrived'; this.tell(); }
+      return this.hold(at);
+    }
+    if (around.held) return this.wait(around.held === 'animal' ? dt : 0, at);
+    if (this.state === 'blocked') return this.blocked(dt, at, around);
+    if (this.round) return this.turn(dt, at, around);
+    if (!this.line) { if (this.rest > REST_TIME) this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }
+    return this.steerLine(dt, at, around);
+  }
+  /** The game holds the car. An animal that does not leave is a reason for another street. */
+  private wait(dt: number, at: CabMotion): Pedals {
+    this.doing = 'Waiting for the road to clear';
+    const was = this.heldBack;
+    this.heldBack += dt;
+    if (was < REROUTE_AFTER && this.heldBack >= REROUTE_AFTER && this.line && Math.abs(at.speed) < .5) return this.reroute(at, this.line.pts[this.at(this.along)].edge) ?? this.hold(at);
+    return this.hold(at);
+  }
+  private heldBack = 0;
+  private hold(at: CabMotion): Pedals {
+    this.out.steer = 0; this.out.handbrake = true;
+    this.out.throttle = at.speed > .3 ? -.6 : at.speed < -.3 ? .5 : 0;
+    return this.out;
+  }
+
+  private steerLine(dt: number, at: CabMotion, around: Surroundings): Pedals {
+    const line = this.line!, { pts, along } = line, v = Math.max(0, at.speed), L = this.spec.halfLength;
+    // The nearest point of the line, looking only a little way ahead, so that a street crossed twice is no shortcut.
+    let i = this.at(this.along), best = Infinity, near = i;
+    for (let k = Math.max(0, i - 4); k < pts.length && along[k] < this.along + 8 + v * .5; k++) {
+      const d = (pts[k].x - at.x) ** 2 + (pts[k].z - at.z) ** 2;
+      if (d < best) { best = d; near = k; }
+    }
+    const p = pts[near], ahead = (at.x - p.x) * Math.sin(p.heading) - (at.z - p.z) * Math.cos(p.heading);
+    this.along = clamp(along[near] + clamp(ahead, -1.5, 1.5), 0, along[along.length - 1]);
+    i = near;
+    const remain = line.end - this.along;
+    this.lost = Math.sqrt(best) > 3.2 || Math.cos(at.heading - p.heading) < .2 ? this.lost + dt : 0;
+    if (this.lost > 1.2) return this.again(at, 'Finding the way again');
+
+    let target = this.speedAt(this.along + v * .25), why = '';
+    // A stop line or a body is a place to stop: metres from the front bumper.
+    const brakeTo = (gap: number, moving = 0) => { const s = Math.sqrt(moving * moving + 2 * EASY * Math.max(0, gap)); if (s < target) target = s; return s; };
+    if (Number.isFinite(around.signal)) { brakeTo(around.signal - L - .8); if (around.signal < 60) why = 'Waiting for the light'; }
+    const way = line.giveWays.find(g => g.at > this.along - 2 && g.at < this.along + 45 && !this.gaveWay.has(g.at));
+    if (way && !around.signalled(way.x, way.z)) {
+      // After a long wait it takes a shorter gap, like any driver. It never goes without one.
+      const bar = this.bar(way.at), gap = bar - this.along - L, clear = this.clearWay(way, around, this.waited > 20 ? 3.4 : 5.5);
+      if (way.stop && this.waited < .6 || !clear) {
+        brakeTo(gap); why ||= way.left && !way.stop ? 'Waiting to turn left' : 'Giving way';
+        if (gap < 1.6 && v < .4) this.waited += dt;
+        if (this.waited > 60) { this.waited = 30; const other = this.reroute(at, this.nextEdge(way.at)); if (other) return other; }
+        // Straight over another street: slow enough to stop until the last look.
+      } else if (!way.stop && gap > v * v / 7 + 1.5) { brakeTo(gap - 3, 6.5);
+      } else if (gap < 2 || !way.stop) { this.gaveWay.add(way.at); this.waited = 0; }
+    }
+    const block = this.nearestBody(around.bodies, i);
+    // A queue at a light, or a car that only now stops, keeps the short gap. The cab never backs up just for the long one.
+    // A stop behind somebody at the curb is planned: go right up to it.
+    const keep = block && remain < block.gap ? 1.5 : block && Math.abs(block.speed) < .4 && !Number.isFinite(around.signal) && block.gap > KEEP_BACK - 1 ? KEEP_BACK : KEEP;
+    if (block) {
+      brakeTo(block.gap - keep, Math.max(0, block.speed));
+      if (block.gap < keep + 12 && Math.abs(block.speed) < .4 && !why) why = 'Waiting for the road to clear';
+      else if (block.speed > 1 && block.gap < 30) why ||= 'Following traffic';
+    }
+    const standing = block && Math.abs(block.speed) < .4 && block.gap < keep + 4;
+    this.held = standing && v < .6 && !Number.isFinite(around.signal) ? this.held + dt : standing ? this.held : 0;
+    // A stop is a stop, also behind something that stands before the chosen place.
+    if (this.state === 'stopping' && this.rest > REST_TIME) { this.line = null; this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }
+    if (this.held > 2 && block && this.behindParked(line, block, L)) return this.hold(at);
+    if (this.held > PASS_AFTER && block) { const done = this.goPast(at, block, around); if (done) return done; }
+
+    if (remain < .3 || remain < .7 && v < .15) {
+      if (this.rest > REST_TIME) return this.arrive(at);
+      this.doing = 'Arriving';
+      return this.hold(at);
+    }
+    // Pure pursuit: aim at a point on the line, further ahead at speed.
+    // In a tight bend it aims close, so that it does not cut the corner.
+    const reach = clamp(2.5 + v * .62, 2.5, 14), goal = this.point(this.along + reach);
+    const dx = goal.x - at.x, dz = goal.z - at.z, err = wrap(Math.atan2(dx, -dz) - at.heading), d = Math.max(1.5, Math.hypot(dx, dz));
+    // Far off the line the cab goes slowly until it is back.
+    target = Math.min(target, 1.8 + 16 / (1 + Math.sqrt(best) * 2.4) + (Math.sqrt(best) < .5 ? 20 : 0));
+    this.out.steer = this.wheel(Math.atan2(2 * this.spec.wheelbase * Math.sin(err), d), at);
+    this.pedal(target, at.speed, target < .25);
+    this.doing = why || (this.state === 'stopping' ? 'Pulling over' : remain < 40 && line.finish === 'curb' ? 'Pulling over' : '');
+
+    // The pedal is down and the cab does not move: something holds it.
+    this.stalled = target > 1 && v < .25 && !this.out.handbrake ? this.stalled + dt : 0;
+    if (this.reverse > 0) {
+      this.reverse -= Math.max(0, -at.speed) * dt; this.reverseTime -= dt;
+      const behind = around.bodies.some(b => this.behind(at, b));
+      this.out.throttle = at.speed > .2 ? -1 : at.speed > -1.6 ? -.5 : 0; this.out.handbrake = behind; this.out.steer = 0;
+      this.doing = 'Backing up';
+      if (this.reverse <= 0 || this.reverseTime <= 0 || behind) {
+        this.reverse = 0;
+        // The same line would touch the same thing. Take the next metres wider.
+        const wider = Math.min(.7, this.roomLeft(line, this.along, this.along + 7));
+        if (wider > .1) passLine(line, this.along, this.along + 7, wider, 4); else this.scrapes = 9;
+      }
+    } else if (this.stalled > 2.5) {
+      this.stalled = 0; this.count.recoveries++;
+      if (++this.scrapes < 4) { this.reverse = 3.2; this.reverseTime = 5; }
+      else return this.reroute(at, pts[i].edge) ?? this.giveUp(at);
+    }
+    return this.out;
+  }
+  private at(m: number): number {
+    const a = this.line!.along;
+    let lo = 0, hi = a.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < m) lo = mid + 1; else hi = mid; }
+    return lo;
+  }
+  private point(m: number): { x: number; z: number } {
+    const { pts, along } = this.line!, i = Math.max(1, this.at(m)), t = clamp((m - along[i - 1]) / (along[i] - along[i - 1] || 1), 0, 1);
+    return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, z: pts[i - 1].z + (pts[i].z - pts[i - 1].z) * t };
+  }
+  /** Speed on the line, between two points. Braking is even in the square of the speed. */
+  private speedAt(m: number): number {
+    const { pts, along } = this.line!, i = Math.max(1, this.at(m)), t = clamp((m - along[i - 1]) / (along[i] - along[i - 1] || 1), 0, 1);
+    return Math.sqrt(pts[i - 1].speed ** 2 * (1 - t) + pts[i].speed ** 2 * t);
+  }
+  /** The wheel for a front-wheel angle, as a part of the lock that the tyres allow at this speed. */
+  private wheel(angle: number, at: CabMotion): number {
+    const s = this.spec, mu = at.surfaceName === 'washboard' ? .6 : at.surfaceName === 'gravel' ? .72 : at.surfaceName === 'pavement' || at.surfaceName === 'concrete' ? 1 : .55;
+    const lock = Math.min(s.maxSteer, Math.atan(s.wheelbase * s.gripLock * s.cornering * mu * 9.81 / Math.max(at.speed * at.speed, 4)));
+    return clamp(angle / Math.max(lock, .05), -1, 1);
+  }
+  private pedal(target: number, speed: number, rest: boolean): void {
+    const gain = target - speed;
+    this.out.throttle = clamp(gain > 0 ? .12 + gain * .4 : gain * .38, -.9, .75);
+    this.out.handbrake = rest && Math.abs(speed) < .5;
+    if (rest && Math.abs(speed) < .25) this.out.throttle = 0;
+  }
+  /** The place to wait at a junction: where the cab's nose is still outside the other street. */
+  private bar(at: number): number {
+    const line = this.line!, i = this.at(at), p = line.pts[i];
+    let wide = 3;
+    for (const id of this.net.graph.nodes[this.net.graph.edges[p.edge].from].outEdges) wide = Math.max(wide, this.net.graph.edges[id].halfWidth);
+    return Math.max(this.spec.halfLength + .5, at - Math.min(wide, 8) - 1.2);
+  }
+  /** The street that the line enters at a junction. */
+  private nextEdge(at: number): number { const line = this.line!; return line.pts[Math.min(line.pts.length - 1, this.at(at + 3))].edge; }
+  /** Nobody who moves reaches the junction before the cab is across. */
+  private clearWay(way: { x: number; z: number; left: boolean; stop: boolean }, around: Surroundings, seconds: number): boolean {
+    for (const b of around.bodies) {
+      const speed = Math.hypot(b.vx, b.vz);
+      if (speed < 1) continue;
+      const dx = way.x - b.x, dz = way.z - b.z, d = Math.hypot(dx, dz);
+      if (d > 90) continue;
+      const toward = (dx * b.vx + dz * b.vz) / (d * speed || 1);
+      if (toward > .6 && d / speed < seconds || d < 9) return false;
+    }
+    return true;
+  }
+  /** The first body that the cab's own width would touch along the line. */
+  private nearestBody(bodies: readonly RoadBody[], from: number): { gap: number; speed: number; start: number; end: number; lean: number; body: RoadBody } | null {
+    const { pts, along } = this.line!, w = this.spec.halfWidth, L = this.spec.halfLength;
+    let best: { gap: number; speed: number; start: number; end: number; lean: number; body: RoadBody } | null = null;
+    for (const b of bodies) {
+      if (Math.hypot(b.x - pts[from].x, b.z - pts[from].z) > LOOK + 12) continue;
+      for (let i = from; i < pts.length && along[i] < this.along + LOOK; i++) {
+        const p = pts[i], dx = b.x - p.x, dz = b.z - p.z;
+        if (dx * dx + dz * dz > 60) continue;
+        const sin = Math.sin(p.heading), cos = Math.cos(p.heading), fore = dx * sin - dz * cos, side = dx * cos + dz * sin;
+        if (Math.abs(fore) > .8) continue;
+        const turn = b.heading - p.heading, c = Math.abs(Math.cos(turn)), s = Math.abs(Math.sin(turn));
+        const wide = b.halfWidth * c + b.halfLength * s, long = b.halfLength * c + b.halfWidth * s;
+        if (Math.abs(side) > w + wide + .35) continue;
+        const gap = along[i] - this.along - L - long;
+        // A body beside or behind the cab is past.
+        if (along[i] + long < this.along + L * .6) break;
+        if (!best || gap < best.gap) best = { gap, speed: b.vx * sin - b.vz * cos, start: along[i] - long, end: along[i] + long, lean: w + wide + .6 - side, body: b };
+        break;
+      }
+    }
+    return best;
+  }
+  /** Somebody stands at the chosen curb: stop right behind them, if that is still near enough to the point. */
+  private behindParked(line: DriveLine, block: { gap: number; end: number }, L: number): boolean {
+    if (line.finish !== 'curb' || this.state !== 'driving' || !this.trip || block.end + L + 11 < line.end) return false;
+    const stop = this.along + Math.max(.4, block.gap - 2.5), i = this.at(stop), p = line.pts[i], { want, curb } = this.trip;
+    // On the street of the curb, and clear of the corner before it.
+    let first = i;
+    while (first > 0 && line.pts[first - 1].edge === p.edge) first--;
+    if (p.edge !== curb.edge || first > 0 && stop - line.along[first] < 11) return false;
+    const distance = Math.hypot(p.x - want.x, p.z - want.z);
+    if (stop >= line.end || line.end - stop > 24 || distance > (want.reach ?? CURB_REACH)) return false;
+    this.trip = { ...this.trip, curb: { ...curb, x: p.x, z: p.z, heading: p.heading, distance } };
+    for (let k = i; k < line.pts.length; k++) line.pts[k].speed = 0;
+    this.line = { ...line, end: stop };
+    limits(this.line.pts, this.line.along, stop);
+    this.held = 0;
+    return true;
+  }
+  /** Something stands in the lane: go round it, or go another way, or wait. */
+  private goPast(at: CabMotion, block: NonNullable<ReturnType<CabDriver['nearestBody']>>, around: Surroundings): Pedals | null {
+    const line = this.line!, L = this.spec.halfLength;
+    const oncoming = around.bodies.some(b => {
+      if (b === block.body || Math.hypot(b.vx, b.vz) < .5) return false;
+      // Everybody who can be here before the cab is back in its own lane.
+      const d = Math.hypot(b.x - at.x, b.z - at.z), toward = (at.x - b.x) * b.vx + (at.z - b.z) * b.vz, road = block.end - this.along + 16;
+      return toward > 0 && d - road < Math.hypot(b.vx, b.vz) * (road / 4 + 2.5);
+    });
+    if (!oncoming && canPass(line, block.start - L - BESIDE, block.end + L + BESIDE, block.lean, this.spec)) {
+      const behind = around.bodies.some(b => this.behind(at, b));
+      if (block.gap < SWING && !behind) {
+        // Too close to swing out: back up straight first.
+        this.out.throttle = at.speed < -1.2 ? 0 : -.5; this.out.steer = 0; this.out.handbrake = false; this.doing = 'Backing up';
+        return this.out;
+      }
+      if (block.gap >= SWING) { passLine(line, block.start - L - BESIDE, block.end + L + BESIDE, block.lean, Math.max(5, block.gap - BESIDE)); this.held = 0; this.count.recoveries++; return null; }
+    }
+    if (this.held > REROUTE_AFTER && this.held < REROUTE_AFTER + .5) { this.held += .5; const other = this.reroute(at, line.pts[this.at(block.start)].edge); if (other) return other; }
+    if (this.held > GIVE_UP_AFTER) return this.giveUp(at);
+    return null;
+  }
+  /** Metres that the cab can move to the left on this part of its line and stay on the street. */
+  private roomLeft(line: DriveLine, from: number, to: number): number {
+    let room = 9;
+    line.pts.forEach((p, i) => { if (line.along[i] >= from && line.along[i] <= to) room = Math.min(room, p.side + p.half - this.spec.halfWidth - .1); });
+    return room;
+  }
+  /** A body close behind the cab, in its way when it backs up. */
+  private behind(at: CabMotion, b: RoadBody): boolean {
+    const dx = b.x - at.x, dz = b.z - at.z, fore = dx * Math.sin(at.heading) - dz * Math.cos(at.heading);
+    // Somebody who comes up fast counts from further away.
+    const closing = Math.max(0, b.vx * Math.sin(at.heading) - b.vz * Math.cos(at.heading));
+    return fore < 0 && fore > -12 - closing * 4 && Math.abs(dx * Math.cos(at.heading) + dz * Math.sin(at.heading)) < 2;
+  }
+  /** Leave the blocked street out, and go another way if there is one. */
+  private reroute(at: CabMotion, edge: number): Pedals | null {
+    if (!this.trip || this.state === 'stopping') return null;
+    this.avoid.set(edge, this.clock + 180);
+    const route = planRoute(this.net, at, this.trip.want, this.spec.halfWidth, { avoid: new Set(this.avoid.keys()), speed: at.speed });
+    if (typeof route === 'string') return null;
+    this.trip = { ...this.trip, curb: route.curb };
+    this.count.reroutes++;
+    this.follow(route, at);
+    this.doing = 'Going another way';
+    return this.hold(at);
+  }
+  private giveUp(at: CabMotion): Pedals {
+    if (this.state === 'stopping') { this.clear('stopped'); this.doing = 'Stopped'; return this.hold(at); }
+    this.clear('blocked'); this.doing = 'The road is blocked';
+    this.held = 0;
+    return this.hold(at);
+  }
+  /** Blocked: look again every few seconds. The way may be open, or another car may have left. */
+  private blocked(dt: number, at: CabMotion, around: Surroundings): Pedals {
+    this.doing = 'The road is blocked';
+    this.held += dt;
+    if (this.held > 8 && this.trip) {
+      this.held = 0;
+      const near = around.bodies.some(b => Math.hypot(b.x - at.x, b.z - at.z) < 14 && (b.x - at.x) * Math.sin(at.heading) - (b.z - at.z) * Math.cos(at.heading) > 0);
+      if (!near) this.resume(at);
+    }
+    return this.hold(at);
+  }
+  /** The cab left its line (a slide, a push): plan again from where it is. */
+  private again(at: CabMotion, doing: string): Pedals {
+    if (Math.abs(at.speed) > 1) { this.doing = doing; return this.hold(at); }
+    if (this.state === 'stopping' || !this.trip) { this.line = null; return this.hold(at); }
+    const route = planRoute(this.net, at, this.trip.want, this.spec.halfWidth, { avoid: new Set(this.avoid.keys()) });
+    if (typeof route === 'string') return this.giveUp(at);
+    this.count.reroutes++; this.trip = { ...this.trip, curb: route.curb };
+    this.follow(route, at);
+    return this.hold(at);
+  }
+  private arrive(at: CabMotion): Pedals {
+    if (this.state === 'stopping') { this.line = null; this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }
+    const line = this.line!;
+    if (line.finish === 'round') {
+      const edge = line.legs[line.legs.length - 1].edge, next = this.lines[this.index + 1];
+      this.index++;
+      this.turnRound(at, next, edge);
+      return this.hold(at);
+    }
+    this.finish('arrived', at);
+    this.clear('arrived'); this.doing = 'Arrived';
+    this.tell();
+    return this.hold(at);
+  }
+
+  /** Turn round in the width of the street: forward with full left lock, back with full right lock, until the cab faces the other way. */
+  private turn(dt: number, at: CabMotion, around: Surroundings): Pedals {
+    const r = this.round!, { halfWidth: w, halfLength: L, wheelbase } = this.spec;
+    // The wheels stay on the road. The body ahead of and behind them may pass over the edge.
+    const axle = wheelbase / 2 + .2, tyre = w - .12;
+    this.doing = 'Turning round';
+    r.time += dt;
+    const fx = Math.sin(at.heading), fz = -Math.cos(at.heading), rx = -fz, rz = fx;
+    const off = wrap(at.heading - r.heading);
+    if (Math.abs(off) < .3 && !r.back || Math.abs(off) < .12) {
+      // Lined up. The next line starts from here.
+      const line = this.line!;
+      this.round = null; this.lines[this.index] = line; this.take(this.index, at);
+      return this.hold(at);
+    }
+    if (r.backUp > 0) {
+      const line = wrap(r.way - at.heading), behind = around.bodies.some(b => this.behind(at, b));
+      r.backUp -= Math.max(0, -at.speed) * dt;
+      r.still = Math.abs(at.speed) < .15 && r.time > 1 ? r.still + dt : 0;
+      if (behind || r.still > 1.5) { r.backUp = 0; r.still = 0; }
+      this.out.steer = clamp(-line * 2, -1, 1); this.out.handbrake = false;
+      this.out.throttle = at.speed > -1.7 ? -.5 : 0;
+      return this.out;
+    }
+    if (r.time > 75) { this.round = null; return this.giveUp(at); }
+    const go = r.back ? -1 : 1, v = at.speed * go;
+    // Where each wheel goes before the cab can stop: inside the edges of the street, and at a dead end before its end.
+    const ux = Math.cos(r.way), uz = Math.sin(r.way), lx = Math.sin(r.way), lz = -Math.cos(r.way);
+    const step = (v * Math.abs(v)) / (2 * 3.2) + .3, yaw = -step * Math.tan(this.spec.maxSteer) / wheelbase;
+    const h = at.heading + yaw, mid = at.heading + yaw / 2, px = at.x + Math.sin(mid) * step * go, pz = at.z - Math.cos(mid) * step * go;
+    let out = 0;
+    for (const a of [axle, -axle]) for (const b of [tyre, -tyre]) {
+      const was = [at.x + fx * a + rx * b, at.z + fz * a + rz * b], will = [px + Math.sin(h) * a + Math.cos(h) * b, pz - Math.cos(h) * a + Math.sin(h) * b];
+      const across = (q: number[]) => { const m = (q[0] - r.x) * ux + (q[1] - r.z) * uz; return Math.max(m - r.right, -m - r.left) - r.slack; }, along = (q: number[]) => (q[0] - r.x) * lx + (q[1] - r.z) * lz - r.room;
+      // A corner that is outside already may come back in.
+      for (const f of [across, along]) { const now = f(was), then = f(will); if (then > 0 && then > now + .01) out = Math.max(out, then); }
+    }
+    const inWay = around.bodies.some(b => {
+      const dx = b.x - at.x, dz = b.z - at.z, d = Math.hypot(dx, dz), speed = Math.hypot(b.vx, b.vz);
+      if (speed > 1.5 && d < 60 && (dx * b.vx + dz * b.vz) < 0 && d / speed < 5 && r.moves === 0) return true;
+      const fore = (dx * fx + dz * fz) * go, side = Math.abs(dx * rx + dz * rz);
+      return fore > 0 && fore < L + b.halfLength + 1.2 && side < w + b.halfWidth + .6;
+    });
+    if (inWay) { r.wait += dt; if (r.moves === 0 || r.wait < 4) { if (r.wait > GIVE_UP_AFTER) { this.round = null; return this.giveUp(at); } this.doing = 'Waiting to turn round'; r.time -= dt; this.out.steer = 0; return this.hold(at); } }
+    r.still = Math.abs(at.speed) < .15 ? r.still + dt : 0;
+    if (out > 0 || inWay || r.still > 1.6) {
+      // No move at all between two changes: the street is too narrow here. Use a little of the shoulder.
+      if (Math.abs(at.speed) < .2) { if (r.still > 1.6 || r.time - r.since < .5) r.slack = Math.min(1.2, r.slack + .2); r.since = r.time; r.back = !r.back; r.moves++; r.still = 0; r.wait = 0; }
+      this.out.throttle = at.speed > .2 ? -.8 : at.speed < -.2 ? .8 : 0; this.out.handbrake = true;
+      this.out.steer = r.back ? 1 : -1;
+      return this.out;
+    }
+    const pace = 2.1;
+    this.out.steer = r.back ? 1 : -1;
+    this.out.handbrake = false;
+    this.out.throttle = clamp((pace - v) * .55 + .12, -.5, .7) * go;
+    return this.out;
+  }
+}
+const EASY = 2.1;
+/** A turn in the width of a street needs this much of it ahead, metres. */
+const TURN_ROOM = 8.5;

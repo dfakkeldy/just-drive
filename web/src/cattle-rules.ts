@@ -92,10 +92,11 @@ export const CATTLE_ALIGHT_PHASES = Object.freeze({
 export const CATTLE_ROOF = Object.freeze({
   car: Object.freeze({ y: 1.64, z: 0.45 }),
   gt: Object.freeze({ y: 1.32, z: 0.3 }),
+  cab: Object.freeze({ y: 1.84, z: 0.7 }),
   truck: Object.freeze({ y: 2.02, z: -0.05 }),
 });
 export const cattleRoof = (rideKind: string): { readonly y: number; readonly z: number } =>
-  rideKind === 'truck' ? CATTLE_ROOF.truck : rideKind === 'gt' ? CATTLE_ROOF.gt : CATTLE_ROOF.car;
+  rideKind === 'truck' ? CATTLE_ROOF.truck : rideKind === 'gt' ? CATTLE_ROOF.gt : rideKind === 'cab' ? CATTLE_ROOF.cab : CATTLE_ROOF.car;
 
 /** Local trailer deck and ramp coordinates (in trailer.root space, metres; forward is -Z). */
 export const CATTLE_TRAILER = Object.freeze({

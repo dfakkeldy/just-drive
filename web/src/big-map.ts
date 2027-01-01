@@ -66,6 +66,8 @@ export class BigMap {
   private hitMarks: { place: Place; x: number; y: number; rect?: Rect }[] = [];
   private crossings: readonly CrossingContinuation[] = [];
   private neighbourPaths = new Map<string, Path2D[]>();
+  /** The self-driving cab's own button on each card: go there on the streets. `go` gives the reason when it cannot. */
+  ride: { text: string; go(x: number, z: number, name: string, reach?: number): string | null } | null = null;
   readonly aerial?: AerialMap;
   readonly places: Place[] = [];
   readonly lines;
@@ -326,7 +328,22 @@ export class BigMap {
       this.actions.jump(hit.x, hit.z, hit.heading); this.close();
     });
     const back = document.createElement('button'); back.textContent = 'Back to map'; back.addEventListener('click', () => { this.card.hidden = true; this.buttons()[0]?.focus(); });
-    this.card.append(go, back, Object.assign(document.createElement('p'), { id: 'mapStatus', role: 'status' })); go.focus();
+    this.card.append(go);
+    const at = placePosition(place.spawn ?? place, this.terrain.manifest.village);
+    this.rideButton(at.x, at.z, place.name, place.radius);
+    this.card.append(back, Object.assign(document.createElement('p'), { id: 'mapStatus', role: 'status' })); go.focus();
+  }
+  private rideButton(x: number, z: number, name: string, radius = 0): void {
+    const ride = this.ride;
+    if (!ride) return;
+    const b = Object.assign(document.createElement('button'), { id: 'mapRide', textContent: ride.text });
+    b.addEventListener('click', () => {
+      const no = ride.go(x, z, name, radius ? Math.max(150, radius + 40) : undefined);
+      if (!no) { this.close(); return; }
+      const status = this.card.querySelector('#mapStatus') ?? this.card.appendChild(Object.assign(document.createElement('p'), { id: 'mapStatus', role: 'status' }));
+      status.textContent = no;
+    });
+    this.card.append(b);
   }
   private roadCard(hit: RoadHit | null): void {
     this.toggleIndex(false); this.card.hidden = false; this.card.replaceChildren();
@@ -348,6 +365,7 @@ export class BigMap {
         }
       };
       this.card.append(go);
+      this.rideButton(hit.x, hit.z, hit.road.name || 'the road here');
     }
     this.card.append(back); this.card.querySelector('button')!.focus();
   }

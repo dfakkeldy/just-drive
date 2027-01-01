@@ -46,7 +46,7 @@ try {
     kinds: [...document.querySelectorAll('#vehicleChoice button')].map(b => b.dataset.vehicle),
     sub: !!document.querySelector('#vehicleChoice [data-sxs-models]')
   })`);
-  check(JSON.stringify(beforeRow.kinds) === JSON.stringify(['car', 'gt', 'sxs', 'bike', 'drone']) && !beforeRow.sub,
+  check(JSON.stringify(beforeRow.kinds) === JSON.stringify(['car', 'gt', 'cab', 'sxs', 'bike', 'drone']) && !beforeRow.sub,
     'title card shows Side by side in the top row and hides model sub-row when car is active', beforeRow);
 
   // Settings panel ride picker must wrap without overflowing when Car is active (desktop and narrow phone).

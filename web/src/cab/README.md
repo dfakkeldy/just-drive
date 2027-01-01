@@ -1,0 +1,77 @@
+# The self-driving cab
+
+The cab drives itself to the curb by any point that its streets reach. It gives the vehicle a pedal, a wheel angle and a
+handbrake, like a player. It never places the car.
+
+| File | What it does |
+|---|---|
+| `route.ts` | The road graph, the curb by a point, and the quickest route. Pure rules |
+| `line.ts` | The driving line for a route: lanes, corners, speeds, where to give way. Pure rules |
+| `driver.ts` | The driver and its trips (`CabDriver`). Pure rules |
+| `index.ts` | The cab in the game: what is on the road, who has the wheel, the screen |
+| `ui.ts`, `screen.ts` | The panel, the "Where to?" list, the screen on the shelf |
+| `model.ts`, `spec.ts` | The cab and its numbers |
+
+Check it with `node tools/run-node-check.mjs tools/cab-check.mjs`. Add `--real` for the real streets of Port Hawkesbury.
+
+## Trips for another mode
+
+`main.ts` holds the cab as `cab` (null for every other ride). All calls are in `cab.driver`, a `CabDriver`. Points are world
+metres: `x = east - village[0]`, `z = village[1] - north`.
+
+```ts
+const d = cab.driver, v = vehicle;
+const answer = d.request(v, { x, z, side: 'same', reach: 40 }, 'Granville Green');
+if (!answer.ok) show(answer.text);            // answer.reason: see the table
+else meter(answer.metres, answer.seconds);
+
+const off = d.onResult(r => {                 // once for each trip, at its end
+  if (r.end === 'arrived') openDoors(r);      // the same car then waits for the next request
+});
+```
+
+| Call | What it does |
+|---|---|
+| `request(at, want, label)` | Starts a trip. A good request replaces a running trip. A refused request changes nothing |
+| `stop(at)` | Pulls over soon and keeps the destination |
+| `resume(at)` | Goes on to the kept destination from where the cab is now |
+| `takeOver()` | Gives the wheel to the player and keeps the destination |
+| `cancel(at)` | Ends the trip |
+| `state`, `doing`, `left` | The state, a few words for the screen, and the metres to go |
+| `result` | The last result |
+
+`side: 'same'` stops only on the point's own side of the street, so a passenger does not cross. Without it, the cab prefers
+that side but can stop across the street. `reach` is how far the curb may be from the point (150 m when left out).
+
+Call `cab.go(x, z, label)` instead of `request` for a player's own choice. It also refuses during a room race or game.
+
+### An actual stop
+
+`arrived` comes only after the cab stood still for one second (`REST_TIME`) at the end of its line. The result has the pose
+(`x`, `z`, `heading`), the metres to the requested point (`distance`) and to the planned curb (`curbError`, about 0.3 m), the
+side (`sameSide`) and the street. A listener may call `request` at once, so one stop can lead to the next. A request for
+a curb where the cab stands already is an arrival after that second. The cab then holds its parking brake in the state `arrived` until the next call.
+
+### What can go wrong
+
+| What | Answer or result |
+|---|---|
+| The cab is not on a street (a field, a lot, a runway) | `off-road` |
+| No street within `reach` | `no-street` |
+| Streets there, but no way to them | `not-connected`. On the Port Hawkesbury map this is all of the Mulgrave side |
+| Something stands in the lane | It waits 6 s, then goes past it where the street is wide enough and nobody comes |
+| Somebody stands at the chosen curb | It stops right behind them when that is within `reach`, and `distance` tells how far that is |
+| Cars come without a gap at a junction | It waits. After a minute it looks for another way |
+| The street is closed | After about 14 s it turns round and goes another way (`reroutes`) |
+| No other way | The state `blocked` after about 50 s. The trip stays. It looks again every 8 s, and `resume` also tries again |
+| The player steers, brakes or accelerates | The state `manual`. The trip stays, and `resume` goes on |
+| A reset, a jump to a place, a tow from the water | The result `moved`, also while the player drives. It is never an arrival |
+| `request` while a trip runs | The old trip gives the result `replaced` |
+
+### What the cab does not do
+
+- It does not use one-way carriageways, ramps or the rotary: the map gives them no direction.
+- It does not use tracks and private lanes (kind 4), so it stops on the street and not in a lot.
+- It gives way by the shape of a junction, not by the drawn stop signs.
+- It sees vehicles. A person or a prop on the road is not in `bodies`. When something solid stops it, it backs up
+  and takes a wider line, and after four tries it looks for another street.

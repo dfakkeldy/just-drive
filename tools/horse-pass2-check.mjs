@@ -164,8 +164,8 @@ test('12-today-picker',()=>{
   try{const g=vehicleButtons({kind:'car',choose(){}});return {kinds:g.children.map(b=>b.dataset.vehicle),labels:g.children.map(b=>b.textContent),css:g.style.cssText};}
   finally{globalThis.document=saved.document;globalThis.location=saved.location;}};
  for(const q of ['?mode=explore&vehicle=car','?mode=explore&vehicle=truck','?mode=explore']){
-  const p=picker(q);assert.deepEqual(p.kinds,['car','gt','sxs','bike','drone'],'today keeps the five-button picker: '+q);
-  assert.deepEqual(p.labels,['Car','Racing car','Side by side','Dirt bike','Drone']);assert.equal(p.css,'display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px','today picker wraps cleanly in narrow panels');}
+  const p=picker(q);assert.deepEqual(p.kinds,['car','gt','cab','sxs','bike','drone'],'today keeps the six-button picker: '+q);
+  assert.deepEqual(p.labels,['Car','Racing car','Self-driving cab','Side by side','Dirt bike','Drone']);assert.equal(p.css,'display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px','today picker wraps cleanly in narrow panels');}
  assert.deepEqual(picker('?mode=explore&era=1884').kinds,['horse','car','sxs','bike','drone'],'1884 adds the horse in front');
 });
 const only=process.env.HORSE_PASS2_CASE;
