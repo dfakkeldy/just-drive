@@ -4,7 +4,8 @@
  */
 import { fitReeves } from './lanes';
 import { TourPlanner, sampleEdge, type Pose2D, type TourEdge } from '../tour-rules';
-import { curbAt, type CabNetwork, type Leg, type Route } from './route';
+import { cruiseSpeed } from '../speed-profile';
+import { approachSpeed, curbAt, type CabNetwork, type Leg, type Route } from './route';
 
 export interface LinePoint {
   x: number; z: number; heading: number;
@@ -57,10 +58,13 @@ class LanePlanner extends TourPlanner {
 export function driveLines(net: CabNetwork, route: Route, body: CabBody): DriveLine[] {
   const parts: Leg[][] = [[]];
   for (const leg of route.legs) { parts[parts.length - 1].push(leg); if (leg.round) parts.push([]); }
-  return parts.filter(p => p.length).map((legs, i, all) => driveLine(net, legs, body, i < all.length - 1 ? 'round' : route.curb.exit ? 'exit' : 'curb'));
+  return parts.filter(p => p.length).map((legs, i, all) => {
+    const prior = i ? parts[i-1].at(-1)?.edge : route.startRound ? net.graph.edges[legs[0].edge].twin : undefined;
+    return driveLine(net, legs, body, i < all.length - 1 ? 'round' : route.curb.exit ? 'exit' : 'curb', prior);
+  });
 }
 
-export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, finish: 'curb' | 'round' | 'exit'): DriveLine {
+export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, finish: 'curb' | 'round' | 'exit', previous = -1): DriveLine {
   const { edges } = net.graph, ids = legs.map(l => l.edge), planner = new LanePlanner(net, ids);
   let pts: LinePoint[] = [];
   const giveWays: { i: number; way: Omit<GiveWay, 'at'> }[] = [];
@@ -83,7 +87,7 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
       }
       const lane = e.throughLane?.(s), parallel = e.parallelLane?.(s);
       const across = parallel !== undefined && lane !== undefined && Math.abs(parallel - lane) >= 3 ? parallel - lane : undefined;
-      pts.push({ ...p, across, speed: net.speed[e.id], edge: e.id, half: e.halfWidth, side: 0 });
+      pts.push({ ...p, across, speed: cruiseSpeed(e, approachSpeed(net, legs[k-1]?.edge ?? previous, e.id, s, leg.from)), edge: e.id, half: e.halfWidth, side: 0 });
     }
     if (k) {
       const before = edges[legs[k - 1].edge], turn = wrap(e.startHeading - before.endHeading);
@@ -304,10 +308,13 @@ export function canPass(line: DriveLine, from: number, to: number, by: number, b
   return line.pts.every((p, i) => line.along[i] < from - 1 || line.along[i] > to + 1 || p.side - by >= -(p.half - body.halfWidth - .1));
 }
 const PASS_RAMP = 11;
-/** Move the line to the left past something that stands in the lane. `ramp`: metres in which the cab leaves its lane. */
-export function passLine(line: DriveLine, from: number, to: number, by: number, ramp = PASS_RAMP): void {
+/** Shift the line past a stopped body. Negative offsets move right. */
+export function passLine(line: DriveLine, from: number, to: number, by: number, ramp = PASS_RAMP, close = false): void {
   for (let i = 0; i < line.pts.length; i++) {
-    const m = line.along[i], k = smooth((m - from + ramp) / ramp) * smooth((to + PASS_RAMP - m) / PASS_RAMP);
+    const m = line.along[i], t = Math.max(0, Math.min(1, (m - from + ramp) / ramp));
+    // Start a close pass with zero curvature as well as zero slope.
+    const out = close ? t*t*t*(4 - 3*t) : smooth(t);
+    const k = out * smooth((to + PASS_RAMP - m) / PASS_RAMP);
     if (k <= 0) continue;
     const p = line.pts[i];
     p.x -= Math.cos(p.heading) * by * k; p.z -= Math.sin(p.heading) * by * k; p.side -= by * k; p.speed = Math.min(p.speed, 4);

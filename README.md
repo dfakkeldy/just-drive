@@ -24,6 +24,7 @@ The game shows the land and music credits on its title card and About pages.
 | Roads, water, building locations, forest types, Town of Port Hawkesbury municipal boundary, Point Tupper industrial/marine coordinates, water tower/tank coordinates and Canso Canal wall/pier coordinates | Province of Nova Scotia. Fetched by `pipeline/`; Point Tupper coordinates in `web/src/pt-industry-data.ts`; water tower and tank coordinates in `web/src/water-towers-data.ts`; Canso Canal retaining wall and boom pier coordinates in `web/src/canal-lock.ts`; Town of Port Hawkesbury boundary in `web/src/port-hawkesbury-boundary.json` | Contains information licensed under the [Open Government Licence – Nova Scotia](https://support.novascotia.ca/services/open-data-portal-licence); the provincial intensity layer is under the Nova Scotia Unrestricted Data Use License |
 | Property-line map images | Loaded at run time from the province's map service by `web/src/property-lines.ts`; not in git | Restricted Map Services License – NSPRD, with the attribution shown in the game |
 | Highway camera images | Loaded at run time from 511 Nova Scotia (`511.novascotia.ca`) by `web/src/highway-cameras.ts` and `tools/just-home.mjs`; never proxied or stored in git or the site | Non-commercial / educational reproduction without modification, Crown copyright © Government of Nova Scotia, Department of Public Works ([511 terms](https://511.novascotia.ca/about/about)), with attribution and disclaimer shown beside the cameras |
+| Speed tags and road centrelines in `web/src/speed-ways.json` | [Geofabrik Nova Scotia](https://download.geofabrik.de/north-america/canada/nova-scotia.html), 31 December 2026. See [speed sources](web/src/cab/README.md#speed-limits) | [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database Licence 1.0 |
 | Some building outlines, road details, Point Tupper marine pier outlines/switchyard transformers and water tower positions | OpenStreetMap. Fetched by `pipeline/`; Point Tupper coordinates in `web/src/pt-industry-data.ts`; water tower positions in `web/src/water-towers-data.ts` | © OpenStreetMap contributors, Open Database Licence |
 | 1884 places and residence counts | Transcribed by hand from Geological Survey of Canada sheets 14 and 16 (Hugh Fletcher, 1884) and the A.F. Church and Co. map of Inverness County (1884), into `web/src/eras/mabou-1884-trades.ts` and `web/src/eras/mabou-1884-density.ts` | Facts from the 1884 maps. The map scans come from the David Rumsey Map Collection, are not in git and keep that collection's terms |
 | The generated 1884 layout | `web/src/eras/mabou-1884-layout.ts` and `tools/era-density-layout.json`, made by `tools/era-density-generate.mjs` from those counts; the house positions are invented | MIT, with the code |
@@ -170,11 +171,15 @@ sooner. A wooded hill is slower. From a stop, lean on a trunk and it gives way
 after a second or two. With Smash scenery off, woods still slow you to a
 5 km/h crawl.
 
-**Invincible** is a second switch, under Smash scenery. It starts off. While it
-is on, your vehicle takes no new damage and a mail shift adds no new repairs.
-Hits still slow you down and still break things, and mail complaints still
-count. A bad landing can still throw a dirt-bike rider. It repairs nothing: old
-damage stays until you reset. The screen shows **INVINCIBLE** while it works.
+**Invincible** starts off. Turn it on to blow up scenery and send parked
+and moving cars spinning off the road before they explode. Hit a hydrant
+for a jet of water. Invincible includes smashing. Turn it off to go back
+to your usual **Smash scenery** choice.
+
+Your vehicle takes no new damage while Invincible is on. A mail shift adds
+no new repairs. Hits still slow you down and mail complaints still count.
+A bad landing can still throw a dirt-bike rider. Old damage stays until you
+reset. The screen shows **INVINCIBLE** while it works.
 The browser remembers the choice. Use `?invincible=1` or `?invincible=0` for a
 particular visit. Shared rooms and the timed Highway 19 sprint switch it off. A
 church parcel run with Invincible on, or with more than three seconds of
