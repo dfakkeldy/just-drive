@@ -15,6 +15,8 @@ interface Target extends Solid {
   cabinet?:number;
   height:number;
   resistance:number;
+  /** How hard a slow car has leaned on this trunk so far, in m/s of push. */
+  strain?:number;
   tip:(tilt?:Tilt)=>void;
 }
 type Fall = Tilt & {target:Target;time:number;duration:number;rest:number};
@@ -149,15 +151,25 @@ export class RoadsideDamage {
       if(approach<=0)continue;
       // The first contact can be at the far post of a wide board.
       // Include both dimensions in the push-out distance check.
-      if(speed<o.resistance*1.3){pushOut(v,[o],true);continue;}
-      const dx=v.vx/speed,dz=v.vz/speed;
+      const tree=o.kind==='tree' && v.spec.locomotion!=='horse';
+      if(tree)o.strain=(o.strain??0)+approach;
+      // A trunk gives way to speed, or to an engine that keeps leaning on it. A post needs a real hit.
+      if(tree ? Math.max(speed,o.strain!)<o.resistance*.5 : speed<o.resistance*1.3){pushOut(v,[o],true);continue;}
+      let dx=v.vx/speed,dz=v.vz/speed;
+      if(tree){
+        // Away from the corner that struck it, so a stand opens to both sides of the car.
+        dx-=hit.nx;dz-=hit.nz;
+        const d=Math.hypot(dx,dz);
+        dx/=d;dz/=d;
+      }
       const ground=this.terrain.heightAt(o.x+dx*o.height,o.z+dz*o.height)??y;
       const rest=Math.PI/2-THREE.MathUtils.clamp((ground-y+.1)/o.height,-.4,.45);
       const f={target:o,dx,dz,time:0,duration:Math.min(.94,.27+o.height*.044),rest,angle:.04};
       this.broken.add(o);this.moving.push(f);o.tip(f);
       if(o.cabinet!==undefined)this.onCabinet?.(o.cabinet);
       if(o.kind==='pole' || o.kind==='lamp')this.onPost?.(o.x,o.z,true);
-      this.drive.smash(hit,speed,o.kind==='tree'||o.kind==='pole',o.resistance);
+      if(tree)this.drive.fell(hit,speed,Math.min(.13,.015+o.height*.0055),o.resistance);
+      else this.drive.smash(hit,speed,o.kind==='tree'||o.kind==='pole',o.resistance);
     }
   }
 

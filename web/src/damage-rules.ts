@@ -32,6 +32,8 @@ export class Damage {
   private cooldown: Record<DamageCause, number> = { landing: 0, impact: 0 };
   hint = '';
   hintTime = 0;
+  /** True while the ride takes no new wear (Invincible). What is already on the bill stays there. */
+  spared?: () => boolean;
   get items(): Repair[] { return [...this.levels].map(([id, level]) => ({ id, level, name: REPAIRS[id].name, price: REPAIRS[id].prices[level - 1] })); }
   get total(): number { return this.items.reduce((sum, item) => sum + item.price, 0); }
   get windowStuck(): boolean { return this.levels.has('window'); }
@@ -53,7 +55,7 @@ export class Damage {
     for (const id of list.split(',')) if (Object.hasOwn(REPAIRS, id)) this.add(id as RepairId);
   }
   hit(cause: DamageCause, speed: number): void {
-    if (!Number.isFinite(speed) || speed < (cause === 'landing' ? 4.5 : 5) || this.cooldown[cause] > 0) return;
+    if (this.spared?.() || !Number.isFinite(speed) || speed < (cause === 'landing' ? 4.5 : 5) || this.cooldown[cause] > 0) return;
     this.cooldown[cause] = 2;
     if (cause === 'landing') this.add('shock');
     else { this.add('bumper'); if (speed >= 10) this.add('alignment'); }
@@ -61,6 +63,12 @@ export class Damage {
   /** Called at physics steps; airborne time never counts as rough driving or ditch contact. */
   drive(dt: number, speed: number, surface: string, ditchDepth = 0, airborne = false): void {
     for (const cause of ['landing', 'impact'] as const) this.cooldown[cause] = Math.max(0, this.cooldown[cause] - dt);
+    if (this.spared?.()) {
+      // A ditch entered now is not charged for later, and fast rough ground starts its clock again.
+      this.roughTime = this.roughStage = this.ditchTime = 0;
+      if (!airborne) this.inDitch = .65 < ditchDepth;
+      return;
+    }
     const fast = !airborne && ['dirt track', 'grass', 'brush'].includes(surface) && speed > 12;
     // Short hops over rough ground must not reset the exposure.
     if (fast) this.roughTime += dt;
