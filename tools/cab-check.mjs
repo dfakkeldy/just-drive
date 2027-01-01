@@ -329,7 +329,7 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
     arrived(driver); assert.equal(run.touched, 0, `clear of a wall on a ${a} by ${b} corner`);
   }
   // The cab stands off its lane just before such a corner, as after a turn round: it is in its lane before it turns.
-  for (const before of [14, 18, 24]) for (const off of [-1.5, 0, 2]) {
+  for (const before of [9, 11, 14, 18, 24]) for (const off of [-1.5, 0, 2.5]) {
     const { world, v, driver } = start([street(1, 'Up Street', [[0, 120], [0, -120]]), street(2, 'Wall Street', [[-120, 0], [120, 0]])], off, before, 0);
     assert.ok(driver.request(v, { x: 90, z: 6 }, `from ${off} m, ${before} m before the corner`).ok);
     const run = await ride(world, driver, v, quiet(), { solids: [{ x: 13.75, z: 13.75, half: 10, halfWidth: 10, heading: 0 }] });
