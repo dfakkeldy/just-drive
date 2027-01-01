@@ -128,6 +128,16 @@ export class CabRide {
       return result;
     };
     this.ui = new CabUI({
+      planner: world.connected ? {
+        map: this.map, load: this.load, at: vehicle, half: vehicle.spec.halfWidth, read,
+        items: async id => {
+          if (id === world.area) return this.destinations();
+          const map = await this.load(id);
+          return destinations(map, mapPlaces(map));
+        },
+        dismiss: () => { this.generation++; },
+        start: (stops, mode) => this.startTrip(stops, mode),
+      } : undefined,
       distance: p => Math.hypot(p.east - world.village[0] - vehicle.x, p.north - world.village[1] + vehicle.z),
       previewCivic: async p => {
         const at = this.selectedMode === 'crazy' ? { x: vehicle.x, z: vehicle.z, heading: vehicle.heading } : vehicle;
@@ -178,7 +188,12 @@ export class CabRide {
       const [path, ...onward] = trip.onward;
       const next = { ...trip, index: trip.index + 1, gates: path.gates, stop: path.stop, onward };
       const want = nextLeg(this.map, next);
-      if (!want || world.refuse()) { this.say(world.refuse() ?? 'The next stop is no longer available.'); return; }
+      const refused = world.refuse();
+      if (!want || refused) {
+        this.waitForRetry({ trip: next, progress: { metres: 0, seconds: 0, takeovers: 0, reroutes: 0, rounds: 0, recoveries: 0 }, control: 'stopped' },
+          refused ?? 'The next stop is no longer available.');
+        return;
+      }
       const answer = this.driver.request(vehicle, want, next.stops[next.index].label, next.mode === 'crazy');
       if (!answer.ok) {
         this.waitForRetry({ trip: next, progress: { metres: 0, seconds: 0, takeovers: 0, reroutes: 0, rounds: 0, recoveries: 0 }, control: 'stopped' }, answer.text);
@@ -276,14 +291,14 @@ export class CabRide {
       return map;
     };
     try {
-      const path = await findTrip(this.map, mode === 'crazy' ? { x: vehicle.x, z: vehicle.z, heading: vehicle.heading } : vehicle, target, vehicle.spec.halfWidth, load);
+      const path = await findTrip(this.map, vehicle, target, vehicle.spec.halfWidth, load, { mode });
       // Check onward stops before replacing a ride. The driver will plan
       // again from the actual curb after each stop.
       const onward: Pick<Path, 'gates' | 'metres' | 'stop'>[] = [];
       let previous = path;
       for (let i = index + 1; i < stops.length && typeof previous !== 'string'; i++) {
         const map = await this.load(stops[i - 1].area);
-        previous = await findTrip(map, previous.curb, stops[i], vehicle.spec.halfWidth, load);
+        previous = await findTrip(map, previous.end, stops[i], vehicle.spec.halfWidth, load);
         if (typeof previous !== 'string') onward.push({ gates: previous.gates, metres: previous.metres, stop: previous.stop });
       }
       if (current && !current() || generation !== this.generation || revision !== this.driver.revision || placed !== this.world.placements()) return refuse('The ride changed.');
@@ -438,7 +453,9 @@ export class CabRide {
     }
     const stop = this.itinerary?.stop;
     const offset = stop && stop.distance > 5 ? [stop.street ?? 'Curb', Math.round(stop.distance) + ' m from pin'].join(' · ') : '';
-    this.ui.update({ offset, state: this.retry ? 'manual' : d.state, label: this.retry?.trip.stops[this.retry.trip.index].label ?? d.trip?.label ?? d.result?.label ?? '', doing: d.doing, left: remaining, message: this.message, result: d.result, refuse: this.world.refuse(), turn }, visible, shift);
+    const ride = this.itinerary;
+    const order = ride && ride.stops.length > 1 ? `Point ${ride.index + 1} of ${ride.stops.length}` : undefined;
+    this.ui.update({ order, offset, state: this.retry ? 'manual' : d.state, label: this.retry?.trip.stops[this.retry.trip.index].label ?? d.trip?.label ?? d.result?.label ?? '', doing: d.doing, left: remaining, message: this.message, result: d.result, refuse: this.world.refuse(), turn }, visible, shift);
     const title = shift ? shift.title : d.trip?.label ?? (d.state === 'arrived' ? d.result?.label ?? '' : 'Where to?');
     const note = shift ? shift.note : d.state === 'arrived' ? 'You have arrived' : d.trip ? d.doing || turn || 'On the way' : this.world.touch ? 'Press WHERE TO' : 'Press J to choose';
     const view = { title, note, left: remaining, speed: Math.abs(v.speed) * 3.6, self: d.engaged, route: this.ahead(), x: v.x, z: v.z, heading: v.heading };

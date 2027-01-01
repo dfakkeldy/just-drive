@@ -19,11 +19,11 @@ async function wait(test) {
   }
   assert.fail(JSON.stringify(s));
 }
-async function drive(area, next, mode) {
+async function drive(area, next, mode, index) {
   const inMap = await wait(s=>s.area===area && s.ready);
   console.log('In',area,inMap.mode,inMap.state,Math.round(inMap.left),inMap.why);
   assert.equal(inMap.mode,mode);
-  assert.equal(inMap.index, mode === 'crazy' ? 1 : 0);
+  assert.equal(inMap.index, index ?? (mode === 'crazy' ? 1 : 0));
   assert.equal(inMap.state,'driving');
   let last;
   for(let i=0;i<1200;i++) {
@@ -53,6 +53,171 @@ async function drive(area, next, mode) {
     await sleep(20);
   }
   assert.fail(JSON.stringify(last));
+}
+// Exercise the same itinerary on both layouts. A repeated civic must get its own arrival.
+async function planner(phone, mode) {
+  const layout = phone ? 'phone' : 'desktop';
+  const saved = await read("localStorage.getItem('mmm.vehicle')");
+  const shot = name => process.env.CAB_SHOTS === '1' && page.shot(process.argv[2] + '/planner-' + layout + '-' + name + '.png');
+  const { send } = page;
+  await send('Emulation.setDeviceMetricsOverride', { width: phone ? 390 : 1280, height: phone ? 844 : 800, deviceScaleFactor: 1, mobile: phone });
+  await page.navigate(start + (phone ? '&touch=1' : ''));
+  const until = async test => {
+    for (let i = 0; i < 400; i++) {
+      if (await read(test)) return;
+      await sleep(100);
+    }
+    assert.fail(test + ' ' + await read('ridePlanner.innerText'));
+  };
+  const press = async selector => {
+    const pos = await read(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      el.scrollIntoView({block:'center'});
+      const r = el.getBoundingClientRect();
+      return {x:r.x+r.width/2, y:r.y+r.height/2};
+    })()`);
+    if (phone) {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pos] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else for (const type of ['mousePressed','mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...pos, button:'left', clickCount:1 });
+    await sleep(150);
+  };
+  const key = async (key, code) => {
+    for (const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent', { type, key, code:key, windowsVirtualKeyCode:code });
+  };
+  const point = (area, filter) => {
+    const data = JSON.parse(readFileSync('src/civics/' + area + '.json'));
+    for (const [street, community, rows] of data.groups) {
+      const row = rows.find(r => filter(r, street));
+      if (row) return row[1] + ' ' + street + ', ' + community;
+    }
+    assert.fail('No test point in ' + area);
+  };
+  const pickup = point('porthood', r => Math.abs(r[5] - 619562.9) < .1);
+  const repeat = point('glencoe', r => Math.abs(r[5] - 620965) < .1);
+  const home = point('judique', r => Math.abs(r[5] - 618796.6) < .1);
+  const refused = point('pointtupper', r => r[0] === 40800024);
+  async function address(button, text) {
+    await press(button);
+    await until("document.activeElement===ridePlanner.querySelector('input')");
+    await send('Input.insertText', { text });
+    await until("ridePlanner.querySelectorAll('[data-kind=address]').length===1");
+    if (phone) await press('#ridePlanner [data-kind=address]');
+    else { await key('ArrowDown', 40); await key('Enter', 13); }
+    await until('!!document.querySelector("#rideStart")');
+  }
+  await press('#cabWhere'); await press('#cabPlan');
+  await address('#rideFrom', pickup);
+  await press('#rideFrom'); await press('#ridePin');
+  await until("!!ridePlanner.querySelector('canvas')");
+  await read("ridePlanner.querySelector('canvas').focus()");
+  await key('ArrowRight', 39);
+  await press('#ridePlanner canvas + div button:last-child');
+  await until("rideFrom.textContent.includes(' E, ')");
+  await press('#rideFrom'); await press('#rideHere');
+  assert.ok(await read("rideFrom.textContent.includes('Current position')"));
+  await address('#rideFrom', pickup);
+  await address('#rideTo', home);
+  await address('#rideAdd', home);
+  await address('#rideAdd', repeat);
+  await press('#ridePlanner [aria-label="Move stop 2 up"]');
+  assert.ok(await read(`rideStop0.textContent.includes(${JSON.stringify(repeat)})`));
+  await address('#rideStop1', repeat);
+  await address('#rideAdd', home);
+  await press('#ridePlanner [aria-label="Remove stop 3"]');
+  await until('!rideStart.disabled');
+  assert.equal(await read('ridePlanner.querySelectorAll(".leg").length'),4);
+  assert.ok(await read('ridePlanner.querySelectorAll(".leg")[2].textContent.startsWith("0 m")'));
+  if (mode === 'crazy') {
+    const before = await read('rideSummary.textContent');
+    await read(`const choice=ridePlanner.querySelector('select');choice.value='crazy';choice.dispatchEvent(new Event('change'))`);
+    await until('!rideStart.disabled');
+    assert.notEqual(await read('rideSummary.textContent'), before);
+  }
+  if (!phone) {
+    await read('rideTo.focus()');
+    await key('Tab', 9);
+    assert.equal(await read('document.activeElement===rideStart'), true);
+  }
+  await read('ridePlanner.scrollTop=0');
+  await shot('preview');
+  console.log(layout, mode, await read('rideSummary.textContent'));
+  await press('#rideStart');
+  await wait(s=>s.state==='driving' && s.index===0 && s.mode===mode);
+  await read('cabStop.click()');
+  await wait(s=>s.state==='stopped');
+  const kept = await read('mmm.cab.driver.trip.id');
+  await until('!cabWhere.hidden');
+  await press('#cabWhere'); await press('#cabPlan');
+  await address('#rideAdd', pickup);
+  await address('#rideTo', refused);
+  await until('!!ridePlanner.querySelector(".failed")');
+  assert.ok(await read('rideStart.disabled && ridePlanner.querySelectorAll(".leg")[1].classList.contains("failed")'));
+  await shot('refused');
+  assert.equal(await read('mmm.cab.driver.trip.id'), kept);
+  await address('#rideTo', home);
+  await until('!rideStart.disabled');
+  // A slow second check must not install a replacement after Back.
+  assert.ok(await read(`(async()=>{
+    const c=mmm.cab, load=c.load;
+    let release;
+    const delay=new Promise(resolve=>{release=resolve});
+    c.load=async id=>{await delay;return load(id)};
+    try {
+      const recheck=rideStart.onclick();
+      rideBack.click();
+      release(); await recheck;
+      return c.driver.trip?.id===${kept} && c.driver.state==='stopped';
+    } finally { c.load=load; }
+  })()`));
+  await press('#cabClose'); await press('#cabResume');
+  await wait(s=>s.state==='driving');
+  await shot('active');
+  await drive('judique','porthood',mode,0);
+  await wait(s=>s.area==='porthood' && s.ready);
+  assert.equal(await read(`(()=>{const c=mmm.cab;c.input(.01,{steer:.5,throttle:0,handbrake:false});return c.driver.state==='manual'&&c.resume().ok})()`),true);
+  await drive('porthood','glencoe',mode,0);
+  await drive('glencoe','porthood',mode,1);
+  await drive('porthood','judique',mode,3);
+  await drive('judique',null,mode,3);
+  const arrivals = await read("JSON.parse(sessionStorage.getItem('plannerStops'))");
+  console.log(layout, mode, 'curb errors', arrivals.map(a=>a.error));
+  assert.deepEqual(arrivals.map(a=>a.label), [pickup, repeat, repeat, home]);
+  assert.ok(arrivals.every(a=>a.error<3 && Math.abs(a.speed)<.2));
+  await until("cabPanel.dataset.state==='arrived'");
+  assert.ok(await read(`(()=>{const title=cabPanel.querySelector('strong');
+    return title.scrollHeight<=title.clientHeight+1 && title.scrollWidth<=title.clientWidth+1;})()`));
+  await shot('arrived');
+  assert.equal(await read("localStorage.getItem('mmm.vehicle')"), saved);
+  await press('#cabWhere'); await press('#cabPlan');
+  await address('#rideTo', pickup);
+  await until('!rideStart.disabled');
+  await press('#rideStart');
+  await wait(s=>s.state==='driving');
+  await until('!cabStop.hidden');
+  await press('#cabStop');
+  await wait(s=>s.state==='stopped');
+  await until('!cabEnd.hidden');
+  await press('#cabEnd');
+  assert.ok(await read("!mmm.cab.itinerary && !mmm.cab.driver.trip"));
+}
+
+async function checkPlanner() {
+  await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    function watchStops(){
+      if (!window.mmm?.cab) return requestAnimationFrame(watchStops);
+      mmm.cab.driver.onResult(r=>{
+        if(r.end!=='arrived') return;
+        const rows=JSON.parse(sessionStorage.getItem('plannerStops')||'[]');
+        rows.push({label:r.label, error:r.curbError, speed:mmm.vehicle.speed});
+        sessionStorage.setItem('plannerStops', JSON.stringify(rows));
+      });
+    }
+    requestAnimationFrame(watchStops);` });
+  for (const phone of [false,true]) {
+    await read("sessionStorage.removeItem('plannerStops')");
+    await planner(phone, phone ? 'crazy' : 'regular');
+  }
 }
 try {
   const file = process.env.CAB_CIVICS ?? 'src/civics/glencoe.json';
@@ -155,5 +320,6 @@ try {
   await drive('glencoe','porthood','regular');
   await drive('porthood','judique','regular');
   await drive('judique',null,'regular');
+  await checkPlanner();
   assert.deepEqual(page.errors,[]);
 } finally { await page.close(); }

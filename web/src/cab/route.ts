@@ -301,6 +301,13 @@ export const ON_ROAD = 4;
 export interface Leg { readonly edge: number; readonly from: number; readonly to: number; /** Turn round at the end of this leg. */ readonly round: boolean }
 export interface Route { readonly legs: readonly Leg[]; /** Turn round before the first leg. */ readonly startRound: boolean; readonly curb: Curb; readonly metres: number; readonly seconds: number }
 export type NoRoute = 'not-ready' | 'off-road' | 'no-street' | 'not-connected' | 'blocked';
+/** The preview and driver must agree when another stop is already at this curb. */
+export function stoppedCurb(net: CabNetwork, at: { x: number; z: number; heading: number; speed?: number }, want: StopRequest, half: number) {
+  if (want.exit || Math.abs(at.speed ?? 0) > .5) return;
+  const curbs = curbsNear(net, want, half), best = curbs[0];
+  return curbs.find(c => c.distance < best.distance + 6 && Math.hypot(c.x - at.x, c.z - at.z) < 5 && Math.cos(c.heading - at.heading) > .9);
+}
+
 export interface RouteOptions {
   /** Edges that are blocked now. */
   readonly avoid?: ReadonlySet<number>;

@@ -37,6 +37,20 @@ for (const id of ['pointtupper', 'cansocauseway']) {
   assert.ok(edges.some(e=>e.roadName==='Highway 104' && !e.wrongWay && !edges[e.twin].wrongWay));
   for (const e of edges.filter(e => /Ramp|Rotary| NB| SB/.test(e.roadName))) assert.notEqual(e.wrongWay,edges[e.twin].wrongWay);
 }
+// The driver stays still when a repeated pin is already at the curb.
+// Do not move the next starting point, or treat a moving cab as parked.
+{
+  const map = maps.get('judique'), target = starts.get('judique');
+  const curb = curbsNear(map.net, target, half)[0];
+  const at = { x: curb.x - 2 * Math.sin(curb.heading), z: curb.z + 2 * Math.cos(curb.heading), heading: curb.heading, speed: 0 };
+  for (const mode of ['regular', 'crazy']) {
+    const held = await findTrip(map, at, target, half, load, { mode });
+    assert.equal(held.metres, 0);
+    assert.deepEqual(held.end, at);
+    const moving = await findTrip(map, { ...at, speed: 6 }, target, half, load, { mode });
+    assert.ok(moving.metres > 0);
+  }
+}
 const { flatLand } = await import('./cab-world.mjs');
 const gates = mergeShoreAfterCrossings();
 

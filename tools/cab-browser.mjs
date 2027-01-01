@@ -69,6 +69,17 @@ if (parts.includes('desktop')) {
   assert.ok(run.jump < 1.6 && run.top < 21, 'driven all the way: ' + JSON.stringify(run));
   await waitFor(`/Arrived/.test(document.querySelector('#cabPanel strong').textContent)`, 'the panel'); await shot('arrived');
 
+  // A map pin includes the area and coordinates. Both actions must leave room for the full label.
+  assert.ok(await read(`(()=>{
+    const title=cabPanel.querySelector('strong'), saved=title.textContent;
+    try {
+      title.textContent='Arrived: Highway 104, Point Tupper and Port Hawkesbury · 000000 E, 0000000 N';
+      return !cabWhere.hidden && !cabShift.hidden && title.clientWidth>0 &&
+        title.scrollWidth<=title.clientWidth+1 && title.scrollHeight<=title.clientHeight+1 &&
+        title.getBoundingClientRect().bottom<=Math.min(cabWhere.getBoundingClientRect().top,cabShift.getBoundingClientRect().top);
+    } finally { title.textContent=saved; }
+  })()`), 'long pin above both arrival actions');
+
   // The next stop with the same car, from the map card.
   await read(`(()=>{const m=mmm.bigMap;m.open(null);m.showCard(m.places.find(p=>p.id==='port-hawkesbury'))})()`);
   await read(`document.getElementById('mapRide').click()`); await waitFor('mmm.bigMap.root?.hidden!==false && mmm.cab.driver.state==="driving"', 'a ride from the map');
