@@ -296,7 +296,7 @@ export class AmbientTraffic {
     this.build([1,2,3].flatMap(kind=>chainsFor(open.filter(r=>r.kind===kind && !divided.has(r)),true))
       .concat([...divided].map(r=>({pts:r.pts,pieces:new Set([r]),halfWidth:r.halfWidth}))));
     if (!this.paths.length) { this.cars.length=0; this.group.clear(); return; }
-    flow.finish(signs,network);
+    flow.finish(signs,this.partner,network);
     const material=new THREE.MeshLambertMaterial({vertexColors:true});
     artTag(material,'traffic');
     while (this.cars.length<(this.low ? 20 : 36)) this.slot(new THREE.Mesh(undefined,material));

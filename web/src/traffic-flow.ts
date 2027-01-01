@@ -16,7 +16,7 @@ export type SignedRoads = {
 };
 type Piece = { road: Road; start: number; end: number; dir: 1 | -1 };
 type Station = { path: SceneRoad; at: number; x: number; z: number };
-type Exit = { path: SceneRoad; at: number; x: number; z: number; turn: number };
+type Exit = { path: SceneRoad; across?: SceneRoad; at: number; x: number; z: number; turn: number };
 type Limit = { at: number; speed: number };
 type Route = {
   pieces: Piece[]; limits: Limit[]; stops: number[]; exits: Exit[]; length: number;
@@ -25,7 +25,8 @@ type Route = {
 export interface TrafficTrip {
   path: SceneRoad; along: number; speed: number; model: Model; paint: number; exitIndex: number;
 }
-const CELL = 320;
+const CELL = 320, STATION = 48, QUEUE_LIMIT = 40;
+const YIELD_AT = 12;
 const cell = (x: number, z: number) => x + 65536*z;
 const length = (p: SceneRoad) => p.cumulative[p.cumulative.length-1];
 const pose = () => ({x:0, z:0, heading:0});
@@ -93,7 +94,7 @@ export class TrafficFlow {
       if (p.road.startDirection) return -1.65;
       if (p.road.halfWidth < 3) return Math.max(1.18,p.road.halfWidth-1.12)-1.65;
     };
-    for (let m=0;; m=Math.min(m+48,end)) {
+    for (let m=0;; m=Math.min(m+STATION,end)) {
       path.at(m,0,this.probe);
       const { x,z }=this.probe;
       const key=cell(Math.floor(x/CELL),Math.floor(z/CELL));
@@ -112,7 +113,7 @@ export class TrafficFlow {
         }
       }
   }
-  finish(signs: readonly PlacedRoadSign[], network?: SignedRoads) {
+  finish(signs: readonly PlacedRoadSign[], partners: ReadonlyMap<SceneRoad,SceneRoad>, network?: SignedRoads) {
     const p=pose(), q=pose();
     for (const [path,r] of this.routes) {
       path.at(r.length,1.65,p);
@@ -125,7 +126,7 @@ export class TrafficFlow {
         to.at(at,1.65,q);
         const turn=Math.atan2(Math.sin(q.heading-p.heading),Math.cos(q.heading-p.heading));
         if (Math.abs(turn)>2.1 || Math.hypot(p.x-q.x,p.z-q.z)>7) return;
-        r.exits.push({path:to, at, x:q.x, z:q.z, turn});
+        r.exits.push({path:to, across:turn<0 ? partners.get(to) : undefined, at, x:q.x, z:q.z, turn});
       });
       r.exits.sort((a,b)=>Math.abs(a.turn)-Math.abs(b.turn));
       for (const s of signs) {
@@ -234,7 +235,9 @@ export class TrafficFlow {
     if (this.elapsed<.2) return;
     const time=this.elapsed;
     this.elapsed=0;
-    if (Math.hypot(x-this.movedX,z-this.movedZ)>8) this.focus(x,z);
+    const moved=Math.hypot(x-this.movedX,z-this.movedZ)>8;
+    if (moved) this.focus(x,z);
+    const pending=this.waiting.length;
     for (const path of this.nearby) {
       const r=this.routes.get(path)!;
       path.at(r.near,0,this.probe);
@@ -253,7 +256,7 @@ export class TrafficFlow {
       // Seed the length already inside the window on arrival. The camera
       // gate still applies. Preserve fractional demand on quiet roads.
       r.due-=rate*(Math.abs(relative)+(fresh ? (end-start)/v : 0));
-      while (r.due<=0 && this.waiting.length<40) {
+      while (r.due<=0 && this.waiting.length-pending<QUEUE_LIMIT) {
         const along=fresh ? Math.min(end,start-r.due*v/rate) : upstream ? start : end;
         const next=this.at(path,along);
         if (next.daily) {
@@ -265,6 +268,19 @@ export class TrafficFlow {
         r.due+=.48+1.04*random(r);
       }
       if (r.due<0) r.due=0;
+    }
+    // When the pool fills, distant streets can crowd out both directions
+    // on the road in view. Give streets within one station interval
+    // first choice. Keep arrival order within each group so quieter
+    // side streets still get a turn when there is room.
+    if (this.waiting.length && (moved || this.waiting.length>pending)) {
+      const rank=(trip:TrafficTrip)=>{
+        const distance=this.routes.get(trip.path)!.distance;
+        return distance<=STATION**2 ? 0 : distance<Infinity ? 1 : 2;
+      };
+      this.waiting.sort((a,b)=>rank(a)-rank(b));
+      while (this.waiting.length && !this.nearby.has(this.waiting[this.waiting.length-1].path)) this.waiting.pop();
+      if (this.waiting.length>QUEUE_LIMIT) this.waiting.length=QUEUE_LIMIT;
     }
   }
   take() { return this.waiting.shift(); }
@@ -284,7 +300,7 @@ export class TrafficFlow {
            others:readonly TrafficOther[],extra:readonly TrafficOther[]) {
     const r=this.routes.get(c.path)!, left=r.length-c.along;
     const exit=r.exits[c.exitIndex];
-    if (c.merging) return Math.min(target,6);
+    if (c.merging && left<=9) return Math.min(target,6);
     const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);
     // Once on a connector, the source road no longer controls the
     // driver. Observe any bar in those last nine metres before turning.
@@ -298,7 +314,7 @@ export class TrafficFlow {
     }
     if (!exit) return Math.min(target,Math.max(0,(left-15)*.5));
     if (left>110) return target;
-    target=Math.min(target,Math.sqrt(36+6*Math.max(0,left-12)));
+    target=Math.min(target,Math.sqrt(36+6*Math.max(0,left-YIELD_AT)));
     // Yield to traffic reaching the merge during the next few seconds.
     // A vehicle already inside the turn finishes to clear the junction.
     if (left<40) {
@@ -316,10 +332,25 @@ export class TrafficFlow {
       let blocked=conflict(player.x,player.z,player.heading,player.speed,player.spec?.halfLength ?? 3);
       for (const o of others) if (conflict(o.x,o.z,o.heading,o.speed,o.spec.halfLength)) blocked=true;
       for (const o of extra) if (conflict(o.x,o.z,o.heading,o.speed,o.spec.halfLength)) blocked=true;
-      for (const o of cars) if (o.active && o.path!==c.path &&
-          conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed,o.solid.half)) { blocked=true; break; }
-      if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-12)));
-      else if (left<=9) c.merging=true;
+      // Accept the gap at the yield point. Reconsidering an approaching
+      // queue halfway to the curve can leave the nose across its lane,
+      // with both drivers waiting. Keep checking the landing and the
+      // player until the curve starts. Crossing brakes still apply.
+      for (const o of cars) {
+        if (!o.active || o.path===c.path) continue;
+        if (c.merging && (o.path!==exit.path || o.along<exit.at)) continue;
+        // A stopped queue can accelerate at 2 m/s² and cover another
+        // 25 m in five seconds. Left turns cross the other lane first.
+        const gap=o.path===exit.path ? exit.at-o.along :
+          o.path===exit.across ? length(o.path)-exit.at-o.along : Infinity;
+        if (gap>0 && gap<5*o.speed+25 ||
+            conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed,o.solid.half)) {
+          blocked=true;
+          break;
+        }
+      }
+      if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-YIELD_AT)));
+      else if (left<=YIELD_AT && target>0 && (stop===undefined || stop<=c.stopAt)) c.merging=true;
     }
     return target;
   }
@@ -328,6 +359,7 @@ export class TrafficFlow {
   turn(c:TrafficCar,travel:number,out:ReturnType<typeof pose>) {
     const r=this.routes.get(c.path)!, exit=r.exits[c.exitIndex];
     const m=c.along+travel-r.length;
+    if (m<-9) { c.path.at(c.along+travel,1.65,out); return; }
     const a=this.from,b=this.to;
     c.path.at(r.length-9,1.65,a);
     exit.path.at(exit.at+9,1.65,b);
