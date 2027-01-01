@@ -30,7 +30,9 @@ const FARM_YARD: readonly Point[] = [
   [626752, 5102775], [626758, 5102791], [626747, 5102791], [626738, 5102777], [626722, 5102766], [626720.8, 5102755.2],
 ];
 // The survey took the service wires and poles beside the lane for trees.
-const FARM_WIRES: Point[] = [[626753, 5102830], [626756, 5102792], [626727, 5102740], [626700, 5102690]];
+const FARM_WIRES: Point[] = [
+  [626751, 5102876], [626751.5, 5102840], [626753, 5102830], [626756, 5102792], [626727, 5102740], [626700, 5102690], [626678, 5102599],
+];
 
 // Baxters Cove harbour (Judique), 21 Nov 2026 dash cam: open gravel from the wharf heads to the long gear shed's lot
 // wall, and south past the white shed. Its feathered edge stays clear of the wharf outlines, and it leaves out the
@@ -182,7 +184,7 @@ export class NovemberRoadDetails {
     color: 0xceccc3, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
 
-  constructor(data: readonly Road[], area: string, origin: readonly [number, number], sea = -0.2, exag = 1.5) {
+  constructor(data: readonly Road[], area: string, origin: readonly [number, number], sea: number, exag: number) {
     this.group.name = 'Highway 19 stop lines';
     const world = ([e, n]: Point): Point => [e - origin[0], origin[1] - n];
     if (area === 'mabou') {

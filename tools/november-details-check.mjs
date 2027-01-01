@@ -4,7 +4,7 @@ import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Buildings, buildingSites } from '../web/src/buildings.ts';
 import { baxtersCoveBuildingArt, littleMabouBuildingArt, NovemberBuildings, novemberFootprints, TRAILHEAD_FENCE } from '../web/src/november-buildings.ts';
 import { BAXTERS_COVE_LOT, FARM_DRIVE, littleMabouMarshRail, NovemberRoadDetails } from '../web/src/november-road-details.ts';
-import { finlayWharfSites, WHARF_EDGE } from '../web/src/finlay-wharf.ts';
+import { finlayWharfSites, WHARF_EDGE, WHARF_LAMPS } from '../web/src/finlay-wharf.ts';
 import { littleMabouPonyTruss, mabouRoadOverrides, PONY_TRUSS, ponyTrussHeight, registerRailContacts } from '../web/src/november-bridges.ts';
 import { AreaContacts } from '../web/src/world-contacts.ts';
 import { pushOut } from '../web/src/parked.ts';
@@ -48,7 +48,7 @@ for (const area of ['mabou', 'porthood']) {
   const dir = area === 'mabou' ? 'terrain' : 'areas/porthood';
   const { village, mid } = read(dir, 'manifest'), data = read(dir, 'roads');
   const [east, north] = village, world = ([e,n]) => [e-east,north-n];
-  const details = new NovemberRoadDetails(data.roads, area, village);
+  const details = new NovemberRoadDetails(data.roads, area, village, -.2, 1.5);
   const roads = new Roads(data, village, {});
   assert.equal(details.bars.length, 2, `${area} displays both Highway 19 stop lines`);
   for (const [i, name] of ['Hunters Road', 'New Rocky Ridge Road'].entries()) {
@@ -93,12 +93,12 @@ for (const area of ['mabou', 'porthood']) {
   for (const low of [true, false]) {
     const models = new NovemberBuildings(area, mapped, village, 1.5, 0, low);
     assert.ok(models.drawing.pos.every(Number.isFinite));
-    // Mabou: 20 village, valley and park solids, 2 for the farm house and 27 at the Finlay Point wharf.
-    assert.equal(models.solids.length, area === 'mabou' ? 49 : 1);
+    // Mabou: 20 village, valley and park solids, 2 for the farm house and the rest at the Finlay Point wharf.
+    assert.equal(models.solids.length, area === 'mabou' ? 56 : 1);
     const batch = new Buildings([], village, 1.5, 0, {}, models.drawing);
     assert.equal(batch.triangles, models.drawing.triangles, 'built details use the existing building mesh');
-    // The farm house (about 600) and the wharf with its breakwater stones (about 1,600) raised Mabou's envelope from 3,500.
-    assert.ok(batch.triangles < (area === 'mabou' ? low ? 2700 : 4900 : 3500), `added details stay within a small triangle envelope: ${batch.triangles}`);
+    // The farm house (about 600) and the wharf with its breakwater stones (about 2,300) raised Mabou's envelope from 3,500.
+    assert.ok(batch.triangles < (area === 'mabou' ? low ? 2800 : 5600 : 3500), `added details stay within a small triangle envelope: ${batch.triangles}`);
     for (const solid of models.solids) {
       const radius = Math.hypot(solid.half,solid.halfWidth);
       const hit = roads.nearest(solid.x,solid.z,radius+8,r => r.kind <= 3);
@@ -152,9 +152,11 @@ for (const area of ['mabou', 'porthood']) {
       assert.deepEqual([...byte(overlay, 4)].slice(0, 3), [128, 52, 4], 'the bed is paint only');
     }
     assert.equal(bed.surface(...world(lane.pts[0])), null, 'no gravel over the public road');
-    assert.ok(details.excludesTree(626727, 5102740) && !details.excludesTree(626640, 5102600), 'only the false trees under the wires and on the gravel go');
-    assert.equal(new NovemberRoadDetails(data.roads.filter(r => r !== lane), area, village).sites.length, details.sites.length - 3, 'no farm gravel without the lane');
+    for (const p of [[626751, 5102860], [626727, 5102740], [626690, 5102648]]) assert.ok(details.excludesTree(...p), 'no trees along the service wires');
+    for (const p of [[626670, 5102693], [626676, 5102682], [626640, 5102600]]) assert.ok(!details.excludesTree(...p), 'the real clump beside the lane stays');
+    assert.equal(new NovemberRoadDetails(data.roads.filter(r => r !== lane), area, village, -.2, 1.5).sites.length, details.sites.length - 3, 'no farm gravel without the lane');
 
+    const surveyed = railLand(), survey = (e, n) => surveyed.ground(...world([e, n]), true);
     // Finlay Point wharf: a level slab, open water in the basin, and a mapped road that keeps its surface.
     for (const hill of [1, 1.5, 3]) {
       const [base, lot] = finlayWharfSites(village, -.2, hill), slab = -.2 + 1.82*hill + .06;
@@ -167,10 +169,15 @@ for (const area of ['mabou', 'porthood']) {
             assert.ok(Math.abs(base.groundHeight(...p) - slab) < 1e-9, 'the wheels ride on the visible slab');
             assert.ok(-.2 + (base.height(...p, 1.62) + .2)*hill < slab, 'the land stays under the slab');
           }
+          const behind = at(m, -4.7), [be, bn] = [behind[0] + east, north - behind[1]];
+          assert.ok(base.height(...behind, survey(be, bn)) > 1.2, `dry ground behind the slab at ${be.toFixed(0)}, ${bn.toFixed(0)}`);
           assert.equal(base.groundHeight(...at(m, 1)), null, 'no floor beyond the face');
           assert.ok(Math.abs(base.height(...at(m, 1.2), 1.4) + .9) < 1e-9, 'the water starts at the face');
         }
       }
+      for (const [e, n] of WHARF_LAMPS) assert.ok(Math.abs(base.groundHeight(...world([e, n])) - slab) < 1e-9, 'each lamp stands on the slab');
+      // The ground past both end walls keeps its surveyed height.
+      for (const p of [[618743.5, 5110074.5], [618858.5, 5110128]]) assert.ok(base.height(...world(p), 1.5) > 1.4, 'no notch past the end of the slab');
       assert.equal(base.height(...world([618770, 5110165]), 1.7), 1.7, 'the lot keeps its surveyed height');
       assert.equal(lot.surface(...world([618800, 5110146]))?.kind, 8);
       assert.equal(byte(lot.surface(...world([618872, 5110135])), 3)[2], 3, 'the road paint stays');
@@ -228,7 +235,7 @@ for (const {a, b, side} of added) {
 {
   const dir = 'areas/judique', { village } = read(dir, 'manifest'), data = read(dir, 'roads');
   const [east, north] = village, world = ([e, n]) => [e - east, north - n];
-  const details = new NovemberRoadDetails(data.roads, 'judique', village);
+  const details = new NovemberRoadDetails(data.roads, 'judique', village, -.2, 1.5);
   assert.deepEqual([details.bars.length, details.added.length, details.sites.length], [1, 0, 8], 'harbour, lane, basin, two inland turns and both pull-offs');
   const [lot, lane, gravel, basin, triangle, mouth, turn, parking] = details.sites;
   const flyer = data.roads.find(r => r.id === 998), northRoad = data.roads.find(r => r.id === 39);
@@ -258,11 +265,11 @@ for (const {a, b, side} of added) {
     if(Math.hypot(p[0]-617566,p[1]-5083732)<100) assert.equal(parking.surface(...world(p)),null);
   }
   for(const change of [{name:null},{id:997},{kind:3},{pts:flyer.pts.slice(1)}]){
-    const stale=new NovemberRoadDetails([northRoad,{...flyer,...change}],'judique',village);
+    const stale=new NovemberRoadDetails([northRoad,{...flyer,...change}],'judique',village, -.2, 1.5);
     assert.equal(stale.sites.length,2,'do not extend the pull-off over a changed trail');
   }
   const shift={...northRoad,pts:northRoad.pts.map(([x,y])=>[x+2,y])};
-  assert.equal(new NovemberRoadDetails([shift,flyer],'judique',village).sites.length,2);
+  assert.equal(new NovemberRoadDetails([shift,flyer],'judique',village, -.2, 1.5).sites.length,2);
   const chisholm = data.roads.find(r => r.id === 14), mill = data.roads.find(r => r.id === 197);
   const trunk = data.roads.find(r => r.id === 40);
   for (const [site, main, spur, extra, outside] of [
@@ -282,15 +289,15 @@ for (const {a, b, side} of added) {
     }
     for (const pt of main.pts) assert.equal(site.surface(...world(pt)), null, 'do not narrow the through lane');
     for (const change of [{name: null}, {id: 800}, {bridge: true}, {pts: spur.pts.slice(1)}]) {
-      const stale = new NovemberRoadDetails([main, {...spur, ...change}], 'judique', village);
+      const stale = new NovemberRoadDetails([main, {...spur, ...change}], 'judique', village, -.2, 1.5);
       assert.deepEqual([stale.sites.length, stale.bars.length], [2,0]);
     }
     const shifted = main.pts.map(([e,n]) => [e + 150, n + 100]);
-    assert.equal(new NovemberRoadDetails([{...main,pts:shifted},spur], 'judique', village).sites.length, 2);
+    assert.equal(new NovemberRoadDetails([{...main,pts:shifted},spur], 'judique', village, -.2, 1.5).sites.length, 2);
   }
   for (const p of [[618106,5074148], [618095,5074140], [618090,5074135]]) {
     assert.ok(details.excludesTree(...p), 'no trunk or crown in the exit triangle');
-    assert.ok(!new NovemberRoadDetails([trunk], 'judique', village).excludesTree(...p), 'leave trees on a changed survey');
+    assert.ok(!new NovemberRoadDetails([trunk], 'judique', village, -.2, 1.5).excludesTree(...p), 'leave trees on a changed survey');
   }
   for (const p of [[618086,5074132], [618115,5074155], [618526,5074235]]) {
     assert.ok(!details.excludesTree(...p), 'keep the trees beyond the corner');
@@ -321,7 +328,7 @@ for (const {a, b, side} of added) {
     }
   }
   for (const pair of [[loop], [entrance], [loop, {...entrance, bridge: true}], [{...loop, pts: loop.pts.slice(2)}, entrance]]) {
-    assert.equal(new NovemberRoadDetails([...pair, highway], 'judique', village).sites.length, 2);
+    assert.equal(new NovemberRoadDetails([...pair, highway], 'judique', village, -.2, 1.5).sites.length, 2);
   }
   const drive = data.roads.find(r => r.name === "D.R.'s Lane");
   assert.ok(gravel.visualGravel && gravel.roadPaint && gravel.roadField === false);
@@ -339,7 +346,7 @@ for (const {a, b, side} of added) {
     assert.equal(gravel.surface(...world(p)), null, 'no spill onto River Denys Road, the field or the yard');
   }
   for (const change of [{name: null}, {bridge: true}, {kind: 3}, {pts: drive.pts.slice().reverse()}]) {
-    const other = new NovemberRoadDetails([{...drive, ...change}], 'judique', village);
+    const other = new NovemberRoadDetails([{...drive, ...change}], 'judique', village, -.2, 1.5);
     assert.equal(other.sites.length, 2, 'skip a changed survey');
   }
   for (const p of [[616250, 5079340], [616245, 5079390], [616222, 5079422], [616260, 5079325]]) {
@@ -358,7 +365,7 @@ for (const {a, b, side} of added) {
   for (const r of [cove, data.roads.find(r => r.id === 136)]) {
     for (const p of r.pts) assert.equal(basin.height(...world(p), 0.55), 0.55, 'keep road and track heights');
   }
-  assert.equal(new NovemberRoadDetails([{...cove, pts:cove.pts.slice().reverse()}], 'judique', village).sites.length, 2);
+  assert.equal(new NovemberRoadDetails([{...cove, pts:cove.pts.slice().reverse()}], 'judique', village, -.2, 1.5).sites.length, 2);
   for (const source of WHARF_SOURCES.filter(s => s.area === 'judique')) {
     for (const [i, [ae, an]] of source.outline.entries()) {
       const [be, bn] = source.outline[(i + 1) % source.outline.length], steps = Math.max(1, Math.ceil(Math.hypot(be - ae, bn - an) / .5));

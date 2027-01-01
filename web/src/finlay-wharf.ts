@@ -8,18 +8,20 @@ type Point = readonly [east: number, north: number];
 type Place = (e: number, n: number, height: number, az: number) => void;
 type Block = (p: { e: number; n: number; az: number; length: number; width: number }) => void;
 
-/** The front of the wharf, from the breakwater leg round to the bridge end. The water is on the right. */
-export const WHARF_EDGE: readonly Point[] = [[618745.5, 5110076], [618771, 5110143.5], [618833, 5110123.6], [618866, 5110117.3]];
+/** The front of the wharf, from the breakwater leg round to the east end of the solid ground. The water is on the right. */
+export const WHARF_EDGE: readonly Point[] = [[618745.5, 5110076], [618771, 5110143.5], [618833, 5110123.6], [618856, 5110119.2]];
+// East of the slab the bank steps back behind a small bay.
+const BAY: readonly Point[] = [[618857.5, 5110126.2], [618867, 5110127.2], [618874, 5110124], [618879, 5110118]];
 // The survey reads the water surface and stray boats as jagged ground. The basin is open water inside this ring.
 const BASIN: readonly Point[] = [
-  ...WHARF_EDGE, [618880, 5110113], [618889, 5110107], [618889, 5110097], [618874, 5110093], [618850, 5110095],
+  ...WHARF_EDGE, ...BAY, [618883, 5110112], [618889, 5110107], [618889, 5110097], [618874, 5110093], [618850, 5110095],
   [618838, 5110092], [618808, 5110094], [618799, 5110104], [618787, 5110104], [618781, 5110090], [618776, 5110074],
 ];
 const WHARF_LOT: readonly Point[] = [
   [618737.5, 5110076], [618745, 5110092], [618750, 5110110], [618752.5, 5110130], [618756, 5110146], [618764, 5110158],
   [618768, 5110177], [618784, 5110177.5], [618801, 5110175], [618816, 5110181], [618838, 5110188], [618852, 5110193],
-  [618860, 5110186], [618866, 5110166], [618876, 5110146], [618888, 5110126], [618890, 5110112], [618878, 5110115],
-  ...[...WHARF_EDGE].reverse(),
+  [618860, 5110186], [618866, 5110166], [618876, 5110146], [618888, 5110126], [618889, 5110114], [618884, 5110114],
+  ...[...WHARF_EDGE, ...BAY].reverse(),
 ];
 // The slab is 4.2 m wide, and its face stands 0.6 m in front of the surveyed edge.
 const DECK = 1.62, FLOOR = -.9, STRIP = 4.2, FACE = .6;
@@ -31,6 +33,11 @@ const LEGS = WHARF_EDGE.slice(1).map(([be, bn], i) => {
 const onSlab = (e: number, n: number): boolean => LEGS.some(({ ae, an, length, ux, un, past }) => {
   const along = (e - ae) * ux + (n - an) * un, across = (e - ae) * un - (n - an) * ux;
   return along >= 0 && along <= length + past && across >= -STRIP && across <= FACE;
+});
+/** Under the front of the slab the ground is cut away, well behind the face. The cut stops short of both end walls. */
+const underFront = (e: number, n: number): boolean => LEGS.some(({ ae, an, length, ux, un }, i) => {
+  const along = (e - ae) * ux + (n - an) * un, across = (e - ae) * un - (n - an) * ux;
+  return across >= -2.6 && across <= 3 && along >= (i ? -.5 : 1.2) && along <= length + (i === LEGS.length - 1 ? -1.2 : 2.6);
 });
 /** The top of the slab in the drawn world. */
 const slabTop = (sea: number, exag: number) => sea + (DECK - sea) * exag + .06;
@@ -58,10 +65,9 @@ export function finlayWharfSites(origin: readonly [number, number], sea: number,
     box: box([...BASIN, ...WHARF_EDGE], 7), roadField: false, preserveRoads: true,
     groundHeight: slabAt, deckHeight: slabAt, deckDriving: { kind: 9, halfWidth: 4 },
     height(x, z, ground) {
-      const e = x + origin[0], n = origin[1] - z, edge = reach(WHARF_EDGE, e, n, false).distance;
-      // Keep the cut in the ground well behind the face, under the slab.
-      if (edge < 2.6) return Math.min(ground, FLOOR);
-      const basin = reach(BASIN, e, n, true);
+      const e = x + origin[0], n = origin[1] - z;
+      if (underFront(e, n)) return Math.min(ground, FLOOR);
+      const edge = reach(WHARF_EDGE, e, n, false).distance, basin = reach(BASIN, e, n, true);
       if (basin.within) return ground <= FLOOR ? ground : ground - (ground - FLOOR) * Math.min(1, basin.distance / .5);
       if (edge > STRIP + 2 || ground < .2) return ground;
       return DECK + (ground - DECK) * Math.max(0, (edge - STRIP) / 2);
@@ -88,17 +94,17 @@ const lampGrey: RGB = [.36, .38, .38], mesh: RGB = [.20, .19, .14], lath: RGB = 
 // The crest of the breakwater: east, north, surveyed height.
 const CREST = [[618752, 5110148, 3.1], [618750, 5110138, 3.2], [618747.5, 5110126, 3.1], [618746, 5110118, 3.2],
   [618744, 5110104, 2.9], [618743, 5110096, 3.2], [618740.5, 5110088, 3.1], [618735, 5110078, 3], [618732, 5110070, 2.6]] as const;
-const LAMPS = [[618757.6, 5110111, 290], [618744, 5110076.5, 290], [618776, 5110146, 15], [618831.6, 5110126, 15], [618855, 5110121.6, 10]] as const;
+export const WHARF_LAMPS = [[618757.6, 5110111, 290], [618744.6, 5110078, 290], [618776, 5110146, 15], [618831.6, 5110126, 15], [618855, 5110121.6, 10]] as const;
 // East, north, bearing of the long side, traps along it, traps high.
 const TRAPS = [[618843, 5110143.9, 117, 5, 4], [618841, 5110163, 69, 7, 4], [618824, 5110181.3, 69, 8, 4], [618808, 5110174.6, 69, 4, 4]] as const;
 
-/** One rough block: an uneven foot, an uneven shoulder and a tilted top. */
-function stone(m: Mesher, size: number, colour: RGB, sides: number, random: () => number): void {
+/** One rough block: an uneven foot sunk in the bank, an uneven shoulder and a tilted top. */
+function stone(m: Mesher, size: number, sunk: number, colour: RGB, sides: number, random: () => number): void {
   const ring = (radius: number, y: number, rough: number) => Array.from({ length: sides }, (_, i) => {
     const a = -(i + random() * .6) * Math.PI * 2 / sides, r = size * radius * (1 - rough / 2 + random() * rough);
-    return [Math.cos(a) * r, size * (y + (random() - .5) * rough), Math.sin(a) * r];
+    return [Math.cos(a) * r, size * (random() - .5) * rough + y, Math.sin(a) * r];
   });
-  const foot = ring(1.05, -.95, .2), shoulder = ring(.74, .55, .5);
+  const foot = ring(1.05, -sunk, .2), shoulder = ring(.74, .55 * size, .5);
   for (let i = 0; i < sides; i++) {
     const j = (i + 1) % sides;
     m.quad([foot[i], foot[j], shoulder[j], shoulder[i]], colour);
@@ -114,6 +120,8 @@ export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: numb
     m.box((length + past) / 2, -.25, (FACE - STRIP) / 2, length + past, .5, STRIP + FACE, concrete);
     // Dark timber faces the water below the slab. A low curb runs along the edge.
     m.box(length / 2, (sea - 1.2 - top - .5) / 2, FACE - .35, length + .5, top - sea + .7, .6, pile);
+    if (past > 1) m.box(.3, (sea - 1.2 - top - .5) / 2, (FACE - STRIP) / 2, .5, top - sea + .7, STRIP + FACE - .1, pile);
+    else if (ae > 618800) m.box(length + past - .3, (sea - 1.2 - top - .5) / 2, (FACE - STRIP) / 2, .5, top - sea + .7, STRIP + FACE - .1, pile);
     m.box(length / 2, .14, FACE - .2, length + (past > 1 ? FACE : 0), .28, .3, concrete);
     const pieces = Math.ceil(length / 11);
     for (let j = 0; j < pieces; j++) {
@@ -121,7 +129,7 @@ export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: numb
       block({ e: ae + ux * t + un * side, n: an + un * t - ux * side, az, length: length / pieces, width: .4 });
     }
   }
-  for (const [e, n, az] of LAMPS) {
+  for (const [e, n, az] of WHARF_LAMPS) {
     place(e, n, top, az);
     m.noSnow();
     m.cyl(0, 3.6, 0, .15, 8.2, pole, 'y', low ? 4 : 6, .1, null);
@@ -133,7 +141,7 @@ export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: numb
     const length = along * .98, height = high * .42, width = 1.05;
     place(e, n, lift(n > 5110170 ? 1.95 : n > 5110150 ? 1.7 : 1.45), az);
     m.noSnow();
-    m.box(0, (height - .5) / 2, 0, length, height + .5, width, mesh);
+    m.box(0, (height - .5 * exag) / 2, 0, length, height + .5 * exag, width, mesh);
     for (const z of [-width / 2 - .02, width / 2 + .02]) {
       for (let row = 0; row <= high; row++) m.quad([[-length / 2, row * .42 - .04, z], [length / 2, row * .42 - .04, z], [length / 2, row * .42 + .03, z], [-length / 2, row * .42 + .03, z]], lath);
       if (!low) for (let u = 0; u <= along; u++) {
@@ -146,20 +154,23 @@ export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: numb
   // A pale green storage box against the west end of the long shed.
   place(618798.9, 5110162.6, lift(1.8), 69);
   m.noSnow();
-  m.box(0, 1.05, 0, 6.1, 2.9, 2.4, pale);
+  m.box(0, 1.25 - .2 * exag, 0, 6.1, 2.5 + .4 * exag, 2.4, pale);
   block({ e: 618798.9, n: 5110162.6, az: 69, length: 6.1, width: 2.4 });
-  // Blocks of dark stone stand along the crest and down its lot side.
+  // Blocks of dark stone stand along the crest, then down its lot side and its sea side.
   let seed = 41;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  for (let row = 0; row < (low ? 1 : 2); row++) for (let i = 1; i < CREST.length; i++) {
+  const rows = low ? [[0, 1.8]] : [[0, 1.5], [-1.45, 1.8], [1.35, 2.1]];
+  for (const [out, spacing] of rows) for (let i = 1; i < CREST.length; i++) {
     const [ae, an, ag] = CREST[i - 1], [be, bn, bg] = CREST[i], length = Math.hypot(be - ae, bn - an);
-    const count = Math.round(length / (low ? 2.2 : row ? 2.3 : 1.6)), ue = (bn - an) / length, un = -(be - ae) / length;
+    const count = Math.round(length / spacing), ue = (bn - an) / length, un = -(be - ae) / length;
     for (let j = 0; j < count; j++) {
-      const t = (j + random() * .5) / count, off = -(row * 1.35 + random() * .6), size = .95 + random() * .45;
+      const t = (j + random() * .5) / count, off = out - random() * .6, size = .95 + random() * .45;
       const grey = .12 + random() * .13;
-      place(ae + (be - ae) * t + ue * off, an + (bn - an) * t + un * off, lift(ag + (bg - ag) * t - row * .75), random() * 360);
+      place(ae + (be - ae) * t + ue * off, an + (bn - an) * t + un * off, lift(ag + (bg - ag) * t - Math.abs(out) * .55), random() * 360);
       m.noSnow();
-      stone(m, size, [grey * 1.12, grey, grey * .93], low ? 4 : 5, random);
+      stone(m, size, .95 * size + .8 * (exag - 1), [grey * 1.12, grey, grey * .93], low ? 4 : 5, random);
     }
+    // One solid for each stretch of the crest, the same at both detail settings.
+    if (!out) block({ e: (ae + be) / 2 - .3 * ue, n: (an + bn) / 2 - .3 * un, az: Math.atan2(be - ae, bn - an) * 180 / Math.PI, length, width: 2 });
   }
 }

@@ -292,9 +292,12 @@ function farmHouse(m: Mesher, b: Model, low: boolean, exag: number) {
   m.box(0, (foot + b.eave) / 2, (wall + back) / 2, b.length, b.eave - foot, back - wall, yellow);
   m.box(gx, (foot + b.eave) / 2, (front + wall) / 2, gw * 2, b.eave - foot, wall - front, yellow);
   for (const x of [-L, L]) {
-    const top = [[x, b.eave, back], [x, roofAt(back), back], [x, b.ridge, ridgeAt], [x, b.eave, eaveFront]];
+    const top = [[x, b.eave, back], [x, roofAt(back), back], [x, b.ridge, ridgeAt], [x, b.eave, x > 0 ? wall : eaveFront]];
     m.quad(x > 0 ? top.reverse() : top, yellow);
   }
+  // The front wall north of the garage meets the roof. There is no porch on that side.
+  m.tri(L, b.eave, wall, L, roofAt(wall), wall, L, b.ridge, ridgeAt, yellow);
+  m.quad([[L, b.eave, wall], [gx + 2, b.eave, wall], [gx + 2, roofAt(wall), wall], [L, roofAt(wall), wall]], yellow);
   // Main roof. North of the garage ridge the front slope stops at the wall.
   const x0 = -L - .3, x1 = L + .3, short = wall - .3;
   m.quad([[x0, b.eave, eaveFront], [x0, b.ridge, ridgeAt], [gx, b.ridge, ridgeAt], [gx, b.eave, eaveFront]], shingle);
@@ -306,7 +309,7 @@ function farmHouse(m: Mesher, b: Model, low: boolean, exag: number) {
     const edge = gx + side * half;
     // Corners run the other way round on the second side.
     const face = (p: number[][], colour: RGB) => m.quad(side > 0 ? p : p.reverse(), colour);
-    face([[edge, b.eave, out], [gx, gr, out], [gx, gr, valley], [edge, b.eave, eaveFront]], shingle);
+    face([[edge, b.eave, out], [gx, gr, out], [gx, gr, valley], [edge, b.eave, side > 0 ? wall : eaveFront]], shingle);
     face([[gx, gr - .24, out], [gx, gr, out], [edge, b.eave, out], [edge, b.eave - .2, out]], white);
   }
   m.tri(gx + gw, b.eave, front, gx - gw, b.eave, front, gx, gr - .2, front, yellow);
