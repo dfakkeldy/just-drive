@@ -1,3 +1,4 @@
+import { RidePlanner, plannerStyle, type PlannerActions } from './planner';
 import type { AddressResults } from './addresses';
 import type { Civic } from '../civics';
 import type { TripAnswer, TripResult, TripState } from './driver';
@@ -6,6 +7,7 @@ import { distanceText } from './screen';
 type Search = (query: string) => AddressResults | Promise<AddressResults>;
 export interface Destination { readonly kind: 'place' | 'street' | 'corner' | 'address'; readonly civic?: Civic; readonly name: string; readonly x: number; readonly z: number; readonly reach?: number }
 export interface CabActions {
+  planner?: PlannerActions;
   readonly touch: boolean;
   distance(civic: Civic): number;
   civicSearch(): (id: string) => Promise<Search | null>;
@@ -22,7 +24,7 @@ export interface ShiftButton { readonly id: 'take' | 'skip' | 'pause' | 'self' |
 /** The panel during a cab shift. `total` is the number of fares and the money. */
 export interface ShiftView { readonly light: 'self' | 'player' | 'rest'; readonly head: string; readonly total: string; readonly title: string; readonly note: string; /** Three places. The end of the shift is always the last one, so it never takes the place of another button. */ readonly buttons: readonly (ShiftButton | null)[] }
 export interface Summary { readonly title: string; readonly text: string; readonly rows: readonly (readonly [string, string])[] }
-export interface PanelView { readonly offset?: string; readonly state: TripState; readonly label: string; readonly doing: string; readonly left: number; readonly message: string; readonly result: TripResult | null; readonly refuse: string | null; readonly turn: string }
+export interface PanelView { readonly order?: string; readonly offset?: string; readonly state: TripState; readonly label: string; readonly doing: string; readonly left: number; readonly message: string; readonly result: TripResult | null; readonly refuse: string | null; readonly turn: string }
 
 const CSS = `
 #cabPick .unavailable{padding:10px 2px;color:#ffcf8a}
@@ -58,6 +60,7 @@ const button = (id: string, text: string, press: () => void) => { const b = Obje
 
 /** The trip panel, and the list that asks "Where to?". */
 export class CabUI {
+  private planner?: RidePlanner;
   private readonly panel = document.createElement('aside');
   private readonly title = document.createElement('strong');
   private readonly note = document.createElement('span');
@@ -79,7 +82,7 @@ export class CabUI {
   private readonly status = Object.assign(document.createElement('p'), { role: 'status' });
   private restore: HTMLElement | null = null;
   private shown = '';
-  private readonly style = Object.assign(document.createElement('style'), { textContent: CSS });
+  private readonly style = Object.assign(document.createElement('style'), { textContent: CSS + plannerStyle });
   private readonly key: (ev: KeyboardEvent) => void;
   constructor(private readonly act: CabActions) {
     document.head.appendChild(this.style);
@@ -113,12 +116,30 @@ export class CabUI {
     foot.append(button('cabClose', act.touch ? 'Close' : 'Close · Esc', () => this.close()));
     card.append(Object.assign(document.createElement('h2'), { id: 'cabPickTitle', textContent: 'Where to?' }),
       Object.assign(document.createElement('p'), { textContent: 'The cab drives there on the streets and stops at the curb. Steer or brake to take over.' }), this.area, this.search, this.status, this.rows, foot);
-    this.pick.append(card); document.body.append(this.panel, this.pick, this.card);
+    this.pick.append(card);
+    if (act.planner) {
+      const plan = button('cabPlan', 'Plan a ride', () => {
+        this.choice++; act.dismiss();
+        card.hidden = true;
+        this.pick.setAttribute('aria-labelledby', 'rideTitle');
+        this.planner!.open(card.querySelector<HTMLSelectElement>('#cabMode') ?? undefined);
+      });
+      const header = Object.assign(document.createElement('div'), { className: 'rideTools' });
+      card.prepend(header); header.append(card.querySelector('h2')!, plan);
+      this.planner = new RidePlanner(act.planner, () => this.close(), () => {
+        this.planner!.hide(); card.hidden = false;
+        this.pick.setAttribute('aria-labelledby', 'cabPickTitle');
+        this.status.textContent = ''; plan.focus();
+      });
+      this.pick.append(this.planner.page);
+    }
+    document.body.append(this.panel, this.pick, this.card);
     for (const type of ['pointerdown', 'pointerup', 'pointermove', 'click', 'wheel']) { this.pick.addEventListener(type, ev => ev.stopPropagation()); this.card.addEventListener(type, ev => ev.stopPropagation()); this.panel.addEventListener(type, ev => ev.stopPropagation()); }
     addEventListener('keydown', this.key = ev => {
       if (this.busy) {
         ev.stopPropagation();
         if (ev.code === 'Enter' && ev.repeat) { ev.preventDefault(); return; }
+        if (this.planner && !this.planner.page.hidden) { this.planner.key(ev); return; }
         if (ev.code === 'Escape') { ev.preventDefault(); this.close(); }
         else if (ev.code === 'Tab') {
           ev.preventDefault();
@@ -162,6 +183,9 @@ export class CabUI {
   close(): void {
     if (!this.busy) return;
     this.sequence++; this.act.dismiss();
+    this.planner?.hide();
+    this.pick.querySelector('section')!.hidden = false;
+    this.pick.setAttribute('aria-labelledby', 'cabPickTitle');
     this.pick.hidden = this.card.hidden = true; this.act.pause(false);
     if (this.restore) this.restore.focus(); else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
@@ -283,13 +307,15 @@ export class CabUI {
       return;
     }
     if (this.panel.dataset.shift) { this.changed = performance.now(); delete this.panel.dataset.shift; this.head.hidden = true; this.shown = ' '; for (const b of this.slots) b.hidden = true; }
-    const key = visible ? [v.state, v.label, v.doing, v.turn, Math.round(v.left / 10), v.message, v.offset, v.refuse, v.result?.id].join('|') : '';
+    const key = visible ? [v.order, v.state, v.label, v.doing, v.turn, Math.round(v.left / 10), v.message, v.offset, v.refuse, v.result?.id].join('|') : '';
     if (key === this.shown) return;
     this.shown = key; this.panel.hidden = !visible;
     if (!visible) return;
     const on = v.state === 'driving' || v.state === 'stopping' || v.state === 'blocked', waits = v.state === 'manual' || v.state === 'stopped' || v.state === 'blocked';
     this.panel.dataset.light = v.state === 'arrived' || v.state === 'stopped' ? 'rest' : on ? 'self' : 'player';
     this.panel.dataset.state = v.state;
+    this.panel.toggleAttribute('data-order', !!v.order);
+    this.head.hidden = !v.order; this.headText.textContent = v.order ?? ''; this.headTotal.textContent = '';
     this.title.textContent = v.state === 'idle' ? 'Self-driving cab' : v.state === 'arrived' ? `Arrived: ${v.label}` : v.label;
     const far = v.result && v.result.distance > 5 ? ` ${v.result.street ?? 'Curb'} · ${distanceText(v.result.distance)} away.` : '';
     this.note.textContent = v.message || v.refuse || (v.state === 'idle' ? 'You have the wheel.' : v.state === 'manual' ? 'You have the wheel. The trip waits.'
