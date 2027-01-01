@@ -62,7 +62,7 @@ export function isBullPaintTrip(params: Pick<URLSearchParams, 'get'>): boolean {
 }
 
 const EXPLICIT_CAR_RIDES = new Set(['car', 'truck', 'horse', 'bike', 'drone', 'sxs', 'sxs-utility', 'sxs-crew', 'sxs-cabin']);
-const PAINT_VEHICLES = new Set(['car', 'gt', 'truck', 'bike', 'sxs', 'sxs-utility', 'sxs-crew', 'sxs-cabin']);
+const PAINT_VEHICLES = new Set(['car', 'gt', 'cab', 'truck', 'bike', 'sxs', 'sxs-utility', 'sxs-crew', 'sxs-cabin']);
 
 /**
  * Expand a Highland bull painting trip query (`?trip=paint-bull`).

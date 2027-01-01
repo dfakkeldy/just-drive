@@ -58,7 +58,8 @@ import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition 
 import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
 import { loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
 import { areaScreen } from './area-screen';
-import { GARAGE, RACING_CAR, isDroneVehicle, isRacingCar, readVehicle } from './garage';
+import { CAR_SPEC, type Rig } from './vehicle-spec';
+import { CAB, GARAGE, RACING_CAR, isDroneVehicle, pickerCar, readVehicle } from './garage';
 import { rideFeatures } from './ride-features';
 import { legacyVehicle, type RideInput } from './ride';
 import { Landmarks } from './landmarks';
@@ -297,7 +298,7 @@ if (crashMode) {
   if (!params.has('view')) params.set('view','chase');
 }
 // An opt-in, single-player daylight study. Keep the normal visit and saved settings intact.
-const highwayStudy = (astra === 'highway19' || astra === 'highway19-back') && AREA.id === 'mabou' && ERA.modern && !mailMode && !tourConfig &&
+const highwayStudy = (astra === 'highway19' || astra === 'highway19-back') && AREA.id === 'mabou' && ERA.modern && !mailMode && !tourConfig && params.get('vehicle') !== CAB &&
   (!ART || ART === 'poster') && !params.has('room') && !params.has('mp') && !params.has('trip') && !params.has('date') &&
   (!params.has('weather') || params.get('weather') === 'clear') && params.get('season') !== 'winter';
 if (highwayStudy) {
@@ -313,11 +314,13 @@ const smashEligible = ERA.modern && !tourConfig && !droneVehicle && !DAILY && !p
 const tourChunk = tourConfig ? early(import('./tour')) : null;
 if (!mailMode) prepareExplore();
 // The racing car is a ride of its own on every modern map. Crash Drive always uses it.
-const racingCar = crashMode || !tourConfig && !droneVehicle && isRacingCar(params, !mailMode);
-const gtChunk = racingCar ? early(import('./gameplay/gt')) : null;
+const picked = crashMode ? RACING_CAR : tourConfig || droneVehicle ? null : pickerCar(params, !mailMode);
+const gtChunk = picked === RACING_CAR ? early(import('./gameplay/gt')) : null;
+// The self-driving cab (cab/) is a ride of its own in the same way: its model, its driver and its panel are one chunk.
+const cabChunk = picked === CAB ? early(import('./cab')) : null;
 // A vehicle whose model is a file starts its download now, beside the land. The game waits for it once, just before
 // the vehicle is built (below); the entry's own time limit counts from that wait, not from here.
-if (!droneVehicle && !racingCar) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode))
+if (!droneVehicle && !picked) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode))
   .preload?.(params, LOW, () => import('./car-model'));   // the import stands here, so the published app.js names its chunk
 // The player's date, time and weather mood (weather.ts). The light study, when it is on, keeps its own clock and light.
 const weather = weatherSettings(params, { modern: ERA.modern });
@@ -1414,21 +1417,24 @@ const gtFailed = (error: unknown) => {
 const gtPart = gtChunk ? await gtChunk!.take().catch(gtFailed) : null;
 const gt = gtPart ?? (highway19?.gt ? await import('./gameplay/gt') : null);
 if (gt) vehicleSpec = gt.GT_SPEC;
-if (!droneVehicle && !gt) await garageEntry.ready?.(params, LOW).catch((error: unknown) => { console.warn('The vehicle model did not load.', error); });
+const cabPart = cabChunk ? await cabChunk!.take().catch((error: unknown) => { console.warn('The self-driving cab did not load. The ordinary car is used instead.', error); return null; }) : null;
+if (cabPart) vehicleSpec = cabPart.CAB_SPEC;
+if (!droneVehicle && !gt && !cabPart) await garageEntry.ready?.(params, LOW).catch((error: unknown) => { console.warn('The vehicle model did not load.', error); });
 const horse = !droneVehicle && vehicleSpec.locomotion === 'horse';
-let car = droneVehicle ? createDroneRig() : gt ? gt.buildGT(LOW) : fleetRig(garageEntry, mailMode, LOW, params, SITE.brand === 'just', ERA.modern);
+const cabRig = cabPart?.buildCab(LOW) ?? null;
+let car: Rig = droneVehicle ? createDroneRig() : gt ? gt.buildGT(LOW) : cabRig ?? fleetRig(garageEntry, mailMode, LOW, params, SITE.brand === 'just', ERA.modern);
 if (!droneVehicle) scene.add(car.root);
 let vehicle = garageEntry.ride
   ? legacyVehicle(garageEntry.ride(car, terrain, roads, SEA_LEVEL, vehicleSpec))
   : new Vehicle(car, terrain, roads, SEA_LEVEL, vehicleSpec);
 /** The ride by its picker name. The racing car sits in the car's garage entry; a switch on the road can replace it. */
-const rideId = (): string => droneVehicle ? 'drone' : gt && garageEntry.id === 'car' ? RACING_CAR : garageEntry.id;
+const rideId = (): string => droneVehicle ? 'drone' : gt && garageEntry.id === 'car' ? RACING_CAR : cabPart && garageEntry.id === 'car' ? CAB : garageEntry.id;
 /** Live selection seam for journey HUDs, saves and other host consumers. */
 export function getDrivenVehicle(): Vehicle { return vehicle; }
 if (terrain.paved) terrain.paved.car = vehicle;
 if (!mailMode) vehicle.touchSpeedLimit = false;
 if (vehicleSpec.drift?.rearDrive) vehicle.assist = 0;
-const ride = rideFeatures(vehicle, garageEntry, terrain, !mailMode, SITE.brand !== 'just', SITE.brand === 'just', droneVehicle, !!gt);
+const ride = rideFeatures(vehicle, garageEntry, terrain, !mailMode, SITE.brand !== 'just', SITE.brand === 'just', droneVehicle, gt ? RACING_CAR : cabPart ? CAB : null);
 const reducedMotionQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null;
@@ -1487,7 +1493,7 @@ if (night) scene.onBeforeRender = (r, _scene, view) => night.update(r, view);
 const christmasModules = christmasSettings.active && ERA.modern ? await christmasChunk!.take().catch(partFailed) : null;
 const christmasCar = christmasModules ? new christmasModules[0].ChristmasCarTopper(christmasSettings.topper, mailMode, !!nightLook) : null;
 const christmasBull = christmasModules && AREA.animals && HIGHLAND_BULL_ENABLED ? new christmasModules[4].ChristmasBullHat(!!nightLook, LOW) : null;
-if (christmasCar && !droneVehicle && !gt && garageEntry.id === 'car') christmasCar.attach(car, mailMode);
+if (christmasCar && !droneVehicle && !gt && !cabPart && garageEntry.id === 'car') christmasCar.attach(car, mailMode);
 if (ERA.modern && !bare && !DAILY) christmasUI(christmasSettings, next => { christmasCar?.setTopper(next); });
 const bullGuardrailExtra = !depotSite && AREA.animals && HIGHLAND_BULL_ENABLED && christmasModules;
 const christmasDisplays = christmasModules && finalBuildings
@@ -1586,7 +1592,7 @@ const roomQuiet = () => quietPlaces ??= [
   })(),
 ];
 const multiplayer = MULTIPLAYER ? multiplayerSwitch({ scene, roads: roads.roads, quiet: roomQuiet, get vehicle() { return vehicle; }, low: LOW, bare, params, area: AREA.id, touch: touchDevice, label: SITE.brand === 'just' ? (_name, id) => `Driver ${id}` : undefined,
-  // Other players see the racing car as the ordinary car: its shape is not in the room models.
+  // Other players see the racing car and the cab as the ordinary car: their shapes are not in the room models.
   ride: () => ({ kind: (horse ? 'car' : garageEntry.id) as import('./mp/wire').RideKind, trailer: towing?.attached ?? false }),
   settings: document.getElementById('settings'), before: document.getElementById('startOver'),
   heightScale:EXAG,seaLevel:SEA_LEVEL,ground: (x, z, referenceY) => terrain.heightAt(x,z,referenceY) }) : null;
@@ -1706,8 +1712,10 @@ const resolveYardSolids = () => {
   yardProps?.step(1 / 120, vehicle, started && !shift.ended && !demo && mode === 'drive' && !scenePaused());
   if (fleet) fleet.resolve(); else towing?.step();
   airportDrag?.step(1 / 120, vehicle);
-  stuntScore?.step(1 / 120, vehicle, started && !shift.ended && !demo && !tour && mode === 'drive' && !interiors.busy && !scenePaused(), jumpPlacement);
+  stuntScore?.step(1 / 120, vehicle, started && !shift.ended && !demo && !tour && !cab?.driver.engaged && mode === 'drive' && !interiors.busy && !scenePaused(), jumpPlacement);
 };
+/** The self-driving cab's driver and its panel, when the player rides in it (built below, with the map). */
+let cab: import('./cab').CabRide | null = null, cabHeld = false;
 let engineThrottle = 0;   // the pedal the vehicle really got this frame, for the engine sound
 const engineMoment: DrivingMoment = { kind: '', speed: 0, throttle: 0, surface: '', airborne: false, grade: 0, towing: false, radio: false, slide: 0 };
 function driveVehicle(dt: number, input: Input): void {
@@ -2447,7 +2455,7 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
     next.strongHelp = gt ? strongHelp : vehicle.strongHelp;
     next.damage = vehicle.damage;
     next.placementGuard = cleanHooks.placementGuard;
-    next.canDrift = vehicle.canDrift;
+    next.canDrift = cab ? true : vehicle.canDrift;   // the self-driving cab turns it off while it drives
     next.onPlaced = cleanHooks.onPlaced;
     return next;
   }, pose => checkSwapRoom(pose, {
@@ -2470,6 +2478,7 @@ function switchToSideBySide(onSettled?: (ok: boolean, reason?: string) => void):
     towing = null;
     document.getElementById('trailerHelp')?.remove();
   }
+  if (cab) { cab.dispose(); cab = null; if (bigMap) bigMap.ride = null; }
   scene.remove(car.root);
   scene.add((nextCar as typeof car).root);
   garageEntry = nextEntry;
@@ -2814,9 +2823,9 @@ const gamepad = createGamepad({
   reset: () => { if (!interiors.busy && (!fleet?.busy || fleet.waitingForDeck)) resetToRoad(); },
   radio: padAct(() => radio?.next()),
   photo: padAct(() => { if (mailMode) photoRequested = true; }),
-  relief: padAct(() => relief.request()),
+  relief: padAct(() => { if (cab) cab.ui.open(); else relief.request(); }),
   places: padAct(() => placesUI?.open()),
-  back: () => { if (bullPaint?.busy) bullPaint.leave(); else if (driveIn?.screenView) driveIn.setScreenView(false); else if (sunSeeker) closeSunSeeker(); else if (replay.active) replay.close(); else if (churchParcel?.modalBusy) churchParcel.closeModal(); else if (placesUI?.busy) placesUI.close(); else if (bigMap?.busy) bigMap.close(); else if (pause.blocked && pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
+  back: () => { if (cab?.ui.busy) cab.ui.close(); else if (bullPaint?.busy) bullPaint.leave(); else if (driveIn?.screenView) driveIn.setScreenView(false); else if (sunSeeker) closeSunSeeker(); else if (replay.active) replay.close(); else if (churchParcel?.modalBusy) churchParcel.closeModal(); else if (placesUI?.busy) placesUI.close(); else if (bigMap?.busy) bigMap.close(); else if (pause.blocked && pauseAllowed()) { pause.toggle(); syncPauseUI(); } },
 }, touchDevice, () => mode === 'drive' && live());
 if (import.meta.env.DEV) expose({ gamepad });   // for tools/gamepad-browser.mjs
 ride.configure(!fleet && !bullPaintTrip && !churchTrip);
@@ -3734,6 +3743,30 @@ if (bigMap && placesUI) {
   placesUI.mapButton(() => bigMap.open(null));
   placesUI.onPlaceAdded = place => bigMap.addPlace(place);
 }
+if (cabPart && cabRig) {
+  const others: { x: number; z: number; heading: number; speed: number; spec: { halfLength: number; halfWidth?: number } }[] = [];
+  const none: never[] = [];
+  cab = cabPart.createCab({
+    vehicle, rig: cabRig, roads, bounds: vehicle.bounds, extension: vehicle.boundsExtension, village: manifest.village, touch: touchDevice,
+    houses: properties.map(b => ({ id: b.buildingId ?? b.id, x: b.x - manifest.village[0], z: manifest.village[1] - b.y, kind: b.kind })), places: () => placesUI?.places ?? placeList, signals: trafficSignals,
+    cars: () => ambientTraffic?.cars ?? none,
+    drivers: () => {
+      others.length = 0;
+      if (aiDriver && aiDriverOn()) others.push(...aiDriver.onRoad);
+      if (canal && !multiplayer?.choice.on) others.push(...canal.drivers);
+      for (const p of multiplayer?.current?.peers ?? none) others.push({ x: p.x, z: p.z, heading: p.heading, speed: p.speed, spec: CAR_SPEC });
+      return others;
+    },
+    // A room race or game wants the player's own driving.
+    refuse: () => hasActiveRoomEvent(multiplayer?.current?.net) ? 'Self-driving is off during a race or a game.' : null,
+    placements: () => jumpPlacement, held: () => relief.busy || bullPaint?.busy || driveIn?.screenView || crossingCurtain?.active ? 'screen' : cabHeld && 'animal',
+    canOpen: () => started && !shift.ended && mode === 'drive' && !pause.blocked && !interiors.busy && !placesUI?.busy && !bigMap?.busy && !bullPaint?.busy && !replay.active && !crossingCurtain?.active && !settingsPanel.classList.contains('open'),
+    pause: paused => { started = !paused; clearEndingInput(); },
+    ...(bigMap ? { openMap: () => bigMap.open(null) } : {}),
+  });
+  if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: (x, z, name, reach) => { const answer = cab!.go(x, z, name, reach); return answer.ok ? null : answer.text; } };
+  if (import.meta.env.DEV) expose({ cab }, false);
+}
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);
 if (placesUI) mountPlacesAreaSwitch(modeSwitchCtx);
 if (placesUI && showFuturePortHastingsControls(AREA.id, ERA.modern, mailMode, futurePortHastings)) {
@@ -3810,7 +3843,7 @@ if (!bare && params.get('radio') !== '0') {
 }
 // Engine and tyre sounds (engine-sound.ts): synthesised, and started only by the first tap or key. A horse keeps its own
 // hoof sound (horse-sound.ts) under the same stored volume. ?engine=0 leaves the engine out.
-const engineSound = !droneVehicle && !bare && !horse && params.get('engine') !== '0' ? new EngineSound(LOW, mailMode ? undefined : gt ? GT_ENGINE : TOURING_ENGINE) : null;
+const engineSound = !droneVehicle && !bare && !horse && params.get('engine') !== '0' ? new EngineSound(LOW, mailMode ? undefined : gt ? GT_ENGINE : cabPart?.CAB_ENGINE ?? TOURING_ENGINE) : null;
 if (!bare) {
   const startVolume = horse ? savedEngineVolume(DEFAULT_HOOF_VOLUME) : savedEngineVolume();
   ride.setHoofVolume(startVolume);
@@ -4716,8 +4749,9 @@ function frame(now: number) {
   if (airportDrag) airportDrag.sync(vehicle, rideId(), jumpPlacement, driving, driving && !scenePaused() && !fleet?.busy);
   pad?.show(padVisible && gamepad.device !== 'gamepad');   // a controller in use hides the phone pad; a touch brings it back
   if (mode === 'drive' && ride.kind !== 'drone') {
-    const input = pause.blocked ? driveInput() : tour ? tour.driveInput(dt, vehicle, trafficSignals, loaded) : devHooks.inputEnabled ? devHooks.demoInput(drove, vehicle, roads, props, lawnDemo, mailMode, driveInput) : driveInput();
+    const input = pause.blocked ? driveInput() : tour ? tour.driveInput(dt, vehicle, trafficSignals, loaded) : devHooks.inputEnabled ? devHooks.demoInput(drove, vehicle, roads, props, lawnDemo, mailMode, driveInput) : cab ? cab.input(dt, driveInput()) : driveInput();
     const refusal = tour || (Math.abs(vehicle.speed) < 0.15 && input.throttle < 0) ? 0 : (animals?.influence(vehicle).brake ?? 0);
+    cabHeld = refusal > 0;
     if (refusal > 0) {
       input.throttle = Math.abs(vehicle.speed) > 0.15 ? -Math.sign(vehicle.speed) * refusal : 0;
       input.handbrake = true; input.held = true;   // a stop for an animal, not a drift
@@ -4831,7 +4865,9 @@ function frame(now: number) {
   gamepad.feel(vehicle, dt, playing && mode === 'drive' && !interiors.busy, now);
   driftFeedback.update(dt, vehicle, camera, playing && mode === 'drive' && !interiors.busy);
   mailCannonFeedback?.update(dt, playing && mode === 'drive' && !interiors.busy && !shift.ended);
-  stuntScore?.update(dt, playing && mode === 'drive' && !interiors.busy && !tour && ride.kind !== 'drone');
+  // The cab's own driving scores nothing.
+  stuntScore?.update(dt, playing && mode === 'drive' && !interiors.busy && !tour && !cab?.driver.engaged && ride.kind !== 'drone');
+  cab?.update(dt, playing && !interiors.busy && !placesUI?.busy && !bigMap?.busy && !bullPaint?.busy && !driveIn?.screenView && !replay.active && !noHud);
   rolloverFeedback?.update(
     vehicle,
     playing && mode === 'drive' && !interiors.busy && !bullPaint?.busy && !placesUI?.busy && !bigMap?.busy && !pause.blocked && !tour && ride.kind !== 'drone',

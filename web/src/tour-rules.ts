@@ -473,6 +473,9 @@ export class TourPlanner {
     return true;
   }
 
+  /** A planner that chooses the same roads, for a look ahead. The cab's planner (cab/line.ts) carries its route into it. */
+  protected fork(): TourPlanner { return new TourPlanner(this.graph,this.night,this.lights,this.showcaseMode); }
+
   // A short straight continuation can start in the middle of the
   // lane change. Look past each such split before entering the pocket.
   // Predict with the same route choice and visits as an actual arrival,
@@ -480,7 +483,7 @@ export class TourPlanner {
   private planPocket(): TourEdge[] {
     const cur=this.graph.edges[this.currentEdge], next=this.graph.edges[this.nextEdge];
     if (!cur?.pocketSplit || !next || cur.roadId!==next.roadId || next.id===cur.twin) return [];
-    const plan=new TourPlanner(this.graph,this.night,this.lights,this.showcaseMode);
+    const plan=this.fork();
     plan.familiarity.set(this.familiarity);
     plan.plannedRoute=this.plannedRoute.slice();
     for (const id of this.visitedShowcaseIds) plan.visitedShowcaseIds.add(id);
@@ -587,7 +590,7 @@ export class TourPlanner {
       b.turnLane?.(0)!==undefined;
   }
 
-  private sampleChain(s: number, carW: number, out: Pose2D): Pose2D {
+  protected sampleChain(s: number, carW: number, out: Pose2D): Pose2D {
     const cur = this.graph.edges[this.currentEdge];
     const n = this.graph.edges[this.nextEdge];
     const plan=this.pocket;

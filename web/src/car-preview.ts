@@ -43,7 +43,15 @@ shadow.rotation.x = -Math.PI / 2; shadow.position.y = .002; scene.add(shadow);
 const model = params.get('model');
 // ?trim=off shows the car off duty; ?clean=1 leaves the words off the sign (the two things a build can ask for).
 const makeBlender = async () => (await (await import('./car-model')).loadBlenderCar(low)).create(params.get('trim') !== 'off', params.has('clean'));
-const car = model === 'blender' ? await makeBlender() : createCar(); scene.add(car.root);
+// ?model=cab shows the self-driving cab while it drives itself.
+const makeCab = async () => {
+  const cab = (await import('./cab/model')).buildCab(low);
+  cab.setLight('self');
+  (await import('./cab/screen')).drawScreen(cab.screen, { title: 'Granville Green', note: 'Turn left on Queen Street', left: 1240, speed: 42, self: true, route: [[0, 0], [0, -60], [50, -90], [140, -90]], x: 0, z: 0, heading: 0 });
+  for (let i = 0; i < 90; i++) cab.animate?.(1 / 60, 0, () => 0);
+  return Object.assign(cab, { setDirt() {}, beacon: new THREE.Mesh() }) as unknown as ReturnType<typeof createCar>;
+};
+const car = model === 'blender' ? await makeBlender() : model === 'cab' ? await makeCab() : createCar(); scene.add(car.root);
 const cars = [car];
 const shadows = [shadow];
 // ?boss=oxblood|bottle|mustard: the left car is the Boss's car in that colour, the right one the mail car beside it.
