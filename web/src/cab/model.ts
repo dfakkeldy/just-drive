@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Mesher, type RGB } from '../yard-kit';
 import type { Rig } from '../vehicle-spec';
 import { artTag } from '../art-tags';
+import { reflectSky } from '../vehicle-reflections';
 import type { EngineProfile } from '../engine-sound-rules';
 import { CAB_SPEC } from './spec';
 export { CAB_SPEC } from './spec';
@@ -102,6 +103,7 @@ export function buildCab(low: boolean): CabRig {
   artTag(paint, 'car');
   const lower = new THREE.MeshStandardMaterial({ color: 0x0f4a50, metalness: .15, roughness: .42, side: THREE.DoubleSide });
   const glazing = new THREE.MeshStandardMaterial({ color: 0x9fc4c8, metalness: .1, roughness: .08, transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+  reflectSky(paint, lower, glazing);
   const glass = new THREE.Mesh(shell.glass, glazing);
   glass.name = 'Cab glass'; glass.renderOrder = 2;
   body.add(new THREE.Mesh(shell.paint, paint), new THREE.Mesh(shell.skirt, lower), glass);
