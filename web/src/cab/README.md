@@ -15,6 +15,19 @@ handbrake, like a player. It never places the car.
 
 Check it with `node tools/run-node-check.mjs tools/cab-check.mjs`. Add `--real` for the real streets of Port Hawkesbury.
 
+## Trips across maps
+
+Use `await cab.startTrip(stops, mode)` with a list of `TripStop` values from `trip.ts`.
+Each has an area ID, label and x/z in that map. Optional east/north check the world position.
+A civic target uses the road frontage for steering and the address point for the offset.
+The mode travels with the trip. The driver controls speed.
+
+`cab.itinerary` holds the current stop index, mode, directed gates and planned curb in world metres.
+The next map consumes the ordinary crossing handoff once. It plans its own local leg.
+The existing seam crossing can span a strip between maps. The cab counts only metres it drove.
+Run `node tools/run-node-check.mjs tools/cab-trips.mjs` for all the road pairs.
+Use `tools/check-all.sh --only cab-trips-browser` to drive across two borders and back.
+
 ## Trips for another mode
 
 `main.ts` holds the cab as `cab` (null for every other ride). All calls are in `cab.driver`, a `CabDriver`. Points are world
@@ -60,7 +73,7 @@ a curb where the cab stands already is an arrival after that second. The cab the
 |---|---|
 | The cab is not on a street (a field, a lot, a runway) | `off-road` |
 | No street within `reach` | `no-street` |
-| Streets there, but no way to them | `not-connected`. On the Port Hawkesbury map this is all of the Mulgrave side |
+| Streets there, but no way to them | `not-connected` |
 | Something stands in the lane | It waits 6 s, then goes past it where the street is wide enough and nobody comes |
 | Somebody stands at the chosen curb | It stops right behind them when that is within `reach`, and `distance` tells how far that is |
 | Cars come without a gap at a junction | It waits. After a minute it looks for another way |
@@ -72,8 +85,10 @@ a curb where the cab stands already is an arrival after that second. The cab the
 
 ### What the cab does not do
 
-- It does not use one-way carriageways, ramps or the rotary: the map gives them no direction.
-- It does not use tracks and private lanes (kind 4), so it stops on the street and not in a lot.
+- It skips ramps and divided roads whose direction is unknown. The Port Hastings rotary has a directed route.
+- It skips tracks and private lanes (kind 4) except three verified approaches to Troy Drive, Ballams Point Lane
+  and Golden Shore Lane. The cab uses those approaches only to reach or leave the side road. It follows their
+  centre at up to 4 m/s. It does not turn round or take passengers on the narrow approach.
 - It gives way by the shape of a junction, not by the drawn stop signs.
 - It sees vehicles. A person or a prop on the road is not in `bodies`. When something solid stops it, it backs up
   and takes a wider line, and after four tries it looks for another street.
