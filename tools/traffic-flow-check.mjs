@@ -36,6 +36,55 @@ const horizontal=street(2,[[-500,0],[500,0]]);
   }
   assert.ok(gap>4 && pair.every(c=>c.along>550),'crossroads conflict '+gap);
 }
+function atSign(model) {
+  const t=make([vertical,horizontal],false,[{roadId:1,cx:0,cz:12,entry:{kind:'stop',bearing:0}}]);
+  const c=start(t,t.paths[0],488);
+  t.fleet.dress(c,model,0);
+  c.along-=c.solid.half;
+  c.path.at(c.along,1.65,c.solid);
+  c.speed=0;
+  return {t,c};
+}
+// A signed side street continues across the main road. A completed
+// stop does not give the driver priority over the approaching player.
+for (const hz of [10,120]) for (const model of ['car','truck']) {
+  for (const dir of [-1,1]) {
+    const {t,c}=atSign(model);
+    const player={heading:dir*Math.PI/2,speed:16,spec:{halfLength:2.1,halfWidth:.93},z:dir*1.65,x:0};
+    for (let i=0;i<14*hz;i++) {
+      player.x=1.65+dir*(player.speed*i/hz-70);
+      t.step(1/hz,player);
+      if (dir*(player.x-1.65)<=player.spec.halfLength+c.solid.halfWidth)
+        assert.ok(c.solid.z-c.solid.half>=11.9,'wait at the sign for through traffic');
+    }
+    assert.ok(c.along>530,'cross after the player clears');
+  }
+}
+// A stationary truck can block the crossing with just its tail. A
+// parked truck short of the lane or clear of it must not hold traffic.
+for (const offset of [-6,4.7,6]) {
+  const {t,c}=atSign('car');
+  const player={x:1.65+offset,z:1.65,heading:Math.PI/2,speed:0,spec:{halfLength:4,halfWidth:1.16}};
+  for (let i=0;i<10*120;i++) t.step(step,player);
+  if (offset===4.7) {
+    assert.ok(c.solid.z-c.solid.half>=11.9,'truck tail across the lane');
+    player.x+=2;
+    for (let i=0;i<10*120;i++) t.step(step,player);
+  }
+  assert.ok(c.along>530,'do not wait for a truck clear of the lane');
+}
+// The stop was served under a red light. Check the gap when the
+// queue can actually move, not only when the initial wait expires.
+{
+  const {t,c}=atSign('car');
+  t.signals={stopDistance:()=>c.solid.half+.75};
+  for (let i=0;i<2*120;i++) t.step(step,bystander);
+  t.signals=null;
+  for (let i=0;i<2*120;i++) t.step(step,{x:-63+16*i*step,z:1.65,heading:Math.PI/2,speed:16});
+  assert.ok(c.solid.z-c.solid.half>=11.9,'recheck after a red light');
+  for (let i=0;i<10*120;i++) t.step(step,bystander);
+  assert.ok(c.along>530);
+}
 // With no free slots, keep arrivals near the observer ahead of the
 // backlog. Two farther roads share the remaining slots in FIFO order.
 {

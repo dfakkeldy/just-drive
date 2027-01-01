@@ -17,6 +17,7 @@ export type SignedRoads = {
 type Piece = { road: Road; start: number; end: number; dir: 1 | -1 };
 type Station = { path: SceneRoad; at: number; x: number; z: number };
 type Exit = { path: SceneRoad; across?: SceneRoad; at: number; x: number; z: number; turn: number };
+type Player = {x:number;z:number;speed:number;heading:number;spec?:{halfLength:number;halfWidth?:number}};
 type Limit = { at: number; speed: number };
 type Route = {
   junction?: Set<SceneRoad>;
@@ -59,6 +60,25 @@ function locate(path: SceneRoad, roads: Set<Road>) {
     pieces.push({road, start:path.cumulative[Math.min(a,b)], end:path.cumulative[Math.max(a,b)], dir});
   }
   return pieces.sort((a,b)=>a.start-b.start);
+}
+
+// A stop can sit partway along a continuous road. Check the crossing
+// before leaving the sign, even though there is no turn to negotiate.
+function playerCrossing(c:TrafficCar, player:Player) {
+  const {x,z,heading,half,halfWidth}=c.solid;
+  const angle=player.heading-heading, sin=Math.sin(angle);
+  if (Math.abs(sin)<.7) return false;
+  const dx=player.x-x, dz=player.z-z, fx=Math.sin(heading), fz=-Math.cos(heading);
+  const cos=Math.cos(angle), other=(dx*fz-dz*fx)/sin, here=dx*fx+dz*fz+other*cos;
+  if (here<=0 || here>half+25) return false;
+  // Distances to the intersection of the two headings. Include both
+  // vehicles' widths on a skew crossing and let a parked tail clear.
+  const width=player.spec?.halfWidth ?? 1;
+  const reach=(player.spec?.halfLength ?? 3)+(halfWidth+width*Math.abs(cos))/Math.abs(sin);
+  const clear=here+half+(width+halfWidth*Math.abs(cos))/Math.abs(sin);
+  // From rest at 2 m/s², allow a second beyond the earliest clearance.
+  return Math.abs(other)<=reach || Math.sign(player.speed)*other>0 &&
+    Math.abs(other)-reach<Math.abs(player.speed)*(Math.sqrt(clear)+1);
 }
 
 export class TrafficFlow {
@@ -316,7 +336,7 @@ export class TrafficFlow {
     const room=Math.min(stop-trip.along-5,r.length-trip.along-16);
     return Math.min(trip.speed,Math.sqrt(6*Math.max(0,room)));
   }
-  approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:{x:number;z:number;speed:number;heading:number;spec?:{halfLength:number}},
+  approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:Player,
            others:readonly TrafficOther[],extra:readonly TrafficOther[],line:number) {
     const r=this.routes.get(c.path)!, left=r.length-c.along;
     const exit=r.exits[c.exitIndex];
@@ -338,7 +358,7 @@ export class TrafficFlow {
     if (stop!==undefined && stop-c.along<120 && stop>c.stopAt) {
       const gap=stop-c.along-c.solid.half;
       if (gap<.6 && c.speed<.5) c.stopped+=dt;
-      if (c.stopped>.85) { c.stopAt=stop; c.stopped=0; }
+      if (c.stopped>.85 && (stop!==sign || target>0 && !playerCrossing(c,player))) { c.stopAt=stop; c.stopped=0; }
       else target=Math.min(target,Math.sqrt(6*Math.max(0,gap)));
     }
     if (!exit) return Math.min(target,Math.max(0,(left-15)*.5));
