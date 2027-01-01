@@ -136,8 +136,21 @@ const make=entry=>{
  const vehicle={x:0,z:0,y:0,heading:0,speed:0,vx:0,vz:0,spec:entry.spec,place(x,z,heading){Object.assign(this,{x,z,heading});return true;}};
  return {rig:{root},vehicle};
 };
-// The narrow road admits the side by side (half width .915 + 1.8) but not the pickup (1.22 + 1.8).
 const narrow={kind:2,halfWidth:2.9,pts:[[400,-300],[400,300]]};
+{
+ const arterial = [{...narrow,kind:1}, {...narrow,name:'Industrial Park Road'}, {...narrow,halfWidth:7.55}];
+ const fleet = new PointTupperDriver({roads:[narrow,...arterial]}, {heightAt:()=>0},{allows:()=>true},'car',0,()=>0,make);
+ for(const entry of GARAGE.filter(e=>e.id.startsWith('sxs'))){
+   fleet.mount(entry);
+   assert.equal(fleet.paths.length,2,entry.id+' starts on the local road in either direction');
+   assert.ok(arterial.every(r=>!fleet.eligible(r)),entry.id+' cannot switch onto the arterial');
+   assert.ok(fleet.eligible({...narrow,kind:3}));
+ }
+ fleet.mount(GARAGE.find(e=>e.id==='car'));
+ assert.ok(fleet.eligible(arterial[0]));
+}
+built.length=0;
+// The narrow road admits the side by side (half width .915 + 1.8) but not the pickup (1.22 + 1.8).
 const roads={roads:[{kind:2,halfWidth:6,pts:[[0,-1500],[0,1500]]},narrow],deckHeight:()=>null};
 let pickCall = 0;
 const d=new PointTupperDriver(roads,{heightAt:()=>0},{allows:()=>true},'truck',0,()=>pickCall++===0?1/6:4/6,make);assert.equal(d.low,false);
