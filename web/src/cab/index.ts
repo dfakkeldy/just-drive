@@ -175,7 +175,8 @@ export class CabRide {
   private look(): void {
     const { vehicle: v } = this.world, out = this.bodies;
     out.length = 0;
-    const near = (x: number, z: number) => Math.abs(x - v.x) < 260 && Math.abs(z - v.z) < 260;
+    // Include opposing and fast following vehicles through both lane changes.
+    const near = (x: number, z: number) => Math.abs(x - v.x) < 550 && Math.abs(z - v.z) < 550;
     for (const c of this.world.cars()) if (c.active && near(c.solid.x, c.solid.z))
       out.push({ x: c.solid.x, z: c.solid.z, heading: c.solid.heading, vx: Math.sin(c.solid.heading) * c.speed, vz: -Math.cos(c.solid.heading) * c.speed, halfLength: c.solid.half, halfWidth: c.solid.halfWidth });
     for (const o of this.world.drivers()) if (near(o.x, o.z))
