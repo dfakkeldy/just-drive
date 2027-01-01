@@ -53,15 +53,19 @@ function workboat(m: Mesher, stripe: RGB, ashore: boolean, low: boolean): void {
 const field = [[616985.9, 5079246.3, 15.26], [617022.3, 5079251.4, 15.59],
   [617027.5, 5079214.9, 16.38], [616991, 5079210.1, 16.36]];
 
-export function drawCove(m: Mesher, place: Place, block: Block, sea: number, exag: number, low: boolean): void {
+export function drawCove(m: Mesher, place: Place, block: Block, sea: number, exag: number, low: boolean,
+    begin?: (type:string)=>()=>void): void {
   const lift = (height: number) => sea + (height - sea) * exag;
   for (const [e, n, az, ground, stripe] of boats) {
+    const finishBoat=begin?.('boat');
     place(e, n, ground === null ? sea - .84 : lift(ground) + .36, az);
     m.noSnow();
     workboat(m, stripe, ground !== null, low);
     block({ e, n, az, length: 11.6, width: 4.12 });
+    finishBoat?.();
   }
   for (const [i, [e, n, g]] of field.entries()) {
+    const finishFence=begin?.('fence');
     const [east, north, height] = field[(i+1) % field.length];
     const dx = east-e, dy = north-n, length = Math.hypot(dx, dy);
     const az = Math.atan2(dx, dy) * 180 / Math.PI, rise = lift(height) - lift(g);
@@ -77,5 +81,6 @@ export function drawCove(m: Mesher, place: Place, block: Block, sea: number, exa
       const t = (j + .5) / 4;
       block({ e:e+dx*t, n:n+dy*t, az, length:length/4, width:.17 });
     }
+    finishFence?.();
   }
 }

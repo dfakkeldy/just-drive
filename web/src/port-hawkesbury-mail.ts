@@ -135,7 +135,8 @@ export function postOfficeClear(village: readonly [number, number]): [number, nu
 }
 
 /** Strip-cut collision solids for the Port Hawkesbury Post Office building, loading dock, landing, flagpole and street letter box. */
-export function postOfficeSolids(village: readonly [number, number]): Solid[] {
+export function postOfficeSolids(village: readonly [number, number],
+    bind?: (building: Solid[], pole: Solid, box: Solid) => void): Solid[] {
   const world = (e: number, n: number) => ({ x: e - village[0], z: village[1] - n });
   const heading = (PH_POST_OFFICE.frame.az * Math.PI) / 180;
   const raw: Solid[] = [...PH_POST_OFFICE.rects, ...PH_POST_OFFICE.solidExtras].map(([x0, x1, z0, z1]) => {
@@ -143,10 +144,11 @@ export function postOfficeSolids(village: readonly [number, number]): Solid[] {
     return { ...world(e, n), half: (x1 - x0) / 2, halfWidth: (z1 - z0) / 2, heading };
   });
   const [fe, fn] = poToMap(PH_POST_OFFICE.flagpole[0], PH_POST_OFFICE.flagpole[1]);
-  raw.push({ ...world(fe, fn), half: 0.28, halfWidth: 0.28, heading });
+  const pole = { ...world(fe, fn), half: 0.28, halfWidth: 0.28, heading };
   const [le, ln] = poToMap(PH_POST_OFFICE.letterBox[0], PH_POST_OFFICE.letterBox[1]);
-  raw.push({ ...world(le, ln), half: 0.36, halfWidth: 0.36, heading });
-  return raw.flatMap(strips);
+  const box = { ...world(le, ln), half: 0.36, halfWidth: 0.36, heading };
+  bind?.(raw, pole, box);
+  return [...raw, pole, box].flatMap(strips);
 }
 
 /** Resolve the building and wing IDs replaced by the hand-built Port Hawkesbury Post Office by position. */

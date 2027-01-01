@@ -4,7 +4,7 @@ import type { Pushable, Solid } from '../parked';
  * 'along' is measured from the centre of the face. The normal points into the player. */
 export function contact(v: Pushable, s: Solid) {
   const env=v.spec?.envelope;
-  if(!env || Math.abs(v.x-s.x)>s.half+s.halfWidth+4 || Math.abs(v.z-s.z)>s.half+s.halfWidth+4) return null;
+  if(!env || Math.abs(v.x-s.x)>s.half+s.halfWidth+env.reach || Math.abs(v.z-s.z)>s.half+s.halfWidth+env.reach) return null;
   const dx=Math.sin(s.heading),dz=-Math.cos(s.heading);
   const fx=Math.sin(v.heading),fz=-Math.cos(v.heading);
   for (let i=0;i<env.circles.length;i++) {

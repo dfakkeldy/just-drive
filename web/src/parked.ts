@@ -1,3 +1,4 @@
+import { targetOf } from './areas/destructible';
 import { CAR_SPEC, type VehicleSpec } from './vehicle-spec';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -18,11 +19,13 @@ export interface Solid { x: number; z: number; half: number; halfWidth: number; 
 
 // Do not put draw objects into the contact probes or their snapshots.
 export interface ParkedSlot {
+  hidden?:boolean;
   geometry: THREE.BufferGeometry;
   type: ParkedType;
   colour: number;
   hide(hidden:boolean):void;
 }
+export const bakedCarVertices=new WeakMap<Parked,number>();
 export const parkedSlots=new WeakMap<Solid,ParkedSlot>();
 
 /** Body colours, weighted toward what stands in a rural lot: white, silver, grey, black, with some blue and red.
@@ -196,6 +199,7 @@ export function bakeParked(list: Parked[], ground: ParkedGround): THREE.BufferGe
     if (!parkedMatrix(p, ground, o)) throw new Error('bakeParked: the ground under a parked vehicle has not loaded');
     const g = shape.clone().applyMatrix4(o.matrix), col = g.attributes.color, c = new THREE.Color(p.colour);
     for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * c.r, col.getY(i) * c.g, col.getZ(i) * c.b);
+    bakedCarVertices.set(p,col.count);
     parts.push(g);
   }
   const merged = mergeGeometries(parts);
@@ -232,7 +236,8 @@ export class ParkedVehicles {
     for (const p of list) {
       const solid=parkedSolid(p), {mesh,index}=slots.get(p)!;
       this.solids.push(solid);
-      parkedSlots.set(solid,{geometry:mesh.geometry,type:p.type,colour:p.colour,hide:hidden=>{
+      const slot: ParkedSlot = {geometry:mesh.geometry,type:p.type,colour:p.colour,hide:hidden=>{
+        slot.hidden = hidden;
         if (hidden) {
           this.displaced.add(p);
           mesh.setMatrixAt(index,new THREE.Matrix4().makeScale(0,0,0));
@@ -241,7 +246,8 @@ export class ParkedVehicles {
           if (parkedMatrix(p,this.ground,this.dummy)) mesh.setMatrixAt(index,this.dummy.matrix);
         }
         mesh.instanceMatrix.needsUpdate=true;
-      }});
+      }};
+      parkedSlots.set(solid, slot);
     }
     this.group.visible = false;
   }
@@ -421,7 +427,8 @@ export function pushOut(car: Pushable, solids: readonly Solid[], coupled = false
   for (const s of solids) {
     const reach = coupled ? Math.hypot(s.half, s.halfWidth) + far + radius : s.half + env.reach;
     if (Math.abs(s.x - car.x) > reach || Math.abs(s.z - car.z) > reach) continue;
-    if (car.crashDrive?.displace(car,s)) continue;
+    // AI traffic uses the same contact lists but cannot cause destruction.
+    if (targetOf(s)?.down || parkedSlots.get(s)?.hidden || car.crashDrive?.displace(car,s)) continue;
     const ax = Math.sin(s.heading), az = -Math.cos(s.heading);   // along the rectangle
     for (let circle=0;circle<env.circles.length;circle++) {
       const off=env.circles[circle],side=env.circleSides?.[circle];

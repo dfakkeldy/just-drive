@@ -1,10 +1,11 @@
+import { targetOf, type Destructible } from '../areas/destructible';
 import type { Scene } from 'three';
 import type { Vehicle } from '../vehicle';
 import type { CrashResponse, TrafficCar } from '../ambient-traffic';
 import type { Pushable, Solid } from '../parked';
 import { BodyPanels } from './body-panels';
 import { contact, syncSpeed, type Hit } from './contact';
-import { collide, type Motion } from './impact';
+import { breach, collide, type Motion } from './impact';
 import { Debris } from './debris';
 import { DamageDisplay } from './damage-display';
 import { Steam } from './smoke';
@@ -23,6 +24,27 @@ export class CrashDrive implements CrashResponse {
   private readonly parked: ParkedImpact;
   rails?: import('../areas/rail-breaks').RailBreaks;
   private strikes=0;
+  private readonly destroyed = new Set<Destructible>();
+  private readonly falling: { target: Destructible; time: number; ground: number }[] = [];
+  onDestruction?: (event: { type:string; impact:number; x:number; y:number; z:number }) => void;
+  onBuilding?: (target:Destructible,x:number,z:number) => void;
+  destroyedAt(type:string, point:{x:number;z:number}, impact:number) {
+    this.onDestruction?.({type,impact,x:point.x,y:this.vehicle.y,z:point.z});
+  }
+  collapse(target:Destructible, point:Hit, impact:number) {
+    if(target.down)return;
+    this.destroyed.add(target);
+    if(target.type==='building') {
+      target.setDown(true,true);
+      const ground=this.vehicle.y;
+      target.showFall(.08,ground);
+      // Limit work even on a pile-up or a frame with rendering suspended.
+      if(this.falling.length>=(this.low?3:8))this.falling.shift()!.target.showFall(1,0);
+      this.falling.push({target,time:0,ground});
+    } else target.setDown(true);
+    target.onBreak?.();
+    this.destroyedAt(target.type,point,impact);
+  }
   private notice=0;
   private message='';
   sites?: {readonly count: number; reset():void; draw():void};
@@ -34,12 +56,12 @@ export class CrashDrive implements CrashResponse {
   announce(message:string) { this.message=message;this.notice=5; }
   get damage() { return this.player.damage; }
   get damagedTraffic() { return this.wrecks.size; }
-  constructor(private vehicle: Vehicle, scene: Scene, low: boolean, hud: boolean, private trial=false,
-    ground:(x:number,z:number)=>number|null=()=>null) {
+  constructor(private vehicle: Vehicle, scene: Scene, private low: boolean, hud: boolean, private trial=false,
+    private ground:(x:number,z:number)=>number|null=()=>null) {
     this.player=this.panels(vehicle);
     this.debris=new Debris(low ? 28 : 76);
     this.steam=new Steam(low);
-    this.parked=new ParkedImpact(scene,ground,this.hit);
+    this.parked=new ParkedImpact(scene,ground,this.hit,(p,speed)=>this.destroyedAt('parked',p,speed),trial);
     scene.add(this.debris.mesh,this.steam.mesh);
     if(hud)this.panel=new DamageDisplay();
   }
@@ -83,7 +105,8 @@ export class CrashDrive implements CrashResponse {
     if(!this.invincible)this.player.hit(this.vehicle,point.x,point.z,point.nx,point.nz,bend);
     this.debris.burst(point,this.vehicle.y,speed,through);
   }
-  yardImpact(x:number,z:number,speed:number) {
+  yardImpact(x:number,z:number,speed:number,type='mailbox') {
+    this.destroyedAt(type,{x,z},speed);
     const v=this.vehicle;
     const d=Math.hypot(v.x-x,v.z-z) || 1;
     this.strikes++;
@@ -91,6 +114,30 @@ export class CrashDrive implements CrashResponse {
   }
   displace(body:Pushable,s:Solid) {
     if(body!==this.vehicle)return false;
+    const target=targetOf(s);
+    if(target && !this.trial){
+      if(target.down)return true;
+      const v=this.vehicle, point=contact(v,s);
+      if(!point)return false;
+      const ground=this.ground(point.x,point.z);
+      if(ground!==null && (v.y+v.spec.height<ground-.5 || v.y>ground+(target.type==='building'?15:3)))return true;
+      const impact=-(v.vx*point.nx+v.vz*point.nz);
+      if(target.type==='building'){
+        if(!breach(v,point.nx,point.nz))return false;
+        this.collapse(target,point,impact);
+        if(!target.onBreak){
+          this.strikes++;
+          this.onBuilding?.(target,s.x,s.z);
+        }
+        syncSpeed(v); v.onSolidImpact(impact);
+        this.hit(point,impact,true);
+      }else{
+        if(impact<4)return false;
+        this.collapse(target,point,impact);
+        this.smash(point,Math.hypot(v.vx,v.vz),true,3);
+      }
+      return true;
+    }
     if(this.rails?.displace(this.vehicle,s))return true;
     const count=this.parked.count;
     const moved=this.parked.displace(this.vehicle,s);
@@ -111,8 +158,10 @@ export class CrashDrive implements CrashResponse {
     body.onSolidImpact?.(closing);
     if(closing<4)return true;
     if(!other){
+      this.destroyedAt('traffic',point,closing);
       this.strikes++;
-      other={...motion,spin:0,body:new BodyPanels(car.mesh)};
+      const height=car.model==='truck' ? 3.3 : car.model==='pickup' ? 1.86 : 1.5;
+      other={...motion,spin:0,body:new BodyPanels(car.mesh,car.solid.halfWidth,car.solid.half,height)};
       this.wrecks.set(car,other);
     }
     car.speed=0;
@@ -149,6 +198,14 @@ export class CrashDrive implements CrashResponse {
       this.hit({x:v.x-2*nx,z:v.z-2*nz,nx,nz,depth:0,along:0},this.impact,false);
     }
     this.impact=0;this.detailed=false;
+    for(let i=this.falling.length-1;i>=0;i--){
+      const f=this.falling[i];
+      f.time+=dt;
+      if(f.time>=.34){
+        f.target.showFall(1,0);
+        this.falling.splice(i,1);
+      }
+    }
     this.roadside?.step(dt,this.vehicle);
     this.parked.step(dt,this.vehicle);
     this.player.step(dt);
@@ -167,6 +224,7 @@ export class CrashDrive implements CrashResponse {
     const count=this.strikes+(this.sites?.count??0);
     this.panel?.show(visible && (this.trial || this.invincible || this.damage>0 || this.notice>0),this.damage,count,this.message,this.invincible);
     if(!visible)return;
+    for(const f of this.falling)f.target.showFall(.08+.92*(f.time/.34)**2,f.ground);
     this.sites?.draw();
     this.roadside?.draw();
     this.parked.draw();
@@ -176,6 +234,8 @@ export class CrashDrive implements CrashResponse {
   reset() {
     this.impact=0;this.detailed=false;this.player.reset();this.debris.reset();
     for(const car of this.wrecks.keys()){this.recycle(car);car.active=car.mesh.visible=false;}
+    for(const target of this.destroyed)target.setDown(false);
+    this.destroyed.clear();this.falling.length=0;
     this.strikes=this.notice=0;this.message='';
     this.steam.reset();this.parked.reset();this.rails?.reset();this.roadside?.reset();this.sites?.reset();
     this.draw(false);

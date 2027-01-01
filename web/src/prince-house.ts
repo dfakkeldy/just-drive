@@ -1,3 +1,4 @@
+import { Destructible, YardParts } from './areas/destructible';
 import * as THREE from 'three';
 import { pushOut, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -49,6 +50,9 @@ export class PrinceHouse implements HandBuiltPlace {
   readonly group = new THREE.Group();
   private local = new THREE.Group();   // house axes: x is u, z is v
   private solids: Solid[] = [];
+  private readonly yardParts = new YardParts();
+  private readonly structure = new Destructible();
+  private readonly outbuilding = new Destructible();
   private built = false; private fine = -1; private near = false;
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private probes: { x: number; z: number }[];
@@ -117,14 +121,18 @@ export class PrinceHouse implements HandBuiltPlace {
     this.chimneyAndTank(m, y);
     this.vestibuleAndPorch(m, y);
     this.carport(m, y);
+    const shedStart=m.pos.length/3;
     this.shed(m, y);
+    const shedEnd=m.pos.length/3;
     m.noSnow();
     this.yard(m, rnd, coarse);
     const mesh = new THREE.Mesh(m.geometry(), this.material);
+    this.yardParts.attach(mesh.geometry,this.solids);
     mesh.castShadow = mesh.receiveShadow = !this.low;
     this.local.add(mesh);
     this.triangles = m.triangles;
 
+    const first=this.solids.length;
     // House, rear wing, front vestibule/deck, chimney and oil tank.
     this.solid(MAIN.u0, MAIN.u1, -MAIN.half, REAR.v1);
     this.solid(DECK.u0, DECK.u1 + 0.85, DECK.v0, -MAIN.half);
@@ -136,7 +144,9 @@ export class PrinceHouse implements HandBuiltPlace {
     this.solid(CARPORT.u1 - 0.25, CARPORT.u1 + 0.1, CARPORT.vMid - 0.18, CARPORT.vMid + 0.18);
     this.solid(CARPORT.u1 - 0.25, CARPORT.u1 + 0.1, CARPORT.v1 - 0.35, CARPORT.v1 + 0.05);
     // Detached backyard shed.
+    this.structure.bind(this.solids.slice(first)).replace(mesh.geometry,0,shedStart);
     this.solid(SHED.u0, SHED.u1, SHED.v0, SHED.v1);
+    this.outbuilding.bind(this.solids.slice(-1)).replace(mesh.geometry,shedStart,shedEnd);
   }
 
   /** A two-slope gable roof along local z, with white rake ends and white eave fascia boards. */
@@ -417,6 +427,7 @@ export class PrinceHouse implements HandBuiltPlace {
 
   /** A continuous trimmed autumn hedge following the ground slope, densely textured in olive, gold and bronze. */
   private hedge(m: Mesher, u0: number, u1: number, v: number, h: number, depthM: number, rnd: () => number): void {
+    const start0=m.pos.length/3;
     const len = u1 - u0, segs = Math.max(2, Math.round(len / 0.95));
     for (let i = 0; i < segs; i++) {
       const a = u0 + (len * i) / segs, b = u0 + (len * (i + 1)) / segs, uc = (a + b) / 2;
@@ -437,6 +448,7 @@ export class PrinceHouse implements HandBuiltPlace {
       }
     }
     this.solid(u0, u1, v - depthM / 2, v + depthM / 2);
+    this.yardParts.record(this.solids.length-1,'hedge',start0,m.pos.length/3);
   }
 
   /** A rounded ornamental shrub made of layered foliage clumps. */
@@ -544,6 +556,7 @@ export class PrinceHouse implements HandBuiltPlace {
     this.bush(m, 10.2, -8.6, 1.15, 1.05, GOLD, GOLD_LIGHT, rnd, 8);
 
     // Large multi-stemmed deciduous tree on the SE lawn (LiDAR height ~6.5 m): spreading bare limbs with airy late-autumn clusters.
+    const start1=m.pos.length/3;
     const tu = 13.2, tv = -7.8, ty = this.g(tu, tv);
     m.at(tu, ty, tv);
     m.cyl(0, 1.1, 0, 0.24, 2.2, BARK, 'y', 7, 0.16);
@@ -567,6 +580,7 @@ export class PrinceHouse implements HandBuiltPlace {
       m.cyl(0, ch, 0, cr, cr * 0.72, shade(k, 0.9 + rnd() * 0.22), 'y', 5, cr * 0.58);
     }
     this.solid(tu - 0.32, tu + 0.32, tv - 0.32, tv + 0.32);
+    this.yardParts.record(this.solids.length-1,'tree',start1,m.pos.length/3);
 
     // Tall deciduous hedgerow along the SE property line (u ≈ +14.5, v = -2.5 .. +12.5).
     for (const [bu, bv, r, h] of [

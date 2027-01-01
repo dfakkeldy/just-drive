@@ -1,3 +1,4 @@
+import { Destructible, YardParts } from './areas/destructible';
 import * as THREE from 'three';
 import type { BlackstoneSite } from './blackstone-site';
 import { pushOut, type Pushable, type Solid } from './parked';
@@ -64,6 +65,9 @@ export class BlackstoneHouse implements HandBuiltPlace {
   readonly group = new THREE.Group();
   private local = new THREE.Group();   // house axes: x is u, z is v
   private solids: Solid[] = [];
+  private readonly yardParts = new YardParts();
+  private readonly structure = new Destructible();
+  private readonly sheds = Array.from({length:4},()=>new Destructible());
   private built = false; private near = false; private drawnOk = false; private groundSig = NaN;
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private probes: { x: number; z: number }[];
@@ -165,15 +169,23 @@ export class BlackstoneHouse implements HandBuiltPlace {
     this.vestibuleAndPorch(m, y);
     this.seTwoStoreyDeck(m, y);
     m.snowBase(null, 'normal');
+    const cuts=[m.pos.length/3];
     this.westGambrelShed(m);
+    cuts.push(m.pos.length/3);
     this.eastGambrelBarn(m);
+    cuts.push(m.pos.length/3);
     this.hoopShelter(m, HOOP_WEST, HOOP_TARP_W);
+    cuts.push(m.pos.length/3);
     this.hoopShelter(m, HOOP_EAST, HOOP_TARP_E);
+    cuts.push(m.pos.length/3);
     m.noSnow();
     this.yard(m, y, rnd);
     const mesh = new THREE.Mesh(m.geometry(), this.material);
+    this.yardParts.attach(mesh.geometry,this.solids);
     mesh.castShadow = mesh.receiveShadow = !this.low;
     this.local.add(mesh);
+    this.structure.bind(this.solids.slice(0,3)).replace(mesh.geometry,0,cuts[0]);
+    this.sheds.forEach((part,i)=>part.bind([this.solids[i+3]]).replace(mesh.geometry,cuts[i],cuts[i+1]));
     this.triangles = m.triangles;
   }
 
@@ -569,6 +581,7 @@ export class BlackstoneHouse implements HandBuiltPlace {
   /** Yard details: red/white parcel box, wooden garden bench, lumber stack, playset, trees and shrubs. */
   private yard(m: Mesher, y: number, rnd: () => number): void {
     // 1. Red wooden parcel chest with white slanted lid beside the green mailbox (no lettering).
+    const start0=m.pos.length/3;
     const pgy = this.g(PARCEL_BOX.u, PARCEL_BOX.v);
     m.at(PARCEL_BOX.u, pgy, PARCEL_BOX.v);
     m.box(0, 0.32, 0, 0.88, 0.64, 0.56, PARCEL_RED);
@@ -579,6 +592,7 @@ export class BlackstoneHouse implements HandBuiltPlace {
     m.box(0, 0, 0, 0.96, 0.055, 0.66, DOOR_WHITE);
     m.at(0, y, 0);
 
+    this.yardParts.record(9,'box',start0,m.pos.length/3);
     // 2. Wooden slatted garden bench on a small concrete pad in front of the NW wing (u = -3.3, v = -4.7).
     const bu = -3.3, bv = -4.7;
     m.box(bu, 0.03, bv, 1.95, 0.06, 0.95, CONCRETE);
@@ -590,6 +604,7 @@ export class BlackstoneHouse implements HandBuiltPlace {
     }
 
     // 3. Stacked lumber pile in the gravel work area between house and barn (u = 18.2..24.2, v = 4.6..6.4).
+    const start1=m.pos.length/3;
     const lgy = this.g(21.2, 5.5);
     m.at(21.2, lgy, 5.5);
     m.box(-1.5, 0.32, 0.2, 3.2, 0.64, 1.15, LUMBER);
@@ -598,7 +613,9 @@ export class BlackstoneHouse implements HandBuiltPlace {
       for (let r = 0; r < 3; r++) m.box(-1.5, 0.14 + r * 0.2, -0.39, 3.16, 0.03, 0.02, LUMBER_DARK);
     }
 
+    this.yardParts.record(7,'lumber',start1,m.pos.length/3);
     // 4. Kids' wooden playset / swing set in the west backyard (u = -13.5, v = 6.5).
+    const start2=m.pos.length/3;
     const kgy = this.g(-13.5, 6.5);
     m.at(-13.5, kgy, 6.5);
     for (const [pu, pv] of [[-0.7, -0.6], [0.7, -0.6], [-0.7, 0.6], [0.7, 0.6]]) m.box(pu, 1.3, pv, 0.11, 2.6, 0.11, PLAYSET_WOOD);
@@ -607,11 +624,20 @@ export class BlackstoneHouse implements HandBuiltPlace {
     m.box(-1.6, 2.15, 0, 1.9, 0.1, 0.1, PLAYSET_WOOD);   // swing beam
     for (const pv of [-0.55, 0.55]) m.box(-2.45, 1.08, pv, 0.09, 2.2, 0.09, PLAYSET_WOOD);
 
+    this.yardParts.record(8,'playset',start2,m.pos.length/3);
     // 5. West lawn mature deciduous trees (maple/birch cluster between house, small blue shed and road).
+    const start3=m.pos.length/3;
     this.autumnTree(m, -14.8, -13.2, 8.6, 0.24, rnd);
+    this.yardParts.record(10,'tree',start3,m.pos.length/3);
+    const start4=m.pos.length/3;
     this.autumnTree(m, -18.8, -12.4, 8.2, 0.21, rnd);
+    this.yardParts.record(11,'tree',start4,m.pos.length/3);
+    const start5=m.pos.length/3;
     this.autumnTree(m, -13.6, -5.8, 7.6, 0.18, rnd);
+    this.yardParts.record(12,'tree',start5,m.pos.length/3);
+    const start6=m.pos.length/3;
     this.autumnTree(m, -21.6, -9.2, 9.2, 0.23, rnd);
+    this.yardParts.record(13,'tree',start6,m.pos.length/3);
 
     // 6. Bushy autumn shrub beside the east roadside edge of the front lawn island (u = 17.5, v = -16.2).
     this.bush(m, 17.5, -16.2, 1.35, 1.65, rnd);

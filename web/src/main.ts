@@ -967,10 +967,7 @@ const townStreets = hawkesburySite ? hawkesburyPart!.townStreets(roadData.roads,
 if (townStreets && hawkesburySite) {
   if (hawkesburySite.court) terrain.sites.push(hawkesburySite.court);
   terrain.sites.push(...townStreets.sites);
-  hawkesburySite.streetWalls = shops
-    ? [...townStreets.walls, ...shops.waterObstacles(manifest.village, solidGoneIds),
-       ...shops.stepObstacles(manifest.village, solidGoneIds)]
-    : townStreets.walls;
+  hawkesburySite.streetWalls = hawkesburySite.streetContacts(townStreets.walls,shops,solidGoneIds);
   hawkesburySite.park = townStreets.recreation?.fixtures;
   hawkesburySite.bays = townStreets.bays;
   hawkesburySite.stock = townStreets.stock;
@@ -1928,7 +1925,7 @@ function placeFirstStop(kind: 'start-over' | 'new-visit' = 'start-over'): boolea
 if (edge) { const [bx0, bz0, bx1, bz1] = edge.bounds; Route.reachable = (x, z) => x > bx0 + 12 && x < bx1 - 12 && z > bz0 + 12 && z < bz1 - 12; }
 const resets: Array<() => void> = [];
 // Named slots preserve the old reset order, independent of feature construction order.
-const resetSlot = { interiors: 0, relief: 1, yardJob: 2, fishing: 3, roadScene: 4, schoolBus: 5, stuntPark: 6, roadAnimals: 7, stuntScore: 8, cattle: 9 };
+const resetSlot = { interiors: 0, relief: 1, yardJob: 2, fishing: 3, roadScene: 4, schoolBus: 5, stuntPark: 6, roadAnimals: 7, stuntScore: 8, cattle: 9, traffic: 10 };
 let resetShiftWeather: (() => void) | null = null;
 const shift = mail instanceof Mail ? startShift(shiftArea, mail, {
   low: LOW, params, fired: firedMode, day: DAILY?.day ?? 0, restart: () => {
@@ -1944,10 +1941,16 @@ if (roadScene) { scene.add(roadScene.group, roadScene.painter.group); vehicle.pl
 // The Highway 19 study includes traffic on the dev server. Other checks request it with trafficCheck=1.
 const trafficWanted = crashMode ? true : highway19 ? !highway19.gt : params.get('trafficCheck') === '1' || !import.meta.env.DEV && !isTestVisit(params);
 const ambientTraffic = !tourConfig && ERA.modern && params.get('traffic') !== '0' && trafficWanted && !futurePortHastings ? new AmbientTraffic(roads, terrain, LOW) : null;
+if (ambientTraffic && !highway19) {
+  const signed: { network?: import('./traffic-flow').SignedRoads; placed: readonly unknown[] } | null = roadSigns;
+  ambientTraffic.regional(AREA.id, () => weather.hour, roadSigns?.placed, signed?.network);
+  resets[resetSlot.traffic] = () => ambientTraffic.reset();
+}
 let smashing: import('./gameplay/smash-session').SmashSession | null = null;
 if (smashEligible) {
   const [{ CrashDrive }, { SmashSession }, { CrashSites }, { RoadsideDamage }, { RailBreaks }] = await smashChunk!.take().catch(partFailed);
   const drive = new CrashDrive(vehicle,scene,LOW,!noHud,crashMode,(x,z)=>terrain.heightAt(x,z));
+  if(buildings)novemberBuildings?.attach(buildings.mesh);
   const roadside = new RoadsideDamage(terrain,trees,props,roadSigns,lights,drive);
   roadside.onPost = (x, z, down) => night?.setPost(x, z, down);
   drive.roadside = roadside;
@@ -1955,7 +1958,8 @@ if (smashEligible) {
   if (props) props.onPostHit = (x,z,speed) => vehicle.crashDrive?.yardImpact(x,z,speed);
   const sites = buildingSolids && crashSpans && buildings && drawnOrdinaryBuildings
     ? new CrashSites(buildings,filterGoneBuildings(drawnOrdinaryBuildings,solidGoneIds),
-      manifest.village,crashSpans,buildingSolids,()=>vehicle,drive.hit,AREA.buildingSolids,hawkesbury?.facings)
+      manifest.village,crashSpans,buildingSolids,()=>vehicle,drive.hit,AREA.buildingSolids,hawkesbury?.facings,
+      crashMode ? undefined : hawkesburySite?.properties ?? new Map())
     : undefined;
   drive.sites = sites;
   const help = shift instanceof Shift
@@ -2034,7 +2038,8 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
   } else yardProps.reset(1);
   yardProps.onBreak = (p,speed,byBale) => {
     if (shift instanceof Shift) shift.propBroken(scoreKind(p.kind),p.owner,p.x,p.z,speed,byBale);
-    if (!byBale) vehicle.crashDrive?.yardImpact(p.x,p.z,speed);
+    if (byBale) vehicle.crashDrive?.destroyedAt(p.kind,p,speed);
+    else vehicle.crashDrive?.yardImpact(p.x,p.z,speed,p.kind);
   };
   yardProps.onImpact = speed => {
     if (vehicle.damageActive) shift.damage.hit('impact', speed);
@@ -2422,6 +2427,7 @@ if (!DAILY && christmasSettings.gallery && !tourConfig && christmasModules && fi
   }
 }
 const activeCrossingArrival = crossingPosePlaced && !christmasGalleryPose ? crossingArrival : null;
+if (activeCrossingArrival) ambientTraffic?.resumeCrossing(activeCrossingArrival.from, manifest.village, vehicle);
 // Self-driving tour mode (?tour=lights): lazy-loaded so ordinary play downloads zero tour code.
 const tourMod = tourConfig ? await tourChunk!.take().catch(partFailed) : null;
 const parsedTour = tourMod ? tourMod.readTour(params) : null;
@@ -2663,6 +2669,7 @@ const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCross
   resolveCrossing: resolveServedCrossing,
   cabTransfer: crossing => cab?.transfer(crossing),
   captureFrame: () => {
+    ambientTraffic?.saveCrossing(AREA.id, manifest.village, vehicle);
     try { drawWorld(); } catch { /* ignore */ }
     return captureCanvasSnapshot(canvas, LOW ? 640 : 960);
   },

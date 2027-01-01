@@ -1,3 +1,4 @@
+import { Destructible, fixtureFaces } from './areas/destructible';
 import { matchedStreet } from './hawkesbury-match';
 import type { Road } from './roads';
 import type { Point, Street } from './hawkesbury-survey';
@@ -42,6 +43,7 @@ export function roadsideWalls(street: Street, length: number, point: Projection,
       }
     }
     for (let i = 0; i < count; i++) {
+      const done = masonry ? undefined : fixture(surfaces,walls,'fence');
       const a = station(i), b = station(i + 1);
       const x = point(a, side * setback), z = point(b, side * setback);
       const [e, n] = point((a+b)/2, side * setback);
@@ -75,14 +77,25 @@ export function roadsideWalls(street: Street, length: number, point: Projection,
             section(z,z+.042,.026,height,.054,.99,colour);
         }
       }
+      done?.();
     }
   }
+}
+
+// A fixture owns both faces of every panel, including caps and raised trim.
+function fixture(paint:PaintShape[],solids:Solid[],type:string) {
+  const first=paint.length, start=solids.length;
+  return ()=>{
+    const owner=new Destructible(type).bind(solids.slice(start));
+    for(let i=first;i<paint.length;i++)fixtureFaces.set(paint[i],owner);
+  };
 }
 
 // Single flagstaff on the grassy edge of the fire department apron.
 // Both the stem and its solid follow the measured foot, independently
 // of the building model or the terrain exaggeration.
 export function stationMast(village:readonly [number,number], paint:PaintShape[], solids:Solid[]) {
+  const done=fixture(paint,solids,'pole');
   const e=627927.4,n=5052803.28;
   solids.push({x:e-village[0],z:village[1]-n,half:.1,halfWidth:.1,heading:0});
   const silver=[.46,.49,.52] as const, crimson=[.64,.045,.033] as const;
@@ -104,11 +117,13 @@ export function stationMast(village:readonly [number,number], paint:PaintShape[]
     strand(b,c,top-1.08,top-.22,white,-.22);
     strand(c,arm(x+d*.85),top-1.3,top-.44,colour,-.13);
   }
+  done();
 }
 
 // Short, red board fence above the corner at Sydney. The bottom follows
 // the bank. One continuous solid keeps cars out of the spaces between boards.
 export function cornerBoards(village: readonly [number,number], paint: PaintShape[], solids: Solid[], low: boolean) {
+  const done=fixture(paint,solids,'fence');
   const a: Point = [628239.9,5052242.43], b: Point = [628248.24,5052251.91];
   const dx=b[0]-a[0], dy=b[1]-a[1], length=Math.hypot(dx,dy);
   const at = (m: number):Point=>[a[0]+m*dx/length,a[1]+m*dy/length];
@@ -122,12 +137,24 @@ export function cornerBoards(village: readonly [number,number], paint: PaintShap
     for(const [x,y] of [[p,q],[q,p]]) paint.push({street:'Sydney corner',station:i,baseEnd:count,
       points:[x,y,y,x],heights:[-.15,-.15,height,height],tint,colour:'white'});
   }
+  done();
 }
 
 /** The flagstaff, roadside hoop, chain-link return and hydrant sit behind
  * the kerbs. Their supports join the same collisions as the garden walls. */
 export function estateDetails(street:string,point:Projection,village:readonly [number,number],
     paint:PaintShape[],solids:Solid[],low:boolean,lamps:Lamp[]) {
+  let finish:(()=>void)|undefined;
+  function begin(type:string) {
+    finish?.();
+    finish=fixture(paint,solids,type);
+  }
+  drawEstate(street,point,village,paint,solids,low,lamps,begin);
+  finish?.();
+}
+
+function drawEstate(street:string,point:Projection,village:readonly [number,number],
+    paint:PaintShape[],solids:Solid[],low:boolean,lamps:Lamp[],begin:(type:string)=>void) {
   type Tone=NonNullable<PaintShape['tint']>;
   const iron:Tone=[.045,.044,.045],red:Tone=[.54,.054,.036],silver:Tone=[.43,.44,.45],white:Tone=[.76,.76,.71];
   let label=street+' fixtures';
@@ -137,7 +164,8 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
   };
   const panel=(a:Point,b:Point,y:number,top:number,c:Tone,drop=0)=>
     mark([a,b,b,a],[y,y+drop,top+drop,top],c);
-  function post([e,n]:Point,r:number,h:number,c:Tone) {
+  function post([e,n]:Point,r:number,h:number,c:Tone,type='pole') {
+    if(type)begin(type);
     const corners:Point[]=[[e-r,n-r],[e+r,n-r],[e+r,n+r],[e-r,n+r]];
     for(let i=0;i<4;i++)panel(corners[i],corners[(i+1)%4],-.21,h,c);
     solids.push({x:e-village[0],z:village[1]-n,heading:0,half:r,halfWidth:r});
@@ -145,7 +173,7 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
   function hoopAt(m:number,offset:number) {
     // A portable net facing the street, short of the driveway.
     const hoop=(u:number,z=0)=>point(m+u,offset-Math.sign(offset)*z);
-    post(hoop(0),.067,3.36,iron);
+    post(hoop(0),.067,3.36,iron,'hoop');
     panel(hoop(-.66,.12),hoop(.66,.12),2.77,3.68,[.63,.58,.48]);
     for(const side of [-1,1])panel(hoop(side*.244-.012,.14),hoop(side*.244+.012,.14),3.047,3.339,iron);
     for(const y of [3.046,3.339])panel(hoop(-.252,.14),hoop(.252,.14),y,y+.021,iron);
@@ -160,6 +188,7 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
   const hydrantAt=(m:number,offset:number)=>hydrant(point(m,offset),point(m,0),
     street==='Straitview Street' && m<10);
   function hydrant(root:Point,road:Point,raised=false) {
+    begin('hydrant');
     // The two smaller outlets run parallel to the curb and the large
     // coupling faces the road. Keep the cap level on the steep verges.
     const angle=Math.atan2(road[0]-root[0],road[1]-root[1]);
@@ -211,10 +240,11 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
       const p=(s:number):Point=>[a[0]+s*dx,a[1]+s*dy];
       const count=Math.ceil(distance/2.73),h=slats ? 1.54 : 1.89;
       for(let j=0;j<count;j++){
+        begin('fence');
         const u=j/count,v=(j+1)/count,x=p(u),y=p(v);
         for(const z of [.13,h-.076])panel(x,y,z,z+.061,iron);
-        if(start && j===0)post(x,.05,h+.043,iron);
-        post(y,.05,h+.043,iron);
+        if(start && j===0)post(x,.05,h+.043,iron,'');
+        post(y,.05,h+.043,iron,'');
         if(slats) {
           const slots=low ? 6 : 12;
           for(let i=0;i<slots;i++){
@@ -241,7 +271,7 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
   if (street==='Provincial parking') {
     for(const [u,v] of [[-5.98,29.63],[-25.57,30.23],[-38.16,29.57]]){
       const here=(x:number,z:number)=>point(u+x,v+z);
-      post(here(0,0),.036,1.69,iron);
+      post(here(0,0),.036,1.69,iron,'sign');
       panel(here(-.206,-.046),here(.206,-.046),1.21,1.86,white);
       if(low)continue;
       // The upper panel has a barred P. The smaller plaque sits below it.
@@ -268,13 +298,14 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     hydrant(point(-44.73,-71.91),point(-38.7,-68.4));
     for(const offset of [-64.31,-59.97,-56.74])post(point(-33.29,offset),.081,.94,[.054,.236,.218]);
     for(const [u,v] of [[-33.19,-74.42],[-27.34,-75.61],[-21.46,-72.06]]){
-      post(point(u,v),.038,2.12,silver);
+      post(point(u,v),.038,2.12,silver,'sign');
       panel(point(u-.209,v-.045),point(u+.209,v-.045),1.51,2.15,white);
       if(!low)panel(point(u-.159,v-.061),point(u+.159,v-.061),1.96,2.08,red);
     }
     // Three collection bins behind the white truck. The lids pitch
     // down towards the approach and the handles sit on the front.
     for(const u of [-41.51,-44.11,-46.74]){
+      begin('bin');
       const body:Tone=[.064,.085,.094];
       const bin=(x:number,z:number)=>point(u+x,-53.06+z);
       const a=bin(-1.056,-.811),b=bin(1.056,-.811),c=bin(1.056,.811),d=bin(-1.056,.811);
@@ -342,6 +373,7 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     // The end posts are wider at the pavement than below the cap.
     label='Ryans concrete gate posts';
     for(const [m,off] of [[87.32,4.37],[92.18,4.21],[96.78,4.13]]){
+      begin('post');
       const [e,n]=point(m,off);
       const ring=(r:number):Point[]=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y])=>[e+x*r,n+y*r]);
       const base=ring(.256),top=ring(.118);
@@ -363,7 +395,7 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     post(point(57.59,9.85),.032,1.77,[.94,.64,.085]);
     const postBox=point(18.2,-9.78);
     const [e,n]=postBox;
-    post(postBox,.44,1.04,[.26,.31,.32]);
+    post(postBox,.44,1.04,[.26,.31,.32],'box');
     panel([e-.47,n-.45],[e+.47,n-.45],.93,1.05,silver);
     return;
   }
@@ -390,7 +422,7 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     // Two low lanterns at the gravel drive. Their tapered caps and
     // translucent-looking panes read against the bank in daylight.
     for(const m of [83.37,91.51]){
-      post(point(m,7.19),.064,1.24,iron);
+      post(point(m,7.19),.064,1.24,iron,'lamp');
       const ring=(size:number)=>[point(m-size,7.19-size),point(m+size,7.19-size),
         point(m+size,7.19+size),point(m-size,7.19+size)];
       const rim=ring(.178),glass=ring(.127),peak=ring(.024);
@@ -404,6 +436,7 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
       }
     }
     // The old two-compartment wooden bin stands uphill of the north lamp.
+    begin('bin');
     const box=[point(92.61,6.44),point(94.35,6.44),point(94.35,7.29),point(92.61,7.29)];
     for(let i=0;i<4;i++)panel(box[i],box[(i+1)%4],-.18,1.02,faceA);
     cap(box,[1.02,1.02,1.08,1.08],faceB);
@@ -428,6 +461,7 @@ export function estateDetails(street:string,point:Projection,village:readonly [n
     // Black privacy mesh across the side lot and along the drive.
     const corner=point(145.47,-5.42);
     for(const b of [point(145.31,-19.57),point(154.2,-5.55)]) {
+      begin('fence');
       const [x,n]=corner,dx=b[0]-x,dy=b[1]-n,d=Math.hypot(dx,dy);
       panel(corner,b,.02,1.42,iron);panel(corner,b,1.42,1.46,silver);
       solids.push({x:x+dx/2-village[0],z:village[1]-n-dy/2,heading:Math.atan2(dx,dy),half:d/2,halfWidth:.046});

@@ -146,12 +146,14 @@ smashing switch as the other cars. Press **V** or tap **View** for the GT's
 left-hand cockpit on any map. In Mabou, a fresh drive starts on Highway 19.
 A link with an explicit position keeps that starting point on reset.
 
-Hit an ordinary building squarely at speed to break through a wall. Each wall
-takes energy. A hit at a corner can open both walls. You can stop inside
-or drive out the other side. Try a fence, a roadside tree, a pole, a sign
-or a parked pickup. Steel roadside rails fold under a hard hit across the
-beam. Bridges, the causeway cable, tanks, special landmarks and job sites
-keep their own collisions.
+In a normal drive, hit a building squarely at about 44 km/h or faster to
+bring it down. Its wings and shopfronts go with it. Drive back through the
+lot at any speed until you reset. The dedicated Crash Drive challenge keeps
+its wall openings, so you can stop inside and break through the far wall.
+
+Try a fence, hydrant, roadside tree, pole, sign or parked pickup. Steel
+roadside rails fold under a hard hit across the beam. Bridges, the causeway
+cable, some landmarks and job sites keep their own collisions.
 
 You can plough through the woods. Keep your foot down and an ordinary car
 holds about 45 to 60 km/h in a thick stand, with no run-up. The mail car is a

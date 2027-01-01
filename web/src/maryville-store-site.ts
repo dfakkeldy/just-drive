@@ -1,3 +1,4 @@
+import { DamageGroups } from './areas/destructible';
 import { frameToMap, type Frame } from './site-kit';
 import type { Solid } from './parked';
 import { strips } from './site-solids';
@@ -58,6 +59,7 @@ function edgeDepth(points: readonly Point[], x: number, z: number): number {
 }
 
 export class MaryvilleStoreSite implements Site {
+  readonly damage=new DamageGroups();
   readonly centre: { x: number; z: number };
   readonly box: [number, number, number, number];
   readonly clear: number[][];
@@ -91,12 +93,15 @@ export class MaryvilleStoreSite implements Site {
       return { x, z, half: (x1 - x0) / 2, halfWidth: (z1 - z0) / 2, heading: p.az * Math.PI / 180 };
     };
     const postX = PORCH[1] - 0.15;
-    this.solids = [
+    const contacts = [
       solid(SHOP, MAIN), solid(SHOP, WING),
       ...POSTS.map(z => solid(SHOP, [postX - POST_HALF, postX + POST_HALF, z - POST_HALF, z + POST_HALF])),
       ...TRACTORS.map(t => solid(t, [-TRACTOR_HALF_LENGTH * t.scale, TRACTOR_HALF_LENGTH * t.scale,
         -TRACTOR_HALF_WIDTH * t.scale, TRACTOR_HALF_WIDTH * t.scale])),
-    ].flatMap(strips);
+    ];
+    this.damage.get(SHOP).bind(contacts.slice(0,2+POSTS.length));
+    TRACTORS.forEach((t,i)=>this.damage.get(t,'tractor').bind([contacts[2+POSTS.length+i]]));
+    this.solids=contacts.flatMap(strips);
   }
 
   height(_x: number, _z: number, surveyed: number): number { return surveyed; }
