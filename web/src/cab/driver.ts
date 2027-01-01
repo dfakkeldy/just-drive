@@ -5,7 +5,7 @@
  * The calls for a taxi job are `request`, `stop`, `resume`, `cancel`, `state` and `onResult` (see cab/README.md).
  */
 import { Overtake } from './passing';
-import { canPass, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
+import { canPass, driveLine, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
 import { CURB_REACH, curbAt, curbsNear, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
 import type { Guide } from '../vehicle';
 import { CrazyLine, CRAZY_SPEED, connector, continuous } from './crazy';
@@ -589,18 +589,35 @@ export class CabDriver {
       return toward > 0 && d - road < Math.hypot(b.vx, b.vz) * (road / 4 + 2.5);
     });
     const by = edge.parallelLane ? Overtake.parked(line, edge, first, at, block.body, around, block.end + L) : block.lean;
-    // Finish moving across when the rear axle reaches the stopped car.
-    // A sharper turn from rest swings the rear corner over the yellow.
-    const from = edge.parallelLane ? block.start + this.spec.wheelbase / 2 : block.start - L - BESIDE;
+    // At a close start the cab can still be joining its lane. Ease it
+    // out over the full length of the car to keep the tail off yellow.
+    const close = !!edge.parallelLane && by !== undefined && by < 0 && this.along < SWING;
+    const from = block.start + (close ? L : edge.parallelLane ? this.spec.wheelbase / 2 : -L - BESIDE);
     const to = block.end + L + BESIDE;
     if (!oncoming && by !== undefined && canPass(line, from, to, by, this.spec)) {
-      const behind = around.bodies.some(b => this.behind(at, b));
-      if (block.gap < SWING && !behind) {
-        // Too close to swing out: back up straight first.
-        this.out.throttle = at.speed < -1.2 ? 0 : -.5; this.out.steer = 0; this.out.handbrake = false; this.doing = 'Backing up';
-        return this.out;
+      if (block.gap >= SWING) {
+        passLine(line, from, to, by, Math.max(5, from - this.along), close);
+        this.held = 0; this.count.recoveries++;
+        return null;
       }
-      if (block.gap >= SWING) { passLine(line, from, to, by, Math.max(5, from - this.along)); this.held = 0; this.count.recoveries++; return null; }
+      if (!around.bodies.some(b => this.behind(at, b))) {
+        // The gap is measured along the line. Extend the first leg
+        // before reversing past its start or the gap stops growing.
+        if (edge.parallelLane && this.along + block.gap < SWING) {
+          const [leg, ...rest] = line.legs;
+          const back = Math.min(leg.from, SWING);
+          if (this.state === 'driving' && this.index === 0 && !this.route?.startRound && leg.edge === edge.id && back > 0 &&
+              this.along + block.gap + back >= SWING) {
+            const start = { ...leg, from: leg.from - back };
+            this.lines[0] = driveLine(this.net, [start, ...rest], this.spec, line.finish);
+            this.take(0, at);
+            return this.hold(at);
+          }
+        } else {
+          this.out.throttle = at.speed < -1.2 ? 0 : -.5; this.out.steer = 0; this.out.handbrake = false; this.doing = 'Backing up';
+          return this.out;
+        }
+      }
     }
     if (this.held > REROUTE_AFTER && this.held < REROUTE_AFTER + .5) { this.held += .5; const other = this.reroute(at, line.pts[this.at(block.start)].edge); if (other) return other; }
     if (this.held > GIVE_UP_AFTER) return this.giveUp(at);

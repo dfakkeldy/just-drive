@@ -218,6 +218,26 @@ for (const test of ['free','beside','closing','crossing','diagonal','return','wr
   assert.equal(passed,test !== 'lane end');
 }
 
+// The pull-out may need more room than the route has behind its start.
+// Do not reverse through a follower to get that room.
+{
+  const road = street(1,'Main',[[0,0],[500,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[500,1.8,1.8]]});
+  const way = Math.PI/2, {world,v,driver} = start([road],100,1.8,way);
+  assert.ok(driver.request(v,{x:400,z:2,side:'same'},'close start').ok);
+  let backed = false;
+  await ride(world,driver,v,t=>{
+    const bodies = [body(109,1.8,way)];
+    if (t<12) bodies.push(body(93,1.8,way));
+    return {...quiet(),bodies};
+  },{limit:70,each(t){
+    if (t<12) assert.ok(v.x>=99.9 && v.speed>-.2);
+    if (v.x<99) backed = true;
+    assert.ok(v.z>1.2 && (Math.abs(v.x-109)>4.5 || v.z>4));
+  }});
+  assert.ok(backed);
+  assert.equal(arrived(driver).reroutes,0);
+}
+
 // At a fitted stop, the cab must not cross an occupied outer lane.
 {
   const r = street(1,'Main',[[-800,0],[1600,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[2400,1.8,1.8]]});
@@ -722,7 +742,11 @@ else {
     const twin = edges[e.twin], pose = s => sampleEdge(e,s,e.throughLane(s),{});
     const cases = [0,9.8,6.5].map(interval=>({interval,station:54,shift:0}));
     // At the near end of the dashes a close start tests the rear swing.
-    if (e === north) cases.push({interval:6.5,station:24,shift:-.05});
+    if (e === north) {
+      cases.push({interval:6.5,station:24,shift:-.05});
+      // Back past the trip start without leaving the dashed section.
+      for (const shift of [0,-.05,-.15]) cases.push({interval:6.5,station:21,shift});
+    }
     let control;
     for (const {interval,station,shift} of cases) {
       const leader = pose(station), parked = body(leader.x,leader.z,leader.heading);
@@ -730,7 +754,7 @@ else {
       await world.load(p.x,p.z);
       const v = car(world,CAB_SPEC,p.x,p.z,p.heading), d = new CabDriver(net,CAB_SPEC);
       assert.ok(d.request(v,{...pose(e.length-15),side:'same'},'Reeves stopped leader').ok);
-      let gap = Infinity, yellow = Infinity;
+      let gap = Infinity, yellow = Infinity, backed = false;
       const run = await ride(world,d,v,t=>{
         const bodies = [parked];
         if (interval) for (let s=16*(t%interval); s<twin.length; s+=16*interval) {
@@ -739,6 +763,11 @@ else {
         }
         return {...quiet(),bodies};
       },{limit:75,outside,each(){
+        if (station === 21) {
+          const here = projectOnEdge(e,v.x,v.z,{});
+          if (here.s < 12) backed = true;
+          if (here.s < station) assert.ok(e.parallelLane(here.s) !== undefined);
+        }
         const sin = Math.sin(v.heading), cos = Math.cos(v.heading);
         for (const f of [-CAB_SPEC.halfLength,CAB_SPEC.halfLength]) {
           const x = v.x+f*sin-W*cos, z = v.z-f*cos-W*sin;
@@ -753,11 +782,12 @@ else {
           gap = Math.min(gap,Math.hypot(Math.max(0,along),Math.max(0,across))-CAB_SPEC.envelope.radius);
         }
       }});
-      console.log('Reeves stopped leader',JSON.stringify({edge:e.id,station,interval,gap,yellow,seconds:run.seconds}));
+      console.log('Reeves stopped leader',JSON.stringify({edge:e.id,station,shift,interval,gap,yellow,seconds:run.seconds}));
       assert.equal(arrived(d).reroutes,0);
       assert.ok(Number.isFinite(gap) && gap>.75 && yellow>0);
       control ??= run.seconds;
       if (station === 54) assert.ok(run.seconds<=control+1);
+      if (station === 21) assert.ok(backed);
     }
   }
 

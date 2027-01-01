@@ -304,10 +304,13 @@ export function canPass(line: DriveLine, from: number, to: number, by: number, b
   return line.pts.every((p, i) => line.along[i] < from - 1 || line.along[i] > to + 1 || p.side - by >= -(p.half - body.halfWidth - .1));
 }
 const PASS_RAMP = 11;
-/** Move the line to the left past something that stands in the lane. `ramp`: metres in which the cab leaves its lane. */
-export function passLine(line: DriveLine, from: number, to: number, by: number, ramp = PASS_RAMP): void {
+/** Shift the line past a stopped body. Negative offsets move right. */
+export function passLine(line: DriveLine, from: number, to: number, by: number, ramp = PASS_RAMP, close = false): void {
   for (let i = 0; i < line.pts.length; i++) {
-    const m = line.along[i], k = smooth((m - from + ramp) / ramp) * smooth((to + PASS_RAMP - m) / PASS_RAMP);
+    const m = line.along[i], t = Math.max(0, Math.min(1, (m - from + ramp) / ramp));
+    // Start a close pass with zero curvature as well as zero slope.
+    const out = close ? t*t*t*(4 - 3*t) : smooth(t);
+    const k = out * smooth((to + PASS_RAMP - m) / PASS_RAMP);
     if (k <= 0) continue;
     const p = line.pts[i];
     p.x -= Math.cos(p.heading) * by * k; p.z -= Math.sin(p.heading) * by * k; p.side -= by * k; p.speed = Math.min(p.speed, 4);
