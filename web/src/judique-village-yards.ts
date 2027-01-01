@@ -10,7 +10,8 @@ export const treeForm: Record<Tree, [number, number, number]> = {
   maple: [1, 0.37, 0x88a353], birch: [2, 0.29, 0x9eb459], red: [1, 0.35, 0xa24d40],
   spruce: [0, 0.21, 0x5c7957], pine: [0, 0.31, 0x729253], poplar: [1, 0.104, 0x839c54], bush: [4, 0.83, 0x738342],
 };
-type Fixture = 'panels' | 'recycling' | 'fence' | 'paperBirch' | 'box' | 'cabinet' | 'hydrant' | 'skip' | 'hedge' | 'post' | 'culvert';
+type Fixture = 'panels' | 'recycling' | 'fence' | 'paperBirch' | 'box' | 'cabinet' | 'hydrant' | 'skip' | 'hedge' | 'post' | 'culvert'
+  | 'boards' | 'floodlight' | 'dish' | 'splitRail' | 'picnic' | 'bench' | 'lectern' | 'trailMap';
 export interface Plant { kind: Tree; e: number; n: number; size: number }
 export interface Item { kind: Fixture; e: number; n: number; az: number; half: number; width: number }
 const plant = (kind: Tree, e: number, n: number, size: number): Plant => ({ kind, e, n, size });
@@ -38,6 +39,29 @@ function house(x: number, y: number, az: number, length: number, depth: number,
 }
 
 export const HOUSES = {
+  loopHouse: house(13263.57, -5748.61, 145, 17, 11.1,
+    [[-2.45, 2.45, 5.55, 7.16], [-1.3, 1.3, 7.16, 8.36]], undefined, [13265.7, -5747.61]),
+  bankHouse: house(13406.58, -8645.24, 156, 12.4, 8.42,
+    [[-2.35, -.42, 4.21, 5.41]], [5.04, 4.21, 3.72], [13405.35, -8645.83]),
+  bankGarage: house(13419.15, -8635.54, 69, 8.82, 6.46, [], undefined, [13418.51, -8635.25]),
+  glendaleChurch: house(13208.5, -5785.2, 150, 20, 12.7,
+    [[-12.31, -8.33, -1.99, 1.99], [10, 16.7, -4.13, 4.13], [-14.03, -12.31, -1.8, 1.8]],
+    undefined, [13214.56, -5786.06]),
+  glendaleHall: house(13024.1, -5813.56, 156, 22, 11.12,
+    [[.92, 11, -13.29, -5.56]], undefined, [13028.5, -5811.2]),
+  // The small structure beside the ditch is a shed. The taller gable faces it across the lawn.
+  redDoor: house(1139.9, -5829.7, 132, 8.4, 7.5,
+    [[4.2, 7.15, -3.64, 3.64], [4.42, 6.26, 3.64, 4.95], [-5.98, -4.2, -3.06, 3.06]],
+    [-3.5, 3.75, 3.74], [1140.75, -5830.25]),
+  boardShed: house(1155.65, -5837.65, 101, 4.65, 3.05, [], [2.325, 1.06, 2.06], [1155.5, -5830.5]),
+  shelter: house(1070.4, -8361.5, 339, 3.2, 2.8, [], undefined, null),
+  // The old footprint combines the trailer, deck and garage. The raised house is farther along the drive.
+  shoreGarage: house(-1372, 5979.8, 236, 8.4, 7.9, [], undefined, null),
+  shoreCamper: house(-1364.5, 5967.3, 147, 10.4, 3.05, [[-5.1, 5.2, 1.525, 4.8], [3.3, 6.7, 4.8, 8.2]], undefined, null),
+  shoreSteps: house(-1337.8, 5934.3, 144, 13.3, 8.8, [[-2.4, 2.6, 4.4, 6.5], [-4.6, -2.4, 4.7, 6.1]],
+    [-5.88, 4.4, 3.62], [-1365.32, 5971.47]),
+  birchMobile: house(758.8, 1544.7, 172, 20.3, 4.96, [[-1.4, 2.7, 2.48, 4.15]], undefined, null),
+  laneMobile: house(679.3, 1479.2, 147, 20.2, 4.9, [], undefined, null),
   redPorch: house(1067.3, 1598.8, 159, 14.8, 9.5, [[-7.4, 7.4, 4.75, 6.87], [7.4, 15.65, -4.75, 4.75]], undefined, null),
   secondLane: house(1162.2, 1571.8, 123, 18, 11.5, [[-3.6, 2.64, 5.75, 7.8]], undefined, null),
   cedarHome: house(1830.6, 3675.4, 16, 22.5, 11.4, [[-11.25, 0, -8.3, -5.7]], undefined, null),
@@ -52,16 +76,17 @@ export const HOUSES = {
   northMobile: house(1.05, 1445.94, 96, 21.4, 4.95, [[-8, -2.4, 2.475, 4.4]], undefined, null),
   southMobile: house(-1.76, 1423.3, 96, 21.6, 5.15, [[-8.6, -2, -4.42, -2.575]], undefined, null),
   fenced: house(49.5, 1411.5, 173, 14, 10, [[-7, -0.25, 5, 7.25], [-0.25, 6.7, 5, 6.7]], undefined, null),
-  shortDeck: house(50.26, 1430.75, 174, 13, 10.2, [[-6.2, 0.55, 5.1, 7.6]], [-5.73, 5.1, 2.8]),
+  shortDeck: house(50.26, 1430.75, 174, 13, 10.2, [[-6.2, 0.55, 5.1, 7.6]], [-5.73, 5.1, 2.44]),
   highEntry: house(52.09, 1394.51, 172, 10.1, 10.3, [[-1.8, -0.23, 5.15, 6.55]], [4.25, 5.15, 3.46]),
-  shrubLawn: house(12.04, 1394.31, 356, 11.1, 9.6, [[-1.67, -0.18, 4.8, 5.99]], [-5.55, 4.16, 2.73]),
+  shrubLawn: house(12.04, 1394.31, 356, 11.1, 9.6, [[-1.67, -0.18, 4.8, 5.99]], [4.62, 4.8, 2.51]),
   raisedPorch: house(53.65, 1372, 177, 10.7, 10.4, [[-4.57, 0.3, 5.2, 7.6]], [-4.68, 5.2, 2.69]),
   narrowPorch: house(56, 1352.5, 177, 11.4, 10, [[-4.2, 0.07, 5, 7.6]], [-4.83, 5, 2.69]),
   stairEntry: house(14, 1348.26, 354, 12.3, 9.9, [[-0.35, 1.11, 4.95, 6.41]], [6.15, 4.14, 3.51]),
   southCorner: house(62.55, 1275, 174, 14.7, 10.5, [[-7.35, -0.62, 5.25, 7.35], [-0.54, 1.15, 5.25, 6.7]], [-7.35, 4.19, 3.1]),
+  redGable: house(66.3, 1221.9, 84, 8.8, 10.4, [[-12.25, -4.4, -3.15, 3.65]], [-11.3, -3.15, 2.51], [63.5, 1220.29]),
   bend: house(4.09, 1491.25, 352, 17.2, 10.3, [[-3.6, 0, 5.15, 6.3]], [-8.6, 3.86, 2.66]),
   charcoal: house(6.18, 1467.45, 352, 13.3, 9.7, [[-1.91, 1, 4.85, 6.7]], [-6.65, 3.53, 2.64]),
-  gableEnd: house(45.93, 1491.28, 176, 13.5, 10.25, [[-1.85, 1.45, 5.125, 6.9]], [6.75, 3.97, 2.63]),
+  gableEnd: house(45.93, 1491.28, 176, 13.5, 10.25, [[-1.85, 1.45, 5.125, 6.9]], [3.43, 5.125, 2.66]),
   slateWing: house(26.6, 1531.7, 87, 24, 11.1, [[-12, -2.2, -18, -5.55], [-5.6, -1, 5.55, 7.3]], [8.4, 5.55, 4.54], [26.6, 1536.82]),
   musicAnnex: house(68.6, 1519.8, 90, 7.3, 6.5, [], undefined, null),
   kelticSouth: house(65.2, 1306.7, 180, 19, 10.4, [[3.6, 9.5, 5.2, 7.9], [-4.6, 2.8, 5.2, 7]], undefined, null),
@@ -103,6 +128,71 @@ function brush(...edge: Point[]): Plant[] {
 }
 
 export const approachTrees = [
+  // The three spruces on the spit, a second lone tree and the tall trees on the bridge approaches.
+  plant('spruce', -761.3, 4904, 6.1), plant('spruce', -756.4, 4902.1, 10.2),
+  plant('spruce', -751.4, 4901.9, 9.4), plant('spruce', -486.6, 4872.8, 9.7),
+  plant('spruce', -57.6, 4828.2, 13.2), plant('maple', 624.2, 4612.7, 12.2),
+  plant('spruce', 668.7, 4604.1, 8.8),
+  // River Denys Mountain. The short spruce by the stone row stands in front of the tower on the approach.
+  plant('spruce', 13816.6, 662.4, 4.75),
+  plant('bush', 13810, 675.2, 2.7), plant('pine', 13814.4, 676.8, 9.6),
+  plant('spruce', 13826.6, 675.1, 8.4), plant('spruce', 13831.4, 674.1, 11.9),
+  plant('birch', 13838.2, 672.9, 8.7), plant('bush', 13842.7, 667.7, 3.7),
+  // The high edge of the clearing bends around the church lawn and stops short of the cemetery lane.
+  ...brush([13803, 651], [13809, 640], [13815, 631], [13824, 617], [13831, 610], [13838, 595]),
+  ...brush([13864, 603], [13872, 617], [13882, 625]),
+  plant('birch', 13802, 647, 12.4), plant('spruce', 13805, 641, 11.3), plant('maple', 13809, 636, 14.3),
+  plant('birch', 13814, 628, 10.8), plant('birch', 13819, 622, 13.6), plant('maple', 13825, 614, 13.1),
+  plant('spruce', 13832, 604, 15.4), plant('spruce', 13835, 597, 12.8), plant('pine', 13869, 608, 12.7),
+  plant('birch', 13875, 614, 13.5), plant('spruce', 13879, 620, 12.6),
+  // Highway 19 from the brook. Low brush by the container on the west
+  // and two groups of tall trees on the east frame the open fields.
+  ...brush([167, 904], [166, 920], [164, 938]),
+  ...brush([161, 1051], [157, 1062], [157, 1074]),
+  ...brush([154, 1122], [149, 1131], [146, 1138]),
+  ...brush([147, 1158], [143, 1170], [144, 1183]),
+  ...brush([145, 1211], [139, 1220], [139, 1230]),
+  plant('spruce', 149, 1085, 8.6), plant('birch', 145, 1127, 9.4), plant('birch', 142, 1132, 9.1),
+  plant('bush', 152.4, 1101.4, 1.7), plant('bush', 152.7, 1103.5, 1.56),
+  plant('bush', 152.1, 1106.1, 1.68), plant('bush', 151.5, 1108.1, 1.61),
+  plant('bush', 151.2, 1110.5, 1.76), plant('bush', 150.8, 1112.6, 1.6),
+  plant('spruce', 191, 912, 9.2), plant('spruce', 193, 917, 8.6), plant('spruce', 190, 921, 10.6),
+  plant('poplar', 193, 928, 13.6), plant('poplar', 194, 932, 16), plant('poplar', 191, 937, 14.7),
+  plant('poplar', 189, 942, 11.8), plant('spruce', 191, 953, 4.1),
+  plant('poplar', 185, 1052, 14.7), plant('poplar', 182, 1056, 15.9), plant('poplar', 183, 1061, 13.6),
+  plant('maple', 185, 1067, 10.6), plant('spruce', 185, 1086, 5.2),
+  ...brush([183, 1070], [180, 1078]), ...brush([182, 1096], [183, 1106], [180, 1111]),
+  plant('poplar', 170, 1209, 13.9), plant('poplar', 169, 1215, 12.8), plant('birch', 168, 1220, 10.9),
+  ...brush([168, 1225], [165, 1235]),
+  // Baxters Cove Road. A short windbreak and a driveway precede the long wooded bank.
+  plant('maple', 91, -735, 9.6), plant('birch', 78, -740, 9.3), plant('maple', 68, -743, 8.4),
+  plant('spruce', 2.7, -731.9, 10.5), plant('pine', -2.6, -733.3, 12.8), plant('spruce', -6.2, -733, 11.3),
+  plant('spruce', -11.1, -735, 9.8), plant('birch', -16.3, -734.8, 8.2),
+  ...brush([1, -735], [-9, -736], [-20, -738]),
+  ...brush([-41, -741], [-64, -745], [-87, -748], [-115, -751], [-150, -758], [-185, -763], [-219, -768]),
+  plant('spruce', -44, -738, 8.8), plant('pine', -83, -746, 10.3), plant('birch', -114, -750, 10.6),
+  plant('spruce', -152, -753, 9.4), plant('spruce', -185, -760, 11.8), plant('birch', -196, -762, 8.6),
+  // The brush gets lower near the trail. Leave the fields and the view of the water open.
+  ...brush([-219, -768], [-264, -774], [-303, -782], [-338, -786], [-360, -792], [-397, -795]),
+  ...brush([-403, -799], [-417, -801], [-458, -809], [-483, -812], [-513, -817]),
+  plant('spruce', -270, -769, 8.1), plant('pine', -346, -783, 7.4), plant('spruce', -423, -795, 9.3),
+  plant('spruce', -464, -805, 7.7), plant('birch', -478, -807, 8.9),
+  ...brush([-586, -807], [-594, -786], [-611, -758]),
+  ...brush([-625, -767], [-638, -754], [-649, -747]),
+  // D.R.'s Lane. Birch and evergreens back the shallow ditch. Keep both openings to the loop clear.
+  ...brush([676.6, 1468.4], [687.6, 1450], [700.4, 1433.7]),
+  ...brush([709.1, 1421], [723.6, 1400.6]),
+  plant('birch', 677, 1466, 9.8), plant('spruce', 681, 1466, 12.7), plant('birch', 683.4, 1462.5, 13.4),
+  plant('pine', 688.8, 1459.2, 11.9), plant('birch', 687.4, 1454.7, 12.3), plant('spruce', 692.6, 1453.7, 14.8),
+  plant('birch', 690.4, 1447.3, 11), plant('birch', 694.5, 1445, 12.6), plant('pine', 697.2, 1447.4, 15.6),
+  plant('spruce', 696.1, 1440.1, 12.2), plant('birch', 700.7, 1442.8, 10.9), plant('birch', 699.7, 1436, 13),
+  plant('spruce', 709.3, 1421.2, 10.6), plant('birch', 713.3, 1417.8, 13.4), plant('pine', 717.4, 1419.8, 12.5),
+  plant('spruce', 715.2, 1411.9, 11.6), plant('birch', 721.1, 1415, 10.2), plant('birch', 720.4, 1406.4, 9.2),
+  plant('pine', 726.6, 1406.7, 14.8), plant('birch', 723, 1402, 10.7), plant('spruce', 729.3, 1402.8, 9.7),
+  // Behind the shed the trunks are visible above the cut verge.
+  plant('spruce', 758, 1356, 13.8), plant('birch', 759.3, 1350.8, 11.1), plant('pine', 765.1, 1353.5, 15.3),
+  plant('birch', 764.2, 1345.2, 10.9), plant('spruce', 768.6, 1338.8, 13), plant('birch', 774.1, 1341.8, 12.5),
+  plant('pine', 776.1, 1335, 14.6), plant('birch', 775.9, 1329, 11.1), plant('spruce', 782.3, 1319.9, 13.8),
   // The east end of River Denys Road. There is a track in the break on the north side.
   ...brush([819, 1538], [857, 1545], [902, 1552], [951, 1557], [988, 1561]),
   ...brush([810, 1519], [856, 1526], [918, 1536], [969, 1543], [1018, 1542], [1053, 1532], [1107, 1513]),
@@ -132,8 +222,127 @@ interface Yard {
   clear: Rect[];
 }
 
+// Two rails run around the rest stop and end at the highway entrance. Leave the trail access open.
+function lookoffFence(...points: Point[]): Item[] {
+  return points.slice(1).map(([e, n], i) => {
+    const [x, y] = points[i];
+    return item('splitRail', 1000 + (x + e) / 2, -9000 + (y + n) / 2,
+      Math.atan2(e - x, n - y) * 180 / Math.PI, Math.hypot(e - x, n - y) / 2, .08);
+  });
+}
+
 // Each group shares a single paint mesh. The ground for the whole group must be ready before it is drawn.
 export const YARDS = {
+  // Each building waits only for the terrain at its own corners.
+  riversideBank: {
+    buildings: ['bankHouse', 'bankGarage'],
+    planting: [
+      // The tree row below the house turns up the bank alongside the second drive.
+      plant('spruce', 13373.64, -8644.8, 7.1), plant('pine', 13377.19, -8645.14, 9.8),
+      plant('spruce', 13383.15, -8640.86, 8.8), plant('maple', 13388.33, -8638.88, 6.9),
+      plant('birch', 13392.67, -8637.12, 9.2), plant('spruce', 13397.24, -8636.4, 5.8),
+      plant('maple', 13394.31, -8655.59, 4.77), plant('birch', 13397.15, -8661.77, 4.2),
+      plant('maple', 13400.18, -8666.9, 3.7), plant('maple', 13413.21, -8650.18, 5.5),
+      ...brush([13369.7, -8647.4], [13378.2, -8643.4], [13387.4, -8641.5], [13396.7, -8637.6]),
+    ],
+    items: [],
+    clear: [[13382, -8664, 13423, -8626]],
+  },
+  glendaleLoop: {
+    buildings: ['loopHouse'],
+    planting: [
+      plant('maple', 13241.2, -5761.88, 6.4), plant('pine', 13283.68, -5749.56, 8.7),
+      plant('spruce', 13292.31, -5743.56, 10.8),
+    ],
+    items: [],
+    clear: [[13231, -5773, 13275, -5736]],
+  },
+  glendaleParish: {
+    buildings: ['glendaleChurch'],
+    planting: [
+      plant('spruce', 13194.4, -5788.4, 7.9), plant('pine', 13197.7, -5794.4, 8.2),
+      plant('spruce', 13200.7, -5800.4, 9.1), plant('spruce', 13204.2, -5805.9, 8.6),
+      plant('maple', 13235, -5798.7, 7.2),
+    ],
+    items: [],
+    clear: [[13165, -5786, 13235, -5732], [13200, -5806, 13230, -5774]],
+  },
+  glendaleField: {
+    buildings: ['glendaleHall'],
+    planting: [
+      plant('spruce', 12990.6, -5793.4, 9.2), plant('spruce', 12984.9, -5796.5, 7.4),
+      plant('spruce', 12980.5, -5797, 8.9), plant('pine', 12976.2, -5799.8, 8.7),
+      plant('maple', 13018, -5831.1, 6.9), plant('birch', 13053.5, -5807.1, 5.3),
+      ...brush([12985, -5798.9], [12978.2, -5800], [12968.9, -5805.6], [12957.7, -5810.8]),
+    ],
+    items: [],
+    clear: [[13002, -5820, 13057, -5765], [13047, -5790, 13160, -5720]],
+  },
+  cornerSpruce: {
+    buildings: ['redDoor', 'boardShed'],
+    planting: [
+      // The row screens the house on the highway side but leaves the upper drive open.
+      plant('spruce', 1110.5, -5839.6, 8.1), plant('pine', 1114.5, -5836.8, 9.3),
+      plant('spruce', 1117.4, -5834.9, 10.2), plant('pine', 1121.3, -5833.8, 9.5),
+      plant('pine', 1125, -5830.5, 9.7), plant('pine', 1126.3, -5826.8, 8.6),
+      plant('spruce', 1129.1, -5824, 9.4), plant('birch', 1132.7, -5820.5, 8.4),
+      plant('birch', 1135.8, -5816.1, 7.6), plant('spruce', 1139.8, -5812.7, 6.2),
+      plant('maple', 1165.5, -5821.3, 8.1), plant('birch', 1163.5, -5833.9, 9.8),
+      plant('spruce', 1170.2, -5826, 7.8),
+      ...brush([1110.8, -5841.5], [1116, -5836.2], [1120.3, -5834.5], [1126.6, -5827.1]),
+    ],
+    items: [],
+    clear: [[1111, -5847, 1159, -5824], [1136, -5827, 1164, -5819]],
+  },
+  lookoff: {
+    buildings: ['shelter'],
+    items: [
+      item('picnic', 1067.2, -8357.1, 70, 1.06, .84),
+      item('bench', 1063.55, -8350.3, 339, 1.06, .34), item('bench', 1059.73, -8341.7, 339, 1.06, .34),
+      item('lectern', 1061.54, -8347.25, 339, .62, .33), item('lectern', 1060.93, -8345.74, 339, .82, .4),
+      item('lectern', 1060.34, -8344.19, 339, .62, .33), item('trailMap', 1062, -8321.2, 65, .72, .16),
+      ...lookoffFence([102.1, 650.5], [94.3, 643.1], [86.5, 638.4], [67.6, 633.6], [51.4, 675.7], [63.9, 680.85]),
+      ...lookoffFence([67, 682.36], [81.58, 688.56], [96.2, 661.9]),
+    ],
+    planting: [
+      plant('spruce', 1054.7, -8321.5, 6.8), plant('spruce', 1059.1, -8317.8, 7.2),
+      plant('spruce', 1074.9, -8311.9, 6.4), plant('spruce', 1086.5, -8370.7, 6.8),
+      plant('spruce', 1099.8, -8361.2, 7.3), plant('spruce', 1096.2, -8357.4, 6.3),
+      plant('spruce', 1055, -8340, 3.25), plant('spruce', 1051, -8335, 3.1),
+      plant('spruce', 1057, -8349, 4.4), plant('spruce', 1062, -8366.5, 3.6),
+      // Below the fence the tree tops meet the water, leaving the horizon clear.
+      plant('spruce', 1053, -8350, 6.8), plant('spruce', 1048, -8351.2, 7.5),
+      plant('spruce', 1053.8, -8358, 6.9), plant('spruce', 1059.4, -8366, 6.3),
+      plant('pine', 1082, -8371, 8.6), plant('spruce', 1076, -8372, 9.4),
+      plant('spruce', 1071, -8369, 6.7), plant('spruce', 1067.2, -8371.4, 8.6),
+      plant('pine', 1090.8, -8366.4, 8.8), plant('spruce', 1094.8, -8368.2, 9.7),
+      ...brush([1049, -8330], [1053.6, -8342.5], [1058.1, -8356.2], [1063.5, -8367]),
+      ...brush([1066, -8370], [1080, -8366], [1097, -8361]),
+      ...brush([1103, -8337], [1096, -8331], [1086.9, -8316.4]),
+      ...brush([1098, -8356.2], [1105, -8350], [1108, -8348.5]),
+    ],
+    clear: [],
+  },
+  shoreDrive: {
+    buildings: ['shoreGarage', 'shoreCamper', 'shoreSteps'],
+    planting: [
+      plant('spruce', -1382, 5969.3, 4.42), plant('spruce', -1381.3, 5964.9, 3.95),
+      plant('spruce', -1376.4, 5959.9, 2.3), plant('spruce', -1369.9, 5951, 2.67),
+      plant('spruce', -1349.8, 5921.1, 3.8), plant('birch', -1346.9, 5919.6, 7.6),
+      plant('birch', -1336, 5916.9, 9.1), plant('spruce', -1324.9, 5915.8, 12),
+      // A band of dark spruce and birch continues behind the camper and the house.
+      ...brush([-1368, 5989.1], [-1355.2, 5971.6], [-1342.9, 5962.1], [-1321.4, 5932.8]),
+      plant('spruce', -1368, 5989.1, 11.2), plant('birch', -1364, 5983.7, 10.7),
+      plant('spruce', -1360.5, 5978.9, 13.1), plant('pine', -1358.2, 5975.7, 12.7),
+      plant('birch', -1355.2, 5971.6, 11.3), plant('spruce', -1352.3, 5967.6, 11.9),
+      plant('pine', -1348.7, 5962.8, 12.3), plant('birch', -1342.9, 5962.1, 10.2),
+      plant('spruce', -1339.9, 5958, 14.1), plant('birch', -1336.4, 5953.2, 9.4),
+      plant('spruce', -1332.9, 5948.4, 11.3), plant('pine', -1328.8, 5942.7, 11.6),
+      plant('spruce', -1325.3, 5938, 12.1), plant('birch', -1321.4, 5932.8, 11.4),
+    ],
+    items: [],
+    clear: [[-1388, 5968, -1361, 5986], [-1380, 5948, -1352, 5970], [-1361, 5922, -1329, 5955]],
+  },
   riverBend: {
     buildings: ['redPorch', 'secondLane'],
     planting: [
@@ -209,7 +418,7 @@ export const YARDS = {
     clear: [[-6, 1463, 21, 1502], [28, 1465, 56, 1502], [12, 1510, 55, 1543], [50, 1509, 91, 1527]],
   },
   kelticSouthLawns: {
-    buildings: ['kelticSouth', 'northMobile', 'southMobile', 'fenced', 'southCorner',
+    buildings: ['kelticSouth', 'northMobile', 'southMobile', 'fenced', 'southCorner', 'redGable',
       'shortDeck', 'highEntry', 'shrubLawn', 'raisedPorch', 'narrowPorch', 'stairEntry'],
     planting: [
       plant('spruce', -15, 1456, 11.9), plant('maple', -11, 1453, 8.4), plant('birch', -16, 1447, 11.2),
@@ -228,6 +437,10 @@ export const YARDS = {
       plant('bush', 19, 1393, 2.1), plant('spruce', 22, 1399, 4.5),
       // The south bend has low wet ground with a dense line of spruce behind it.
       plant('spruce', 30, 1269, 9.61), plant('maple', 26, 1279.5, 9), plant('birch', 27.4, 1266.5, 8.2),
+      plant('spruce', 31.2, 1270.9, 7.4), plant('pine', 25.5, 1269.8, 7.9),
+      ...brush([19, 1269], [30, 1266], [37, 1259], [42, 1255]),
+      ...brush([47.5, 1240], [51.3, 1243], [61, 1246]),
+      ...brush([81, 1246], [92, 1249], [111, 1252], [133, 1256]),
       plant('bush', 33, 1267, 3.7), plant('bush', 38, 1260, 2.9), plant('bush', 42, 1253, 2.15),
       plant('bush', 53, 1246, 3.3), plant('birch', 50, 1242, 6.2), plant('bush', 56.8, 1245, 2.55),
       plant('bush', 66, 1245, 2.42), plant('bush', 76, 1244, 2.7), plant('bush', 89, 1245, 3.2),
@@ -251,6 +464,15 @@ export const YARDS = {
       plant('red', 185, 1552, 3.2), plant('maple', 192, 1596, 8.5), plant('maple', 204, 1603, 7.6),
       plant('bush', 142, 1604, 2.6), plant('bush', 147, 1604, 3.5), plant('bush', 152, 1605, 2.7),
       plant('bush', 157, 1605, 2.45), plant('maple', 166, 1604, 6.52), plant('maple', 219, 1550, 8.6),
+      // Lauchlin Drive. Brush in the north bend, a break at the garden
+      // entrances and a low bank opposite the two white gables.
+      ...brush([160.4, 1602.1], [167.6, 1601.9], [174.4, 1602]),
+      plant('birch', 170.3, 1603.3, 6.8), plant('bush', 183.2, 1602.3, 3.7),
+      plant('bush', 187.2, 1594.6, 2.85), plant('bush', 188.5, 1596, 2.2),
+      ...brush([194.6, 1551.1], [197.2, 1544.6], [199.3, 1540.2]),
+      ...brush([201, 1536.6], [207.8, 1525.3]), plant('birch', 199.8, 1537.1, 5.1),
+      plant('bush', 223, 1523.4, 3.2), plant('birch', 226.9, 1521.9, 8.8),
+      plant('bush', 231.5, 1495.8, 2.6), plant('maple', 237.8, 1482.6, 7.4),
       plant('spruce', 230, 1526, 12), plant('spruce', 235, 1525, 11.7), plant('birch', 233, 1522, 7),
       plant('bush', 206.4, 1574.5, 1.21), plant('bush', 211, 1577, 1.5), plant('bush', 210, 1569, 1.42),
       plant('bush', 214.9, 1559.1, 1.3), plant('maple', 219, 1555, 7.4), plant('spruce', 225, 1552, 6.1),
@@ -263,7 +485,8 @@ export const YARDS = {
       plant('bush', 211, 1564, 1.46), plant('bush', 211, 1566, 1.32), plant('bush', 209, 1573, 1.63),
       plant('spruce', 235, 1491.4, 10.7), plant('maple', 239, 1463, 8.3), plant('maple', 239, 1454, 6.2),
     ],
-    items: [item('hedge', 198.15, 1587, 154, 6.1, 0.79), item('hydrant', 177, 1585, 0, 0.2, 0.2)],
+    items: [item('hedge', 195.5, 1587.2, 157, 6.55, 1), item('hedge', 204.4, 1583.2, 70, 6.45, .84),
+      item('hydrant', 177, 1585, 0, 0.2, 0.2)],
     clear: [[181, 1587, 216, 1602], [206, 1551, 224, 1580], [217, 1524, 238, 1547], [224, 1498, 253, 1524]],
   },
   highwayLawns: {
@@ -346,8 +569,23 @@ export const YARDS = {
     clear: [[578, 1495, 614, 1525], [610, 1501, 646, 1526], [579, 1519, 587, 1542]],
   },
   eastLawns: {
-    buildings: ['band', 'blueDoor'],
+    buildings: ['band', 'blueDoor', 'laneMobile', 'birchMobile'],
     planting: [
+      // The far side of River Denys Road. Two gravel entrances break the low screen under the wires.
+      ...brush([686.5, 1495.4], [697, 1497.4], [723, 1502.3]),
+      ...brush([737, 1504.7], [756, 1508.7]), ...brush([771.5, 1511.1], [804, 1516.7]),
+      plant('spruce', 691, 1493.6, 8.3), plant('spruce', 698.3, 1492.9, 10.4), plant('maple', 703, 1496.4, 6.1),
+      plant('birch', 715.8, 1498.1, 8.2), plant('maple', 742.3, 1502.2, 6.3), plant('pine', 778.5, 1506.7, 7.2),
+      // A break in the birches for a curved gravel drive. Two short trees stand on the lawn.
+      ...brush([712, 1524], [729, 1527], [742, 1531]),
+      ...brush([736, 1559], [754, 1563], [768, 1560], [774, 1546], [777, 1539]),
+      plant('spruce', 741, 1559, 12.1), plant('birch', 747, 1561, 12.5), plant('pine', 756, 1564, 13.3),
+      plant('spruce', 764, 1558, 11.1), plant('spruce', 768, 1551, 12.8), plant('birch', 772, 1541, 9.9),
+      ...brush([772, 1532], [792, 1535], [810, 1537]),
+      plant('birch', 720, 1534, 12), plant('birch', 726, 1531, 10), plant('spruce', 729, 1535, 10.4),
+      plant('birch', 735, 1532, 9.8), plant('maple', 744.6, 1533, 4.3), plant('bush', 747, 1531, 3),
+      plant('birch', 749.7, 1527.3, 3.7), plant('pine', 770.6, 1546, 9.1), plant('maple', 776, 1531, 9.6),
+      plant('birch', 783, 1536, 11.2), plant('spruce', 799, 1539, 13.8), plant('birch', 805, 1534, 12.2),
       plant('maple', 653, 1521, 8.3), plant('maple', 643, 1516, 9.4), plant('birch', 645, 1518, 10.1),
       plant('pine', 678, 1521, 8.5), plant('spruce', 680, 1536, 10.2), plant('spruce', 673, 1537, 12),
       plant('bush', 677, 1517, 3.9), plant('maple', 714, 1518, 7.5),
@@ -356,8 +594,18 @@ export const YARDS = {
       plant('spruce', 680, 1532, 9.6), plant('maple', 703, 1520, 10), plant('birch', 710, 1524, 11.1),
       plant('spruce', 713, 1531, 12), plant('maple', 717, 1527, 11.7), plant('bush', 708, 1516, 1.79),
     ],
-    items: [item('box', 692, 1516), pipe(689, 1514, 4.65), pipe(670, 1511, 4.65)],
-    clear: [[647, 1506, 679, 1532], [678, 1512, 710, 1544]],
+    items: [
+      item('cabinet', 765.1, 1528.3, 80, .48, .34), item('dish', 767.2, 1530.8, 64, .1, .1),
+      item('box', 692, 1516), pipe(689, 1514, 4.65), pipe(670, 1511, 4.65),
+      // The two courts share one enclosure, with the lamps outside the long sides.
+      item('boards', 641.28, 1430.43, 80, 16.7, 0.1), item('boards', 660.95, 1415.06, 170, 18.55, 0.1),
+      item('boards', 647.72, 1393.89, 260, 16.7, 0.1), item('boards', 628.05, 1409.26, 350, 18.55, 0.1),
+      item('floodlight', 628.1, 1401.6, 170, 0.15, 0.15), item('floodlight', 625.5, 1416.4, 170, 0.15, 0.15),
+      item('floodlight', 663.5, 1407.9, 350, 0.15, 0.15), item('floodlight', 660.9, 1422.7, 350, 0.15, 0.15),
+    ],
+    // Three low returns stand in the open strip along the field, beside the poles.
+    clear: [[647, 1506, 679, 1532], [678, 1512, 710, 1544], [742, 1523, 768, 1558],
+      [688, 1434, 690, 1436], [727, 1379, 729, 1381], [766, 1324, 768, 1326]],
   },
 } satisfies Record<string, Yard>;
 export type YardName = keyof typeof YARDS;
@@ -379,6 +627,32 @@ function drive(surface: 1 | 2, ...path: [number, number, number][]): LotPaint {
 }
 
 export const yardDrives = [
+  // Twin tracks to the house and detached garage on the bank above Riverside Road.
+  drive(2, [13416.5, -8665.5, 2.94], [13413.21, -8661.64, 2.06], [13410.36, -8655.25, 2.08]),
+  drive(2, [13423.08, -8657.8, 3.08], [13421.12, -8650.87, 2.87], [13417.99, -8640.96, 3.38]),
+  // Return around the single tree between the church and the hipped roof.
+  drive(2, [13218.96, -5765.26, 3.3], [13229.44, -5758.18, 2.8], [13239.58, -5754.43, 2.97],
+    [13248.12, -5754.05, 3.05], [13252.78, -5757.27, 3.3], [13254.76, -5762.22, 3.05],
+    [13250.52, -5768.96, 3.55], [13242.89, -5772.86, 3.02], [13228.6, -5770.2, 3.35]),
+  // The parking area runs the length of the hall. Its front and the church face the highway.
+  drive(2, [13006.9, -5777.35, 3.6], [13012.1, -5788.1, 9.4], [13020.3, -5801.9, 7.05]),
+  drive(2, [13009, -5785.6, 7.8], [13030.2, -5777.6, 9.7], [13050.2, -5775.1, 4.1],
+    [13064.4, -5767.5, 3.35], [13079.4, -5758.4, 3.05]),
+  drive(2, [13154.1, -5708.6, 5.2], [13166.3, -5721, 4.3], [13183.9, -5745.1, 5.2],
+    [13196, -5762, 9.1], [13201.8, -5771.2, 7.2]),
+  drive(2, [13188.2, -5763.5, 5.9], [13202.1, -5767, 4.55], [13213, -5768.2, 3.65],
+    [13228.6, -5770.2, 3.35]),
+  // Two flared gravel driveways on Shore Road, with a narrow lane beside the camper.
+  drive(2, [-1393.9, 5974.3, 3.35], [-1387.2, 5976.6, 2.23], [-1378.5, 5976.8, 4.46], [-1374.1, 5978.6, 4.45]),
+  drive(2, [-1381.4, 5977.3, 2.47], [-1379.2, 5972.9, 1.68], [-1373.7, 5963.1, 1.77], [-1365.8, 5954, 1.94]),
+  drive(2, [-1366.2, 5936.3, 3.5], [-1361, 5938.9, 2.56], [-1354, 5940.3, 4.29], [-1346.2, 5939.8, 4.7]),
+  // The drive passes the north gable of the low house beside the open field.
+  drive(1, [159.5, 1120.3, 3], [153.3, 1118.6, 1.75], [147.1, 1117.9, 1.73], [138, 1116.9, 2.13]),
+  // The two entrances in the first bend of Baxters Cove Road.
+  drive(2, [37.6, -733.3, 2.9], [36.9, -731, 2.3], [32.1, -728, 2.1], [24.3, -726.6, 2]),
+  drive(2, [17.5, -727.9, 2], [10, -729.9, 2.2], [6.6, -736.25, 2.85]),
+  // The hard court floor stops inside the boards.
+  drive(1, [641.6, 1428.5, 15.1], [647.4, 1395.7, 15.1]),
   // Entrances beyond the houses in the village. The climbing lane passes the garage and ends in a wider yard.
   drive(2, [1062.75, 1544, 2.9], [1066.3, 1551.4, 1.93], [1073, 1566, 2.17], [1074.7, 1576, 3.54], [1073.1, 1584.2, 4.49]),
   drive(2, [1103, 1529.5, 3.2], [1111, 1541, 2.04], [1122, 1553, 2.15], [1143, 1574, 2.27], [1159, 1591, 5.2]),
@@ -435,6 +709,11 @@ export const yardDrives = [
   drive(2, [589, 1494.3, 3.3], [587, 1501, 2], [582, 1530, 2.1], [581, 1544, 4.6]),
   drive(2, [626, 1500.6, 3.5], [626, 1508, 2.3], [623, 1521, 2.5], [634, 1526, 4.5]),
   drive(2, [670, 1508.3, 3.3], [669, 1516, 2], [667, 1532, 2.6]),
+  drive(2, [1498.8, 1347.9, 10.6], [1498, 1343.1, 12], [1497.4, 1337.5, 10.8]),
+  drive(2, [729.3, 1509.8, 2.45], [731.4, 1500.3, 1.72], [732.8, 1491.8, 2.35]),
+  drive(2, [761.2, 1515.1, 2.8], [762.8, 1510.1, 1.86], [767.35, 1496.8, 2.18], [769.2, 1487.2, 2.7]),
+  drive(2, [759.4, 1523.3, 2.9], [757.7, 1528.1, 1.97], [753.6, 1534.9, 1.78],
+    [750.6, 1542.4, 2.25], [747.8, 1549, 3.56]),
   drive(2, [689, 1511.9, 3.3], [688, 1519, 2.1], [684, 1545, 2.6]),
   drive(2, [594, 1485, 3.4], [592, 1479, 2], [587, 1465, 2.6]),
   drive(2, [572, 1483, 3.2], [573, 1476, 2], [576, 1452, 2.5]),

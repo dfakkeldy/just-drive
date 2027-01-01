@@ -69,8 +69,11 @@ export class DrLaneHouse implements HandBuiltPlace {
     this.local.add(this.dog.group);
   }
 
-  /** True while the house is near and its model is still to come: a picture should wait. */
-  get waiting(): boolean { return this.near && !this.built; }
+  // At the edge of the trigger, low detail can settle with no level 7 tile under the yard.
+  // Wait while the land is loading or a build is possible. An approach can still build it later.
+  get waiting(): boolean {
+    return this.near && !this.built && (this.terrain.pending > 0 || this.ready() !== null);
+  }
 
   private g = (u: number, v: number): number => { const w = this.site.world(u, v); return this.terrain.heightAt(w.x, w.z) ?? this.lift(this.site.level); };
 

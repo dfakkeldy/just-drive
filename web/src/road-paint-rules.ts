@@ -9,6 +9,8 @@ type Street = {
 };
 export type PaintShape = {
   colour: 'yellow' | 'white'; street: string; baseEnd: number; station: number; points: Point[]; worn?: boolean;
+  /** Same street name, separate surveyed pieces whose distances each start at zero. */
+  surveyKey?: string;
   tint?: readonly [number, number, number]; lift?: number;
   /** Offsets at the individual ground samples of a standing face and its cap. */
   heights?: readonly number[];
@@ -177,6 +179,7 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
     const road = middleLine(data, roads);
     if (!road) continue;
     const street = data.name;
+    const from = shapes.length;
     const { stations, sample, end, baseEnd } = road;
 
     function stripe(line: Line, start: number, stop: number, shift: number) {
@@ -251,6 +254,10 @@ export function paintShapes(streets: Street[], roads: readonly RoadPiece[], area
         shapes.push({ baseEnd, colour, street, station, points: [right, r, l, left] });
         right = r; left = l;
       }
+    }
+    if (data.area === 'judique' && data.surveyEnd) {
+      const surveyKey = street + '/' + data.start.join(',');
+      for (let i = from; i < shapes.length; i++) shapes[i].surveyKey = surveyKey;
     }
   }
   return shapes;

@@ -1114,7 +1114,15 @@
       "wall": "#dfe0dc",
       "roof": "#464a4f",
       "trim": "#f0f0ea",
-      "roofMaterial": "shingle"
+      "roofMaterial": "shingle",
+      "door": "#d6e1e4",
+      "entrance": "front porch",
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "storeys": 1,
+      "dormer": false
     },
     "953": {
       "group": "highway-19-mid",
@@ -1914,6 +1922,17 @@
       },
       "windowColumns": 4
     },
+    "911": {
+      "group": "river-denys-road",
+      "road": "River Denys Road",
+      "at": [
+        617829.6,
+        5081251.9
+      ],
+      "wall": "#eeeeea",
+      "roof": "#3e4146",
+      "trim": "#f0f0e8"
+    },
     "939": {
       "group": "river-denys-road",
       "road": "River Denys Road",
@@ -2074,7 +2093,11 @@
       ],
       "wall": "#e6e7e2",
       "roof": "#72767c",
-      "trim": "#f0f0ea"
+      "trim": "#f0f0ea",
+      "door": "#978875",
+      "chimney": false,
+      "satelliteDish": false,
+      "dormer": false
     },
     "392": {
       "group": "judique-side-roads",

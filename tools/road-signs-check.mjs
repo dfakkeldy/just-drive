@@ -461,7 +461,8 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
   const baseRoad = { id: 1, name: 'Reeves Street', kind: 1, halfWidth: 3.6, bridge: false, pts: [[0, 100], [0, -100]] };
   const probe = entry => {
     const rec = makeRec(); globalThis.document = { createElement: rec.createElement };
-    const rs = new RoadSigns({ roads: [baseRoad], bridgeRevision: 0 }, mockTerrain, [1000, 2000], false, true, [{ road: 'Reeves Street', at: [1008, 2000], bearing: 0, side: 1, exact: true, ...entry }]);
+    const testRoad = entry.road ? { ...baseRoad, name: entry.road } : baseRoad;
+    const rs = new RoadSigns({ roads: [testRoad], bridgeRevision: 0 }, mockTerrain, [1000, 2000], false, true, [{ road: testRoad.name, at: [1008, 2000], bearing: 0, side: 1, exact: true, ...entry }]);
     rs.update(new THREE.Vector3(0, 20, 0));
     const [pm] = rs.group.children, c = rec.canvases[0], patch = c.ops.pop();
     assert.ok(rs.group.children.length === 1 && pm.material.vertexColors && pm.material.map && c.stack.length === 0 && c.ops.length > 0, `${entry.kind}: canvas/mesh`);
@@ -536,6 +537,29 @@ assert.equal(new Set(judiqueStops.map(s => s.at.join(','))).size, 4, 'four disti
     for (const kind of ['bus-stop', 'town-guide']) probe({ kind, text: 'TEST' });   // the shape follows the kind, with or without a measured size
     assert.ok(res.get('bus-stop||').texts.length === 0 && res.get('school-end||').texts.length >= 2, 'bus-stop no words; school-end 2 lines');
     assert.ok(probe({ kind: 'crosswalk', size: [0.6, 0.8], bottom: 1.7, text: '2' }).ops.length > res.get('crosswalk||').ops.length, 'crosswalk "2" two figures');
+    for (const rows of [['EXIT 2','← West Bay Rd.','← Cleveland'], ['EXIT 2','West Bay Rd. →','Cleveland →']]) {
+      const exit=probe({road:'Highway 105',kind:'guide',size:[2.52,1.54],text:rows.join('\n')});
+      assert.deepEqual(exit.texts.map(t=>t.text),rows);
+      assert.ok(['green','yellow','white','black'].every(c=>hasCol(exit,c)));
+      assert.ok(COL.black(exit.texts[0].rgb) && exit.texts.slice(1).every(t=>COL.white(t.rgb)));
+      assert.ok(exit.texts[0].box[1]<exit.texts[1].box[1] && exit.texts[1].box[1]<exit.texts[2].box[1]);
+    }
+    {
+      const rec=makeRec();
+      globalThis.document={createElement:rec.createElement};
+      const entry={kind:'chevron-right',road:'Highway 105',bearing:0,side:-1,at:[992,2000],
+        size:[.67,.88],exact:true,reverseChevron:true};
+      const pair=new RoadSigns({roads:[{...baseRoad,name:entry.road}],bridgeRevision:0},mockTerrain,[1000,2000],false,true,[entry]);
+      pair.update(new THREE.Vector3(0,20,0));
+      const {position,normal,uv}=pair.group.children[0].geometry.attributes;
+      const front=position.count-8,back=position.count-4;
+      assert.equal(pair.placed.length,1,'one support on the outside of the curve');
+      assert.ok(normal.getZ(front)>.99 && normal.getZ(back)<-.99);
+      assert.notEqual(uv.getX(front),uv.getX(back),'opposite chevrons use separate tiles');
+      assert.ok(position.getZ(back)<Math.min(...Array.from({length:front},(_,i)=>position.getZ(i))),
+        'the reverse arrow is in front of the post');
+      pair.dispose();
+    }
     const labels=['↑  EVERWIND Terminals','Georgia Pacific Terminal  →','PORT HAWKESBURY PAPER  →'];
     const greenBoard=probe({kind:'guide',size:[3.34,2.49],text:labels.join('\n')});
     assert.deepEqual(greenBoard.texts.map(t=>t.text),labels);

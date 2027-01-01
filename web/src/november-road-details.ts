@@ -29,6 +29,44 @@ export const BAXTERS_COVE_LOT: readonly Point[] = [
 // The gravel lane from the road into the trailhead lot west of the Judique Flyer Trail.
 const TRAILHEAD_LANE: Point[] = [[616433, 5079164.5], [616433, 5079139], [616436, 5079135.5], [616448, 5079134]];
 
+// Inside the breakwaters at Baxters Cove. The elevation survey includes the water's surface.
+// Trace the open basin and the slipway around both public decks. Leave the finger pier intact.
+const BASIN: Point[] = [
+  [149, 346], [153, 367], [159, 380], [178, 392], [193, 403.1],
+  [216.1, 391.5], [216.4, 360.54], [226.4, 360.54], [237.5, 361.3], [241.5, 358.6],
+  [240.3, 355.4], [224, 355.6], [217, 355.6], [216.9, 351.1], [183.5, 350],
+  [183.8, 340.9], [217.1, 342], [217.4, 325.4], [177.7, 324.3], [177.3, 334.5],
+  [166.3, 334.2], [166.7, 318.1], [157, 313], [151, 323], [145, 334],
+];
+
+// The gravel turn at Christy's Look-Off widens on the bay side. Leave the grass island in the centre.
+const LOOKOFF: Point[] = [
+  [113, 664.5], [107, 661.2], [96.3, 659.3], [91.7, 661.8], [83.4, 672.6], [79.7, 676.1],
+  [74.5, 678.2], [68.6, 678.3], [62, 675.9], [58.1, 671.7], [58, 667.3],
+  [66.1, 648.8], [70.3, 645.1], [75.1, 644.6], [86.3, 648.3], [95.8, 652.2],
+  [108.7, 654.1], [117, 650.5],
+];
+const ISLAND: Point[] = [
+  [71.6, 663.2], [73.7, 665.6], [76, 665.9], [79.2, 664.8], [87.3, 656.4],
+  [81.4, 654.6], [75.6, 655.5], [72.5, 657.7], [71.4, 660.5],
+];
+
+// Two sharp turns on the same drive. The first has a wide, painted triangle.
+// The second begins west of the mapped lane and follows it around the bend.
+// Coordinates are metres east and north of 618000, 5074000.
+const CHISHOLM_TURN: Point[] = [
+  [56, 123], [61, 120], [69.7, 126.9], [79.8, 131.1], [84.3, 133.3],
+  [92.2, 135.7], [103, 137.3], [115, 139.2], [134, 142], [134, 148.8],
+  [121, 148.4], [114, 148.9], [110.3, 149.8], [107.9, 151.4], [106.2, 153.1],
+  [106, 155.6], [109.8, 161.1], [106.1, 164.1], [81.3, 146.8],
+];
+const MILL_TURN: Point[] = [
+  [511.4, 209.6], [514.7, 214.6], [517.2, 219.5], [522.1, 225.3], [529.7, 234.8],
+  [534.5, 241.1], [535.6, 247.8], [535.4, 252], [540.3, 252], [541.7, 244.2],
+  [540, 235.9], [536.6, 229.4], [530.5, 221.8], [529.5, 218.6], [531.4, 215.6],
+  [535.6, 214.4], [534, 210.3], [523.2, 210.2],
+];
+
 /** Signed distance to a polygon edge, positive inside. */
 function edgeDepth(points: readonly Point[], x: number, z: number): number {
   let within = false, nearest = Infinity;
@@ -62,6 +100,31 @@ function distance(points: ReturnType<typeof segments>, x: number, z: number): nu
     min = Math.min(min, Math.hypot(dx - ux * t, dz - uz * t));
   }
   return min;
+}
+
+function addTurn(sites: Site[], ring: Point[], spur: Road, main: Road, world: (p: Point) => Point) {
+  const [e, n] = spur.pts[0];
+  const nearby = main.pts.filter(([x,y]) => Math.hypot(x - e, y - n) < 70);
+  const through = segments(nearby.map(world));
+  if (!through.length || distance(through, ...world([e,n])) > 1) return false;
+  const pad = ring.map(([x, y]) => world([618000 + x, 5074000 + y]));
+  const centre = segments(spur.pts.slice(0, 22).map(world));
+  sites.push({
+    box: boxOf(pad, 1.5), maxTexel: 2, roadPaint: true, roadField: false,
+    height: (_x, _z, ground) => ground,
+    surface(x, z) {
+      if (distance(through, x, z) <= main.halfWidth) return null;
+      const depth = edgeDepth(pad, x, z);
+      // Do not narrow a through lane or cap the mapped road where the flare ends.
+      if (depth < -1.2) return null;
+      // Match the mapped width at the join. The tyre sampler interpolates the
+      // distance but reads the width of the closest sample.
+      const half = spur.halfWidth;
+      const dist = Math.min(distance(centre, x, z), Math.max(0, half - depth));
+      return { kind: spur.kind, dist, half, replaceRoad: true };
+    },
+  });
+  return true;
 }
 
 // The marsh rail follows the south shoulder. Start clear of the bridge at the west end.
@@ -131,6 +194,84 @@ export class NovemberRoadDetails {
           return dist <= 2.8 ? { dist, half: 1.6, kind: 4, gravelDrive: true } : null;
         },
       });
+
+      // The lane has a continuous gravel bed. It narrows past the last pair of drives.
+      // Paint the ground between the wheel paths without changing the track the tyres read.
+      const drive = data.find(r => r.name === "D.R.'s Lane" && r.kind === 4 && !r.bridge && r.halfWidth === 1.5
+        && r.pts.length > 2 && Math.hypot(r.pts[0][0] - 617652.71, r.pts[0][1] - 5081499.84) < 0.5
+        && Math.hypot(r.pts.at(-1)![0] - 617804.91, r.pts.at(-1)![1] - 5081278.74) < 0.5);
+      if (drive) {
+        const points = drive.pts.map(world), bed = segments(points);
+        const narrow = origin[1] - 5081364;
+        this.sites.push({
+          box: boxOf(points, 5), maxTexel: 2, roadPaint: true, roadField: false, visualGravel: true,
+          height: (_x, _z, ground) => ground,
+          surface(x, z) {
+            // Leave the paved through road clear. The lane runs south-east from the junction.
+            const first = bed[0];
+            if ((x - first.a) * first.ux + (z - first.b) * first.uz < 3.5) return null;
+            const half = 2.35 - 0.8 * Math.max(0, Math.min(1, (z - narrow) / 12));
+            const dist = distance(bed, x, z);
+            return dist < half + 2 ? { dist, half, kind: 11 } : null;
+          },
+        });
+      }
+      const cove = data.find(r => r.name === 'Baxters Cove Road' && r.kind === 3 && !r.bridge);
+      if (cove && cove.pts.length && Math.hypot(cove.pts.at(-1)![0] - 616141.11, cove.pts.at(-1)![1] - 5079346.34) < 1) {
+        const basin = BASIN.map(([e, n]) => world([616000 + e, 5079000 + n]));
+        this.sites.push({
+          box: boxOf(basin, 0), roadField: false, preserveRoads: true,
+          height(x, z, ground) {
+            const depth = edgeDepth(basin, x, z);
+            if (depth <= 0 || ground <= -0.9) return ground;
+            return ground - (ground + 0.9) * Math.min(1, depth / 0.5);
+          },
+          surface: () => null,
+        });
+      }
+      const chisholm = data.find(r => r.id === 14 && r.name === 'Chisholm-MacLean Road'
+        && r.kind === 2 && !r.bridge && r.halfWidth === 3 && r.pts.length > 100
+        && Math.hypot(r.pts[0][0] - 618078.91, r.pts[0][1] - 5074145.44) < .1);
+      const trunk = data.find(r => r.id === 40 && r.name === 'Highway 19' && r.kind === 1 && !r.bridge);
+      const mill = data.find(r => r.id === 197 && r.name === 'Old Chisholm Mill Road'
+        && r.kind === 3 && !r.bridge && r.pts.length > 10
+        && Math.hypot(r.pts[0][0] - 618522.71, r.pts[0][1] - 5074211.84) < .1);
+      if (chisholm && trunk && addTurn(this.sites, CHISHOLM_TURN, chisholm, trunk, world)) {
+        // Several tree returns fall on the paved triangle, away from both old centre lines.
+        const bounds = boxOf(CHISHOLM_TURN, 1);
+        this.clearDrive = (e, n) => inside(e - 618000, n - 5074000, bounds)
+          && edgeDepth(CHISHOLM_TURN, e - 618000, n - 5074000) >= -.75;
+        // The stop bar crosses the flared exit at an angle, from the centre paint to the spruces.
+        const corners: Point[] = [];
+        for (let i = 0; i <= 10; i++) for (const s of [-1, 1]) {
+          corners.push(world([618095.5 + .96 * i - s * .16, 5074144.2 + .77 * i + s * .2]));
+        }
+        this.bars.push({ points: corners, box: boxOf(corners, 0) });
+      }
+      if (chisholm && mill) addTurn(this.sites, MILL_TURN, mill, chisholm, world);
+
+      // Keep the track graph and the highway's through lanes. Both arms meet at the same point.
+      const mouth = ([e, n]: Point) => Math.hypot(e - 618096.57, n - 5071654.7) < .5;
+      const loop = data.find(r => r.id === 814 && r.kind === 4 && !r.bridge && !r.name && r.pts.length > 8);
+      const spur = data.find(r => r.id === 815 && r.kind === 4 && !r.bridge && !r.name && r.pts.length > 1);
+      const highway = data.find(r => r.id === 40 && r.kind === 1 && !r.bridge && r.name === 'Highway 19');
+      const edge = highway?.pts.filter(([e, n]) => Math.hypot(e - 618116.61, n - 5071658.04) < 22);
+      if (highway && highway.halfWidth === 3.6 && edge && edge.length > 8 && loop && spur && mouth(loop.pts[0]) && mouth(loop.pts.at(-1)!) && mouth(spur.pts.at(-1)!)
+          && Math.hypot(spur.pts[0][0] - 618116.61, spur.pts[0][1] - 5071658.04) < .5) {
+        const local = ([e, n]: Point) => world([618000 + e, 5071000 + n]);
+        const pad = LOOKOFF.map(local), island = ISLAND.map(local), through = segments(edge.map(world));
+        const half = highway.halfWidth;
+        this.sites.push({
+          box: boxOf(pad, 1.5), maxTexel: 2, roadPaint: true, roadField: false,
+          height: (_x, _z, ground) => ground,
+          surface(x, z) {
+            // Bring the gravel over the shoulder to the edge of the asphalt.
+            if (distance(through, x, z) <= half) return null;
+            const depth = Math.min(edgeDepth(pad, x, z), -edgeDepth(island, x, z));
+            return depth < -1.2 ? null : { dist: Math.max(0, 4 - depth), half: 4, kind: 4, gravelDrive: true, replaceRoad: true };
+          },
+        });
+      }
     }
     if (area === 'porthood') {
       // Water Street north of the Wharf Road corner is paved asphalt in dash-cam footage, though baked as gravel.

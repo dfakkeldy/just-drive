@@ -1052,6 +1052,19 @@ void main() {
   float inCover = step(0.0, cuv.x) * step(cuv.x, 1.0) * step(0.0, cuv.y) * step(cuv.y, 1.0);
   vec4 cov = texture2D(tCover, cuv);
   float cls = floor(cov.b * 255.0 + 0.5) * inCover;
+/* MODERN_ROAD_PAINT_BEGIN */
+#ifdef JUDIQUE_ROADS
+  // The raised bank at the beach and the marsh east of the bridge. Same boundaries as Terrain.coverAt.
+  if (cls == 4.0) {
+    float bank = vWorld.z + 3483.0 - 0.117 * (vWorld.x + 980.0);
+    if (vWorld.x >= -986.0 && vWorld.x <= -900.0 && bank >= -13.0 && bank <= 5.0) cls = 5.0;
+    if (vWorld.z > -3268.0 && vWorld.z < -3108.0 && vWorld.x > 526.0 - 0.27 * (vWorld.z + 3195.0) && vWorld.x < 660.0) {
+      float creek = vWorld.x - 634.0 - 0.31 * min(vWorld.z + 3170.0, 0.0) + 0.29 * max(vWorld.z + 3170.0, 0.0);
+      if (vWorld.z < -3176.0 || abs(creek) > 9.0) cls = 8.0;
+    }
+  }
+#endif
+/* MODERN_ROAD_PAINT_END */
 #ifdef GROUND_CLASSES
   if(cls==6.0||cls==8.0)canopy=0.0;
 #endif
@@ -1066,6 +1079,15 @@ void main() {
 #endif
   // Shingle and mud at the shore.
   albedo = mix(albedo, vec3(0.240, 0.210, 0.170), (1.0 - smoothstep(0.3, 1.4, vGround - seaLevel)) * step(canopy, 1.0));
+/* MODERN_ROAD_PAINT_BEGIN */
+#ifdef JUDIQUE_ROADS
+  // Low salt grass in the tidal meadow.
+  if (cls == 8.0 && cov.b * 255.0 < 4.5) {
+    albedo = mix(vec3(0.083, 0.09, 0.026), vec3(0.221, 0.176, 0.057), 0.45 * mid + 0.35 * big + 0.2 * fine);
+    albedo *= 0.83 + 0.34 * fine;
+  }
+#endif
+/* MODERN_ROAD_PAINT_END */
 
 #if defined(SEA_WATER) && !defined(LOW)
   // Wet shingle darkens below the last small lap; it dries gradually above the tide.
@@ -1216,6 +1238,16 @@ void main() {
   }
 #endif
 #endif
+/* MODERN_ROAD_PAINT_BEGIN */
+#ifdef JUDIQUE_ROADS
+  // Shore Road is the only minor paved road in this strip. Use the existing faded asphalt finish.
+  bool shoreAsphalt = rkind == 2.0 && p.x < 780.0 && p.y > -5406.9 && p.y < -3095.0;
+  // Chisholm-MacLean turns north at the brook. Stop short of James MacDonald Road on the west.
+  bool chisholm = rkind == 2.0 && p.x > 916.0 && p.x < 2418.0 && p.y > 5862.0 && p.y < 7324.0
+    && (p.x > 1993.0 || p.y > 6840.0);
+  if ((shoreAsphalt || chisholm) && rflags < 64.0) rflags += 128.0;
+#endif
+/* MODERN_ROAD_PAINT_END */
   float wash = step(32.0, mod(rflags, 64.0));   // washboard road
 #ifdef ROAD_PAVEMENT
   // A rough stretch of gravel or track (rough-roads.ts, bit 128). On pavement the same bit means faded asphalt.
@@ -1309,6 +1341,41 @@ void main() {
       surface = mix(asphalt * (1.18 + 0.32 * grit), asphalt * 0.43, crack);
 #endif
     }
+/* MODERN_ROAD_PAINT_BEGIN */
+#ifdef JUDIQUE_ROADS
+    // A thin worn seal with fine, broken cracks. The patches and their driving depths remain.
+    if (shoreAsphalt) {
+      surface = mix(asphalt, surface, .22 + .37 * grit) * vec3(1.12, 1.065, .91);
+      gravel *= vec3(.81, .82, .78);
+    }
+    if (chisholm) {
+      // The first half kilometre has stretches of red aggregate in alternating lanes.
+      float west = smoothstep(972.0, 985.0, p.x) * (1.0 - smoothstep(1372.0, 1395.0, p.x));
+      float centre = 7275.8 - .13 * (p.x - 994.0) - .145 * max(0., p.x - 1284.0);
+      float lane = smoothstep(-.25, .25, p.y - centre);
+      float south = 1.0 - smoothstep(1088.0, 1116.0, p.x) + smoothstep(1144.0, 1154.0, p.x)
+        - smoothstep(1207.0, 1244.0, p.x);
+      float red = mix(1.0 - lane, lane, south) * (.56 + .42 * grit);
+      surface *= mix(vec3(1.14, 1.10, .98), vec3(1.56, .85, .70), west * red);
+      gravel *= vec3(.75, .71, .61);
+    }
+    // Packed tan stone on the gravel roads. A logging track has a broken, stony centre between its ruts.
+    if (rkind == 3.0 || rkind == 4.0) {
+      vec3 stone = gravel * vec3(0.72, 0.66, 0.57);
+      gravel = stone;
+      if (rflags >= 128.0) {
+        // Keep the two muddy wheel paths and the grass on rough stretches.
+        surface *= vec3(0.79, 0.80, 0.83);
+      } else if (rkind == 3.0) {
+        surface *= vec3(0.72, 0.66, 0.57);
+      } else {
+        float bare = smoothstep(0.15, 0.74, vnoise(p * 0.14) + 0.25 * (grit - 0.5));
+        float rutEdge = 1.0 - smoothstep(0.17, 0.6 + aa, abs(rdist - 0.78));
+        surface = mix(surface, stone * (1.02 - 0.30 * rutEdge), 0.42 + 0.54 * bare);
+      }
+    }
+#endif
+/* MODERN_ROAD_PAINT_END */
     if (wash > 0.5) {
       // Washboard: ridges across the road. The road's direction is at right angles to the slope of the distance field.
       vec2 dpx = dFdx(vWorld.xz), dpy = dFdy(vWorld.xz);
@@ -1341,6 +1408,12 @@ void main() {
     float density = rkind > 7.5 ? 0.0 : (rkind < 1.5 ? 0.17 : rkind < 2.5 ? 0.28 : rkind < 3.5 ? 0.42 : rkind < 4.5 ? 0.36 : 0.0) + 0.2 * wash;
 #endif
     float hole = rdist < rhalf - 0.2 && density > 0.0 ? pothole(p, density) : 0.0;
+/* MODERN_ROAD_PAINT_BEGIN */
+#ifdef JUDIQUE_ROADS
+    // The loose rim is paler than the bottom. Keep the same hole centre, radius and depth for driving.
+    if (rkind == 3.0 || rkind == 4.0) hole *= 0.11 + 0.25 * grit * speck;
+#endif
+/* MODERN_ROAD_PAINT_END */
     surface = mix(surface, mix(vec3(0.060, 0.052, 0.045), vec3(0.105, 0.092, 0.078), speck), smoothstep(0.0, 0.03, hole) * (1.0 - smoothstep(120.0, 400.0, dist)));
 #ifdef ROAD_PAVEMENT
     // A rough stretch has no graded shoulder: the dead grass and brush come up to the ruts.

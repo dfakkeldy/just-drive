@@ -1374,6 +1374,8 @@ export class ModernBridges {
       for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){const k=key(x*TRI_CELL,z*TRI_CELL,TRI_CELL);let list=r.cells.get(k);if(!list)r.cells.set(k,list=[]);list.push(i);}
     }
     const section=r.road.deckSection;
+    // A separately listed crossing inherits the markings of its source road.
+    const bridgeEdge=r.road.bridgeEdge??r.start?.road.bridgeEdge??r.end?.road.bridgeEdge;
     if(r.parapet)r.parapet.length=0;
     if(section) {
       // Sample the solved surface at each side of every stripe. The
@@ -1403,11 +1405,14 @@ export class ModernBridges {
       const s0=along(i),s1=along(i+1);
       if(s0>=0&&s1<=r.length)continue;
       const road=(s0<0?r.start?.road:r.end?.road)??r.road;
-      const doubleYellow=road.kind===1||(road.kind===2&&road.pavement==='double-yellow');
+      const doubleYellow=road.kind===1||(road.kind===2&&(road.pavement==='double-yellow'||bridgeEdge!==undefined));
       if(!doubleYellow)continue;
       const a=this.at(r,s0),b=this.at(r,s1),ya=this.top(r,s0,a.x,a.z)+.008,yb=this.top(r,s1,b.x,b.z)+.008;
       const stripe=(u:number,width:number,color:RGB)=>m.quad([[a.x+a.nx*(u-width/2),ya,a.z+a.nz*(u-width/2)],[b.x+b.nx*(u-width/2),yb,b.z+b.nz*(u-width/2)],[b.x+b.nx*(u+width/2),yb,b.z+b.nz*(u+width/2)],[a.x+a.nx*(u+width/2),ya,a.z+a.nz*(u+width/2)]],color);
-      for(const side of[-1,1]){stripe(side*.115,.12,[.55,.4,.04]);if(road.kind===1)stripe(side*(road.halfWidth-.27),.12,[.55,.55,.52]);}
+      for(const side of[-1,1]){
+        stripe(side*.115,.12,[.55,.4,.04]);
+        if(road.kind===1||bridgeEdge!==undefined)stripe(side*(bridgeEdge??road.halfWidth-.27),.12,[.55,.55,.52]);
+      }
     }});
     // Approach fill closes the road edge down to the original soil; it is not a deck-coloured slab.
     approach(()=>{for(let i=0;i<rows;i++){
@@ -1454,8 +1459,11 @@ export class ModernBridges {
         if((this.land(p.x,p.z)??-Infinity)<y-.8)m.box(side*r.width*.72,-.8,0,.28,.5,run*stretch+.03,r.timber?wood:steel);
         if(!section){m.at(p.x,y,p.z,p.yaw);m.box(side*(r.width+.08),edge+.45,0,.14,.9,.14,rail);m.at(p.x,y,p.z,p.yaw,pitch);}
       }
-      const deckYellow=(r.start?.road.kind??r.road.kind)===1||r.road.pavement==='double-yellow'||r.start?.road.pavement==='double-yellow'||r.end?.road.pavement==='double-yellow';
-      if(!section&&!r.timber&&deckYellow&&r.road.halfWidth>=2.8)for(const side of[-1,1])m.box(side*.115,.005,0,.12,.008,run*stretch+.01,[.55,.4,.04]);
+      const deckYellow=bridgeEdge!==undefined||(r.start?.road.kind??r.road.kind)===1||r.road.pavement==='double-yellow'||r.start?.road.pavement==='double-yellow'||r.end?.road.pavement==='double-yellow';
+      if(!section&&!r.timber&&deckYellow&&r.road.halfWidth>=2.8)for(const side of[-1,1]){
+        m.box(side*.115,.005,0,.12,.008,run*stretch+.01,[.55,.4,.04]);
+        if(bridgeEdge!==undefined)m.box(side*bridgeEdge,.005,0,.12,.008,run*stretch+.01,[.55,.55,.52]);
+      }
     }
     const support=(s:number,abutment:boolean)=>{const p=this.at(r,s),y=this.top(r,s,p.x,p.z),ground=this.land(p.x,p.z)??this.terrain.seaLevel-4,bottom=Math.min(y-.9,ground-.25),h=y-.45-bottom;
       m.at(p.x,bottom,p.z,p.yaw);

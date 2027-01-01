@@ -664,7 +664,25 @@ async function builds(count) {
   // without a stockpile pack, so the maths do not change there. They are the only lines allowed beyond the pin, each
   // once at most, byte for byte and at its reviewed place (the line before it, the hook, the line after it); the pin
   // hashes the maths without them.
-  const HOOKS=[['','      if (this.canopyExcludes?.(t.x0 + (k % S) * mpp + this.manifest.village[0], this.manifest.village[1] - (t.z0 + Math.floor(k / S) * mpp))) { c = 0; px[k * 4 + 2] = 0; }\n','      canopy[k] = c;\n'],
+  // Check the exact modern Judique additions before checking the ordinary
+  // pavement and airport hooks underneath. Neither the original pin nor the
+  // terrain calculations for other areas change. The Judique highway check
+  // also exercises these markings with the installed roads.
+  const judiqueHooks=[
+    ['    const canopy = new Float32Array(S * S);\n',
+`    // Cracks on Shore Road use the pavement shader even in a tile with no baked wear flags.
+    const shore = this.judiqueRoads && t.x0 < 780 && t.z0 < -3095 && t.z0 + t.size > -5406.9;
+`,'    let lo = Infinity, hi = -Infinity, roadPavement = false;\n'],
+    ['      if (road && road[k * 4 + 2] > 0) {\n',
+`        roadPavement ||= shore && (road[k * 4 + 2] & 15) === 2;
+`,'        roadPavement ||= (road[k * 4 + 2] & 192)'],
+    ['...(airportMarkings ? { AIRPORT: 1 } : ', 'this.judiqueRoads ? { JUDIQUE_ROADS: 1 } : ',
+     '{}), ...(roadPavement && !this.cartRoads ? { ROAD_PAVEMENT: 1 } : {})'],
+  ];
+  if (name==='current') for (const [,hook] of judiqueHooks) {
+    assert.equal(maths(terrainText).split(hook).length,2,'one exact copy of each Judique pavement hook');
+  }
+  const HOOKS=[...judiqueHooks,['','      if (this.canopyExcludes?.(t.x0 + (k % S) * mpp + this.manifest.village[0], this.manifest.village[1] - (t.z0 + Math.floor(k / S) * mpp))) { c = 0; px[k * 4 + 2] = 0; }\n','      canopy[k] = c;\n'],
     ['        if(coastal?.quarry && coastField && coastField[k0*4+1]>.5)c=0;\n','        if (this.canopyExcludes?.(t.x0 + ga * mpp + this.manifest.village[0], this.manifest.village[1] - (t.z0 + gb * mpp))) c=0;\n',''],
     // PR #27 (reviewed): the ROAD_PAVEMENT define on tiles whose road flags carry Mabou's double-yellow or worn bits
     // (64/128 on a paved lane; a gravel driveway's 64 on a track does not take it): a flag read and a colour define; no
@@ -689,8 +707,8 @@ async function builds(count) {
     // Canso Causeway rock armour: CAUSEWAY_RIPRAP shader define on tiles overlapping the causeway coastal site;
     // no terrain maths change. Stands in both the ordinary and STUNT_PARK tile programs, so twice at most.
     ['...(coastal.quarry ? { QUARRY: 1 } : {})',', ...(coastal.riprap ? { CAUSEWAY_RIPRAP: 1 } : {})',' } : {})',2]];
-  const withoutHooks=source=>HOOKS.reduce((text,[before,hook,after,most=1])=>{const parts=text.split(hook);assert.ok(parts.length-1<=most&&parts.every((part,i)=>(i===parts.length-1||part.endsWith(before))&&(i===0||part.startsWith(after))),'a stockpile, pavement, airport, site-tile or site-texel hook stands at most its allowed number of times in the tile maths, at its reviewed place');return parts.join('');},maths(source));
-  if(!mutations[name])assert.equal(createHash('sha256').update(withoutHooks(groundParts.reduce((s,part)=>s.split(part).join(''),terrainText))).digest('hex'),pin.sha256,'tile maths match the portable data pin, but for the stockpile, pavement, airport, site-tile and site-texel hooks and the ground-class lines');
+  const withoutHooks=source=>HOOKS.reduce((text,[before,hook,after,most=1])=>{const parts=text.split(hook);assert.ok(parts.length-1<=most&&parts.every((part,i)=>(i===parts.length-1||part.endsWith(before))&&(i===0||part.startsWith(after))),'a Judique, stockpile, pavement, airport, site-tile or site-texel hook stands at most its allowed number of times in the tile maths, at its reviewed place');return parts.join('');},maths(source));
+  if(!mutations[name])assert.equal(createHash('sha256').update(withoutHooks(groundParts.reduce((s,part)=>s.split(part).join(''),terrainText))).digest('hex'),pin.sha256,'tile maths match the portable data pin, but for the Judique, stockpile, pavement, airport, site-tile and site-texel hooks and the ground-class lines');
   const c = camera(128,128);
   const fixture = async (cost = 0) => {
     const t = ground(false), built = [], all = [];

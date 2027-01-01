@@ -49,6 +49,8 @@ export interface Road {
   washboard?: boolean;
   modernOnly?: boolean;
   taper?: [number, number];
+  /** Distance of each white stripe from a double-yellow deck's centre, including its approaches. */
+  bridgeEdge?: number;
   pavement?: 'lane-paint' | 'double-yellow' | 'worn' | 'gravel';
   correction?: string;   // set by the land tools, for example 'width:Reeves Street' on a street with its surveyed width
   pts: [number, number][];   // world x, z (converted on load)

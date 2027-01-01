@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Face, type Kit, v } from './site-kit';
+import { buildGlendaleChurch, buildGlendaleHall } from './judique-village-glendale';
+import { buildShelter, lookoffItem } from './judique-village-lookoff';
 import { HALL_POLE, HOUSES, YARDS, mapPoint, type House, type Item, type YardName } from './judique-village-yards';
 
 // These small groups share the village paint material. All trim is flat, including at high detail.
@@ -73,14 +75,14 @@ function dormer(k: Paint, half: number, z: number, y: number, top: number, back:
   for (const x of half > 3 ? [-3.55, -1.18, 1.18, 3.55] : [0]) light(k, face, x, top - 0.9, 1.08, 1.16);
 }
 
-const plainEnds = new Set<House>(['cedarGarage', 'oldGable', 'whiteSteps', 'corner', 'northMobile', 'southMobile', 'hillsdale', 'hillShed', 'serviceShop', 'doubleGarage', 'redGarage', 'longHouse', 'gableEnd', 'musicAnnex']);
+const plainEnds = new Set<House>(['redDoor', 'shoreGarage', 'shoreSteps', 'birchMobile', 'cedarGarage', 'oldGable', 'whiteSteps', 'corner', 'northMobile', 'southMobile', 'hillsdale', 'hillShed', 'serviceShop', 'doubleGarage', 'redGarage', 'longHouse', 'gableEnd', 'musicAnnex']);
 function shell(k: Paint, id: House, wall: number, roof: number, base: number, eave: number, ridge: number,
   footing = concrete, hip = false): Face {
   const p = HOUSES[id];
   // On the Hillsdale slope the thresholds are above the centre of the surveyed footprint.
   k.at(p, id === 'hillsdale' ? 0.5 : id === 'split' ? 0.2 : 0);
   const [a0, a1, z0, w] = p.rects[0];
-  k.grounded(a0, a1, z0, w, base, footing, null, true);
+  k.grounded(a0, a1, z0, w, base, footing, null, 'sides');
   // Four walls, with the foundation below and roof above already closing the shell.
   for (const z of [z0, w]) k.onWall(new Face(z < 0 ? 'z-' : 'z+', z), 0, (base + eave) / 2, a1 - a0, eave - base, 0, 0, wall);
   k.roof({ a0, a1, w, eave, rise: ridge - eave, alongX: true, hip0: hip, hip1: hip,
@@ -116,6 +118,164 @@ function splitEntry(k: Paint, id: 'split' | 'greenRoof'): void {
 
 function buildHouse(k: Paint, id: House): void {
   switch (id) {
+    case 'shelter':
+      k.at(HOUSES[id], 0);
+      buildShelter(k);
+      break;
+    case 'glendaleChurch':
+      k.at(HOUSES[id], 0);
+      buildGlendaleChurch(k);
+      break;
+    case 'glendaleHall':
+      k.at(HOUSES[id], 0);
+      buildGlendaleHall(k);
+      break;
+    case 'loopHouse': {
+      // The dark upper storey has white window trim and a projecting centre bay.
+      const upper = 0x535955, cap = 0x676768;
+      const front = shell(k, id, upper, cap, .51, 5.72, 7.69, concrete, true);
+      for (const z of [-5.55, 5.55]) {
+        const face = new Face(z < 0 ? 'z-' : 'z+', z);
+        k.onWall(face, 0, 1.82, 17, 2.62, 0, .02, white);
+      }
+      for (const x of [-8.5, 8.5]) {
+        const end = new Face(x < 0 ? 'x-' : 'x+', x);
+        k.onWall(end, 0, 1.82, 11.1, 2.62, 0, .02, white);
+        light(k, end, 0, 1.96, 1.14, 1.44);
+      }
+      for (const x of [-6.56,-3.92,3.92,6.56]) {
+        light(k, front, x, 1.96, 1.14, 1.44);
+        light(k, front, x, 4.41, 1.05, 1.26);
+      }
+      k.grounded(-2.45,2.45,5.55,7.16,3.13,white,null,'sides');
+      k.span(-2.45,2.45,3.13,5.7,5.55,7.16,upper);
+      const entry = new Face('z+',7.16);
+      k.gable(entry, 0, 2.45, 5.7, 1.79, upper);
+      k.roof({ a0:.8, a1:7.16, w:2.45, eave:5.7, rise:1.79, alongX:false,
+        color:cap, over:.23, tex:null, fascia:white, rake:!k.low });
+      light(k, entry, 0, 4.44, 1.28, 1.29);
+      door(k, entry, 0, .5);
+      steps(k,0,7.16,.5);
+      break;
+    }
+    case 'bankHouse': {
+      // Raised foundation on the downhill wall, pale siding and paired flues.
+      const front = shell(k, id, 0xe4d6b3, slate, 1.62, 4.46, 5.85, 0x918e82);
+      for (const x of [-4.28,.55,2.48,4.33]) {
+        light(k, front, x, 3.06, x < 0 ? 1.96 : 1.06, 1.45);
+        if (!k.low) for (const d of [-1,1]) k.onWall(front, x+d*(x<0?1.23:.78),3.06,.31,1.54,0,.04,0x3d4b50);
+      }
+      for (const x of [-4.28,.55,4.33]) light(k, front, x, .91, 1.34, .58);
+      door(k,front,-1.4,.66,white);
+      steps(k,-1.4,front.at0,.66);
+      flue(k,2.38,5.92,0,0x734d3e);
+      k.box(.27,1.54,.27,1.47,5.73,.52,0xb9b8ad);
+      break;
+    }
+    case 'bankGarage': {
+      const front = shell(k, id, 0xddcea9, slate, .17, 2.65, 3.89);
+      k.onWall(front,0,1.18,5.49,2.36,0,.06,white);
+      k.onWall(front,0,1.12,5.18,2.24,.07,.03,0xc7bdab);
+      if (!k.low) for (const y of [.6,1.16,1.72]) k.onWall(front,0,y,5.16,.04,.11,.02,0x8e897d);
+      break;
+    }
+    case 'redDoor': {
+      const siding = 0x815653, top = 0x706866;
+      const side = shell(k, id, siding, top, .34, 4.77, 7.44);
+      light(k, side, .89, 1.9, 1.49, 1.86);
+      light(k, side, .89, 4.06, .69, .45);
+      const end = new Face('x+', 4.2);
+      for (const u of [-.91, .91]) light(k, end, u, 4.71, 1.12, 1.65);
+      k.onWall(end, 0, 6.25, .44, .44, 0, .05, white, Math.PI / 4);
+      const back = new Face('x-', -4.2);
+      light(k, back, 0, 4.75, 1.18, 1.53);
+      k.grounded(4.2, 7.15, -3.64, 3.64, 2.69, 0x71615c, null, 'sides');
+      for (const z of [-3.64, 3.64]) {
+        const wall = [v(4.2, 2.69, z), v(7.15, 2.69, z), v(4.2, 3.28, z)];
+        k.facet(z > 0 ? wall : wall.reverse(), 0x71615c);
+      }
+      // The lean-to roof runs down from the gable. A little entrance roof faces the side road.
+      k.box(3.53, .17, 7.79, 5.83, 2.98, 0, slate, { rz: -.183 });
+      k.onWall(new Face('x+', 7.15), 0, 2.06, .96, .91, 0, .05, white);
+      k.onWall(new Face('x+', 7.15), 0, 2.06, .79, .74, .05, .04, glass);
+      door(k, new Face('z+', 3.64), 5.34, .26, 0xb22b29);
+      k.grounded(4.42, 6.26, 3.64, 4.95, .24, wood, null, true);
+      k.roof({ a0: 3.5, a1: 4.95, c: 5.34, w: .91, eave: 2.5, rise: .36,
+        alongX: false, color: slate, over: .16, fascia: white, rake: !k.low, tex: null });
+      posts(k, [4.47, 6.21], 4.87, 2.5, white, .11, .23);
+      k.grounded(-5.98, -4.2, -3.06, 3.06, .67, wood, null, true);
+      k.box(2.26, .16, 6.59, -5.25, 3.08, 0, slate, { rz: .19 });
+      for (const z of [-2.98, .02, 2.98]) k.span(-5.96, -5.81, .65, 3, z - .075, z + .075, white);
+      if (!k.low) flue(k, 1.2, 7.34, .44, 0x5d5e62);
+      break;
+    }
+    case 'boardShed': {
+      k.at(HOUSES[id], 0);
+      k.grounded(-2.325, 2.325, -1.525, 1.525, 2.2, 0x777069, null, 'sides');
+      k.onWall(new Face('z-', -1.525), 0, 2.46, 4.65, .52, 0, 0, 0x777069);
+      for (const x of [-2.325, 2.325]) {
+        const wall = [v(x, 2.2, 1.525), v(x, 2.2, -1.525), v(x, 2.72, -1.525)];
+        k.facet(x > 0 ? wall : wall.reverse(), 0x777069, null, v(0, 0, 1));
+      }
+      k.box(5.02, .16, 3.44, 0, 2.49, 0, 0x888a82, { rx: .16 });
+      const face = new Face('z+', 1.525);
+      k.onWall(face, .83, 1.41, 1.32, .72, 0, .05, 0x464842);
+      k.onWall(face, -1.26, .98, 1.31, 1.96, 0, .05, 0x696058);
+      if (!k.low) {
+        for (let x = -2.2; x < 2.325; x += .28) k.onWall(face, x, 1.11, .038, 2.22, 0, .024, 0x534c48);
+        k.onWall(face, .83, 1.41, .066, .72, .05, .04, wood);
+      }
+      break;
+    }
+    case 'shoreGarage': {
+      const side = shell(k, id, 0x6e7074, slate, .16, 3.23, 4.64);
+      const front = new Face('x+', 4.2);
+      for (const x of [-1.74, 1.74]) {
+        k.onWall(front, x, 1.39, 3.24, 2.78, 0, .05, 0x444b51);
+        k.onWall(front, x, 1.31, 3.04, 2.62, .06, .05, white);
+        if (!k.low) for (const y of [.69, 1.36, 2.04]) k.onWall(front, x, y, 3, .045, .11, .02, 0xb4b6ba);
+      }
+      door(k, new Face('z-', -side.at0), -2.53, .09, white);
+      break;
+    }
+    case 'shoreCamper': {
+      k.at(HOUSES.shoreCamper, 0);
+      k.grounded(-5.2, 5.2, -1.525, 1.525, 2.68, white, null, true);
+      const side = new Face('z+', 1.525);
+      for (const x of [-3.4, -.55, 2.84]) k.onWall(side, x, 1.8, 1.45, .75, 0, .04, glass);
+      k.onWall(side, 0, .94, 10.4, .22, 0, .04, 0x767e87);
+      k.box(1.98, .24, .85, -1.2, 2.8, 0, white);
+      deck(k, 0, 1.525, 10.2, 3.275, .79, 0x948673);
+      // Square open shelter at the end of the deck.
+      k.grounded(3.3, 6.7, 4.8, 8.2, .69, wood, null, true);
+      for (const z of [5, 8]) posts(k, [3.5, 6.5], z, 3.05, wood, .12, .69);
+      for (const [x,z,u,t] of [[3, 4.5, 7, 4.5], [7, 4.5, 7, 8.5], [7, 8.5, 3, 8.5], [3, 8.5, 3, 4.5]]) {
+        k.facet([v(x, 3, z), v(u, 3, t), v(5, 3.8, 6.5)], glass);
+      }
+      break;
+    }
+    case 'shoreSteps': {
+      const blue = 0x5c7087;
+      const face = shell(k, id, blue, slate, 1.54, 4.39, 6.19, 0xa59f93);
+      for (const x of [-4.55, 4.56]) {
+        light(k, face, x, 2.94, 1.17, 1.48);
+        light(k, face, x, .92, 1.22, .63);
+        if (!k.low) for (const s of [-1,1]) k.onWall(face, x + s * .88, 2.94, .39, 1.58, 0, .05, white);
+      }
+      k.roof({ a0: .94, a1: 4.56, w: 2.43, eave: 4.39, rise: 1.29, over: .25, alongX: false,
+        color: slate, tex: null, fascia: white, rake: !k.low });
+      k.gable(new Face('z+', 4.46), 0, 2.43, 4.39, 1.29, blue);
+      door(k, face, 1.38, 1.54, white);
+      light(k, face, -.91, 2.88, 2, 1.46);
+      deck(k, .1, 4.4, 5, 2.1, 1.54);
+      const count = k.low ? 3 : 7;
+      for (let i = 0; i < count; i++) {
+        k.grounded(-4.6 + 2.2 * i/count, -4.6 + 2.2 * (i+1)/count, 4.7, 6.1, 1.54 * (i+1)/count, wood, null, true);
+      }
+      for (const z of [4.72,6.08]) k.box(2.73, .085, .11, -3.5, 1.77, z, wood, { rz: .56 });
+      posts(k, [-4.55], 6.08, 1.13, wood);
+      break;
+    }
     case 'redPorch': {
       const face = shell(k, id, 0x983d34, 0x655b56, 0.42, 5.53, 8.47);
       k.roof({ a0: 0, a1: 5, w: 2.24, eave: 5.54, rise: 1.78, over: 0.19, alongX: false, color: slate, tex: null, fascia: white, rake: true });
@@ -227,13 +387,32 @@ function buildHouse(k: Paint, id: House): void {
       }
       break;
     }
+    case 'redGable': {
+      // Across the field at the south bend. The high end faces Keltic Drive.
+      const front = new Face('z-', -5.2), shingle = 0x363b43;
+      k.at(HOUSES.redGable, 0.1);
+      k.grounded(-4.4, 4.4, -5.2, 5.2, 3.63, white, null, true);
+      k.gable(front, 0, 4.4, 3.63, 3.62, 0xb33e3e);
+      k.gable(new Face('z+', 5.2), 0, 4.4, 3.63, 3.62, white);
+      k.roof({ a0: -5.2, a1: 5.2, w: 4.4, alongX: false, eave: 3.63, rise: 3.62, over: 0.33,
+        color: shingle, fascia: white, rake: true, tex: null });
+      for (const x of [-1.35, 1.35]) light(k, front, x, 4.64, 0.92, 1.03);
+      light(k, front, 2.48, 1.87, 0.87, 1.08);
+      for (const u of [-2.9, 2.9]) light(k, new Face('x+', 4.4), u, 1.78, 0.89, 1.37);
+      k.grounded(-12.25, -4.4, -3.15, 3.65, 3.2, 0xe1e2d9, null, true);
+      k.gable(new Face('x-', -12.25), 0.25, 3.4, 3.2, 2.62, 0xe1e2d9);
+      k.roof({ a0: -12.25, a1: -1.5, c: 0.25, w: 3.4, alongX: true, eave: 3.2, rise: 2.62, over: 0.25,
+        color: shingle, fascia: white, tex: null });
+      light(k, new Face('z-', -3.15), 8.61, 1.65, 0.83, 1.38);
+      break;
+    }
     case 'southCorner': {
       const face = shell(k, id, 0xbeb5a7, 0x786960, 0.73, 3.76, 5.66);
       light(k, face, 4.22, 2.05, 3.07, 1.56);
       door(k, face, 0.43, 0.53, white);
       steps(k, 0.37, 5.25, 0.53, wood);
       const front = new Face('z+', 7.35);
-      k.grounded(-7.35, -0.62, 5.25, 7.35, 1.42, concrete);
+      k.grounded(-7.35, -0.62, 5.25, 7.35, 1.42, concrete, null, true);
       k.span(-7.35, -0.62, 1.42, 5.06, 5.25, 7.35, 0xbeb5a7);
       k.roof({ a0: 0.8, a1: 7.35, c: -3.985, w: 3.365, eave: 5.06, rise: 1.26, alongX: false, over: 0.28, color: slate, tex: null, fascia: white, rake: true });
       k.gable(front, -3.985, 3.365, 5.06, 1.26, 0xbeb5a7);
@@ -254,7 +433,7 @@ function buildHouse(k: Paint, id: House): void {
       door(k, face, 6.95, 0.74, 0xa97357);
       steps(k, 6.95, 4.95, 0.74, wood);
       const gable = new Face('z+', 6.9);
-      k.grounded(-10.5, -3, 4.95, 6.9, 3.52, 0xd7dbdd);
+      k.grounded(-10.5, -3, 4.95, 6.9, 3.52, 0xd7dbdd, null, true);
       k.roof({ a0: 0.41, a1: 6.9, c: -6.75, w: 3.75, eave: 3.53, rise: 2.01, alongX: false, over: 0.29, tex: null, color: slate, fascia: white, rake: true });
       k.gable(gable, -6.75, 3.75, 3.52, 2.02, 0xd7dbdd);
       light(k, gable, -8.36, 2.21, 2.04, 1.22);
@@ -267,7 +446,7 @@ function buildHouse(k: Paint, id: House): void {
     }
     case 'hillGable': {
       const face = shell(k, id, 0xe9e5d8, 0x807665, 0.33, 3.67, 6.67);
-      k.grounded(-7.9, -0.5, 5, 7.6, 5.46, 0xe8e7e0);
+      k.grounded(-7.9, -0.5, 5, 7.6, 5.46, 0xe8e7e0, null, true);
       const gable = new Face('z+', 7.6);
       k.gable(gable, -4.2, 3.7, 5.46, 1.96, white);
       k.roof({ a0: -1, a1: 7.6, c: -4.2, w: 3.7, eave: 5.46, rise: 1.96, alongX: false, over: 0.24, tex: null, color: 0x807665, fascia: white, rake: true });
@@ -283,7 +462,7 @@ function buildHouse(k: Paint, id: House): void {
       const face = shell(k, id, wall, 0x625e57, 0.32, 3.25, 4.75);
       const [x0, x1, z, front] = HOUSES[id].rects[1], c = (x0 + x1) / 2, w = (x1 - x0) / 2;
       const gable = new Face('z+', front);
-      k.grounded(x0, x1, z, front, 3.25, wall);
+      k.grounded(x0, x1, z, front, 3.25, wall, null, true);
       k.gable(gable, c, w, 3.25, 1.51, wall);
       k.roof({ a0: 0.6, a1: front, c, w, eave: 3.25, rise: 1.51, alongX: false, over: 0.28, tex: null, color: 0x625e57, fascia: white, rake: true });
       k.onWall(gable, c, 1.28, 4.97, 2.56, 0, 0.07, 0x424044);
@@ -328,7 +507,7 @@ function buildHouse(k: Paint, id: House): void {
       door(k, face, -3.7, 0.34);
       k.box(5.4, 0.17, 2.29, -3.3, 2.76, 6.39, slate, { rx: 0.16 });
       posts(k, [-5.6, -1.02], 7.2, 2.57, white);
-      k.grounded(-12, -2.2, -18, -5.55, 3.2, 0x67737e);
+      k.grounded(-12, -2.2, -18, -5.55, 3.2, 0x67737e, null, true);
       k.roof({ a0: -18, a1: -5.55, c: -7.1, w: 4.9, alongX: false, eave: 3.2, rise: 1.56, over: 0.31, color: slate, fascia: white, tex: null });
       k.gable(new Face('z-', -18), 7.1, 4.9, 3.2, 1.56, 0x67737e);
       for (const x of [9, 12.42, 15.86]) light(k, new Face('x+', -2.2), x, 1.78, 1.52);
@@ -346,7 +525,7 @@ function buildHouse(k: Paint, id: House): void {
       door(k, face, -2.12, 0.49);
       k.box(8.15, 0.19, 2.37, -0.92, 2.89, 6.08, slate, { rx: 0.16 });
       posts(k, [-4.53, -0.63, 2.78], 6.92, 2.72, 0xaaa099);
-      k.grounded(3.6, 9.5, 5.2, 7.9, 3.14, 0x5c5553);
+      k.grounded(3.6, 9.5, 5.2, 7.9, 3.14, 0x5c5553, null, true);
       k.roof({ a0: 0.5, a1: 7.9, c: 6.55, w: 2.95, alongX: false, eave: 3.14, rise: 1.85, over: 0.34, color: slate, fascia: white, rake: true, tex: null });
       const garage = new Face('z+', 7.9);
       k.gable(garage, 6.55, 2.95, 3.14, 1.85, 0x5c5553);
@@ -419,7 +598,7 @@ function buildHouse(k: Paint, id: House): void {
       dormer(k, 1.55, 3.67, 4.23, 6.29, 7.49, slate);
       for (const x of [-2.61, -0.9, 2.4]) light(k, face, x, 2.32, 1.08, 1.25);
       door(k, face, 0.56, 0.77, 0xabb5bc);
-      k.grounded(-3.7, 3.7, 4.65, 6.1, 0.7, white);
+      k.grounded(-3.7, 3.7, 4.65, 6.1, 0.7, white, null, true);
       k.box(7.7, 0.19, 1.98, 0, 3.39, 5.33, slate, { rx: 0.19 });
       posts(k, [-3.51, -0.38, 1.39, 3.51], 5.94, 3.22, white, 0.16, 0.68);
       if (!k.low) for (const x of [-2, 2.46]) k.box(2.41, 0.12, 0.11, x, 1.55, 5.94, white);
@@ -436,6 +615,27 @@ function buildHouse(k: Paint, id: House): void {
       }
       break;
     }
+    case 'birchMobile': {
+      const face = shell(k, id, 0xedece3, 0x575553, .91, 3.52, 4.44, 0xb4b6b3);
+      const end = new Face('x+', 10.15);
+      for (const u of [-.66, .66]) light(k, end, u, 2.37, 1.09, 1.29);
+      for (const x of [-7.4, -4.1, 4.2, 6.8]) light(k, face, x, 2.4, 1.08, 1.02);
+      // Small side entry and the shallow roof over it.
+      k.grounded(-1.4, 2.7, 2.48, 4.15, 3.08, 0xdedfd6, null, true);
+      k.facet([v(-1.5, 3.44, 2.48), v(-1.5, 3.08, 4.28), v(2.8, 3.08, 4.28), v(2.8, 3.44, 2.48)], slate);
+      door(k, new Face('z+', 4.15), -.55, .87, 0x959a9a);
+      light(k, new Face('x+', 2.7), -3.31, 2.26, .88, .82);
+      if (!k.low) {
+        for (let u = -2.05; u < 2.1; u += .68) k.onWall(end, u, .48, .035, .86, 0, .02, 0x888b88);
+      }
+      break;
+    }
+    case 'laneMobile': {
+      const face = shell(k, id, 0xe9e7d7, 0x666969, 0.52, 3.06, 3.97, 0xc8cac0);
+      for (const x of [-8.4, -3.8, 3.6, 6.4, 8.2]) light(k, face, x, 2, 0.67, 0.92);
+      if (!k.low) for (const x of [-6, 1.2, 7]) k.onWall(face, x, 0.27, 0.45, 0.15, 0, 0.06, 0x444844);
+      break;
+    }
     case 'trailer': case 'longHouse': {
       const west = id === 'trailer';
       const face = shell(k, id, white, west ? 0x73757a : 0x92969b, 0.56, 3.04, 3.91, 0x74797f);
@@ -445,7 +645,7 @@ function buildHouse(k: Paint, id: House): void {
       }
       door(k, face, west ? 3 : 5.8, 0.57, 0xcacac7);
       if (west) {
-        k.grounded(0, 6.2, 3.15, 5.45, 0.6, wood);
+        k.grounded(0, 6.2, 3.15, 5.45, 0.6, wood, null, true);
         k.box(6.2, 1.29, 0.15, 3.1, 1.23, 5.4, 0x967654);
         flue(k, 4.5, 3.78, -0.4);
       } else deck(k, 5.75, 3.7, 4.5, 1.9, 0.58);
@@ -460,12 +660,12 @@ function buildHouse(k: Paint, id: House): void {
       light(k, new Face('x+', 6.65), 0, 4.81, 1.12, 1.24);
       k.onWall(side, 0, 3.28, 9.17, 0.16, 0.24, 0.06, slate);
       light(k, face, 4.2, 1.96, 1.35);
-      k.grounded(-6.2, 2, 4.4, 5.7, 2.78, 0xeeeae2);
+      k.grounded(-6.2, 2, 4.4, 5.7, 2.78, 0xeeeae2, null, true);
       k.box(8.67, 0.19, 1.81, -2.1, 2.91, 5.08, slate, { rx: 0.21 });
       const porch = new Face('z+', 5.7);
       for (const x of [-4.4, -2.82, 0.76]) light(k, porch, x, 1.79, 1.14, 1.19);
       door(k, porch, -1.11, 0.42, 0xd8dad9);
-      k.grounded(-4.9, 5.6, -10.8, -4.4, 2.78, 0xe0ddd4);
+      k.grounded(-4.9, 5.6, -10.8, -4.4, 2.78, 0xe0ddd4, null, true);
       k.roof({ a0: -10.8, a1: -4.4, c: 0.35, w: 5.25, eave: 2.78, rise: 1.54, over: 0.27, alongX: false, color: slate, tex: null, fascia: white });
       k.gable(new Face('z-', -10.8), -0.35, 5.25, 2.78, 1.54, white);
       light(k, new Face('x-', -4.9), -7.69, 1.58, 1.42);
@@ -498,7 +698,7 @@ function buildHouse(k: Paint, id: House): void {
       const face = shell(k, id, white, 0x919ba0, 1.13, 3.85, 5.09);
       light(k, face, -3.57, 2.58, 2.6, 1.38);
       light(k, face, -4.3, 0.7, 1.21, 0.48);
-      k.grounded(0.7, 7, 5, 6.2, 1.12, concrete);
+      k.grounded(0.7, 7, 5, 6.2, 1.12, concrete, null, true);
       k.span(0.7, 7, 1.12, 3.84, 5, 6.2, white);
       k.roof({ a0: 0.2, a1: 6.2, c: 3.85, w: 3.15, eave: 3.85, rise: 1.22, over: 0.32, alongX: false, color: 0x919ba0, tex: null, fascia: white, rake: true });
       const front = new Face('z+', 6.2);
@@ -522,7 +722,7 @@ function buildHouse(k: Paint, id: House): void {
     }
     case 'blueDoor': {
       const face = shell(k, id, white, 0x636969, 0.62, 2.98, 4.1, 0xb4afa2);
-      k.grounded(-8.5, -4.4, 3.5, 6.1, 2.86, 0xdedfdc);
+      k.grounded(-8.5, -4.4, 3.5, 6.1, 2.86, 0xdedfdc, null, true);
       k.box(4.49, 0.19, 3.19, -6.46, 3.06, 4.79, slate, { rx: 0.17 });
       light(k, new Face('z+', 6.1), -6.7, 1.83, 2.3, 1.3);
       door(k, face, -2.79, 0.62, 0x295897);
@@ -536,7 +736,9 @@ function buildHouse(k: Paint, id: House): void {
 function fixture(k: Paint, p: Item, bare: boolean): void {
   const { kind, half: a, width: b } = p;
   k.point(...mapPoint(p.e, p.n), p.az);
-  if (kind === 'panels') {
+  if (kind === 'splitRail' || kind === 'picnic' || kind === 'lectern' || kind === 'trailMap' || kind === 'bench') {
+    lookoffItem(k, kind, a);
+  } else if (kind === 'panels') {
     for (const x of [-5.4, 0, 5.4]) k.grounded(x - 0.06, x + 0.06, -0.08, 0.08, 1.54, 0x646b71, null, true);
     const tilt = 0.66, c = Math.cos(tilt), s = Math.sin(tilt);
     k.box(a * 2, 0.12, 2.91, 0, 1.61, 0, 0x828e95, { rx: tilt });
@@ -570,6 +772,9 @@ function fixture(k: Paint, p: Item, bare: boolean): void {
       }
       k.add(foliage, [0x758e42, 0x8fa653, 0x667c3c][i + 1], null, k.matrix(-Math.sin(lean) * 5.1, i ? 5.94 : 6.97, i * 0.44));
     }
+  } else if (kind === 'dish') {
+    posts(k, [0], 0, 2.17, 0x999892, .095);
+    k.add(new THREE.CircleGeometry(.43, k.low ? 7 : 10), 0xd7d6ce, null, k.matrix(0, 2.15, .11, { rx: -.45 }));
   } else if (kind === 'culvert') {
     // Open ends face along the ditch. Set the lower half into the soil, with a few stones and rushes beside it.
     if (!k.low) for (const s of [-1, 1]) {
@@ -590,16 +795,34 @@ function fixture(k: Paint, p: Item, bare: boolean): void {
         }
       }
     }
+  } else if (kind === 'boards') {
+    // White lower panels. Only the posts and the top rail of the wire show from the road.
+    const start = k.ground(-a, 0), end = k.ground(a, 0), metal = 0x575a5b;
+    const rail = (bottom: number, top: number, colour: number) => k.facet([
+      v(-a, start + bottom, 0), v(a, end + bottom, 0), v(a, end + top, 0), v(-a, start + top, 0),
+    ], colour);
+    rail(-0.44, 1.02, 0xdeddd3);
+    rail(1.02, 1.13, 0x824437);
+    rail(3.41, 3.5, metal);
+    const spans = k.low ? 6 : 9;
+    for (let i = 0; i < spans; i++) {
+      const x = a * (2 * i / spans - 1), y = start + (end - start) * i / spans;
+      k.onWall(new Face('z+', 0), x, y + 1.73, 0.095, 3.54, 0, 0.05, metal);
+    }
+  } else if (kind === 'floodlight') {
+    posts(k, [0], 0, 9.35, 0x685d50, 0.23);
+    k.box(0.93, 0.53, 0.36, 0, 9.2, 0, 0x424849);
+    if (!k.low) k.onWall(new Face('z-', -0.18), 0, 9.2, 0.8, 0.39, 0, 0.03, 0xd7d5c3);
   } else if (kind === 'fence') {
     const wood = 0xb0a58a, face = new Face('z+', 0.05), pitch = k.low ? 0.48 : 0.24;
-    for (const x of [-a, 0, a]) k.grounded(x - 0.075, x + 0.075, -b, b, k.ground(x, 0) + 1.12, wood);
+    for (const x of [-a, 0, a]) k.grounded(x - 0.075, x + 0.075, -b, b, k.ground(x, 0) + 1.12, wood, null, true);
     for (const h of [0.29, 0.84]) k.box(2 * a, 0.1, 0.09, 0, h, 0, 0x857962, { rz: Math.atan2(k.ground(a, 0) - k.ground(-a, 0), 2 * a) });
     for (let x = -a + 0.14; x < a; x += pitch) k.onWall(face, x, k.ground(x, 0) + 0.56, pitch * 0.54, 1, 0.01, 0.04, wood);
   } else if (kind === 'hydrant') {
-    k.cylinder(0.14, 0.14, 1.07, 0, -0.17, 0, 0xa7312a, 6);
+    k.cylinder(0.14, 0.14, 1.07, 0, -0.17, 0, 0xa7312a, 6, {}, true);
     k.box(0.53, 0.16, 0.19, 0, 0.57, 0, 0x952f27);
   } else if (kind === 'post') {
-    k.cylinder(0.135, 0.093, 8.2, 0, -0.3, 0, 0x796247, 6);
+    k.cylinder(0.135, 0.093, 8.2, 0, -0.3, 0, 0x796247, 6, {}, true);
     const [e, n] = mapPoint(p.e, p.n);
     const x = HALL_POLE[1] - n, z = HALL_POLE[0] - e, y = k.ground(x, z) + 6.71;
     const point = (t: number, dh: number) => v(x * t, 7.53 + (y - 7.53) * t - 1.8 * t * (1 - t) + dh, z * t);
@@ -609,10 +832,10 @@ function fixture(k: Paint, p: Item, bare: boolean): void {
     }
   } else if (kind === 'hedge') {
     // Join adjoining lengths at the same cross-section so the hedge follows the slope.
-    const pieces = k.low ? 4 : 10;
+    const pieces = Math.ceil(2 * a / (k.low ? 8 : 3.7));
     const section = (i: number) => {
       const x = a * (i * 2 / pieces - 1), width = b + 0.06 * Math.sin(i * 13.1);
-      const ground = k.ground(x, 0), top = ground + 1.39 + 0.06 * Math.cos(i * 3.74);
+      const ground = k.ground(x, 0), top = ground + Math.max(1.39, b * 1.67) + 0.06 * Math.cos(i * 3.74);
       return [v(x, ground - 0.51, -width), v(x, top, -width), v(x, top, width), v(x, ground - 0.51, width)];
     };
     let prev = section(0);
@@ -626,9 +849,9 @@ function fixture(k: Paint, p: Item, bare: boolean): void {
     k.facet(prev, tone);
   } else {
     const green = kind === 'skip', cabinet = kind === 'cabinet', height = green ? 1.48 : cabinet ? 0.94 : 0.87;
-    k.grounded(-a, a, -b, b, height, green ? 0x739635 : cabinet ? 0x8a9c90 : 0x92714b, null, true);
+    k.grounded(-a, a, -b, b, height, green ? 0x739635 : cabinet ? 0x8a9c90 : 0x92714b, null, 'sides');
     const cap = green ? 0x2b302c : cabinet ? 0x727e78 : 0x68543f;
-    const y = height + 0.006;
+    const y = height;
     k.facet([v(-a, y, -b), v(-a, y, b), v(a, y, b), v(a, y, -b)], cap);
     if (!k.low) k.onWall(new Face('z+', b), 0, height, 2 * a, 0.13, 0, 0.06, cap);
     if (!k.low) {

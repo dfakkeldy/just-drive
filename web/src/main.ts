@@ -473,6 +473,7 @@ const churchChunk = ERA.modern && AREA.church && params.get('church') !== '0' ? 
 const churchRoomChunk = churchChunk ? early(import('./interior-church')) : null;
 const churchParcelChunk = ERA.modern && AREA.church && !droneVehicle && !crashMode ? early(import('./church-parcel')) : null;
 const villageChunk = ERA.modern && AREA.judiqueVillage && params.get('village') !== '0' ? early(import('./judique-village')) : null;
+const judiqueHighwayChunk = ERA.modern && AREA.id === 'judique' ? early(import('./judique-highway')) : null;
 const hawkesburyChunk = ERA.modern && AREA.hawkesbury && params.get('hawkesbury') !== '0' ? early(import('./port-hawkesbury')) : null;
 const hawkesburySiteChunk = hawkesburyChunk ? early(import('./port-hawkesbury-site')) : null;
 const parkChunk = ERA.modern && AREA.hawkesbury && params.get('waterfrontPark') !== '0' ? early(import('./waterfront-park')) : null;
@@ -891,6 +892,7 @@ const placeRows = {
 // the unreplaced baseline, and register their wider yard/lot clear boxes as tree-only plus L8 clearCanopy).
 const placeSites = sitesOf(placeRows);
 for (const site of Object.values(placeSites)) if (site && site !== blackstoneSite && site !== brookVillageSite && site !== portHoodGasSite) clear.push(...site.clear);
+if (villageSite) clear.push(...villageSite.field);
 if (blackstoneSite && blackstoneBox) clear.push(...clearBoxes(blackstoneBox, manifest.village, 2.5));
 if (brookVillageSite && brookVillageBoxes) {
   clear.push(...clearBoxes(brookVillageBoxes.store, manifest.village, 2.5));
@@ -916,11 +918,12 @@ for (const s of driveInSites) clear.push(...s.clear);
 const fullTrees = params.get('trees') !== 'far';
 const autumn = ERA.modern && !ART && !calendarWinter && !nightLook && !lightStudy.active &&
   !treeLook.leafy && !crownTest.lobed && fullTrees;
-const summerLeaves = !!hawkesburySite && summerFoliage(monthNumber, weather.season);
+const summerLeaves = (!!hawkesburySite || AREA.id === 'judique') && summerFoliage(monthNumber, weather.season);
 // Known before the first tile. Phones: fine tiles and single trees reach less far, and past 600 m, land outside the view is
 // read later, in the background (terrain.ts lazyRange). Desktop: sun shadows, unless ?shadows=0 or a night (it has no sun).
 const terrain = new Terrain(manifest, base, shared, EXAG, SEA_LEVEL, clear, { ground: groundRead, night: nightShading, cartRoads: ERA.cartRoads,
   summerLeaves: autumn && summerLeaves,
+  judiqueRoads: AREA.id === 'judique' && ERA.modern,
   ...(LOW ? { split: AREA.quarry ? 1 : 1.15, low: true, lazyRange: 600 } : {}), shadows: !LOW && params.get('shadows') !== '0' && !nightLook });
 const crossingArrival = ERA.modern && !mailMode && !tourConfig && !droneVehicle ? readCrossingHandoff(AREA.id, params) : null;
 if (crossingArrival && !params.has('at') && params.has('driveAt')) {
@@ -1007,13 +1010,23 @@ terrain.streams = streamsRead && wantBrooks
   ? await streamsRead.take().then((d: StreamFile) => new Streams(d, manifest.village)).catch((e: unknown) => { console.warn('streams', e); return null; })
   : null;
 if (buildings) scene.add(buildings.mesh);
+const judiqueHighways = judiqueHighwayChunk ? await judiqueHighwayChunk!.take().catch(partFailed) : null;
+const highway105 = judiqueHighways?.judiqueHighway(roadData.roads, manifest.village, LOW);
+const shoreArmour = judiqueHighways?.shoreArmour(roadData.roads, manifest.village, LOW);
+if (shoreArmour) {
+  scene.add(shoreArmour.mesh);
+  novemberBuildings?.solids.push(...shoreArmour.solids);
+}
 // Lane lines and turn arrows on streets whose real width is in the land.
 const roadPaint = RoadPaint.forArea(roadData.roads, AREA.id, manifest.village, LOW, ERA.modern ? 'today' : '1884',
-  townStreets?.surfaces, townStreets?.replacedApproaches, townStreets?.replacedEnd, townStreets?.replacedLines);
+  townStreets?.surfaces ?? highway105?.paint, townStreets?.replacedApproaches, townStreets?.replacedEnd, townStreets?.replacedLines);
 if (roadPaint) scene.add(roadPaint.group);
 const novemberRoads = ERA.modern && AREA.november
   ? new NovemberRoadDetails(roadData.roads, AREA.id, manifest.village) : null;
 if (novemberRoads) {
+  if (highway105) novemberRoads.sites.push(highway105.field);
+  if (highway105?.entrance) novemberRoads.sites.push(highway105.entrance);
+  if (highway105?.riverside) novemberRoads.sites.push(highway105.riverside);
   terrain.sites.push(...novemberRoads.sites); scene.add(novemberRoads.group);
   // Not enumerable: tools/ui-check.mjs pins the listed dev keys. tools/area-browser.mjs counts its surfaces in Judique.
   if (import.meta.env.DEV) expose({ novemberRoads }, false);
@@ -1059,11 +1072,13 @@ if (waterTowers) {
 }
 const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite || canalLockSite || troyTrailheadSite || futureInterchange || townStreets)
   ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!canalLockSite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n) || !!futureInterchange?.excludesTree(e, n)
-    || !!townStreets?.streetFinish?.excludesTree(e, n)
+    || !!townStreets?.streetFinish?.excludesTree(e, n) || !!highway105?.excludesTree(e, n)
   : undefined;
+const verges = villageSite && manifest.trees ? judiqueHighways?.judiqueVerges(roadData.roads, manifest.village, terrain.clear) : null;
+if (verges) for (const box of verges.clear) terrain.addTreeClear(box);
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, fullTrees, treeExcludes, calendarWinter,
   autumn ? autumnTrees(LOW, sunColor, skyColor, summerLeaves, !!villageSite || !!townStreets) : undefined,
-  townStreets?.addTrees, townStreets?.planting ?? villageSite?.planting) : null;
+  townStreets?.addTrees, townStreets?.planting ?? villageSite?.planting.concat(verges?.planting ?? [])) : null;
 if (trees) scene.add(trees.group);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
@@ -1111,6 +1126,7 @@ const waterReflections = LOW ? null : new WaterReflections(renderer, scene, sea,
   terrain, trees?.group ?? null, params.get('reflections'));
 if (coast) waterReflections?.include(coast.group);
 if (causewayBoulders) waterReflections?.include(causewayBoulders.group);
+if (shoreArmour) waterReflections?.include(shoreArmour.mesh);
 if (waterReflections) {
   Object.assign(shared, waterReflections.uniforms);
   Object.assign(terrain.uniforms, waterReflections.uniforms);
@@ -1119,8 +1135,10 @@ if (waterReflections) {
 const roadLines = mabouRoadOverrides(roadData.roads, ERA.modern, AREA.id);
 if (futurePortHastings) roadLines.splice(0, roadLines.length, ...futureRoadOverrides(roadLines));
 if (troyTrailheadSite?.added.length) roadLines.push(...troyTrailheadSite.added);
-roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.modern));
+roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.modern, judiqueHighways?.judiqueGuardrails));
 if (townStreets) townStreets.applyToRoads(roadLines);
+highway105?.applyToRoads(roadLines);
+judiqueHighways?.paintLocalBridges(roadLines);
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
 const highway19 = highwayStudy && !nightLook && !winter && !mood && !dynamicWeather
@@ -1229,7 +1247,8 @@ const props = await (async () => {
     const withBlackstone = blackstoneSite ? blackstoneSite.adjustProps(withPrince) : withPrince;
     const withBrookVillage = brookVillageSite ? brookVillageSite.adjustProps(withBlackstone) : withBlackstone;
     const withJudique = villageSite ? villageSite.adjustProps(withBrookVillage) : withBrookVillage;
-    const withObservedBoxes = ERA.modern ? mergeObservedCommunityBoxes(withJudique, roadData.roads) : withJudique;
+    const onVerge = highway105 ? highway105.roadside(withJudique) : withJudique;
+    const withObservedBoxes = ERA.modern ? mergeObservedCommunityBoxes(onVerge, roadData.roads) : onVerge;
     const mabouAimed0 = mabouSite && Array.isArray(withObservedBoxes.serviceDrops) ? { ...withObservedBoxes, serviceDrops: aimMabouDrops(withObservedBoxes.serviceDrops) } : withObservedBoxes;
     const mabouAimed = granvilleGreenReplaced.size && Array.isArray(mabouAimed0.serviceDrops) ? { ...mabouAimed0, serviceDrops: granvilleGreenAimDrops(mabouAimed0.serviceDrops, granvilleGreenReplaced) } : mabouAimed0;
     // Inside the Town of Port Hawkesbury's legal limits, roadside mailboxes and posts are removed.
@@ -1291,7 +1310,8 @@ const props = await (async () => {
 })();
 if (props) { scene.add(props.group); roads.guardrails?.setObstacles(props.railObstacles); }
 const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
-  townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS), props) : null;
+  judiqueHighways ? OBSERVED_ROAD_SIGNS.concat(judiqueHighways.highway19Signs, judiqueHighways.shoreSigns, judiqueHighways.inlandSigns)
+    : townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS), props) : null;
 if (import.meta.env.DEV) expose({ roadSigns }, false);
 if (roadSigns) scene.add(roadSigns.group);
 // Optional scenery starts after a drawn frame and Start; it never delays boot.
@@ -3893,7 +3913,10 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
     wharves?.update(camera.position);
     if(harbour)harbour.visible=harbour.geometry.boundingSphere!.center.distanceToSquared(camera.position)<850*850;
   } },
-  { name: 'novemberRoads', segment: 'landscape', ending: true, update: () => novemberRoads?.update(terrain, camera.position) },
+  { name: 'novemberRoads', segment: 'landscape', ending: true, update: () => {
+    novemberRoads?.update(terrain, camera.position);
+    shoreArmour?.update(terrain, camera.position);
+  } },
   { name: 'roadPaint', segment: 'landscape', ending: true, update: () => roadPaint?.update(terrain, camera.position) },
   // After the terrain update, so the water lies on the tiles drawn this frame; endings and the replay keep it too.
   { name: 'puddles', segment: 'landscape', ending: true, update: () => puddles?.refit(camera.position) },

@@ -3,6 +3,7 @@ import { clearBoxes, type Building, type BuildingStyle } from './buildings';
 import { pushOut, type Solid } from './parked';
 import { frameToMap } from './site-kit';
 import { Mesher, type RGB } from './yard-kit';
+import { drawCove } from './november-judique-cove';
 
 type Model = Pick<Building, 'id' | 'x' | 'y' | 'ground' | 'axisDeg' | 'length' | 'width' | 'eave' | 'ridge'>;
 const paint = (colour: number): RGB => {
@@ -336,7 +337,8 @@ function trailhead(m: Mesher, place: (e: number, n: number, y: number, az?: numb
       const t = j / posts, e = ae + (be - ae) * t, n = an + (bn - an) * t;
       place(e, n, lift(ag + (bg - ag) * t), az);
       m.noSnow();
-      m.cyl(0, .35, 0, .09, 1.6, post, 'y', low ? 5 : 8);
+      // Posts extend 45 cm into the bank. Only the upper caps show.
+      m.cyl(0, .35, 0, .09, 1.6, post, 'y', low ? 5 : 8, .09, post, true);
       solid({ e, n, az, length: .18, width: .18 });
     }
     // The rails slope from end post to end post, so they meet every post at every Hill height. Faces point outward.
@@ -397,7 +399,7 @@ export class NovemberBuildings {
   resolveSolids(body: Parameters<typeof pushOut>[0]): void { pushOut(body, this.solids, true); }
 
   constructor(area: string, mapped: readonly Building[], village: [number, number], exag: number, sea: number, low: boolean, winter = false) {
-    this.drawing = new Mesher(winter);
+    this.drawing = new Mesher(winter, area === 'judique');
     const m = this.drawing;
     const place = (m: Mesher, e: number, n: number, y: number, az = 90) => {
       m.at(e-village[0],y,village[1]-n,Math.PI/2-THREE.MathUtils.degToRad(az));
@@ -425,6 +427,22 @@ export class NovemberBuildings {
     }
     if (area === 'judique') {
       trailhead(m, (e, n, y, az) => place(m, e, n, y, az), solid, exag, sea, low);
+      drawCove(m, (e, n, y, az) => place(m, e, n, y, az), solid, sea, exag, low);
+      // Rust-red storage container behind the ditch south of Keltic Drive.
+      // Its long side faces the highway. Embed the base along the slight grade.
+      const bin = { e: 617142.6, n: 5081147.9, az: 357, length: 12.2, width: 2.46 };
+      const y = sea + (5.6 - sea) * exag;
+      place(m, bin.e, bin.n, y, bin.az);
+      m.snowBase(y, 'metal').box(0, 1.11, 0, bin.length, 2.86, bin.width, paint(0xa3442c));
+      m.noSnow();
+      for (const x of [-6.1, -3.05, 0, 3.05, 6.1]) {
+        m.quad([[x-.055,0,1.24],[x+.055,0,1.24],[x+.055,2.53,1.24],[x-.055,2.53,1.24]], paint(0x85321e));
+      }
+      solid(bin);
+      // The short gravel pull-off between the barn and the stored boat on River Denys Road.
+      this.clear.push([618502 - village[0], village[1] - 5081344, 618514 - village[0], village[1] - 5081330]);
+      // Clear the spurious spruce at the boat stands.
+      this.clear.push([616244 - village[0], village[1] - 5079338, 616250 - village[0], village[1] - 5079332]);
       this.clear.push([TRAILHEAD_BOX[0] - village[0], village[1] - TRAILHEAD_BOX[3],
         TRAILHEAD_BOX[2] - village[0], village[1] - TRAILHEAD_BOX[1]]);
       return;

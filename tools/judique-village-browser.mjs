@@ -11,6 +11,11 @@ const CENTRAL=['kelticBend','kelticSouthLawns','gardenLawns','highwayLawns','lau
 const EAST=['hallLawns','orchard','poplars','birches','eastLawns'];
 const YARDS=new Set([...CENTRAL,...EAST].map(name=>'judique-'+name));
 const OUTER={
+ glendaleParish:{at:[13130.48,-5715.84,126],roofs:[[13203.34,-5776.26],[13024.1,-5813.56],[13263.57,-5748.61]]},
+ riversideBank:{at:[13361.62,-8698.78,41],roofs:[[13406.58,-8645.24],[13419.15,-8635.54]]},
+ cornerSpruce:{at:[1141.2,-5853.34,353],roofs:[[1139.9,-5829.7],[1155.65,-5837.65]]},
+ lookoff:{at:[1081.06,-8348.29,251],roofs:[[1070.4,-8361.5],[1060.93,-8345.74]]},
+ shoreDrive:{at:[-1380.04,5947.28,55],roofs:[[-1372,5979.8],[-1337.8,5934.3]]},
  riverBend:{at:[1126.7,1517.6,320],roofs:[[1067.3,1598.8],[1162.2,1571.8]]},
  hillClearing:{at:[1154,3390,304],roofs:[[1138.6,3403.3],[1129.9,3382.6]]},
  cedarLane:{at:[1819,3635,11],roofs:[[1830.6,3675.4],[1812.3,3659.2]]},
@@ -47,7 +52,8 @@ for(const url of urls){
   if(params.get('area')==='judique'){
    const north=name.startsWith('north-'),field=name.startsWith('field-'),hill=name.startsWith('hill-');
    const yard=Object.keys(OUTER).find(k=>name.startsWith(k+'-'));
-   const required=yard?[yard]:hill?['hillsdaleJunction']:north?[]:field?EAST:CENTRAL;
+   const glendale=yard==='glendaleParish';
+   const required=glendale?[yard,'glendaleField','glendaleLoop']:yard?[yard]:hill?['hillsdaleJunction']:north?[]:field?EAST:CENTRAL;
    const gate=yard||hill?'!!mmm.village':north?'mmm.village?.northDone':field?'mmm.village?.fieldDone':'mmm.village?.done';
    const ready=gate+' && document.documentElement.dataset.mmmReady==="true" && '+JSON.stringify(required)+'.every(k=>mmm.village.group.getObjectByName("judique-"+k))';
    for(let i=0;i<180&&!await page.read(ready);i++)await sleep(500);
@@ -66,13 +72,19 @@ for(const url of urls){
    })()`);
    if(yard){
     const {roofs,at}=OUTER[yard];
-    assert.deepEqual(Object.keys(state.places),['judique-'+yard]);
-    assert.equal(state.meshes,1);
+    assert.deepEqual(Object.keys(state.places).sort(),required.map(k=>'judique-'+k).sort());
+    assert.equal(state.meshes,required.length);
     assert.equal(state.counted,state.triangles);
-    assert.ok(state.triangles<=(level==='low'?440:800));
+    const stop=yard==='lookoff';
+    if(glendale)assert.ok(state.triangles<=(level==='low'?780:1200));
+    else assert.ok(state.triangles<=(stop?(level==='low'?640:1450):(level==='low'?440:800)));
     const surveyed=[...roofs,at].map(([e,n])=>[617000+e,5080000+n]);
     const heights=await roofCheck(surveyed);
-    assert.ok(heights[0]>3.3&&heights[1]>4.5&&heights[2]===null, 'roofs and clear road at '+yard);
+    if(stop)assert.ok(heights[0]>3&&heights[1]===null&&heights[2]===null,'the shelter has a roof, the panels and lane do not');
+    else if(glendale)assert.ok(heights[0]>16&&heights[1]>6&&heights[1]<9&&heights[2]>7&&heights[2]<9&&heights[3]===null,'bell tower, hall, hipped roof and highway');
+    else if(yard==='riversideBank')assert.ok(heights[0]>5&&heights[1]>3&&heights[1]<4.5&&heights[2]===null,'house, garage and through lane');
+    else if(yard==='cornerSpruce')assert.ok(heights[0]>7&&heights[1]>2.1&&heights[1]<3.5&&heights[2]===null,'high gable, low shed and clear road');
+    else assert.ok(heights[0]>3.3&&heights[1]>4.5&&heights[2]===null, 'roofs and clear road at '+yard);
     const contacts=await page.read(`(()=>{
      const v=mmm.village;
      return ${JSON.stringify(surveyed)}.map(([e,n])=>{
@@ -81,7 +93,7 @@ for(const url of urls){
       return Math.hypot(car.x-x,car.z-z)>0.1;
      });
     })()`);
-    assert.deepEqual(contacts,[true,true,false],'contact limited to buildings at '+yard);
+    assert.deepEqual(contacts,[...roofs.map(()=>true),false],'contact at the structures and clear road at '+yard);
     assert.deepEqual(page.errors,[]);
     await page.shot(out+'/'+name+'.png');
     continue;
@@ -182,10 +194,15 @@ for(const url of urls){
     const p=mmm.props,site=mmm.village.site,data=p.data;
     const span=[...p.cells.values()].flatMap(c=>c.wires).some(w=>w.b!==undefined&&
       data.poles[w.a].road===39&&data.poles[w.a].n===6&&data.poles[w.b].road===39&&data.poles[w.b].n===8);
-    const ends=data.serviceDrops.filter(d=>[1,2,8,10,65,236,249,251,267,277,283,291,294,299,303,306,318,327,328,925,934,941,943,945,947,948,951,952,958,982,988].includes(d.building));
-    return [data.poles.some(t=>site.excludesPole(t.x,t.y)),span,ends.filter(d=>d.ground===null).length];
+    const ends=data.serviceDrops.filter(d=>[1,2,8,10,65,236,249,251,267,277,283,291,294,299,303,306,318,327,328,909,925,934,941,943,945,947,948,951,952,958,982,988].includes(d.building));
+    const keltic=[...p.cells.values()].flatMap(c=>c.wires).filter(w=>data.poles[w.a].road===61);
+    const leads=keltic.filter(w=>w.drop).map(w=>w.drop.building).sort((a,b)=>a-b);
+    const line=keltic.filter(w=>w.b!==undefined).map(w=>[data.poles[w.a].n,data.poles[w.b].n]).sort((a,b)=>a[0]-b[0]);
+    return [data.poles.some(t=>site.excludesPole(t.x,t.y)),span,ends.filter(d=>d.ground===null).length,leads,line];
    })()`);
-   assert.deepEqual(wiring,[false,true,31],'the forecourt stays open, the line spans it and all 31 wires end on the models');
+   assert.deepEqual(wiring.slice(0,3),[false,true,32],'the forecourt stays open, the line spans it and all 32 wires end on the models');
+   assert.deepEqual(wiring[3],[10,65,236,244,249,251,267,277,283,291,306,909,922,925,934,947],'all Keltic drops remain connected');
+   assert.deepEqual(wiring[4],[[0,1],[1,1.5],[1.5,2],[2,3],[3,3.5],[3.5,3.75],[3.75,4],[4,4.5],[4.5,5]],'Keltic spans follow the new poles in order');
    assert.equal(state.counted,state.triangles);assert.equal(await page.read(`mmm.village.group.children.filter(c=>c.isMesh).length`),0,'the shader keepers go once every place is built');assert.ok(state.maps<=6,'paint, four patterns and store sign');
    const signCheck=await page.read(`(()=>{
     const v=mmm.village,signMeshes=[];
