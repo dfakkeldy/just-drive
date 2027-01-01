@@ -112,6 +112,14 @@ let finalStats = null;
     if (boot.radioLoaded) {
       assert.equal(boot.reception.signal, 1, 'tour radio has clear reception everywhere');
       assert.equal(boot.reception.band, 'clear', 'tour radio never drops to static');
+      assert.ok(await p.read(`(() => {
+        const r = mmm.radio, file = r.currentSong, src = r.audio.src;
+        const notice = document.querySelector('#tourRadio .saveSong'), pause = document.querySelector('#pauseScreen .saveSong');
+        if (!file || !notice || !pause || notice.hidden || pause.hidden) return false;
+        notice.click();
+        pause.click();
+        return JSON.parse(localStorage.getItem('mmm.playlists')).inbox.join() === file && r.audio.src === src;
+      })()`), 'the tour notice and pause panel save the same song once without retuning');
     }
 
     const startWall = Date.now();

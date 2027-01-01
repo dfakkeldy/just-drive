@@ -181,6 +181,7 @@ export class Radio extends RadioPlayer {
   private readonly chip = document.createElement('div');
   private readonly change = document.createElement('button');
   private readonly save = saveButton(true);
+  private readonly tourSave = document.body.classList.contains('tourMode') ? saveButton() : null;
   private readonly dial = document.createElement('b');
   private readonly song = document.createElement('span');
   private indoors = false;
@@ -230,6 +231,8 @@ export class Radio extends RadioPlayer {
     document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
     this.held = document.hidden;   // out of the car, or the page is hidden
 
+    // The tour notice fades after a few seconds. Pause still offers the current song.
+    if (this.tourSave) document.getElementById('pauseRadio')?.after(this.tourSave.button);
     this.chip.id = 'radio';
     this.chip.setAttribute('role', 'group');
     this.chip.title = 'Radio: next station (T)';
@@ -662,6 +665,7 @@ export class Radio extends RadioPlayer {
 
   protected override label(): void {
     this.save.set(this.currentSong);
+    this.tourSave?.set(this.currentSong, true);
     this.expandedUntil = performance.now() + 4000;
     const phone = document.body.classList.contains('tcOn') || document.body.classList.contains('droneSticks');
     if (this.externalTune) {
