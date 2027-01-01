@@ -51,6 +51,9 @@ export async function checkCivicTrips(maps, starts, half) {
       assert.equal((await pick(index)(query(overlap))).matches[0].area, 'porthood');
     }
     const found = new Set(), bypass = new Set(), reverse = new Set(), oldBypass = new Set(), oldReverse = new Set();
+    // The exhaustive planner pass takes several minutes on real land.
+    // Run cab-trips.mjs --civics --round-trips to include both directions.
+    const checked = new Set();
     for (const index of all) {
       const search = pick(index);
       for (const p of index.matches('', [])) {
@@ -62,6 +65,15 @@ export async function checkCivicTrips(maps, starts, half) {
         assert.ok(can(result));
         if (can(p)) assert.equal(result.area, p.area);
         found.add(p.id);
+        if (process.argv.includes('--round-trips') && !checked.has(p.id)) {
+          const path = await findTrip(start, at, civicStop(result), half, load);
+          assert.equal(typeof path, 'object', area + ' outbound ' + p.id);
+          assert.equal(path.stop.street, curbName(result));
+          assert.ok(Math.abs(path.stop.distance - Math.hypot(path.stop.east - p.east, path.stop.north - p.north)) < .0001);
+          const back = await findTrip(maps.get(result.area), path.end ?? path.curb, at, half, load);
+          assert.equal(typeof back, 'object', area + ' return ' + p.id);
+          checked.add(p.id);
+        }
         if (p.area !== result.area) {
           (p.area < result.area ? bypass : reverse).add(p.id);
           if (p.access === undefined) (p.area < result.area ? oldBypass : oldReverse).add(p.id);
@@ -77,6 +89,10 @@ export async function checkCivicTrips(maps, starts, half) {
     }
     console.log(area, 'found', found.size, 'isolated', ids.size - found.size, 'fallback', bypass.size, reverse.size);
     assert.deepEqual(found, expected);
+    if (process.argv.includes('--round-trips')) {
+      assert.deepEqual(checked, expected);
+      console.log(area, checked.size, 'round trips');
+    }
     // Check every refusal on the actual graph, including the original 22.
     if (!first) for (const p of points) if (!can(p) && p.access !== null) {
       const path = await findTrip(maps.get(p.area), starts.get(p.area), civicStop(p), half, load);
