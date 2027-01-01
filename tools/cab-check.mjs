@@ -20,15 +20,15 @@ const quiet = () => ({ bodies: [], signal: Infinity, held: false, signalled: () 
 const body = (x, z, heading = 0, speed = 0) => ({ x, z, heading, vx: Math.sin(heading) * speed, vz: -Math.cos(heading) * speed, halfLength: 2.25, halfWidth: .9 });
 
 /** Drive until the trip changes state. Every step is checked: no jump, and the wheels stay on a street. Made-up corners
- *  are square. A real curb is round, so an inner wheel may cut a made-up corner by `edge` metres. */
-async function ride(world, driver, v, around, { limit = 400, until = d => d.state !== 'driving', each, edge = .85, outside, solids } = {}) {
-  let t = 0, n = 0, worst = -9, top = 0, where = '', x = v.x, z = v.z;
+ *  are square. A real curb is round, so an inner wheel may pass a made-up edge by `edge` metres. */
+async function ride(world, driver, v, around, { limit = 400, until = d => d.state !== 'driving', each, edge = .5, outside, solids } = {}) {
+  let t = 0, n = 0, worst = -9, top = 0, where = '', touched = 0, x = v.x, z = v.z;
   for (; t < limit && !until(driver); t += DT) {
     if (Math.round(t / DT) % 60 === 0) await world.load(v.x, v.z);
     const a = typeof around === 'function' ? around(t) : around, pedals = driver.drive(DT, v, a);
     if (!pedals) break;
     // While the game holds the car it ignores the pedals, as main.ts does.
-    v.update(DT, a.held ? { throttle: 0, steer: 0, handbrake: true } : pedals, solids && (() => pushOut(v, solids)));
+    v.update(DT, a.held ? { throttle: 0, steer: 0, handbrake: true } : pedals, solids && (() => { const px = v.x, pz = v.z; pushOut(v, solids); if (Math.hypot(v.x - px, v.z - pz) > 1e-6) touched++; }));
     const step = Math.hypot(v.x - x, v.z - z);
     assert.ok(step < Math.abs(v.speed) * DT + (solids ? .3 : .06), `no jump: ${step.toFixed(2)} m in one step at ${Math.round(v.x)},${Math.round(v.z)}`);
     x = v.x; z = v.z; top = Math.max(top, v.speed);
@@ -40,7 +40,7 @@ async function ride(world, driver, v, around, { limit = 400, until = d => d.stat
     each?.(t, v, driver);
   }
   assert.ok(worst < edge, `the wheels stay on the street: ${worst.toFixed(2)} m outside at ${where}`);
-  return { seconds: t, worst, top };
+  return { seconds: t, worst, top, touched };
 }
 const plain = (world, x, z) => { let out = 9; for (const r of world.roads.roads) for (let i = 0; i + 1 < r.pts.length; i++) out = Math.min(out, toSegment(x, z, r.pts[i], r.pts[i + 1]) - r.halfWidth); return out; };
 function toSegment(x, z, [ax, az], [bx, bz]) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); }
@@ -325,15 +325,15 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
     const { world, v, driver } = start([street(1, 'Up Street', [[0, 120], [0, -120]], { halfWidth: a }), street(2, 'Wall Street', [[-120, 0], [120, 0]], { halfWidth: b })], a * .48, 60, 0);
     const wall = { x: a + .25 + 10, z: b + .25 + 10, half: 10, halfWidth: 10, heading: 0 };
     assert.ok(driver.request(v, { x: 90, z: b + 2 }, 'round the wall').ok);
-    await ride(world, driver, v, quiet(), { solids: [wall] });
-    const r = arrived(driver); assert.equal(r.recoveries, 0, `clear of a wall on a ${a} by ${b} corner`);
+    const run = await ride(world, driver, v, quiet(), { solids: [wall] });
+    arrived(driver); assert.equal(run.touched, 0, `clear of a wall on a ${a} by ${b} corner`);
   }
   // The cab stands off its lane just before such a corner, as after a turn round: it is in its lane before it turns.
-  for (const before of [14, 18, 24]) for (const off of [-1.5, 2]) {
+  for (const before of [14, 18, 24]) for (const off of [-1.5, 0, 2]) {
     const { world, v, driver } = start([street(1, 'Up Street', [[0, 120], [0, -120]]), street(2, 'Wall Street', [[-120, 0], [120, 0]])], off, before, 0);
     assert.ok(driver.request(v, { x: 90, z: 6 }, `from ${off} m, ${before} m before the corner`).ok);
-    await ride(world, driver, v, quiet(), { solids: [{ x: 14, z: 14, half: 10, halfWidth: 10, heading: 0 }] });
-    assert.equal(arrived(driver).recoveries, 0);
+    const run = await ride(world, driver, v, quiet(), { solids: [{ x: 13.75, z: 13.75, half: 10, halfWidth: 10, heading: 0 }] });
+    arrived(driver); assert.equal(run.touched, 0, `clear of the wall from ${off} m, ${before} m before`);
   }
   // A post in the cab's own line, which it cannot see: it backs up and takes a wider line.
   const { world, v, driver } = start([street(1, 'Post Street', [[0, 120], [0, -120]], { halfWidth: 4 })], 2, 100, 0);
@@ -390,7 +390,7 @@ else {
     await world.load(x, z);
     const c = car(world, CAB_SPEC, x, z, h), d = new CabDriver(net, CAB_SPEC), back = e.pts[Math.max(0, Math.floor(e.pts.length * .25))];
     assert.ok(d.request(c, { x: back[0], z: back[1] }, e.roadName ?? 'a lane').ok);
-    await ride(world, d, c, quiet(), { limit: 200, outside, edge: 1.3 }); arrived(d, 1.5);
+    await ride(world, d, c, quiet(), { limit: 200, outside, edge: .8 }); arrived(d, 1.5);
   }
   console.log(`PASS ${ends.length} real dead ends, from four metres before the end`);
 
@@ -402,7 +402,7 @@ else {
   for (const [label, want] of stops) {
     const answer = driver.request(v, want, label);
     assert.ok(answer.ok, `${label}: ${answer.text}`);
-    const run = await ride(world, driver, v, quiet(), { limit: answer.seconds * 3 + 120, outside, edge: .9 }), r = arrived(driver, 1);
+    const run = await ride(world, driver, v, quiet(), { limit: answer.seconds * 3 + 120, outside, edge: .4 }), r = arrived(driver, 1);
     rows.push(`${label}: ${Math.round(r.metres)} m in ${Math.round(r.seconds)} s, ${r.curbError.toFixed(1)} m from the curb, ${r.turnsRound} turned round, top ${Math.round(run.top * 3.6)} km/h, wheels ${run.worst < 0 ? 'inside the street' : run.worst.toFixed(1) + ' m over the edge at most'}`);
   }
   console.log(rows.join('\n')); console.log(`PASS ${rows.length} real trips in a row with the real Vehicle, at rest for ${REST_TIME} s at each curb`);

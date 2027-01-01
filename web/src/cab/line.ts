@@ -155,6 +155,7 @@ function roundCorner(pts: LinePoint[], start: number, turn: number, a: TourEdge,
   }
   const cut = Math.max(0, i0) + 1;
   pts.splice(cut, Math.min(pts.length - 1, i1) - cut, ...arc);
+  if (turn > .6) swingOut(pts, cut, cut + arc.length, Math.min(SWING_OUT, Math.max(0, laneRoom(a, p, h0, body)), Math.max(0, laneRoom(b, q, h1, body))));
   return cut;
 }
 /** Metres from the lane line to the right-hand edge of its street. */
@@ -179,6 +180,17 @@ function rightTurn(tight: number, half: number, a: number, b: number, carHalf: n
 }
 /** The side of the cab may pass this far inside the sharp corner of two streets, metres. None: some corners have a wall. */
 const CORNER_CUT = 0;
+/** A tight right turn starts and ends a little to the left, inside the cab's own half of the street, metres. */
+const SWING_OUT = .5;
+/** Metres from the left side of a cab in its lane to the centre line. */
+const laneRoom = (e: TourEdge, p: LinePoint, way: number, body: CabBody): number => e.halfWidth - curbRoom(e, p, way) - body.halfWidth;
+function swingOut(pts: LinePoint[], from: number, to: number, by: number): void {
+  const RAMP = 9, moved = pts.slice(Math.max(0, from - RAMP), to + RAMP).map((_, k) => {
+    const i = Math.max(0, from - RAMP) + k, h = heading(pts, i), w = by * smooth((i - from + RAMP) / RAMP) * smooth((to + RAMP - i) / RAMP);
+    return { i, x: pts[i].x - Math.cos(h) * w, z: pts[i].z - Math.sin(h) * w };
+  });
+  for (const m of moved) { pts[m.i].x = m.x; pts[m.i].z = m.z; }
+}
 /** First index of the unbroken run of points on the edge just before `start`. */
 function lastRun(pts: readonly LinePoint[], start: number): number {
   const edge = pts[start - 1].edge;

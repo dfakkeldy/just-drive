@@ -334,12 +334,13 @@ export class CabDriver {
       return this.hold(at);
     }
     // Pure pursuit: aim at a point on the line, further ahead at speed.
-    // In a tight bend it aims close, so that it does not cut the corner.
-    const reach = clamp(2.5 + v * .62, 2.5, 14), goal = this.point(this.along + reach);
+    // At speed: aim at a point ahead. That is smooth, but it cuts a tight bend.
+    const reach = clamp(3 + v * .6, 3, 14), goal = this.point(this.along + reach);
     const dx = goal.x - at.x, dz = goal.z - at.z, err = wrap(Math.atan2(dx, -dz) - at.heading), d = Math.max(1.5, Math.hypot(dx, dz));
     // Far off the line the cab goes slowly until it is back.
     target = Math.min(target, 1.8 + 16 / (1 + Math.sqrt(best) * 2.4) + (Math.sqrt(best) < .5 ? 20 : 0));
-    this.out.steer = this.wheel(Math.atan2(2 * this.spec.wheelbase * Math.sin(err), d), at);
+    const aim = Math.atan2(2 * this.spec.wheelbase * Math.sin(err), d), slow = clamp((8.5 - v) / 3, 0, 1);
+    this.out.steer = this.wheel(slow ? aim + (this.trace(at, v) - aim) * slow : aim, at);
     this.pedal(target, at.speed, target < .25);
     this.doing = why || (this.state === 'stopping' ? 'Pulling over' : remain < 40 && line.finish === 'curb' ? 'Pulling over' : '');
 
@@ -374,6 +375,14 @@ export class CabDriver {
     return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, z: pts[i - 1].z + (pts[i].z - pts[i - 1].z) * t };
   }
   /** Speed on the line, between two points. Braking is even in the square of the speed. */
+  /** Slowly: the front-wheel angle of the line's own bend just ahead, with a correction back to the line. */
+  private trace(at: CabMotion, v: number): number {
+    // Headings of the line between its points. The wheels need about a seventh of a second to follow.
+    const way = (m: number) => { const a = this.point(m - .5), b = this.point(m + .5); return Math.atan2(b.x - a.x, a.z - b.z); };
+    const soon = this.along + .1 + v * .15, bend = wrap(way(soon + .7) - way(soon - .7)) / 1.4, p = this.point(this.along), here = way(this.along + v * .05);
+    const off = (at.x - p.x) * Math.cos(here) + (at.z - p.z) * Math.sin(here);
+    return Math.atan(this.spec.wheelbase * bend) + wrap(here - at.heading) * 1.5 - Math.atan(off * 2.2 / (v + 1));
+  }
   private speedAt(m: number): number {
     const { pts, along } = this.line!, i = Math.max(1, this.at(m)), t = clamp((m - along[i - 1]) / (along[i] - along[i - 1] || 1), 0, 1);
     return Math.sqrt(pts[i - 1].speed ** 2 * (1 - t) + pts[i].speed ** 2 * t);
