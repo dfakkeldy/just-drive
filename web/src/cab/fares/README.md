@@ -35,6 +35,7 @@ real page.
 - The view at a stop is only for a cab that drives itself. It looks for a clear place beside the street and stays away when
   there is none.
 - The call object can change during a ride (a closed street gives another stop). Compare `call.id`.
+- A shift starts to build every shader that no view has needed yet, because the view at a stop looks in new directions.
 - After dark the cabin and the clothes shine a little by themselves (`cabinLight` in `../model.ts`). No lamp is added.
 
 ## Add a stop

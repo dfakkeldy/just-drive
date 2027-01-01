@@ -51,7 +51,8 @@ export interface CabWorld {
     ground(x: number, z: number): number | null;
     open(x: number, z: number): boolean;
     readonly dark: number;
-    prepare(thing: THREE.Object3D): void;
+    /** Start to build the shaders that no view has needed yet (fares/scene.ts). */
+    prepare(): void;
   } | null;
 }
 

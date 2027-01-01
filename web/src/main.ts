@@ -3777,7 +3777,7 @@ if (cabPart && cabRig) {
     town: cabShiftArea(AREA.id, ERA.modern) ? { scene, low: LOW, load: () => import('./cab/fares'), hour: () => Number(weatherClock(weather).slice(0, 2)) + Number(weatherClock(weather).slice(3)) / 60, place: jumpToPlace,
       ground: (x, z) => { const g = terrain.heightAt(x, z); return g === null ? null : g + (sidewalks?.vegetationAt(x, z) ? .12 : 0); },
       open: (x, z) => { const s = terrain.surfaceAt(x, z); return !!s && s.canopy < .5 && roofAt(x, z) < s.ground + .5; },
-      dark: nightLook?.level ?? 0, prepare: thing => { const build = () => { renderer.compile(thing, camera, scene); }; if (finish?.on) finish.onWorld(build); else build(); } } : null,
+      dark: nightLook?.level ?? 0, prepare: () => { const build = () => { renderer.compile(scene, camera); }; if (finish?.on) finish.onWorld(build); else build(); } } : null,
   });
   if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: (x, z, name, reach) => { const answer = cab!.go(x, z, name, reach); return answer.ok ? null : answer.text; } };
   if (cabShiftAsked && started) void cab.work(cabShiftAsked === 'cab-watch');

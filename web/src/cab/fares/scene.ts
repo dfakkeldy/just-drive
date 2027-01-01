@@ -13,8 +13,9 @@ export interface FareWorld {
   open(x: number, z: number): boolean;
   /** How dark it is, 0 by day to 1. */
   readonly dark: number;
-  /** Build the shaders of something new before it shows. */
-  prepare(thing: THREE.Object3D): void;
+  /** Start to build every shader of the world that has not been drawn yet. The view at a stop looks in new directions,
+   *  and a shader that is first built there holds the picture. The graphics card does this beside the drive to the first stop. */
+  prepare(): void;
 }
 /** Somebody who got out walks away from the street, and is gone when the cab is this far, metres. */
 const GONE = 55;
@@ -45,7 +46,7 @@ export class FareScene {
     this.beam.renderOrder = 3; this.mark.add(this.gem, this.beam); world.scene.add(this.mark);
     cabinLight(this.cloth, this.seen); this.seen.value = .16 * world.dark;
     const first = new Figure({ name: '', look: 0, bag: 'none' }, world.low, this.cloth), show = new THREE.Group(); this.mark.visible = true; show.add(first.root);
-    world.scene.add(show); world.prepare(show); world.prepare(this.mark); show.removeFromParent(); first.dispose(); this.mark.visible = false;
+    world.scene.add(show); world.prepare(); show.removeFromParent(); first.dispose(); this.mark.visible = false;
   }
   /** What the checks read: who is drawn, and where. */
   get people(): { waiting: boolean; aboard: boolean; leaving: number; x: number; z: number } {
