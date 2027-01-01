@@ -86,9 +86,12 @@ try {
   await enter();
   for (let i=0;i<200 && !await read('mmm.cab.driver.trip !== null');i++) await sleep(100);
   assert.equal(await read('mmm.cab.driver.trip.want.civic.area'), 'pointtupper');
-  const isolated = point('pointtupper', 40800024);
+  const connected = point('pointtupper', 40800024), isolated = point('pointtupper', 400153228);
   await read('mmm.cab.ui.open()');
   const trip = await read('mmm.cab.driver.trip.id');
+  await search(connected.number + ' ' + connected.street + ', ' + connected.community + ', N.S.');
+  await waitFor("!!cabPick.querySelector('button[data-kind=address]')");
+  assert.equal(await read('mmm.cab.driver.trip.id'), trip);
   await search(isolated.number + ' ' + isolated.street + ', ' + isolated.community + ', N.S.');
   for (let i=0;i<600 && !await read("!!document.querySelector('#cabPick .unavailable')");i++) await sleep(100);
   assert.ok(await read("cabPick.textContent.includes('No connected road to this address.') && !cabPick.querySelector('li button')"));

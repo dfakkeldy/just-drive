@@ -73,7 +73,23 @@ export function atWalls(road: TourRoad, bounds: Bounds | null, extension: Bounds
 // copies of Troy Hill. Only keep the length needed to reach the side road.
 // Each row is name, street served, point count, dx, dz and length to keep.
 // Zero keeps a whole segment between two junctions.
-const access = [
+const tracks = [
+  [null, 'Walkerville Road', 60, 81.06, -221.45, 0],
+  ['RI0522 - Walkerville Road', 'Walkerville Road', 114, 313.71, -298.64, 0],
+  ['Glenora Falls Road', 'Cape Mabou Road', 523, -1435.96, -566.71, 0],
+  ['Rosedale Road', 'Rosedale Road', 945, 1364, 3125.61, 0],
+  ['Cameron Mountain Road', 'Cameron Mountain Road', 1479, -3942.29, -3196.68, 0],
+  ['Cameron Mountain Road', 'Cameron Mountain Road', 146, -431.21, -323.22, 0],
+  ['Cameron Mountain Road', 'Cameron Mountain Road', 2, -5.01, 1.67, 0],
+  ['General Line Road', 'General Line Road', 757, -896.5, -2743.3, 0],
+  ['MacIntyre Mountain Road', 'MacIntyre Mountain Road', 342, -1211.72, -348.29, 0],
+  ['MacIntyre Mountain Road', 'MacIntyre Mountain Road', 631, -1812.3, -911.1, 0],
+  ['MacIntyre Mountain Road', 'MacIntyre Mountain Road', 4, -12.78, 7.29, 0],
+] as const;
+
+// Only these short entrance lanes offer a walk from a junction.
+// A pin halfway up a mountain track must not move to its foot.
+const entrances = [
   ['Troy Hill Drive', 'Troy Drive', 107, -4.2, -170.25, 90.5],
   ['Marina Road', 'Ballams Point Lane', 150, 371, -269, 545.1],
   ['Tranquil Shore Road', 'Golden Shore Lane', 108, 354.96, 219.3, 0],
@@ -81,20 +97,23 @@ const access = [
   ['Tranquil Shore Road', 'Golden Shore Lane', 102, 332.36, 216.42, 299.8],
 ] as const;
 
-export function serves(name: string | null) {
-  return access.find(([road]) => road === name)?.[1];
+const access = [...entrances, ...tracks];
+
+export function entranceLane(name: string | null) {
+  return entrances.some(([road]) => road === name);
+}
+
+// Only call this on admitted graph edges. The unnamed Walkerville
+// segment ends at the junction shared by both streets.
+export function serves(name: string | null): readonly string[] {
+  const street = access.find(([road]) => road === name)?.[1];
+  return street === 'Walkerville Road' ? [street, 'Orion Cres'] : street ? [street] : [];
 }
 
 export function accessRoad<T extends TourRoad>(r: T): T[] {
   if (r.kind !== 4) return [r];
   const pts = r.pts, last = pts.at(-1);
   if (!last || r.halfWidth !== 1.5 || r.startDirection !== undefined || r.tourRoute !== undefined) return [];
-  // Canso's General Line arrival has no reverse gate. Allow the cab
-  // to leave that spur on the surveyed track to Creignish Mountain Road.
-  // The cab never enters from the main road or drops passengers on it.
-  if (r.name === 'General Line Road' && pts.length === 757 &&
-      Math.hypot(last[0] - pts[0][0] + 896.5, last[1] - pts[0][1] + 2743.3) < .03)
-    return [{ ...r, startDirection: -1 }];
   const match = access.find(([name, , count, dx, dz]) => name === r.name && count === pts.length &&
     Math.hypot(last[0] - pts[0][0] - dx, last[1] - pts[0][1] - dz) < .03);
   if (!match) return [];

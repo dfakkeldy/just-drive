@@ -93,6 +93,35 @@ async function overlap() {
   console.log('Overlap round trip, regular preview error',error,'m');
 }
 
+// The preceding ride leaves the cab on Long Stretch Road in West Bay.
+// Keep a precise pin through the crossing, turn in, then leave for Trainor.
+async function hannahsWay() {
+  const plan = await read(`(async()=>{
+    sessionStorage.removeItem('plannerStops');
+    const c=mmm.cab, area='pointtupper', [e,n]=(await c.load(area)).village;
+    const a=await c.startTrip([
+      {area,label:'Map pin',x:629168.55-e,z:n-5052152.12,reach:8},
+      {area,label:'Trainor Drive',street:'Trainor Drive',x:629114.94-e,z:n-5052153.75,reach:10}
+    ],'crazy');
+    return a.ok ? c.itinerary : a;
+  })()`);
+  assert.equal(plan.stop.street,'Hannahs Way');
+  assert.equal(plan.stops[0].east,629168.55);
+  assert.equal(plan.stops[0].north,5052152.12);
+  assert.ok(plan.stop.distance<3);
+  await drive('westbay','pointtupper','crazy',0);
+  await drive('pointtupper',null,'crazy',0,30);
+  const arrivals = await read("JSON.parse(sessionStorage.getItem('plannerStops'))");
+  assert.deepEqual(arrivals.map(a=>a.label),['Map pin','Trainor Drive']);
+  assert.ok(arrivals.every(a=>a.error<1 && Math.abs(a.speed)<.2));
+  await read("mmm.cab.ui.open();cabPick.querySelector('input').focus()");
+  await page.send('Input.insertText',{text:'Hannahs Way'});
+  assert.equal(await read("cabPick.querySelector('[data-kind=corner] span').textContent"),'Hannahs Way at Trainor Drive');
+  await read("cabMode.value='regular';cabMode.dispatchEvent(new Event('change'));cabPick.querySelector('[data-kind=street]').click()");
+  await drive('pointtupper',null,'regular',0,30);
+  assert.equal(await read('mmm.cab.driver.result.street'),'Hannahs Way');
+}
+
 async function entrances() {
   for (const [area, at, name, street, east, north] of [
     ['mabou','619071.24,5105124.22,309.49','Mabou Harbour wharf','Mabou Harbour Road',618732.67,5104952.35],
@@ -395,6 +424,7 @@ try {
   await drive('judique',null,'regular');
   await checkPlanner();
   await overlap();
+  await hannahsWay();
   await entrances();
   assert.deepEqual(page.errors,[]);
 } finally { await page.close(); }

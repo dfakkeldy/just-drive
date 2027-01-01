@@ -8,7 +8,7 @@
  */
 import { buildTourGraph, projectOnEdge, sampleEdge, FORWARD_TURN_COS, type EdgeProjection, type TourEdge, type TourGraph, type TourRoad } from '../tour-rules';
 import { cruiseSpeed, limitAt, speedProfiles, travelTime, type SpeedProfile, type SpeedSources } from '../speed-profile';
-import { accessRoad, atWalls, carriageways, directed, serves } from './approaches';
+import { accessRoad, atWalls, carriageways, directed, entranceLane, serves } from './approaches';
 import { cabLanes } from './lanes';
 import { railwayRoad } from '../railway-road';
 import type { Civic } from '../civics';
@@ -159,7 +159,7 @@ export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = nu
   buildings: Parameters<typeof buildTourGraph>[1] = [], deck?: (x: number, z: number) => boolean, sources?: SpeedSources): CabNetwork {
   const open = cabRoads(roads, deck), joinedIds = new Map<number, number>();
   for (const r of open) for (const id of r.joinedIds ?? []) joinedIds.set(id, r.id);
-  const graph = buildTourGraph(open.map(r => atWalls(r, bounds, extension)), buildings, bounds, extension, { boundsMargin: 0, directedRoads: true });
+  const graph = buildTourGraph(open.map(r => atWalls(r, bounds, extension)), buildings, bounds, extension, { boundsMargin: 0, directedRoads: true, onDeck: deck });
   const links = graph.edges.map(e => {
     if (e.wrongWay) return [];
     const end = e.pts[e.pts.length - 1], out: Link[] = [];
@@ -295,7 +295,7 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
   // the walk from the original pin. Explicit reach and address limits stand.
   if (!out.length && !corner && !want.frontage && !want.exit && !want.street && !want.civic && want.reach === undefined && want.side !== 'same') {
     const { edges, nodes } = net.graph;
-    const lane = edges.find(e => e.kind === 4 && serves(e.roadName) && projectOnEdge(e, want.x, want.z, p).dist <= e.halfWidth + 2);
+    const lane = edges.find(e => e.kind === 4 && entranceLane(e.roadName) && projectOnEdge(e, want.x, want.z, p).dist <= e.halfWidth + 2);
     if (lane) for (const e of edges) {
       if (e.kind !== 4 || e.roadName !== lane.roadName) continue;
       const node = nodes[e.to];
@@ -388,12 +388,13 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   const START = -2, ROUND = -3;
   const relax = (edge: number, cost: number, by: number) => {
     if (edges[edge].kind === 4) {
-      const street = serves(edges[edge].roadName);
+      const lane = edges[edge], streets = serves(lane.roadName);
+      const served = (name: string | null) => name !== null && streets.includes(name);
       // A pin can have curbs on the main road and on the spur. A trip
       // that entered for the latter must not come back out as a shortcut.
-      if (here.roadName !== street && here.roadName !== edges[edge].roadName) {
-        if (by >= 0 && edges[by].roadName === street) return;
-        if (!curbs.some(c => c.street === street)) return;
+      if (!served(here.roadName) && !(here.kind === 4 && serves(here.roadName).some(served))) {
+        if (by >= 0 && edges[by].kind !== 4 && served(edges[by].roadName) && edges[by].roadName !== lane.roadName) return;
+        if (!curbs.some(c => served(c.street))) return;
       }
     }
     if (avoid?.has(edge) || cost >= time[edge]) return;

@@ -107,13 +107,13 @@ export async function checkCivicTrips(maps, starts, half) {
       assert.deepEqual(checked, expected);
       console.log(area, checked.size, 'round trips');
     }
-    // Check every refusal on the actual graph, including the original 22.
+    // Check every refusal on the actual graph, including the two remaining original IDs.
     if (!first) for (const p of points) if (!can(p) && p.access !== null) {
       const path = await findTrip(maps.get(p.area), starts.get(p.area), civicStop(p), half, load);
       assert.equal(path, 'not-connected', p.id + ' filtered despite a route');
     }
-    assert.equal([...original].filter(id => found.has(id)).length, 5191);
-    assert.equal(found.size, 6398);
+    assert.equal([...original].filter(id => found.has(id)).length, 5211);
+    assert.equal(found.size, 6436);
     assert.equal(bypass.size, 91);
     assert.equal(reverse.size, 5);
     assert.equal(oldBypass.size, 68);

@@ -23,9 +23,9 @@ class Reach {
       const edge = net.graph.edges[id];
       if (edges.has(id) || edge.wrongWay) return;
       if (edge.kind === 4) {
-        const street = serves(edge.roadName);
-        if (street) this.spurs.add(street);
-        if (origin.roadName !== edge.roadName && origin.roadName !== street) return;
+        const streets = serves(edge.roadName);
+        for (const street of streets) this.spurs.add(street);
+        if (origin.roadName !== edge.roadName && !streets.some(s => s === origin.roadName)) return;
       }
       edges.add(id); pending.push(id);
     };

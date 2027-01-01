@@ -1,5 +1,7 @@
 // Run with node tools/run-node-check.mjs tools/cab-trips.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { inFootprint, pointSegment } from '../web/src/tall-rules.ts';
 import { mapEntries, readMap, landDir, car, openLand, network } from './cab-world.mjs';
 import { cabAreas, remoteMap, destinations, mapPlaces, menuStop } from '../web/src/cab/maps.ts';
 import { previewRide } from '../web/src/cab/plan.ts';
@@ -243,6 +245,69 @@ for (const [street, e, n, heading, toE, toN] of [
   console.log('PASS', street, Math.round(driver.result.metres), 'm in', driver.result.seconds.toFixed(1), 's');
 }
 
+// Drive the newly connected approaches both ways on the loaded terrain.
+// Start on each side of the short Trainor link. The other drives use
+// the actual narrow lanes, including the uphill restart at Whiteside.
+for (const [area, main, e, n, heading, street, targetE, targetN, lane] of [
+  ['pointtupper','Trainor Drive',629114.94,5052153.75,112.13,'Hannahs Way',629173.76,5052161.37],
+  ['pointtupper','Trainor Drive',629196.22,5052119.35,-62.33,'Hannahs Way',629173.76,5052161.37],
+  ['mabou','Highway 19',624382.45,5103319.67,-123.89,'Highland Street Extension',624356.5,5103260.0],
+  ['mabou','Highway 252',627006.01,5103575.27,98.33,'Smithville Road',627095.11,5103670.80],
+  ['pointtupper','Whiteside Road',639189.61,5052564.06,130.54,'Orion Cres',638671.33,5051971.09,'RI0522 - Walkerville Road'],
+  ['mabou','Glenora Falls Road',624886.95,5109349.54,-32.19,'Cape Mabou Road',623751.79,5110865.52,'Glenora Falls Road'],
+  ['mabou','Old Mull River Road',630537.94,5098984.36,154.4,'Rosedale Road',632105.91,5095655.08,'Rosedale Road'],
+  ['cansocauseway','Creignish Mountain Road',621822.28,5066556.08,99.51,'General Line Road',620840.63,5070198.31,'General Line Road'],
+  ['cansocauseway','MacIntyre Mountain Road',626738.68,5070047.98,-42.87,'MacIntyre Mountain Road',622754.49,5071633.53,'MacIntyre Mountain Road'],
+  ['westbay','West Bay Road',652815.95,5064799.59,60.09,'Cameron Mountain Road',654689.84,5059822.47,'Cameron Mountain Road'],
+]) {
+  const land = readMap(area,landDir(area)), world = openLand(land), {net} = loaded.get(area);
+  const start = land.at(e,n), goal = land.at(targetE,targetN);
+  const walls = street === 'Hannahs Way' ? JSON.parse(readFileSync(land.dir+'/buildings.json')).buildings
+    .filter(b=>Math.hypot(b.x-targetE,b.y-targetN)<120).map(b=>b.footprint) : [];
+  if (street === 'Hannahs Way') assert.ok(walls.length);
+  await world.load(start.x,start.z);
+  for (const crazy of [false,true]) {
+    const v = car(world,CAB_SPEC,start.x,start.z,heading*Math.PI/180), d = new CabDriver(net,CAB_SPEC);
+    for (const want of [{...goal,street,reach:8}, {...start,street:main,reach:12}]) {
+      assert.ok(d.request(v,want,want.street,crazy).ok,street);
+      const path = d.route.legs.map(l=>net.graph.edges[l.edge]);
+      if (lane) assert.ok(path.some(e=>e.kind===4 && e.roadName===lane),street);
+      else if (want.street===street || street==='Hannahs Way') assert.ok(path.every(e=>e.roadName===main || e.roadName===street),street);
+      const ids = new Set(path.map(e=>e.roadId));
+      let stopped = false, climbed = false, clearance = Infinity;
+      for (let i=0;i<180000 && d.state==='driving';i++) {
+        if (i%60===0) await world.load(v.x,v.z);
+        const input = d.drive(1/60,v,{bodies:[],signal:Infinity,held:false,signalled:()=>false});
+        if (d.doing==='Giving way' && Math.abs(v.speed)<.2) stopped = true;
+        if (stopped && input.throttle===1 && v.pitch>.16) climbed = true;
+        v.update(1/60,input);
+        if (walls.length) for (const offset of CAB_SPEC.envelope.circles) {
+          const x = land.manifest.village[0]+v.x+offset*Math.sin(v.heading);
+          const y = land.manifest.village[1]-v.z+offset*Math.cos(v.heading);
+          for (const wall of walls) {
+            if (Math.hypot(wall[0][0]-x,wall[0][1]-y)>50) continue;
+            assert.ok(!inFootprint(x,y,wall));
+            for (const [j,a] of wall.entries())
+              clearance = Math.min(clearance, pointSegment(x,y,a,wall[(j+1)%wall.length])-CAB_SPEC.envelope.radius);
+          }
+        }
+        const hit = world.roads.nearest(v.x,v.z,12,r=>ids.has(r.id) || r.bridge && r.name===lane);
+        assert.ok(hit && hit.dist <= hit.road.halfWidth + (lane ? 1.1 : 0),street);
+      }
+      assert.equal(d.state,'arrived',street);
+      assert.equal(d.result.street,want.street);
+      assert.ok(!d.result.recoveries && d.result.curbError<.5 && d.result.distance<=want.reach);
+      assert.ok(Math.abs(d.result.distance-Math.hypot(v.x-want.x,v.z-want.z))<.001);
+      if (walls.length) {
+        assert.ok(clearance>.2 && Number.isFinite(clearance));
+        console.log('Trainor turn',crazy,want.street,{clearance,offset:d.result.distance,error:d.result.curbError});
+      }
+      if (!crazy && want.street==='Whiteside Road') assert.ok(climbed);
+    }
+    console.log('PASS round trip',street,crazy?'crazy':'regular');
+  }
+}
+
 // A narrow approach serves only the street at its end. Drive to a curb and
 // back to the main road. Check both copies of the overlap independently.
 for (const [area, main, access, street, e, n, heading, toE, toN] of [
@@ -382,13 +447,13 @@ for (const [label, e, n, heading, toE, toN, street] of [
 }
 
 // No gate leads straight back to Judique. Drive out of the arrival spur on
-// the mapped track. Never turn it into a passenger stop or a route in.
+// the mapped track. Passengers can only stop on the wider road beyond it.
 {
   const area = 'cansocauseway', map = maps.get(area), {net} = map;
   const gate = gates.find(g=>g.from==='judique' && g.to===area && g.road==='General Line Road');
   const at = arrival(map,gate), street = gate.road;
-  const track = net.graph.edges.find(e=>e.kind===4 && e.roadName===street && !e.wrongWay);
-  assert.ok(track && track.length>3019 && net.graph.edges[track.twin].wrongWay);
+  const track = net.graph.edges.find(e=>e.kind===4 && e.roadName===street && net.links[e.id].some(l=>net.graph.edges[l.to].roadName==='Creignish Mountain Road'));
+  assert.ok(track && track.length>3019 && !net.graph.edges[track.twin].wrongWay);
   assert.deepEqual(curbsNear(net,sampleEdge(track,1500,0,{}),half),[]);
   assert.equal(typeof await findTrip(map,at,starts.get(area),half,load),'object');
   const out = net.links[track.id].map(l=>net.graph.edges[l.to]).find(e=>e.roadName===street);
@@ -460,14 +525,13 @@ for (const [area, map] of maps) {
     returns++;
   }
 }
-assert.deepEqual(totals,{place:58,street:417,corner:608});
+assert.deepEqual(totals,{place:58,street:417,corner:611});
 assert.deepEqual(copies,{'mabou/porthood/street':1,'judique/westbay/street':11,
-  'judique/westbay/corner':14,'westbay/pointtupper/street':1});
+  'judique/cansocauseway/street':1,'judique/westbay/corner':14,'westbay/pointtupper/street':1});
 assert.deepEqual(refused.sort(),[
-  'mabou/Cape Mabou Road','mabou/Rosedale Road','judique/River Denys Mountain church',
-  'judique/MacIntyre Mountain Road','judique/Glendale Mountain Road at MacInnis Road',
-  'pointtupper/Hannahs Way','pointtupper/Orion Cres','pointtupper/Walkerville Road','pointtupper/Orion Cres at Walkerville Road',
-  'westbay/West Wall Lookoff','westbay/East Top Lookoff','westbay/Active Rail Road','westbay/Cameron Mountain Road · eastern section',
+  'judique/River Denys Mountain church',
+  'judique/Glendale Mountain Road at MacInnis Road',
+  'westbay/West Wall Lookoff','westbay/East Top Lookoff','westbay/Active Rail Road',
   'cansocauseway/Blue Ridge Road','cansocauseway/Havre Boucher Road',
 ].sort());
 console.log('Menu',totals,copies,returns,'returns, refused',refused);
