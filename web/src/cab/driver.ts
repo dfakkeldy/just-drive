@@ -4,11 +4,11 @@
  *
  * The calls for a taxi job are `request`, `stop`, `resume`, `cancel`, `state` and `onResult` (see cab/README.md).
  */
-import type { Guide } from '../vehicle';
-import { CrazyLine, CRAZY_SPEED, connector, continuous } from './crazy';
 import { Overtake } from './passing';
 import { canPass, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
 import { CURB_REACH, curbAt, curbsNear, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
+import type { Guide } from '../vehicle';
+import { CrazyLine, CRAZY_SPEED, connector, continuous } from './crazy';
 
 export interface CabMotion { readonly x: number; readonly z: number; readonly heading: number; readonly speed: number; readonly surfaceName: string }
 export interface CabSpec extends CabBody { readonly gripLock: number; readonly cornering: number }

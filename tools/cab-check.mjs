@@ -76,17 +76,18 @@ await brakingSweep(false);
   const { driver:d, v } = start([road],0,1.8,Math.PI/2);
   assert.ok(d.request(v,{x:620,z:1.8},'Express',true).ok);
   const post = {x:260,z:1.8,half:.05,halfWidth:.05,heading:0};
-  let x=v.x,z=v.z,t=0,clearance=Infinity,hits=0,steps=0;
+  let x=v.x,z=v.z,t=0,clearance=Infinity,hits=0,steps=0,drift=0;
   const step = v.guidedStep.bind(v);
   v.guidedStep = (...args) => {
     step(...args);
     const kmh = Math.hypot(v.x-x,v.z-z)*120*3.6;
     if (v.speed) { assert.ok(Math.abs(kmh-200)<1e-6); steps++; }
     clearance=Math.min(clearance,Math.hypot(v.x-(80+8*t),v.z-1.8));
+    if(v.x>230 && v.x<490) drift=Math.max(drift,Math.abs(v.z-1.8));
     x=v.x;z=v.z;t+=1/120;
   };
   for(let i=0;i<100 && d.state==='driving';i++){
-    const input = d.drive(.2,v,{...quiet(),signal:0,bodies:[body(80+t*8,1.8,Math.PI/2,8)]});
+    const input = d.drive(.2,v,{...quiet(),signal:0,bodies:[body(80+t*8,1.8,Math.PI/2,8),body(320+t*8,5.4,Math.PI/2,8)]});
     v.update(.2,input,()=>{ if(pushOut(v,[post])>0) hits++; });
     if(i===30){
       d.stop(v);
@@ -96,6 +97,7 @@ await brakingSweep(false);
     }
   }
   arrived(d);
+  assert.ok(drift<.1,'stay out of the occupied parallel lane: '+drift);
   assert.ok(steps>1200 && clearance>3 && hits>0, JSON.stringify({steps,clearance,hits}));
   assert.ok(d.request(v,{x:1000,z:1.8},'Regular').ok);
   const pedals=d.drive(.1,v,quiet());

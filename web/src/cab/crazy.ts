@@ -48,8 +48,12 @@ export class CrazyLine {
     const start = this.next;
     for (let i = start; i < this.last && along[i] - this.along < 150; i += 2) {
       const p = pts[i], gap = along[i] - this.along, t = gap / CRAZY_SPEED;
-      const leader = bodies.find(b => Math.cos(b.heading - p.heading) > .75 &&
-        Math.hypot(b.x + b.vx * t - p.x, b.z + b.vz * t - p.z) < b.halfLength + 2);
+      const sin = Math.sin(p.heading), cos = Math.cos(p.heading);
+      const leader = bodies.find(b => {
+        const x = b.x + b.vx * t - p.x, z = b.z + b.vz * t - p.z;
+        return Math.cos(b.heading - p.heading) > .75 && Math.abs(x * cos + z * sin) < b.halfWidth + 1 &&
+          Math.abs(x * sin - z * cos) < b.halfLength + 2;
+      });
       if (!leader) continue;
       const by = p.across ?? -Math.min(3, p.side + p.half - 1.1);
       if (Math.abs(by) < 1.1 + leader.halfWidth || gap < 9) return;

@@ -1,6 +1,6 @@
 // Run with node tools/run-node-check.mjs tools/cab-trips.mjs
 import assert from 'node:assert/strict';
-import { readMap, landDir, car, openLand, flatLand } from './cab-world.mjs';
+import { readMap, landDir, car, openLand } from './cab-world.mjs';
 import { cabAreas, remoteMap } from '../web/src/cab/maps.ts';
 import { CabDriver } from '../web/src/cab/driver.ts';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
@@ -35,6 +35,7 @@ for (const id of ['pointtupper', 'cansocauseway']) {
   assert.ok(edges.some(e=>e.roadName==='Highway 104' && !e.wrongWay && !edges[e.twin].wrongWay));
   for (const e of edges.filter(e => /Ramp|Rotary| NB| SB/.test(e.roadName))) assert.notEqual(e.wrongWay,edges[e.twin].wrongWay);
 }
+const { flatLand } = await import('./cab-world.mjs');
 const gates = mergeShoreAfterCrossings();
 let isolatedOut = 0, isolatedIn = 0;
 for (const c of gates) {

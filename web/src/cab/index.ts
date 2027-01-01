@@ -71,7 +71,7 @@ export class CabRide {
   readonly driver: CabDriver;
   get selectedMode(): CabMode { return this.ui.mode; }
   private gate?: AreaCrossing;
-  private takeAfterCrossing = false;
+  private afterCrossing?: 'manual' | 'cancel';
   get crossingDone() { return this.driver.crossed ? this.gate : undefined; }
 
   /** A map seam can span hundreds of metres without playable terrain.
@@ -81,7 +81,7 @@ export class CabRide {
     if (d.crossing) return true;
     if (!d.trip?.crazy || d.state !== 'driving' || !d.line || this.itinerary?.gates[0] !== gateKey(c)) return false;
     this.gate = c;
-    this.takeAfterCrossing = false;
+    this.afterCrossing = undefined;
     const [e, n] = this.world.village;
     d.cross(this.world.vehicle, { x: c.arriveE - e, z: n - c.arriveN, heading: c.arriveHeading * Math.PI / 180 });
     return true;
@@ -136,7 +136,7 @@ export class CabRide {
           return index ? picker(index) : null;
         };
       },
-      touch: world.touch, canOpen: () => world.canOpen(), pause: p => world.pause(p),
+      touch: world.touch, canOpen: () => !this.driver.crossing && world.canOpen(), pause: p => world.pause(p),
       destinations: () => this.destinations(), here: () => vehicle,
       areas: world.connected ? cabAreas : [], area: world.area,
       browse: async id => {
@@ -152,7 +152,13 @@ export class CabRide {
         return area === world.area ? this.toPoint(stop, d.name) : this.startTrip([{ ...stop, area, label: d.name }], this.selectedMode);
       },
       dismiss: () => { this.generation++; },
-      stop: () => this.driver.stop(vehicle), resume: () => this.retry ? this.retryRide(this.retry) : this.resume(), cancel: () => { this.forget(); this.driver.cancel(vehicle); }, openMap: world.openMap,
+      stop: () => this.driver.stop(vehicle), resume: () => this.retry ? this.retryRide(this.retry) : this.resume(), cancel: () => {
+        if (this.driver.crossing) {
+          this.afterCrossing = 'cancel';
+          this.driver.resume(vehicle);
+          this.say('Ending the trip on the next road.');
+        } else { this.forget(); this.driver.cancel(vehicle); }
+      }, openMap: world.openMap,
       ...(world.town ? { shift: { start: (auto: boolean) => { void this.work(auto); }, press: (id: Parameters<NonNullable<CabRide['fares']>['press']>[0]) => this.press(id), main: () => this.working && (this.fares!.main(), true), refuse: () => world.refuse() } } : {}),
     });
     this.driver.onResult(result => {
@@ -197,7 +203,7 @@ export class CabRide {
   async work(auto: boolean): Promise<boolean> {
     this.generation++;
     const { town } = this.world, ask = ++this.asked;
-    if (!town || this.world.refuse()) return false;
+    if (!town || this.driver.crossing || this.world.refuse()) return false;
     // Already at work: the other choice only changes who drives, and keeps the fares and the passenger.
     if (this.working) { if (auto) this.fares!.job.letDrive(); else this.fares!.job.takeWheel(); return true; }
     try { const part = await town.load(); if (ask !== this.asked) return false; this.fares ??= part.createFares(this, { ...this.world, town }, Math.floor(Math.random() * 2 ** 31)); }
@@ -234,7 +240,7 @@ export class CabRide {
   }
   private local(want: StopRequest, label: string): TripAnswer {
     this.generation++;
-    const no = this.world.refuse();
+    const no = this.driver.crossing ? 'Wait for the next road.' : this.world.refuse();
     const answer: TripAnswer = no ? { ok: false, reason: 'not-ready', text: no }
       : this.working ? { ok: false, reason: 'not-ready', text: 'The cab is on shift. End the shift first.' }
       : this.driver.request(this.world.vehicle, want, label, this.selectedMode === 'crazy');
@@ -257,7 +263,7 @@ export class CabRide {
       if (generation === this.generation) this.say(text);
       return { ok: false, reason: 'not-ready', text };
     };
-    if (!stops.length || !stops.every(validStop) || this.working || !this.world.connected) return refuse('A connected cab ride is unavailable here.');
+    if (this.driver.crossing || !stops.length || !stops.every(validStop) || this.working || !this.world.connected) return refuse('A connected cab ride is unavailable here.');
     const target = stops[index];
     try {
       const path = await findTrip(this.map, mode === 'crazy' ? { x: vehicle.x, z: vehicle.z, heading: vehicle.heading } : vehicle, target, vehicle.spec.halfWidth, this.load);
@@ -299,8 +305,8 @@ export class CabRide {
     const t = this.itinerary, d = this.driver;
     if (!t || this.working || this.placed !== this.world.placements()) return;
     if (this.retry) return { ...this.retry, control: 'manual', replan: true };
-    if (!d.trip) return;
-    const control = this.takeAfterCrossing || d.state === 'manual' ? 'manual' : d.state === 'stopped' || d.state === 'stopping' ? 'stopped' : 'driving';
+    if (!d.trip || d.crossing && this.afterCrossing === 'cancel') return;
+    const control = d.crossing && this.afterCrossing === 'manual' || d.state === 'manual' ? 'manual' : d.state === 'stopped' || d.state === 'stopping' ? 'stopped' : 'driving';
     if (t.gates[0] !== gateKey(c))
       return { trip: t, progress: d.progress(), control: 'manual', replan: true };
     const seam = Math.hypot(c.gateE - c.arriveE, c.gateN - c.arriveN);
@@ -365,7 +371,7 @@ export class CabRide {
     if (push && (d.engaged || this.retry)) this.generation++;
     if (push && job?.on && job.auto) job.takeWheel();
     if (d.crossing && push) {
-      this.takeAfterCrossing = true;
+      this.afterCrossing ??= 'manual';
       this.say('Take the wheel on the next map.');
     } else if (d.engaged && push) {
       // A parked cab simply belongs to the player again. On the way, the trip waits.

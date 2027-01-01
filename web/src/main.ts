@@ -3117,11 +3117,10 @@ if (fleet) fleet.capturePresentation = () => {
   const ready = camReady, heading = camHeading, pos = camPos.clone(), look = camLook.clone();
   return () => { restoreRideCamera(); camera.position.copy(position); camera.quaternion.copy(rotation); camera.fov = fov; camera.updateProjectionMatrix(); view = savedView; camReady = ready; camHeading = heading; camPos.copy(pos); camLook.copy(look); };
 };
-function chase(dt: number) {
+function chase(dt: number, lead?: number) {
   if (drone.active) landDrone();   // driving again after a reset, a jump or a new shift: the drone is back on the roof
   if (fleet?.camera(camera, dt, view)) return;
   if (ride.chase(camera, dt, view, !camReady || !started)) { camReady = true; return; }
-  const lead = cab?.driver.cameraHeading(vehicle);
   if (view === 'seat') {
     car.driverEye.getWorldPosition(camera.position);
     if (vehicle.flipped) {
@@ -4839,7 +4838,8 @@ function frame(now: number) {
       camReady = false;
     } else if (fleet) { const active = !fleet.busy; driveVehicle(dt, input); if (active && loaded && !animals?.waitingForTerrain) drove += dt; }
     else if (input.guide && dt > 0) {
-      if (!areaCrossings?.busy && !cab?.crossingDone) driveVehicle(Math.min(clockDt, 1), input);
+      if (!areaCrossings?.busy && !cab?.crossingDone && !relief.busy && !bullPaint?.busy && !driveIn?.screenView)
+        driveVehicle(Math.min(clockDt, 1), input);
       if (cab?.crossingDone && !areaCrossings?.busy) areaCrossings?.beginCrossing(cab.crossingDone, vehicle.speed);
       drove += dt;
     }
@@ -4861,7 +4861,7 @@ function frame(now: number) {
     else if (bullPaint?.busy) bullPaint.aimCamera(camera);
     else if (driveIn?.screenView) driveIn.aimCamera(camera, vehicle);
     else if (cab?.aim(camera, dt)) camReady = false;
-    else chase(dt);
+    else chase(dt, cab?.driver.cameraHeading(vehicle));
     if (import.meta.env.DEV) frameLap('chase');
   } else {
     if (mode === 'drive' && ride.kind === 'drone') launchDrone();
