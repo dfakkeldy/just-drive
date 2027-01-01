@@ -624,12 +624,14 @@ function communityCentre(k: Kit, site: JudiqueVillageSite): void {
   ownParts(k,site.damage.get(VILLAGE_ITEMS.lotLamp),()=>{
     lamp(k, VILLAGE_ITEMS.lotLamp[0], VILLAGE_ITEMS.lotLamp[1], 80, 9.5);
   });
-  const [he2, hn] = VILLAGE_ITEMS.hydrant;
-  k.point(he2, hn, 0);
-  const hg = k.ground(0, 0);
-  k.cylinder(0.16, 0.15, 0.62, 0, hg, 0, C.hydrant, 10);
-  k.add(new THREE.SphereGeometry(0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), C.hydrant, null, k.matrix(0, hg + 0.62, 0));
-  if (!k.low) k.box(0.5, 0.1, 0.1, 0, hg + 0.45, 0, C.hydrant);
+  ownParts(k,site.damage.get(VILLAGE_ITEMS.hydrant),()=>{
+    const [he2, hn] = VILLAGE_ITEMS.hydrant;
+    k.point(he2, hn, 0);
+    const hg = k.ground(0, 0);
+    k.cylinder(0.16, 0.15, 0.62, 0, hg, 0, C.hydrant, 10);
+    k.add(new THREE.SphereGeometry(0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), C.hydrant, null, k.matrix(0, hg + 0.62, 0));
+    if (!k.low) k.box(0.5, 0.1, 0.1, 0, hg + 0.45, 0, C.hydrant);
+  });
 }
 
 // ---- the white mansard house --------------------------------------------------------------------------------------

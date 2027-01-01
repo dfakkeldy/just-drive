@@ -35,7 +35,7 @@ interface Graph {
   voice: OscillatorNode; upper: OscillatorNode | null; upperGain: GainNode | null; tone: BiquadFilterNode; engine: GainNode;
   rasp: GainNode | null; raspFilter: BiquadFilterNode | null;
   tyreFilter: BiquadFilterNode; pulse: GainNode; lfo: OscillatorNode; lfoDepth: GainNode; tyre: GainNode;
-  splash: GainNode; master: GainNode;
+  splash: GainNode; master: GainNode; noise: AudioBufferSourceNode;
 }
 
 /** The motor volume a new player hears, well under the radio music. */
@@ -127,13 +127,37 @@ export class EngineSound {
     noise.connect(splashFilter).connect(splash);
 
     noise.start(); voice.start(); upper?.start(); lfo.start();
-    return { voice, upper, upperGain, tone, engine, rasp, raspFilter, tyreFilter, pulse, lfo, lfoDepth, tyre, splash, master };
+    return { voice, upper, upperGain, tone, engine, rasp, raspFilter, tyreFilter, pulse, lfo, lfoDepth, tyre, splash, master, noise };
+  }
+
+  private boom?: GainNode;
+  private nextBlast=0;
+  /** A single gated branch of the tyre noise. It follows mute and radio ducking. */
+  blast(power:number) {
+    const a=this.ctx,g=this.graph;
+    if(!a || !g || !this.live || !this.volume || a.state!=='running' || a.currentTime<this.nextBlast)return;
+    if(!this.boom){
+      const low=a.createBiquadFilter();
+      low.type='lowpass';low.frequency.value=380;
+      this.boom=a.createGain();
+      this.boom.gain.value=0;
+      g.noise.connect(low).connect(this.boom).connect(g.master);
+    }
+    const gain=this.boom.gain,t=a.currentTime;
+    this.nextBlast=t+.16;
+    gain.cancelScheduledValues(t);
+    gain.setValueAtTime(.65*power,t);
+    gain.setTargetAtTime(0,t+.025,.08);
   }
 
   /** Silences at once and suspends: the page is hidden, or the game has stopped driving. */
   private hush(now: boolean): void {
     const a = this.ctx, g = this.graph;
     if (!a || !g) return;
+    if(this.boom){
+      this.boom.gain.cancelScheduledValues(a.currentTime);
+      this.boom.gain.setValueAtTime(0,a.currentTime);
+    }
     g.master.gain.cancelScheduledValues(a.currentTime);
     // Suspending now freezes the graph: the gain must already be 0, or the old note comes back at the next resume.
     if (now) g.master.gain.setValueAtTime(0, a.currentTime); else g.master.gain.setTargetAtTime(0, a.currentTime, .02);

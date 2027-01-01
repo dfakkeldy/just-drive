@@ -1955,7 +1955,10 @@ if (smashEligible) {
   roadside.onPost = (x, z, down) => night?.setPost(x, z, down);
   drive.roadside = roadside;
   if (roads.guardrails) roads.guardrails.breaks = drive.rails = new RailBreaks(drive);
-  if (props) props.onPostHit = (x,z,speed) => vehicle.crashDrive?.yardImpact(x,z,speed);
+  if (props) {
+    props.onPostHit = (x,z,speed) => vehicle.crashDrive?.yardImpact(x,z,speed);
+    props.explosivePosts = () => !!vehicle.crashDrive?.invincible;
+  }
   const sites = buildingSolids && crashSpans && buildings && drawnOrdinaryBuildings
     ? new CrashSites(buildings,filterGoneBuildings(drawnOrdinaryBuildings,solidGoneIds),
       manifest.village,crashSpans,buildingSolids,()=>vehicle,drive.hit,AREA.buildingSolids,hawkesbury?.facings,
@@ -3922,6 +3925,7 @@ if (!bare) {
   ride.setHoofVolume(startVolume);
   if (engineSound || horse) engineVolumeSetting(horse ? 'Hoof sound' : 'Engine sound', startVolume, v => { if (engineSound) engineSound.setVolume(v); else saveEngineVolume(v); ride.setHoofVolume(v); });
 }
+if (smashing && engineSound) smashing.drive.effects.sound = power => engineSound.blast(power);
 if (import.meta.env.DEV) expose({ engineSound });   // for tools/engine-sound-browser.mjs
 if (droneVehicle && mode === 'drive') launchDrone();
 

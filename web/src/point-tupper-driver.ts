@@ -112,6 +112,7 @@ export class PointTupperDriver {
   /** Rigs built so far: one at boot, then one per kind swap. */
   builds = 0;
   active = false;
+  private spinning = false;
   /** The AI's vehicle while it is on the road, else empty: the same array always, for the traffic to read. */
   readonly onRoad: Vehicle[] = [];
   private cursor = 0;
@@ -186,6 +187,7 @@ export class PointTupperDriver {
   /** `playerKind` is the kind the player drives now (the fleet member after a switch), not the boot vehicle. */
   update(camera: THREE.Camera, player: Vehicle, enabled: boolean, playerKind: string): void {
     if (!enabled) { this.hide(); return; }
+    if (this.spinning) return;
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.matrix);
     const [near, far] = this.tune?.spawnRange?.() ?? [120, 550];
@@ -322,6 +324,14 @@ export class PointTupperDriver {
   }
   resolve(body: Vehicle): void {
     if (!this.active || body === this.vehicle) return;
+    // Scripted drivers keep their own encounter and completion logic.
+    if (!this.tune?.kind && body.crashDrive?.invincible &&
+        body.crashDrive.strikeDriver(this.vehicle, this.rig.root, () => { this.spinning = false; this.hide(); })) {
+      this.spinning = true;
+      this.active = false;
+      this.onRoad.length = 0;
+      return;
+    }
     const x = body.x, z = body.z;
     pushOutBodies(body, [this.vehicle]);
     if (body.x === x && body.z === z) return;

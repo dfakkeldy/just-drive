@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { parkedMatrix, parkedSlots, type ParkedSlot, type Solid } from '../parked';
+import { Mesher } from '../yard-kit';
+import type { Runoff } from './impact-effects';
+import { parkedMatrix, parkedModels, parkedShape, parkedSlots, type ParkedSlot, type Solid } from '../parked';
 import type { Vehicle } from '../vehicle';
 import { BodyPanels } from './body-panels';
 import { contact, syncSpeed, type Hit } from './contact';
@@ -19,6 +21,29 @@ export class ParkedImpact {
     private hit:(p:Hit,speed:number,wood:boolean)=>void,private onMove?:(p:Hit,speed:number)=>void,private trial=false){}
   get count(){return this.moved.size;}
 
+  // A streamed car may be part of a vertex batch. Rebuild that model alone
+  // from its paint and type. Never retain a cluster's disposable geometry.
+  private shapes=new Map<number,THREE.BufferGeometry>();
+  launch(s:Solid,v:Vehicle,y:number):Runoff|undefined {
+    const slot=parkedSlots.get(s);
+    const model=slot??parkedModels.get(s);
+    if(!model || slot?.hidden)return;
+    if(slot){
+      slot.hidden=true;
+      slot.hide(true);
+      this.cleared.set(s,slot);
+    }
+    let geometry=this.shapes.get(model.type);
+    if(!geometry){
+      const m=new Mesher();
+      parkedShape(m,model.type);
+      this.shapes.set(model.type,geometry=m.geometry());
+    }
+    const node=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({vertexColors:true,color:model.colour}));
+    node.rotation.y=Math.PI/2-s.heading;
+    this.scene.add(node);
+    return {...s,y,node,vx:v.vx,vz:v.vz,release:()=>{this.scene.remove(node);node.material.dispose();}};
+  }
   displace(v:Vehicle,s:Solid) {
     const slot=parkedSlots.get(s);
     if (!slot)return false;
