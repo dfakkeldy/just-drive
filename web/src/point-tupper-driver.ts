@@ -3,6 +3,8 @@ import { GARAGE } from './garage';
 import { Vehicle, autopilot } from './vehicle';
 import { legacyVehicle } from './ride';
 import { drivableDisplay, isDisplayKind, type DisplayKind } from './fleet-models';
+import { cabLanes } from './cab/lanes';
+import { laneAt } from './through-lanes';
 import { SceneRoad } from './road-scene-rules';
 import { bendOffset } from './ambient-traffic';
 import { bodyGap, pushOutBodies, type ContactBody } from './parked';
@@ -96,6 +98,12 @@ function disposeRig(root: THREE.Object3D): void {
     (n as THREE.SkinnedMesh).isSkinnedMesh && (n as THREE.SkinnedMesh).skeleton.dispose();
   });
 }
+// Industrial Park Road is a paved arterial even where its kind is 2.
+function localRoad(r: Road): boolean {
+  return r.kind > 1 && r.halfWidth < 6.5 && !r.turnLanes && r.pavement !== 'lane-paint'
+    && !/^(Highway |Industrial Park Road$|Reeves Street$)/i.test(r.name ?? '');
+}
+
 /** One real fleet rig. Steering and physics are the demo's; paths only sample hidden starts. */
 export class PointTupperDriver {
   readonly group = new THREE.Group();
@@ -108,7 +116,10 @@ export class PointTupperDriver {
   readonly onRoad: Vehicle[] = [];
   private cursor = 0;
   private parked = 0;
-  private readonly eligible = (r: Roads['roads'][number]) => r.kind <= 3 && r.halfWidth >= this.vehicle.spec.halfWidth + (this.tune?.roadMargin ?? 1.8);
+  // Use the same roads for hidden starts, steering and lane correction.
+  // The Boss has a fixed rig and its own choice of roads.
+  private readonly eligible = (r: Road) => r.kind <= 3 && r.halfWidth >= this.vehicle.spec.halfWidth + (this.tune?.roadMargin ?? 1.8)
+    && (!!this.tune.kind || !this.entry.id.startsWith('sxs') || localRoad(r));
   obstacles: () => readonly ContactBody[] = () => [];
   /** Ambient traffic cars: main.ts passes the pool itself, so reading it adds no allocation. The AI keeps its
    * distance behind one in its lane; one in the other lane is not in the way. */
@@ -117,6 +128,7 @@ export class PointTupperDriver {
   signals: SignalHook | null = null;
   private readonly contact: { readonly y: number };
   private paths: SceneRoad[] = [];
+  private readonly guides = new Map<Road, { path: SceneRoad; lanes: import('./through-lanes').ThroughLanes }>();
   private rig!: { root: THREE.Object3D };
   private readonly frustum = new THREE.Frustum();
   private readonly matrix = new THREE.Matrix4();
@@ -152,8 +164,20 @@ export class PointTupperDriver {
     // Its stops use the handbrake with the wheel turned: a computer driver never slides (only the player's ride drifts).
     vehicle.canDrift = false;
     this.group.add(rig.root);
-    this.paths = this.roads.roads.filter(r => !r.bridge && r.kind <= 3 && r.halfWidth >= entry.spec.halfWidth + (this.tune?.roadMargin ?? 1.8))
-      .flatMap(r => [new SceneRoad(r.pts, 0, 1), new SceneRoad([...r.pts].reverse(), 0, 1)])
+    this.guides.clear();
+    this.paths = this.roads.roads.filter(r => !r.bridge && this.eligible(r))
+      .flatMap(r => {
+        const forward = new SceneRoad(r.pts, 0, 1), back = new SceneRoad([...r.pts].reverse(), 0, 1);
+        if (!this.tune.kind && r.name === 'Reeves Street') {
+          const lanes = cabLanes(r).throughLanes, length = forward.cumulative.at(-1)!;
+          if (lanes) {
+            forward.laneShift = m => (laneAt(lanes, m, false) ?? 1.6) - 1.6;
+            back.laneShift = m => (laneAt(lanes, length-m, true) ?? 1.6) - 1.6;
+            this.guides.set(r, { path: forward, lanes });
+          }
+        }
+        return [forward, back];
+      })
       .filter(p => p.cumulative.at(-1)! > 120);
   }
   hide(): void { this.active = this.group.visible = this.leaving = false; this.onRoad.length = 0; this.steerRoad = null; }
@@ -240,6 +264,14 @@ export class PointTupperDriver {
     let cruise = end ? 0 : this.tune?.speed ? this.tune.speed(gap, aheadSpeed) : Math.min(8, Math.max(0, (gap - 14) * .4));
     if (steer) cruise = Math.min(cruise, 7);   // a turn onto another road is taken slowly
     const input = autopilot(v, this.roads, cruise, steer ? steer.filter : this.eligible, steer?.toward);
+    // The stock demo aims 1.6 m from the map axis. Use the same fitted
+    // lane during travel as at the hidden start, in both directions.
+    const guide = hit && this.guides?.get(hit.road);
+    if (hit && guide && !steer) {
+      const m = guide.path.cumulative, station = m[hit.seg] + hit.t * (m[hit.seg+1] - m[hit.seg]);
+      const lane = laneAt(guide.lanes, station, Math.cos(v.heading - hit.heading) < 0);
+      if (lane !== undefined) input.steer = Math.max(-1, Math.min(1, input.steer + (lane - 1.6) * .12));
+    }
     if (gap < (this.tune?.stopGap ?? 16) || end) { input.throttle = v.speed > .1 ? -1 : 0; input.handbrake = true; }
     this.terrain.withGroundContact(this.contact, () => v.update(Math.min(dt, .05), input, () => {
       this.contacts.resolve(v); pushOutBodies(v, bodies);
