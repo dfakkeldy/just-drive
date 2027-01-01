@@ -770,13 +770,17 @@ export class CabDriver {
         for (const b of around.bodies) {
           const dx = b.x - at.x, dz = b.z - at.z;
           const ahead = -(dx * lx + dz * lz), across = dx * ux + dz * uz;
-          if (ahead <= 0) continue;
-          if (ahead < L + b.halfLength + 3 && Math.abs(across) < w + b.halfWidth + .6) {
-            pullAhead = false;   // The way forward must be clear too.
+          if (ahead <= 0 || ahead >= LOOK) continue;
+          // Measure the follower from the road centre. Even a wide truck
+          // can be clear of the return lane while close to the turning cab.
+          const angle = b.heading - r.way, offset = side + across;
+          const width = b.halfWidth * Math.abs(Math.cos(angle)) + b.halfLength * Math.abs(Math.sin(angle));
+          if (Math.cos(angle) > .7 && offset >= width && offset < r.right + width) {
+            pullAhead = true;
+          } else if (ahead < L + b.halfLength + 3 && Math.abs(across) < w + width + .6) {
+            pullAhead = false;
             break;
           }
-          if (ahead < LOOK && side + across > 0 && side + across < r.right + b.halfWidth &&
-              Math.cos(b.heading - r.way) > .7) pullAhead = true;
         }
       }
     }

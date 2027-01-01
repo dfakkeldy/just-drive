@@ -12,6 +12,7 @@ import { driveLines } from '../web/src/cab/line.ts';
 import { signalGap, signalStopDistance, SIGNAL_JUNCTIONS } from '../web/src/traffic-signal-rules.ts';
 import { areaPlaces } from '../web/src/places-areas.ts';
 import { GARAGE, isDroneVehicle, isRacingCar, pickerCar, readVehicle } from '../web/src/garage.ts';
+import { AmbientTraffic } from '../web/src/ambient-traffic.ts';
 import { pushOut } from '../web/src/parked.ts';
 import { RIDE_KINDS } from '../web/src/ride-kinds.ts';
 
@@ -626,6 +627,37 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
     assert.equal(run.touched, 0);
     assert.equal(arrived(driver).turnsRound, 1);
   }
+}
+{
+  // On a six-metre road a truck restarting in its own lane can be
+  // close to the turning cab without blocking the return lane.
+  const road = street(1, 'Main', [[0, 0], [1400, 0]], { kind: 1, halfWidth: 3 });
+  const { world, v, driver } = start([road], 150, 1.65, Math.PI / 2);
+  const traffic = new AmbientTraffic(world.roads, world.terrain, false), truck = traffic.cars[0];
+  const path = traffic.paths.find(p => { const q = {}; p.at(100, 0, q); return Math.sin(q.heading) > .9; });
+  Object.assign(truck, { path, active: true, along: 130, speed: 8, model: 'truck' });
+  const b = truck.solid;
+  path.at(truck.along, 1.65, b);
+  b.half = 4;
+  b.halfWidth = 1.16;
+  traffic.place(truck);
+  let contacts = 0;
+  for (const stop of [{ x: 210, z: 5 }, { x: 90, z: -5 }]) {
+    assert.ok(driver.request(v, { ...stop, side: 'same' }, 'truck').ok);
+    for (let i = 0; i < 60 * 60 && driver.state === 'driving'; i++) {
+      const other = { ...body(b.x, b.z, b.heading, truck.speed), halfLength: b.half, halfWidth: b.halfWidth };
+      const input = driver.drive(DT, v, { ...quiet(), bodies: [other] });
+      v.update(DT, input, () => {
+        traffic.step(1/120, v);
+        const { x, z } = v;
+        traffic.resolve(v);
+        if (Math.hypot(x - v.x, z - v.z) > 1e-6) contacts++;
+      });
+    }
+    arrived(driver);
+  }
+  assert.equal(contacts, 0);
+  assert.equal(driver.result.turnsRound, 1);
 }
 {
   // A car behind rules out even the first reverse step at a dead end.
