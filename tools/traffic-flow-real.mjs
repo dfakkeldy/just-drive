@@ -1,0 +1,84 @@
+// One hour at a fixed cross-section. Use installed road lines, signs and
+// signal phases on level ground. Browser checks exercise the loaded tiles.
+import assert from 'node:assert/strict';
+import * as T from '../web/node_modules/three/build/three.module.js';
+import { AmbientTraffic } from '../web/src/ambient-traffic.ts';
+import { readMap, openLand } from './cab-world.mjs';
+import { TrafficSignals } from '../web/src/traffic-signals.ts';
+import { resolveObservedSigns, OBSERVED_ROAD_SIGNS } from '../web/src/road-signs.ts';
+
+const stations={mabou:28,porthood:38,judique:42,glencoe:5,cansocauseway:33,pointtupper:236,westbay:79};
+const flat={heightAt:()=>0};
+const camera=new T.PerspectiveCamera(60,16/9,.1,150000);
+const run=process.argv[2];
+for (const [area,id] of Object.entries(stations)) {
+  if (run && run!==area) continue;
+  const map=readMap(area,'data/baked/'+(area==='mabou'?'terrain':'areas/'+area));
+  const {roads,terrain}=openLand(map);
+  const signs=resolveObservedSigns(roads.roads,map.manifest.village,true,map.town?.withRoadSigns(OBSERVED_ROAD_SIGNS));
+  let hour=16;
+  const t=new AmbientTraffic(roads,flat,false);
+  t.regional(area,()=>hour,signs);
+  t.signals=TrafficSignals.forArea(area,map.manifest.village,roads,terrain,false,map.town?.signals);
+  const routes=[...t.flow.routes.entries()].filter((_,i)=>i%2===0);
+  for (const [,r] of routes) {
+    assert.ok(r.pieces.every(p=>Number.isFinite(p.start+p.end)),area+' broken chain');
+    assert.ok(r.pieces[0].start===0 && r.pieces.at(-1).end===r.length);
+  }
+  const trunk=routes.find(([,r])=>r.pieces.some(p=>p.road.id===id));
+  assert.ok(trunk);
+  const tests=[trunk];
+  for (const kind of [2,3]) {
+    const local=routes.filter(([,r])=>r.pieces[0].road.kind===kind && r.length>1500 && !tests.some(([,a])=>a===r))
+      .sort((a,b)=>b[1].length-a[1].length)[0];
+    if (local) tests.push(local);
+  }
+  if (area==='westbay') {
+    tests.push(routes.find(([,r])=>r.pieces.some(p=>p.road.id===15)));
+  }
+  for (const [path,r] of tests) {
+    const selected=r.pieces.find(p=>p.road.id===id);
+    const at=selected ? Math.max(600,Math.min(r.length-600,(selected.start+selected.end)/2)) : r.length/2;
+    const back=t.paths[t.paths.indexOf(path)+1];
+    const points=[at,r.length-at];
+    const player={speed:0,y:0};
+    path.at(at,9,player);
+    camera.position.set(player.x,2,player.z);
+    camera.lookAt(player.x+Math.sin(player.heading),2,player.z-Math.cos(player.heading));
+    camera.updateMatrixWorld();
+    const totals=[0,0];
+    for (hour of [16,10,2]) {
+      t.reset();
+      const flows=[t.flow.at(path,at),t.flow.at(back,r.length-at)];
+      const actual=[0,0], trucks=[0,0], pickups=[0,0];
+      let peak=0, visible=0, samples=0;
+      for(let tick=-1200;tick<36000;tick++) {
+        if (t.signals) t.signals.seconds=tick/10;
+        for(const c of t.cars) { c.previous=c.along; c.previousPath=c.active ? c.path : null; }
+        t.step(.1,player);
+        if(tick>=0) for(const c of t.cars) {
+          const j=c.path===path ? 0 : c.path===back ? 1 : -1;
+          if(!c.active || c.previousPath!==c.path || j<0 || c.previous>=points[j] || c.along<points[j]) continue;
+          actual[j]++;
+          if(c.model==='truck') trucks[j]++;
+          if(c.model==='pickup') pickups[j]++;
+        }
+        t.update(camera,player);
+        if(tick>=0 && tick%10===0) {
+          const count=t.cars.filter(c=>c.active && c.mesh.visible && t.inView(c.solid.x,c.y,c.solid.z) && c.mesh.position.distanceTo(camera.position)<410).length;
+          visible+=count; samples++; peak=Math.max(peak,count);
+        }
+      }
+      const target=flows.map(f=>+f.vehiclesPerHour.toFixed(2));
+      const row={area,road:r.pieces.find(p=>p.end>=at).road.name,at:Math.round(at),hour,source:flows[0].source,status:flows[0].status,target,actual,trucks,pickups,
+        expectedTruck:flows.map(f=>f.truckShare),meanVisible:+(visible/samples).toFixed(2),peak};
+      console.log(JSON.stringify(row));
+      for (const j of [0,1]) {
+        totals[j]+=actual[j];
+        assert.ok(Math.abs(actual[j]-target[j])<=Math.max(6,target[j]*.22),JSON.stringify(row));
+        if (actual[j]>=80) assert.ok(Math.abs(trucks[j]/actual[j]-flows[j].truckShare)<.07,JSON.stringify(row));
+      }
+    }
+    assert.ok(totals.every(n=>n>0),area+' missing a direction at '+at);
+  }
+}
