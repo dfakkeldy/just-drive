@@ -109,7 +109,7 @@ const suites = {
       ['crossroads without a shared end', 'return cutCrossings(joinShort(open), deck);', 'return joinShort(open);', 'cab/route.ts'],
       ['the railway is a road', '&& !railwayRoad(r) ', '', 'cab/route.ts'],
       ['one-way ramps', "|| !ONE_WAY.test(r.name ?? '')", '|| true', 'cab/route.ts'],
-      ['no turn round at a dead end', 'if (!out.length) out.push(', 'if (out.length > 9) out.push(', 'cab/route.ts'],
+      ['no turn round at a dead end', 'if (out.every(l => graph.edges[l.to].kind === 4)) out.push(', 'if (false) out.push(', 'cab/route.ts'],
       ['the other side of the street', 'const sameSide = p.side >= 0;', 'const sameSide = p.side < 0;', 'cab/route.ts'],
       ['a field is a start', 'export const ON_ROAD = 4;', 'export const ON_ROAD = 60;', 'cab/route.ts'],
       ['the left lane', 'let p = planner.lane(s, body.halfWidth);', 'let p = planner.lane(s, body.halfWidth); p.x -= Math.cos(p.heading) * 5; p.z -= Math.sin(p.heading) * 5;', 'cab/line.ts'],

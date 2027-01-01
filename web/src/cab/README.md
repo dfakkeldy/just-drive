@@ -123,10 +123,12 @@ a curb where the cab stands already is an arrival after that second. The cab the
 ### What the cab does not do
 
 - It skips ramps and divided roads whose direction is unknown. The Port Hastings rotary has a directed route.
-- It skips tracks and private lanes (kind 4) except the approaches to Troy Drive, Ballams Point Lane
-  and Golden Shore Lane. The cab uses those approaches only to reach or leave the side road. It follows their
-  centre at up to 4 m/s. From the General Line Road crossing into Canso, it can also
-  follow the narrow section south to regain the main network. It does not turn round or take passengers on the narrow approach.
+- It skips tracks and private lanes (kind 4) except for measured approaches. These serve Troy Drive,
+  Ballams Point Lane, Golden Shore Lane, Cape Mabou Road, Rosedale Road, eastern Cameron Mountain Road,
+  Walkerville Road and Orion Cres. The Canso map also connects the two parts of General Line Road and
+  MacIntyre Mountain Road. Only the existing crossings carry a ride between maps.
+  The regular cab follows the centre of an approach at up to 4 m/s. Neither cab turns round or
+  takes passengers on the narrow section.
 - It gives way by the shape of a junction, not by the drawn stop signs.
 - It sees vehicles. A person or a prop on the road is not in `bodies`. When something solid stops it, it backs up
   and takes a wider line, and after four tries it looks for another street.
