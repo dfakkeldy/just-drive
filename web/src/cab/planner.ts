@@ -52,7 +52,7 @@ export const plannerStyle = `
 #cabPanel[data-replan]{flex-wrap:wrap}
 #cabPanel[data-replan] div{flex:1 0 100%}
 #cabPanel[data-replan] button{flex:1;padding:4px}
-#cabPanel[data-order] strong{white-space:normal;overflow-wrap:anywhere;max-height:4.05em}
+#cabPanel[data-order] strong,#cabPanel[data-state=arrived] strong{white-space:normal;overflow-wrap:anywhere;max-height:4.05em}
 @media(max-width:460px){#cabPick #ridePlanner{padding:12px}#cabPick .rideOrder .rideTools{gap:4px}}
 @media(max-height:430px){
 #cabPick section:has(#cabPlan){gap:4px;padding-block:6px}

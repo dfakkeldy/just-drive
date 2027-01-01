@@ -185,6 +185,8 @@ async function planner(phone, mode) {
   assert.deepEqual(arrivals.map(a=>a.label), [pickup, repeat, repeat, home]);
   assert.ok(arrivals.every(a=>a.error<3 && Math.abs(a.speed)<.2));
   await until("cabPanel.dataset.state==='arrived'");
+  assert.ok(await read(`(()=>{const title=cabPanel.querySelector('strong');
+    return title.scrollHeight<=title.clientHeight+1 && title.scrollWidth<=title.clientWidth+1;})()`));
   await shot('arrived');
   assert.equal(await read("localStorage.getItem('mmm.vehicle')"), saved);
   await press('#cabWhere'); await press('#cabPlan');
