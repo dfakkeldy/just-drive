@@ -540,11 +540,10 @@ export class CabDriver {
       const dx = way.x - b.x, dz = way.z - b.z, d = Math.hypot(dx, dz);
       if (d > Math.max(90, speed * seconds)) continue;
       const toward = (dx * b.vx + dz * b.vz) / (d * speed || 1);
-      // Allow four seconds of acceleration at 2 m/s² across a left turn.
-      // Limit this to the first 25 m (five seconds from rest) so steady
-      // traffic farther out still uses the ordinary gap, even after a wait.
+      // A driver just pulling away opposite us can cover t² metres
+      // from rest at 2 m/s². Keep the shorter gap after a long wait.
       if (leftFrom !== undefined && Math.cos(b.heading - leftFrom) < -.8 && toward > .8 &&
-          d < b.halfLength + Math.min(25, 4 * speed + 16)) return false;
+          d < b.halfLength + Math.min(4, seconds) ** 2) return false;
       if (speed >= 1 && (toward > .6 && d / speed < seconds || d < 9)) return false;
     }
     return true;

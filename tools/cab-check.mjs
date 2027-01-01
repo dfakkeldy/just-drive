@@ -436,13 +436,13 @@ for (const [mode, distance, delay] of [['restart',11,.2],['restart',15,.45],['st
   assert.ok(mode === 'parked' || crossed);
   assert.equal(arrived(driver).reroutes, 0);
 }
-{
-  // A steady stream still leaves a shorter gap after a long wait.
+// A steady stream still leaves a shorter gap after a long wait.
+for (const [speed, interval] of [[12,6], [5,7.2]]) {
   const { world, v, driver } = start(grid, -80, 1.6, Math.PI / 2);
   assert.ok(driver.request(v, { x: 6, z: -115 }, 'left in a stream').ok);
   const solids = [];
   const traffic = t => {
-    const bodies = [-1,0,1,2].map(i => body(72 * i - 12 * (t % 6), -1.6, -Math.PI / 2, 12));
+    const bodies = [-1,0,1,2].map(i => body(speed * (interval * i - t % interval), -1.6, -Math.PI / 2, speed));
     solids.length = 0;
     for (const b of bodies) solids.push({ ...b, half: b.halfLength });
     return { ...quiet(), bodies };
