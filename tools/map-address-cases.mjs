@@ -36,7 +36,7 @@ export async function checkMap(page, base) {
     await read("mapMatches.querySelector('button[data-civic]').click()");
   };
   const ride = async () => {
-    await wait("!mapRide.disabled");
+    await wait("document.getElementById('mapRide')?.ariaBusy==='false'");
     assert.match(await read('mapRide.textContent'), /Ride here/);
     await read('mapRide.click()');
   };
@@ -50,7 +50,15 @@ export async function checkMap(page, base) {
   await tap('#placesButton'); await tap('#placesMap'); await tap('#mapPlacesToggle');
   const before = await read(pose);
   assert.equal(before[0], 'car');
+  // Complete an old lookup after a new query. Only the new result may replace the list.
+  await read(`(()=>{
+    const search=mmm.bigMap.search,load=search.load;
+    search.load=()=>new Promise(resolve=>{window.finishOld=()=>resolve([])});
+    mapAddress.value='Unknown';mapAddress.dispatchEvent(new Event('input'));
+    search.load=load;
+  })()`);
   await type('1 Water Street');
+  await read('finishOld();delete window.finishOld');
   assert.match(await read('mapMatches.innerText'), /Port Hawkesbury/);
   assert.match(await read('mapMatches.innerText'), /Port Hood/);
   await key('Enter');
@@ -95,13 +103,24 @@ export async function checkMap(page, base) {
   await choose('39 Walkerville Road');
   await wait("mapCard.innerText.includes('No connected road')");
   assert.equal(await read('mmm.cab.driver.trip.id'), id);
-  // A stale pending check cannot take over the next card.
-  await read('window.savedCheck=mmm.bigMap.ride.address;mmm.bigMap.ride.address=()=>new Promise(r=>window.releaseCheck=r)');
-  await choose('303 Reeves Street');
-  assert.ok(await read('mapRide.disabled'));
-  await read('mmm.bigMap.ride.address=savedCheck');
+  assert.ok(await read("!mapCard.querySelector('#mapRide')"));
+  await choose('894 Savory Rd');
+  await wait("mapCard.innerText.includes('No verified road entrance')");
+  assert.equal(await read('mmm.cab.driver.trip.id'), id);
+  // A transient failure keeps the keyboard on the retry button.
+  await read(`window.savedCheck=mmm.bigMap.ride.address;mmm.bigMap.ride.address=async()=>{throw Error('offline')}`);
   await choose('304 Pitt Street');
-  await read("releaseCheck('Old result')");
+  await wait("mapRide.textContent==='Check again'");
+  await read(`mapRide.focus();mmm.bigMap.ride.address=()=>new Promise((_,reject)=>{window.failCheck=reject})`);
+  await key('Enter');
+  await wait("mapRide.ariaBusy==='true'");
+  await read('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
+  assert.ok(await read('document.activeElement===mapRide && !mapRide.disabled'));
+  await read('failCheck();delete window.failCheck');
+  await wait("mapRide.ariaBusy==='false'");
+  assert.ok(await read('document.activeElement===mapRide'));
+  await read('mmm.bigMap.ride.address=savedCheck;delete window.savedCheck');
+  await key('Enter');
   await ride();
   await wait('!!document.getElementById("cabConfirm")');
   assert.ok(await read("cabPick.innerText.includes('Stop on Pitt Street')"));

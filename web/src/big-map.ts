@@ -379,13 +379,18 @@ export class BigMap {
     const b = Object.assign(document.createElement('button'), { id: 'mapRide', textContent: ride.text });
     back.before(b); back.after(status);
     const check = async () => {
-      b.disabled = true; b.textContent = 'Checking roads…'; status.textContent = '';
-      const answer = await ride.address(p).catch(() => 'Could not check the road connection. Try again.');
+      if (b.ariaBusy === 'true') return;
+      b.ariaBusy = 'true'; b.textContent = 'Checking roads…'; status.textContent = '';
+      const answer = await ride.address(p).catch(() => null);
       if (!this.busy || this.ride !== ride || !card.contains(b)) return;
-      b.disabled = false;
-      if (typeof answer === 'string') {
-        status.textContent = answer;
+      b.ariaBusy = 'false';
+      if (answer === null) {
+        status.textContent = 'Could not check the road connection.';
         b.textContent = 'Check again'; b.onclick = check;
+      } else if (typeof answer === 'string') {
+        status.textContent = answer;
+        if (document.activeElement === b) back.focus();
+        b.remove();
       } else {
         b.textContent = ride.text;
         b.onclick = () => { this.close(); answer(); };

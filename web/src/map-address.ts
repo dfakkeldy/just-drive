@@ -19,6 +19,15 @@ export class MapSearch {
     this.results.setAttribute('aria-live', 'polite');
     index.append(label, field, this.results);
     field.oninput = () => { void this.fill(); };
+    // Keep results scrollable above the phone keyboard, including on the aerial map.
+    const size = () => {
+      const v = window.visualViewport;
+      // CSS still caps the panel at the map edge. A blur during a tap must not move the rows.
+      index.style.height = !index.hidden && v && v.height < innerHeight
+        ? Math.max(90, v.height + v.offsetTop - index.getBoundingClientRect().top - 12) + 'px' : '';
+    };
+    field.onfocus = size;
+    window.visualViewport?.addEventListener('resize', size);
   }
 
   reset() {
@@ -66,7 +75,7 @@ export class MapSearch {
       this.results.append(b);
     }
     if (missing.length) this.results.append(Object.assign(document.createElement('button'), {
-      textContent: 'Retry missing areas', onclick: () => { void this.fill(); },
+      textContent: 'Retry missing areas', onclick: () => { this.field.focus(); void this.fill(); },
     }));
   }
 }
@@ -106,6 +115,7 @@ export async function previewAddress(card: HTMLElement, p: Civic) {
   } catch {
     box.textContent = 'Road preview unavailable. ';
     box.append(Object.assign(document.createElement('button'), { textContent: 'Retry', onclick: () => {
+      card.querySelector<HTMLButtonElement>('button')?.focus();
       box.remove(); void previewAddress(card, p);
     } }));
   }
