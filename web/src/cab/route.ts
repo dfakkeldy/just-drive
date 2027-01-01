@@ -308,7 +308,7 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
   const named = arms && out.filter(c => c.street && arms.includes(c.street));
   const choices = named?.length ? named : out;
   const lock = want.accepted;
-  return (lock ? choices.filter(c => Math.hypot(c.x - lock.x, c.z - lock.z) < .5 &&
+  return (lock ? choices.filter(c => Math.hypot(c.x - lock.x, c.z - lock.z) < .001 &&
     Math.cos(c.heading - lock.heading) > .99) : choices).sort((a, b) => a.distance - b.distance);
 }
 
