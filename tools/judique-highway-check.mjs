@@ -1157,7 +1157,7 @@ for (const low of [false,true]) {
 // Riverside has an open, unrailed shoulder. Compare the generated
 // crossing with the same ground, triangles and cuts on the original span.
 {
-  function brook(modern, shift = 0) {
+  function brook(modern, shift = 0, length = 0) {
     const heightAt = (x,z) => 1.8 + (z-10180)*.002;
     const terrain = {manifest,judiqueRoads:modern,cartRoads:false,dataRevision:1,seaLevel:-.2,
       heightAt,withContactHeight:(_,fn)=>fn(),
@@ -1166,20 +1166,42 @@ for (const low of [false,true]) {
     const span = graph.modern.spans.find(s=>s.road.sourceRoad===102);
     assert.ok(span && span.road.name==='Riverside Road' && span.pts.length===4);
     if (shift) span.pts[2][0]+=shift;
+    if (length) {
+      const solve=graph.modern.toeLength.bind(graph.modern);
+      graph.modern.toeLength=(s,...args)=>s===span ? length : solve(s,...args);
+    }
     graph.update(new Vector3(13524,5,10180));
+    if (length) assert.deepEqual([span.startLength,span.endLength],[length,length]);
     const position=span.geometry.getAttribute('position'), colour=span.geometry.getAttribute('color');
-    let high=-Infinity, paint=0;
+    let high=-Infinity;
+    const yellow=[];
     for (let i=0; i<position.count; i++) {
       high=Math.max(high,position.getY(i)-heightAt(position.getX(i),position.getZ(i)));
-      if (colour.getX(i)>.53 && colour.getY(i)>.38 && colour.getZ(i)<.06) paint++;
+      if (i%3===0 && colour.getX(i)>.53 && colour.getY(i)>.38 && colour.getZ(i)<.06)
+        yellow.push([i,i+1,i+2].map(j=>[position.getX(j),position.getZ(j)]));
     }
-    return {span,high,paint};
+    // Probe the emitted faces on both sides of the centre, independently
+    // of the ground paint that the solved crossing covers.
+    function stripe(m,offset) {
+      const p=railPoint(road(102),m,offset), [x,z]=local([p.x,p.z]);
+      const cross=([a,b],[c,d])=>(c-a)*(z-b)-(d-b)*(x-a);
+      return yellow.some(([a,b,c])=>{
+        const signs=[cross(a,b),cross(b,c),cross(c,a)];
+        return signs.every(v=>v>=0) || signs.every(v=>v<=0);
+      });
+    }
+    return {span,high,lines:m=>[stripe(m,.115),stripe(m,-.115)]};
   }
   const before=brook(false), after=brook(true);
   assert.deepEqual(after.span.triangles,before.span.triangles);
   assert.deepEqual(after.span.triangleDeck,before.span.triangleDeck);
   assert.ok(before.high>.7 && after.high<.1,'no raised rail over the asphalt');
-  assert.ok(after.paint>before.paint && after.paint>300,'yellow centre continues over the water and approaches');
+  assert.deepEqual(before.lines(309),[false,false]);
+  for (const m of [300,309,320]) assert.deepEqual(after.lines(m),[true,true],'brook lines at '+m);
+  const long=brook(true,0,64);
+  for (const [m,left,right] of [[259,true,false],[263,true,true],[267.9,true,false],[268.1,true,true],
+    [309,true,true],[328,true,true],[329.9,true,true],[330.1,false,true],[332,false,true],[337,true,true]])
+    assert.deepEqual(long.lines(m),[left,right],'extended brook lines at '+m);
   assert.ok(brook(true,.23).high>.7,'leave a changed brook crossing alone');
 }
 

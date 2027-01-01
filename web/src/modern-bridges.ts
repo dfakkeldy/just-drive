@@ -1451,9 +1451,33 @@ export class ModernBridges {
       const doubleYellow=riverside||road.kind===1||(road.kind===2&&(road.pavement==='double-yellow'||bridgeEdge!==undefined));
       if(!doubleYellow && !plankRail)continue;
       const a=this.at(r,s0),b=this.at(r,s1),ya=this.top(r,s0,a.x,a.z)+.008,yb=this.top(r,s1,b.x,b.z)+.008;
-      const stripe=(u:number,width:number,color:RGB)=>m.quad([[a.x+a.nx*(u-width/2),ya,a.z+a.nz*(u-width/2)],[b.x+b.nx*(u-width/2),yb,b.z+b.nz*(u-width/2)],[b.x+b.nx*(u+width/2),yb,b.z+b.nz*(u+width/2)],[a.x+a.nx*(u+width/2),ya,a.z+a.nz*(u+width/2)]],color);
+      const vertex=(u:number,t:number):[number,number,number]=>{
+        if (t===1) return [b.x+b.nx*u,yb,b.z+b.nz*u];
+        const x=a.x+a.nx*u,z=a.z+a.nz*u;
+        if (t===0) return [x,ya,z];
+        return [x+(b.x+b.nx*u-x)*t,ya+(yb-ya)*t,z+(b.z+b.nz*u-z)*t];
+      };
+      const stripe=(u:number,width:number,color:RGB,from=0,to=1)=>m.quad([
+        vertex(u-width/2,from),vertex(u-width/2,to),vertex(u+width/2,to),vertex(u+width/2,from)
+      ],color);
       // Use the same yellow for single and double lines. Tide recognises it on both faces.
-      const yellow = (offset: number, width: number) => stripe(offset,width,[.55,.4,.04]);
+      const yellow = (offset:number,width:number,from=0,to=1)=>stripe(offset,width,[.55,.4,.04],from,to);
+      if (riverside) {
+        // The solved approaches can extend 96 m. Continue the passing
+        // lines in observed-road-paint from the same stations, clipping
+        // each one-metre row at the ends of a three-metre dash.
+        const entry=s0<0, at=entry ? (r.start?.distance??304.395)+s0 : (r.end?.distance??313.592)+s0-r.length;
+        const solid=entry ? -.115 : .115; // The local z axis points south.
+        yellow(solid,.12);
+        if (entry ? at>=268 : at<327) yellow(-solid,.12);
+        else {
+          const phase=(at-(entry?100:327))%9;
+          if (phase<3) yellow(-solid,.12,0,Math.min(1,3-phase));
+          else if (phase>8) yellow(-solid,.12,9-phase,1);
+          else if (entry && at+1>268) yellow(-solid,.12,268-at,1);
+        }
+        continue;
+      }
       if (plankRail) {
         if (s1 <= -2 || s0 >= r.length+2) yellow(0,.14);
         continue;
