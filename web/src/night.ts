@@ -131,21 +131,24 @@ export class NightShading {
   /** The daylight preview of a night page shows no lamp light. */
   showTown(on: boolean): void { if (this.townMap) this.uniforms.nightTownMap.value = on ? this.townMap : this.unlit; }
   townChanged(): void { if (this.townMap) this.townMap.needsUpdate = true; }
-  /** Flat things that lie on the lit ground and have a three.js material (sidewalks, road paint) take the town's light too.
-   * The two moving point lights leave them alone: the map already holds those lamps. */
+  /** Flat things on the lit ground with a three.js material (sidewalks, road paint, bridge decks) take the town's light too.
+   * The light joins `reflectedLight`, because an art style makes the colour again from that (art-style.ts). The two moving
+   * point lights leave these materials alone: in town they stand on lamps that the map already holds. A yard lamp or a
+   * Christmas light does not reach them. Call it after the material's own `onBeforeCompile` is set. */
   applyFlat(material: THREE.MeshLambertMaterial): void {
     if (!this.town) return;
     const before = material.onBeforeCompile, key = material.customProgramCacheKey(), { nightTownMap, nightTownBox } = this.uniforms;
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
-      for (const [text, part] of [[shader.vertexShader, '#include <project_vertex>'], [shader.fragmentShader, '#include <opaque_fragment>'], [shader.fragmentShader, '#include <lights_fragment_begin>']])
-        if (!text.includes(part)) throw new Error('night look: a built-in shader changed; its anchor is gone');
+      // A bridge deck has its own copy of the light loop in place of the include.
+      const loop = 'NUM_POINT_LIGHTS > 0', lit = shader.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin);
+      if (!shader.vertexShader.includes('#include <project_vertex>') || !lit.includes(loop) || !lit.includes('#include <lights_fragment_end>'))
+        throw new Error('night look: a built-in shader changed; its anchor is gone');
       Object.assign(shader.uniforms, { nightTownMap, nightTownBox });
       shader.vertexShader = 'varying vec3 vNightTown;\n' + shader.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n  vNightTown = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = 'varying vec3 vNightTown;' + TOWN_LIGHT + shader.fragmentShader
-        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('NUM_POINT_LIGHTS > 0', '0 > 0'))
-        .replace('#include <opaque_fragment>', '  outgoingLight += diffuseColor.rgb * nightTownLight(vNightTown);\n#include <opaque_fragment>');
+      shader.fragmentShader = 'varying vec3 vNightTown;' + TOWN_LIGHT + lit.replaceAll(loop, '0 > 0')
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse += diffuseColor.rgb * nightTownLight(vNightTown);');
     };
     material.customProgramCacheKey = () => 'night-town:' + key;
     material.needsUpdate = true;
@@ -521,12 +524,7 @@ export class Night {
     if (!this.map) return;
     const lights = this.map.lights.filter(l => Math.abs(l.foot.x - x) < .01 && Math.abs(l.foot.z - z) < .01);
     if (!lights.length || !this.map.set(lights, !down)) return;
-    for (const l of lights) {
-      const lamp = this.lamps[this.map.lights.indexOf(l)];
-      lamp.down = down;
-      if (down) this.mapped.splice(this.mapped.indexOf(lamp), this.mapped.includes(lamp) ? 1 : 0);
-      else if (lamp.y !== null) this.mapped.push(lamp);
-    }
+    for (const l of lights) this.lamps[this.map.lights.indexOf(l)].down = down;
     this.shading.townChanged();
     this.moved = true;
   }
@@ -595,7 +593,7 @@ export class Night {
     let beside = this.near, besideDistance = this.nearDistance, besides = poolSource;
     if (this.map && this.lampLights.length) {
       besides = this.besides; besides.length = 0;
-      for (let i = 0; i < this.mapped.length; i++) besides.push(this.mapped[i]);
+      for (let i = 0; i < this.mapped.length; i++) if (!this.mapped[i].down) besides.push(this.mapped[i]);
       for (let i = 0; i < poolSource.length; i++) besides.push(poolSource[i]);
       beside = this.beside; besideDistance = this.besideDistance;
       nearestLamps(besides, at.x, at.z, this.lampLights.length + 1, LAMP_REACH, beside, besideDistance);

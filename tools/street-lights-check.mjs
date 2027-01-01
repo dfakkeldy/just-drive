@@ -15,6 +15,7 @@ import { RoadsideDamage } from '../web/src/areas/roadside-damage.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
 import { Night, NightShading } from '../web/src/night.ts';
 import { nightPalette } from '../web/src/night-rules.ts';
+import { applyApproachShader } from '../web/src/modern-bridges.ts';
 import { TERRAIN_FRAG } from '../web/src/shaders.ts';
 import * as rules from './street-lights-rules.mjs';
 
@@ -25,7 +26,7 @@ function planFile() {
   assert.match(plan.note, /^A plan, not a survey/);
   assert.ok(plan.poles.length > 300 && plan.posts.length > 0 && plan.turned < plan.poles.length);
   assert.equal(new Set(plan.poles.map(r => r[0] + ':' + r[1])).size, plan.poles.length, 'one row for each pole');
-  for (const [road, n, e, north, bearing] of plan.poles) assert.ok([road, n].every(Number.isFinite) && bearing >= 0 && bearing < 360.05 && inPortHawkesbury(e, north) || inPortHawkesbury(e + 3, north) || inPortHawkesbury(e - 3, north), `pole ${road}:${n}`);
+  for (const [road, n, e, north, bearing] of plan.poles) assert.ok([road, n].every(Number.isFinite) && bearing >= 0 && bearing < 360.05 && inPortHawkesbury(e, north), `pole ${road}:${n}`);
   const seen = observed.areas.pointtupper;
   for (const [i, [e, n, bearing]] of plan.posts.entries()) {
     assert.ok(inPortHawkesbury(e, n) && bearing >= 0 && bearing < 360.05, `post ${i} is in the town`);
@@ -110,11 +111,16 @@ function nightPage() {
     assert.equal(glows(), 31); assert.ok(u.nightTownMap.value.image.data.some(v => v > 100));
     const bulbs = scene.children.filter(o => o.isPointLight); assert.equal(bulbs.length, low ? 0 : 2);
     if (!low) {
-      // Drive the whole street: no step of half a metre changes the light on the car and the houses by a jump.
-      const at = new THREE.Vector3(), lit = x => bulbs.reduce((s, b) => s + b.intensity / (15 + b.position.distanceToSquared(at.set(x, 5, 0))), 0);
+      // Drive the whole street and watch fixed walls beside it: no half metre changes the light on any of them by a jump.
+      const walls = [], at = new THREE.Vector3(); for (let x = 60; x < 1100; x += 7) walls.push([x, 20], [x, -20]);
+      const lit = ([x, z]) => bulbs.reduce((s, b) => s + b.intensity / Math.max(4, b.position.distanceToSquared(at.set(x, 5, z))), 0);
       let last = null, most = 0, worst = 0;
-      for (let x = 20; x < 1200; x += .5) { step(x); const now = lit(x); if (last !== null) worst = Math.max(worst, Math.abs(now - last)); most = Math.max(most, now); last = now; }
-      assert.ok(worst < most * .08, `no jump between lamps: ${worst.toFixed(3)} of ${most.toFixed(3)}`);
+      for (let x = 60; x < 1100; x += .5) {
+        step(x); const now = walls.map(lit);
+        if (last) now.forEach((v, i) => { worst = Math.max(worst, Math.abs(v - last[i])); most = Math.max(most, v); });
+        last = now;
+      }
+      assert.ok(worst < most * .1, `no jump between lamps: ${worst.toFixed(3)} of ${most.toFixed(3)}`);
     }
     // A fallen post goes dark and comes back after the reset. Another post does not notice.
     step(90);
@@ -128,14 +134,32 @@ function nightPage() {
     assert.equal(glows(), 31); assert.deepEqual(u.nightTownMap.value.image.data, before, 'the reset brings the light back');
     const lit = u.nightTownMap.value; night.setDayPreview(true); assert.notEqual(u.nightTownMap.value, lit); assert.ok(!u.nightTownMap.value.image.data[0]);
     night.setDayPreview(false); assert.equal(u.nightTownMap.value, lit);
+    // A post that falls before its ground has loaded goes dark as well, and comes back once.
+    {
+      let ready = false;
+      const late = new Night(new NightShading(palette, low).expectTown(), { scene: new THREE.Scene(), sky, sunDir: new THREE.Vector3(0, -1, 0), car, fog: { value: new THREE.Color() }, heightAt: () => ready ? 4 : null, level: () => 8,
+        streets: list.slice(0, 3), yards: [], village: { x: 0, z: 0 }, when: new Date('2026-10-13T00:30:00Z'), lat: 45.6, lon: -61.3 });
+      const turn = () => { for (let i = 0; i < 9; i++) late.update(renderer, camera); }, on = () => late.lampLights.filter(b => b.intensity > 0).map(b => b.position.x);
+      camera.position.set(0, 6, -9); turn(); late.setPost(0, -9, true); ready = true; turn();
+      assert.ok(!on().includes(0), 'the fallen lamp gives no light');
+      late.setPost(0, -9, false); turn();
+      assert.deepEqual(on().sort((a, b) => a - b), low ? [] : [0, 45], 'after the reset each lamp is there once');
+    }
     // The land and the flat things on it read the same uniforms, also after the map is set.
     const ground = { fragmentShader: TERRAIN_FRAG, uniforms: {} }; shading.applyGround(ground);
     assert.equal(ground.fragmentShader.split('sum += nightTownLight(world)').length, 2); assert.equal(ground.uniforms.nightTownMap, u.nightTownMap);
-    const walk = new THREE.MeshLambertMaterial(); shading.applyFlat(walk);
-    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
-    walk.onBeforeCompile(shader);
-    assert.ok(shader.fragmentShader.includes('outgoingLight += diffuseColor.rgb * nightTownLight(vNightTown);') && shader.vertexShader.includes('vNightTown =') && shader.uniforms.nightTownBox === u.nightTownBox);
-    assert.ok(!shader.fragmentShader.includes('NUM_POINT_LIGHTS > 0'), 'the moving lights do not light a walk twice');
+    const walk = new THREE.MeshLambertMaterial(), deck = new THREE.MeshLambertMaterial(); applyApproachShader(deck);
+    for (const material of [walk, deck]) {
+      shading.applyFlat(material);
+      const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
+      material.onBeforeCompile(shader);
+      const added = shader.fragmentShader.indexOf('reflectedLight.directDiffuse += diffuseColor.rgb * nightTownLight(vNightTown);');
+      // An art style makes the colour again from `reflectedLight` (art-style.ts), so the light must be in there, not only in the sum.
+      assert.ok(added > shader.fragmentShader.indexOf('#include <lights_fragment_end>') && added < shader.fragmentShader.indexOf('outgoingLight'), 'the light joins the light sum');
+      assert.ok(shader.vertexShader.includes('vNightTown =') && shader.uniforms.nightTownBox === u.nightTownBox);
+      assert.ok(!shader.fragmentShader.includes('NUM_POINT_LIGHTS > 0'), 'the moving lights do not light it twice');
+    }
+    assert.notEqual(walk.customProgramCacheKey(), deck.customProgramCacheKey());
     assert.match(walk.customProgramCacheKey(), /^night-town:/);
   }
   // Every other area keeps its program and its pools.

@@ -1481,7 +1481,7 @@ const night = nightShading ? new Night(nightShading, {
   village: { x: 0, z: 0 }, when, lat, lon,
 }) : null;
 if (import.meta.env.DEV && townStreets) expose({ townStreets, lightingPosts, streetLamps: lights }, false);   // for tools/street-lights-browser.mjs
-for (const material of [...roadPaint?.groundMaterials ?? [], ...sidewalks?.groundMaterials ?? []]) nightShading?.applyFlat(material);
+for (const material of [...roadPaint?.groundMaterials ?? [], ...sidewalks?.groundMaterials ?? [], ...roads.deckMaterials]) nightShading?.applyFlat(material);
 if (night) scene.onBeforeRender = (r, _scene, view) => night.update(r, view);
 const christmasModules = christmasSettings.active && ERA.modern ? await christmasChunk!.take().catch(partFailed) : null;
 const christmasCar = christmasModules ? new christmasModules[0].ChristmasCarTopper(christmasSettings.topper, mailMode, !!nightLook) : null;

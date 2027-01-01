@@ -104,6 +104,7 @@ async function check(url) {
   console.log(name, line(result));
   for (const j of result.junctions.filter(j => j.light < rules.LIT)) console.log('  DARK JUNCTION', j.names.join(' and '), j.at.join());
   for (const d of result.dark.filter(d => d.length > rules.GAP)) {
+    if (world.low) { console.log('  DARK STREET', d.road.name, d.length + ' m'); continue; }   // the reasons are the same on both detail levels
     const count = {}; for (const w of await blocked(page, rules.postSites(world, { gaps: [d], junctions: [] }), false)) count[w || 'clear'] = (count[w || 'clear'] ?? 0) + 1;
     console.log('  DARK STREET', d.road.name, d.length + ' m', d.mid.slice(0, 2).map(v => v.toFixed(0)).join(), 'places for a post:', JSON.stringify(count));
   }

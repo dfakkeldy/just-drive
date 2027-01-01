@@ -84,14 +84,28 @@ export class LightMap {
   private cell(l: StreetLight): [number, number, number] {
     return [Math.floor((l.x - this.x) / this.texel), Math.floor((l.z - this.z) / this.texel), Math.ceil(LIGHT_REACH / this.texel)];
   }
+  /** The light around one lamp by distance, in quarter metres. Nearly all the lamps of a town share one of these. */
+  private readonly falls = new Map<string, Float32Array>();
+  private fall(l: StreetLight): Float32Array {
+    const key = l.rise + ' ' + l.power;
+    let fall = this.falls.get(key);
+    if (!fall) this.falls.set(key, fall = Float32Array.from({ length: LIGHT_REACH * 4 + 2 }, (_, i) => groundLight(i / 4, l.rise, l.power)));
+    return fall;
+  }
   private draw(i0: number, j0: number, i1: number, j1: number): void {
-    const w = i1 - i0, sum = new Float32Array(w * (j1 - j0));
+    const w = i1 - i0, sum = new Float32Array(w * (j1 - j0)), { texel } = this, reach2 = LIGHT_REACH ** 2;
     for (const l of this.lights) {
       if (this.out.has(l)) continue;
       const [i, j, r] = this.cell(l);
-      for (let b = Math.max(j0, j - r); b < Math.min(j1, j + r + 1); b++) for (let a = Math.max(i0, i - r); a < Math.min(i1, i + r + 1); a++) {
-        const across = Math.hypot(this.x + (a + .5) * this.texel - l.x, this.z + (b + .5) * this.texel - l.z);
-        if (across < LIGHT_REACH) sum[(b - j0) * w + a - i0] += groundLight(across, l.rise, l.power);
+      const a0 = Math.max(i0, i - r), a1 = Math.min(i1, i + r + 1), b1 = Math.min(j1, j + r + 1), fall = this.fall(l);
+      for (let b = Math.max(j0, j - r); b < b1; b++) {
+        const dz = this.z + (b + .5) * texel - l.z, row = (b - j0) * w - i0;
+        for (let a = a0; a < a1; a++) {
+          const dx = this.x + (a + .5) * texel - l.x, d2 = dx * dx + dz * dz;
+          if (d2 >= reach2) continue;
+          const at = Math.sqrt(d2) * 4, k = at | 0;
+          sum[row + a] += fall[k] + (fall[k + 1] - fall[k]) * (at - k);
+        }
       }
     }
     for (let b = j0; b < j1; b++) for (let a = i0; a < i1; a++)
