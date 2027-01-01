@@ -351,7 +351,7 @@ export class CabDriver {
       if (block.gap < keep + 12 && Math.abs(block.speed) < .4 && !why) why = 'Waiting for the road to clear';
       else if (block.speed > 1 && block.gap < 30) why ||= 'Following traffic';
     }
-    const standing = block && Math.abs(block.speed) < .4 && block.gap < keep + 4;
+    const standing = block && Math.abs(block.speed) < .4 && block.gap < (this.held > PASS_AFTER ? Math.max(keep + 4, SWING + 1) : keep + 4);
     this.held = standing && v < .6 && !Number.isFinite(around.signal) ? this.held + dt : standing ? this.held : 0;
     // A stop is a stop, also behind something that stands before the chosen place.
     if (this.state === 'stopping' && this.rest > REST_TIME) { this.line = null; this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }

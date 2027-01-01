@@ -26,7 +26,8 @@ export class Overtake {
     for (let i = first; i < line.pts.length && line.along[i] < until + 20; i++) {
       if (line.pts[i].edge !== edge.id || !line.pts[i].across) return;
     }
-    return -by;
+    const p = line.pts[first], lane = edge.parallelLane?.(projectOnEdge(edge, p.x, p.z, { s:0, dist:0, x:0, z:0, side:0, heading:0 }).s);
+    return lane === undefined ? undefined : p.side - lane;
   }
 
   static begin(line: DriveLine, edge: TourEdge, first: number, m: number, v: CabMotion,

@@ -151,7 +151,7 @@ for (const [stop,park] of [[380,320],[400,320],[420,320],[800,320],[800,700],[80
 }
 
 // A newly visible car cancels the pass. The leader then stops.
-for (const reveal of [0,1.4]) {
+for (const reveal of [0,1.4,3.4,3.6,3.8]) {
   const r = street(1,'Main',[[-400,0],[1000,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[1400,1.8,1.8]]});
   const {world,v,driver} = start([r],0,1.8,Math.PI/2);
   assert.ok(driver.request(v,{x:700,z:2},'aborted pass').ok);
