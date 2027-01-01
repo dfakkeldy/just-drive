@@ -178,6 +178,66 @@ for (const dir of [1, -1]) for (const test of ['clear','leader','boxed','behind'
   }
 }
 
+// A stopped leader needs a clear lane out and a clear return. Keep
+// opposing traffic flowing even after the hazard clears.
+for (const test of ['free','beside','closing','crossing','diagonal','return','wrong way','queue','red','lane end']) {
+  const way = Math.PI/2, end = test === 'lane end' ? 153 : 500;
+  const r = street(1,'Main',[[0,0],[500,0]],{kind:1,halfWidth:7.55,sideJunctions:[],
+    throughLanes:[[0,1.8,1.8],[500,1.8,1.8]],parallelLanes:[[0,5.4,5.4],[end,5.4,5.4]]});
+  const {world,v,driver} = start([r],100,1.8,way);
+  assert.ok(driver.request(v,{x:400,z:2,side:'same'},test).ok);
+  let passed = false;
+  await ride(world,driver,v,t=>{
+    const bodies = [body(260-16*(t%6),-1.8,-way,16)];
+    if (test !== 'lane end' || t<18) bodies.push(body(142,1.8,way));
+    if (test === 'diagonal' || test === 'return') {
+      // At the first chance to pass this car is still behind the cab.
+      // It reaches the return path after more than four seconds.
+      const [at,x0,z0,vx,vz] = test === 'diagonal' ? [19.5,154,3.5,6,2.4] : [21,160,.3,8,.5];
+      const x = x0+vx*(t-at), z = z0+vz*(t-at);
+      bodies.push(body(x,z,Math.atan2(vx,-vz),Math.hypot(vx,vz)));
+      assert.ok(Math.abs(x-v.x)>5 || Math.abs(z-v.z)>2.8);
+    }
+    if (t<18) {
+      if (test === 'beside' || test === 'red' && t<14) bodies.push(body(132,5.4,way));
+      if (test === 'closing') bodies.push(body(60,5.4,way,16));
+      if (test === 'crossing') bodies.push(body(144,-35,Math.PI,6));
+      if (test === 'wrong way') bodies.push(body(235,1.8,-way,16));
+      if (test === 'queue') bodies.push(body(153,1.8,way));
+    }
+    return {...quiet(),bodies,signal:test === 'red' && t>=14 && t<18 ? 40 : Infinity};
+  },{limit:65,each(t){
+    if (test !== 'free' && t<18) assert.ok(v.x<137 && v.z<2.2, test+' must wait');
+    assert.ok(v.z-W-CAB_SPEC.halfLength*Math.abs(Math.sin(v.heading-way))>0, test+' yellow');
+    if (Math.abs(v.x-142)<4.5 && test !== 'lane end') {
+      assert.ok(v.z>4.3,test+' clear of leader');
+      passed = true;
+    }
+  }});
+  assert.equal(arrived(driver).reroutes,0);
+  assert.equal(passed,test !== 'lane end');
+}
+
+// The pull-out may need more room than the route has behind its start.
+// Do not reverse through a follower to get that room.
+{
+  const road = street(1,'Main',[[0,0],[500,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[500,1.8,1.8]]});
+  const way = Math.PI/2, {world,v,driver} = start([road],100,1.8,way);
+  assert.ok(driver.request(v,{x:400,z:2,side:'same'},'close start').ok);
+  let backed = false;
+  await ride(world,driver,v,t=>{
+    const bodies = [body(109,1.8,way)];
+    if (t<12) bodies.push(body(93,1.8,way));
+    return {...quiet(),bodies};
+  },{limit:70,each(t){
+    if (t<12) assert.ok(v.x>=99.9 && v.speed>-.2);
+    if (v.x<99) backed = true;
+    assert.ok(v.z>1.2 && (Math.abs(v.x-109)>4.5 || v.z>4));
+  }});
+  assert.ok(backed);
+  assert.equal(arrived(driver).reroutes,0);
+}
+
 // At a fitted stop, the cab must not cross an occupied outer lane.
 {
   const r = street(1,'Main',[[-800,0],[1600,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[2400,1.8,1.8]]});
@@ -674,6 +734,61 @@ else {
     const result = {road:e.roadId,heading:e.startHeading,passed,waited,gap,kmh:sum/count,yellow,wheel};
     console.log('Reeves pass',JSON.stringify(result));
     assert.ok(passed && passed < 15 && waited < 4 && gap > .9 && yellow > 0 && wheel > 0 && sum/count > 52);
+  }
+
+  // A steady stream across the double yellow must cost no time when
+  // the marked outer lane is free. Drive the same route without it first.
+  for (const e of [north,edges[north.twin]]) {
+    const twin = edges[e.twin], pose = s => sampleEdge(e,s,e.throughLane(s),{});
+    const cases = [0,9.8,6.5].map(interval=>({interval,station:54,shift:0}));
+    // At the near end of the dashes a close start tests the rear swing.
+    if (e === north) {
+      cases.push({interval:6.5,station:24,shift:-.05});
+      // Back past the trip start without leaving the dashed section.
+      for (const shift of [0,-.05,-.15]) cases.push({interval:6.5,station:21,shift});
+    }
+    let control;
+    for (const {interval,station,shift} of cases) {
+      const leader = pose(station), parked = body(leader.x,leader.z,leader.heading);
+      const p = sampleEdge(e,12,e.throughLane(12)+shift,{});
+      await world.load(p.x,p.z);
+      const v = car(world,CAB_SPEC,p.x,p.z,p.heading), d = new CabDriver(net,CAB_SPEC);
+      assert.ok(d.request(v,{...pose(e.length-15),side:'same'},'Reeves stopped leader').ok);
+      let gap = Infinity, yellow = Infinity, backed = false;
+      const run = await ride(world,d,v,t=>{
+        const bodies = [parked];
+        if (interval) for (let s=16*(t%interval); s<twin.length; s+=16*interval) {
+          const p = sampleEdge(twin,s,twin.throughLane(s),{});
+          bodies.push(body(p.x,p.z,p.heading,16));
+        }
+        return {...quiet(),bodies};
+      },{limit:75,outside,each(){
+        if (station === 21) {
+          const here = projectOnEdge(e,v.x,v.z,{});
+          if (here.s < 12) backed = true;
+          if (here.s < station) assert.ok(e.parallelLane(here.s) !== undefined);
+        }
+        const sin = Math.sin(v.heading), cos = Math.cos(v.heading);
+        for (const f of [-CAB_SPEC.halfLength,CAB_SPEC.halfLength]) {
+          const x = v.x+f*sin-W*cos, z = v.z-f*cos-W*sin;
+          const field = map.town.streetFinish.surface(x,z,0,8);
+          yellow = Math.min(yellow,(e.id < e.twin ? 1 : -1)*field.signedDist-.185);
+        }
+        // Use the same cab circles and solid rectangle as pushOut.
+        for (const f of CAB_SPEC.envelope.circles) {
+          const dx = v.x+f*sin-leader.x, dz = v.z-f*cos-leader.z;
+          const along = Math.abs(dx*Math.sin(leader.heading)-dz*Math.cos(leader.heading))-parked.halfLength;
+          const across = Math.abs(dx*Math.cos(leader.heading)+dz*Math.sin(leader.heading))-parked.halfWidth;
+          gap = Math.min(gap,Math.hypot(Math.max(0,along),Math.max(0,across))-CAB_SPEC.envelope.radius);
+        }
+      }});
+      console.log('Reeves stopped leader',JSON.stringify({edge:e.id,station,shift,interval,gap,yellow,seconds:run.seconds}));
+      assert.equal(arrived(d).reroutes,0);
+      assert.ok(Number.isFinite(gap) && gap>.75 && yellow>0);
+      control ??= run.seconds;
+      if (station === 54) assert.ok(run.seconds<=control+1);
+      if (station === 21) assert.ok(backed);
+    }
   }
 
   const townEnd = edge('Reeves Street',319,2.02), industrial = edge('Industrial Park Road',144,.72);
