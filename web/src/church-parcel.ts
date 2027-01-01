@@ -435,6 +435,11 @@ export class ChurchParcelMission {
     this.state.markUnrecordable();
   }
 
+  /** Smash scenery during a run: see ChurchParcelState. */
+  watchSmash(dt: number, invincible: boolean, ploughing: boolean): void {
+    this.state.watchSmash(dt, invincible, ploughing);
+  }
+
   /**
    * Start a fresh mission from the Judique store (or climb start) when already driving a solo side-by-side.
    * Returns false for fleets (where a place jump re-selects the pickup) or non-SxS rides so callers fall back to URL navigation.
