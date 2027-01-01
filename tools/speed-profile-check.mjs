@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { car, flatLand, landDir, mapSigns, network, openLand, readMap } from './cab-world.mjs';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
 import { CabDriver } from '../web/src/cab/driver.ts';
-import { approachSpeed, cabNetwork } from '../web/src/cab/route.ts';
+import { approachSpeed, cabNetwork, planRoute } from '../web/src/cab/route.ts';
 import { limitAt, travelTime } from '../web/src/speed-profile.ts';
 import { projectOnEdge, sampleEdge } from '../web/src/tour-rules.ts';
 import { AREAS } from '../web/src/area.ts';
@@ -55,6 +55,11 @@ async function synthetic() {
   assert.deepEqual(flipped.profiles, [r,f]);
   const seconds = 3.6*(270/70 + 1300/100 + 650/50);
   close(travelTime(f,30,2250), seconds);
+  const turn = planRoute(net, place(net.graph.edges[0],1000,1.65),
+    { ...place(net.graph.edges[1],2100,3.6), side:'same' }, CAB_SPEC.halfWidth, { speed:20 });
+  assert.equal(turn.legs.length, 2);
+  assert.ok(turn.legs[0].round && turn.legs[0].to > 1000);
+  close(turn.seconds, 12 + turn.legs.reduce((sum, l) => sum + travelTime(net.profiles[l.edge], l.from, l.to), 0));
   const trip = await drive(w,net,net.graph.edges[0],30,2250);
   close(trip.eta, seconds);
   assert.equal(trip.state, 'arrived');

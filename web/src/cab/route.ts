@@ -136,7 +136,10 @@ export interface CabNetwork {
 }
 
 export function approachSpeed(net: CabNetwork, previous: number, edge: number, s: number): number {
-  if (previous >= 0 && s < (net.entryAt?.get(edge) ?? 0)) return limitAt(net.profiles[previous], Infinity).kmh;
+  if (previous >= 0 && s < (net.entryAt?.get(edge) ?? 0)) {
+    const before = net.graph.edges[previous];
+    return limitAt(net.profiles[previous], before.twin === edge ? roundStation(before) : before.length).kmh;
+  }
   return limitAt(net.profiles[edge], s).kmh;
 }
 
@@ -267,24 +270,30 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   // Compare arrivals at the first post on the outgoing street. The
   // incoming limit applies up to that point, so all costs stay positive.
   const entry = (edge: number) => net.entryAt?.get(edge) ?? 0;
-  const enter = (e: TourEdge, l: Link) => l.cost + (l.round ? 0 :
-    entry(l.to) * 3.6 / limitAt(net.profiles[e.id], Infinity).kmh);
   const previous = (edge: number) => from[edge] === START ? here.id : from[edge] === ROUND ? twin.id : from[edge];
-  const begin = (edge: number) => previous(edge) === edges[edge].twin ? 0 : entry(edge);
-  const leave = (e: TourEdge, cost: number, by: number) => {
-    for (const l of net.links[e.id]) relax(l.to, cost + enter(e, l) + (l.round ? (e.length - roundStation(e)) / 6 : 0), by);
+  // A turn round starts short of the dead end. Resume at the same point on
+  // the reverse edge, without charging for the unused tips of both edges.
+  const startAt = (edge: number, by: number) => by === edges[edge].twin ? edges[edge].length - roundStation(edges[by]) : 0;
+  const begin = (edge: number) => Math.max(entry(edge), startAt(edge, previous(edge)));
+  const leave = (e: TourEdge, start: number, cost: number, by: number, links = net.links[e.id]) => {
+    const end = links[0]?.round ? roundStation(e) : e.length;
+    const arrival = cost + travelTime(net.profiles[e.id], start, end);
+    for (const l of links) {
+      const toPost = Math.max(0, entry(l.to) - startAt(l.to, e.id));
+      relax(l.to, arrival + l.cost + toPost * 3.6 / limitAt(net.profiles[e.id], end).kmh, by);
+    }
   };
   if (facing && !avoid?.has(here.id)) {
     // Too fast for the next corner: only the way straight on, when there is one.
     const room = here.length - place.s, out = net.links[here.id], straight = out.filter(l => !l.cost), close = hard + 4 > room && straight.length > 0;
-    for (const l of late ? [] : close ? straight : out) relax(l.to, travelTime(net.profiles[here.id], place.s, here.length) + enter(here, l), START);
+    if (!late) leave(here, place.s, 0, START, close ? straight : out);
   }
-  if (mayRound) leave(twin, roundTime + rollingTime + travelTime(net.profiles[twin.id], back, twin.length), ROUND);
+  if (mayRound) leave(twin, back, roundTime + rollingTime, ROUND);
   while (heap.size) {
     const u = heap.pop();
     if (done[u]) continue;
     done[u] = 1;
-    leave(edges[u], time[u] + travelTime(net.profiles[u], begin(u), edges[u].length), u);
+    leave(edges[u], begin(u), time[u], u);
   }
   // The nearest curb decides the street. Among curbs that are about as near, the quickest trip wins.
   const near = curbs[0].distance + 15;
@@ -303,7 +312,7 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
       }
       const firstPost = begin(e.id);
       const run = curb.s < firstPost && previous(e.id) >= 0
-        ? (curb.s - firstPost) * 3.6 / limitAt(net.profiles[previous(e.id)], Infinity).kmh
+        ? (curb.s - firstPost) * 3.6 / approachSpeed(net, previous(e.id), e.id, curb.s)
         : travelTime(net.profiles[e.id], firstPost, curb.s);
       const walk = curb.distance * 1.2 + (curb.sameSide ? 0 : 25);
       const consider = (seconds: number, by: number) => {
@@ -315,7 +324,7 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
       if (!avoid?.has(e.id)) consider(time[e.id] + run, e.id);
       // Further along the street where the cab stands now. It needs room to pull over.
       if (facing && e.id === here.id && curb.s > place.s + pullOver && !avoid?.has(e.id)) consider(travelTime(net.profiles[e.id], place.s, curb.s), START);
-      if (mayRound && e.id === twin.id && curb.s > back + PULL_OVER + ROUND_ROOM) consider(roundTime + travelTime(net.profiles[e.id], back, curb.s), ROUND);
+      if (mayRound && e.id === twin.id && curb.s > back + PULL_OVER + ROUND_ROOM) consider(roundTime + rollingTime + travelTime(net.profiles[e.id], back, curb.s), ROUND);
     }
     if (best) break;
   }

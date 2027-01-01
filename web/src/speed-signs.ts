@@ -1,4 +1,4 @@
-import { cabNetwork, type CabNetwork } from './cab/route';
+import { cabNetwork, roundStation, type CabNetwork } from './cab/route';
 import type { Roads } from './roads';
 import type { PlacedRoadSign } from './road-signs';
 import type { Manifest } from './terrain';
@@ -27,9 +27,10 @@ export interface Transition { edge: TourEdge; step: SpeedStep; entry: boolean }
 export function transitions(net: CabNetwork): Transition[] {
   const needed = new Set<number>(), out: Transition[] = [];
   for (const e of net.graph.edges) {
-    const end = limitAt(net.profiles[e.id], e.length);
     for (const link of net.links[e.id]) {
-      if (!link.round && end.kmh !== net.profiles[link.to][0].kmh) needed.add(link.to);
+      const station = link.round ? roundStation(e) : e.length;
+      const next = link.round ? e.length - station : 0;
+      if (limitAt(net.profiles[e.id], station).kmh !== limitAt(net.profiles[link.to], next).kmh) needed.add(link.to);
     }
   }
   for (const edge of net.graph.edges) {

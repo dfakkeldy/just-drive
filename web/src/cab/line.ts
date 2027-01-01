@@ -53,10 +53,10 @@ class LanePlanner extends TourPlanner {
 export function driveLines(net: CabNetwork, route: Route, body: CabBody): DriveLine[] {
   const parts: Leg[][] = [[]];
   for (const leg of route.legs) { parts[parts.length - 1].push(leg); if (leg.round) parts.push([]); }
-  return parts.filter(p => p.length).map((legs, i, all) => driveLine(net, legs, body, i === all.length - 1 ? 'curb' : 'round'));
+  return parts.filter(p => p.length).map((legs, i, all) => driveLine(net, legs, body, i === all.length - 1 ? 'curb' : 'round', parts[i-1]?.at(-1)?.edge));
 }
 
-export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, finish: 'curb' | 'round'): DriveLine {
+export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, finish: 'curb' | 'round', previous = -1): DriveLine {
   const { edges } = net.graph, ids = legs.map(l => l.edge), planner = new LanePlanner(net, ids);
   let pts: LinePoint[] = [];
   const giveWays: { i: number; way: Omit<GiveWay, 'at'> }[] = [];
@@ -77,7 +77,7 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
           p = { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, heading: p.heading };
         }
       }
-      pts.push({ ...p, speed: Math.min(e.washboard ? 7 : Infinity, approachSpeed(net, legs[k-1]?.edge ?? -1, e.id, s) / 3.6), edge: e.id, half: e.halfWidth, side: 0 });
+      pts.push({ ...p, speed: Math.min(e.washboard ? 7 : Infinity, approachSpeed(net, legs[k-1]?.edge ?? previous, e.id, s) / 3.6), edge: e.id, half: e.halfWidth, side: 0 });
     }
     if (k) {
       const before = edges[legs[k - 1].edge], turn = wrap(e.startHeading - before.endHeading);
