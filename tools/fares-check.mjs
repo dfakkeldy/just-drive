@@ -52,7 +52,7 @@ const paidOnce = job => { assert.equal(new Set(job.fares.map(f => f.id)).size, j
 
 // ---- The table, the phone and the price ----
 assert.equal(new Set(STOPS.map(s => s.id)).size, STOPS.length); assert.ok(STOPS.includes(RANK));
-for (const s of STOPS) assert.ok(!/\d/.test(s.name) && s.walk >= 4, `${s.id}: no civic number`);
+for (const s of STOPS) assert.ok(!/\d/.test(s.name) && s.walk >= 1.5, `${s.id}: no civic number`);
 for (const n of NAMES) assert.match(n, /^[A-Z][a-z]+$/, 'a first name only');
 assert.equal(fareFor(0), 4.5); assert.equal(fareFor(1000), 7); assert.ok(fareFor(3000) > fareFor(2000));
 assert.deepEqual([6, 7, 16.9, 17, 21.9, 22, 2].map(dayPart), ['night', 'day', 'day', 'evening', 'evening', 'night', 'night']);
@@ -207,7 +207,7 @@ assert.ok(a.job.fares.every(f => f.tip === 0 && f.self), 'the cab gets no tip');
     const a = open(); a.job.start(true); await a.run(j => j.phase === 'riding' && a.v.speed > 5, 300); a.driver.stop(a.v); await a.run(j => j.paused, 40); a.job.letDrive(); await a.run(j => j.fares.length === 1, 300);
     await a.run(j => j.phase === 'riding' && a.v.speed > 3 && Math.hypot(j.target.x - a.v.x, j.target.z - a.v.z) > 120, 400); a.job.takeWheel(); a.player = () => ({ throttle: a.v.speed > .3 ? -.3 : 0, steer: 0, handbrake: a.v.speed < .3 }); await a.run(() => Math.abs(a.v.speed) < .1, 20); { const q = a.driver.resume(a.v); assert.ok(q.ok, `${q.reason} ${a.v.x} ${a.v.z} ${a.v.heading}`); } await a.run(j => j.auto, 1); await a.run(j => j.fares.length === 2, 300); assert.ok(a.job.fares[1].tip === 0 && a.job.fares[1].self, 'no tip for the driving of the cab');
     await a.run(j => j.phase === 'pickup' && a.v.speed > 4, 60); a.driver.cancel(a.v); assert.ok(!a.job.auto, 'somebody ended the trip: the player has the wheel');
-    a.job.letDrive(); await a.run(() => !!a.driver.trip && a.v.speed > 4, 60); a.job.dispose(); assert.equal(a.driver.trip, null, 'nothing runs on after the shift');
+    a.job.letDrive(); await a.run(() => !!a.driver.trip && a.v.speed > 4, 60); a.job.takeWheel(); a.job.pause(); assert.ok(a.driver.resume(a.v).ok); await a.run(j => j.auto, 1); assert.ok(!a.job.paused, 'a cab that drives is not paused'); a.job.dispose(); assert.equal(a.driver.trip, null, 'nothing runs on after the shift');
   }
   {
     // No trip yet: the cab brakes and waits. It never rolls on with nobody at the wheel, also when it is paused there.

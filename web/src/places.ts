@@ -8,7 +8,9 @@ export interface Place {
   /** Optional on-road approach, for places reached by a mapped track. */
   trip?: 'quarry'|'quarry-gate';
   /** Optional special mission started from the Places menu. */
-  mission?: 'church-parcel';
+  mission?: 'church-parcel' | 'cab-drive' | 'cab-watch';
+  /** False: a line in the list only, with no mark on the small map. */
+  mark?: false;
   track?: boolean;
   spawn?: { e: number; n: number; road: string | null; heading: number; roadId?: number };
   id: string; area: 'mabou' | 'judique' | 'porthood' | 'glencoe' | 'pointtupper' | 'westbay' | 'cansocauseway'; name: string; e: number; n: number;
