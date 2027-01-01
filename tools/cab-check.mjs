@@ -437,7 +437,7 @@ for (const [mode, distance, delay] of [['restart',11,.2],['restart',15,.45],['st
   assert.equal(arrived(driver).reroutes, 0);
 }
 // A steady stream still leaves a shorter gap after a long wait.
-for (const [speed, interval] of [[12,6], [5,7.2]]) {
+for (const [speed, interval] of [[12,6], [5,7.2], [3,9], [2,10], [1,18]]) {
   const { world, v, driver } = start(grid, -80, 1.6, Math.PI / 2);
   assert.ok(driver.request(v, { x: 6, z: -115 }, 'left in a stream').ok);
   const solids = [];
