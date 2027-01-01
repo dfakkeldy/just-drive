@@ -76,6 +76,12 @@ for (const hz of [10,120]) for (const delay of [0,1.2,4]) {
   assert.ok(gap>7.5 && truck.path===through.path && Math.min(through.along,truck.along)>650,
     'queue and turning truck must both clear at '+hz+' Hz, gap '+gap);
 }
+const separate=(a,b)=>{
+  const dx=b.x-a.x,dz=b.z-a.z,fx=Math.sin(a.heading),fz=-Math.cos(a.heading);
+  const sin=Math.abs(Math.sin(b.heading-a.heading)),cos=Math.abs(Math.cos(b.heading-a.heading));
+  return Math.abs(dx*fx+dz*fz)>a.half+b.half*cos+b.halfWidth*sin ||
+    Math.abs(dx*fz-dz*fx)>a.halfWidth+b.halfWidth*cos+b.half*sin;
+};
 // A left turn must leave room for a queue restarting in the lane
 // it crosses. Check both rectangles on each truck's two axes.
 for (const hz of [10,120]) {
@@ -87,12 +93,6 @@ for (const hz of [10,120]) {
   }
   truck.stopAt=391;
   truck.exitIndex=1;
-  const separate=(a,b)=>{
-    const dx=b.x-a.x,dz=b.z-a.z,fx=Math.sin(a.heading),fz=-Math.cos(a.heading);
-    const sin=Math.abs(Math.sin(b.heading-a.heading)),cos=Math.abs(Math.cos(b.heading-a.heading));
-    return Math.abs(dx*fx+dz*fz)>a.half+b.half*cos+b.halfWidth*sin ||
-      Math.abs(dx*fz-dz*fx)>a.halfWidth+b.halfWidth*cos+b.half*sin;
-  };
   for (let i=0;i<20*hz;i++) {
     t.signals=i<.3*hz ? {stopDistance:(_x,_z,_fx,fz)=>fz>.9 ? 0 : Infinity} : null;
     t.step(1/hz,bystander);
@@ -272,4 +272,131 @@ for (const speed of [0,.2]) {
   const parked=t.cars.filter(c=>c.active && c.path===t.paths[0] && c.speed<.5);
   assert.equal(parked.length,1,'only one arrival parks at the visible end');
   assert.ok(parked[0].solid.z<16);
+}
+
+// A small bend between the north and south arms looks like a left
+// turn. With three loaded approaches the old gap checks formed a cycle.
+for (const hz of [20,120]) for (const first of [0,1,2]) {
+  const t=make([street(1,[[-500,0],[0,0]],1),street(2,[[0,-500],[0,0]],2),street(3,[[10,500],[0,0]],3)]);
+  const approaches=[t.paths[0],t.paths[2],t.paths[4]];
+  const leads=approaches.map((path,i)=>{
+    const r=t.flow.routes.get(path);
+    const c=start(t,path,r.length-30,(i+first)%3);
+    t.fleet.dress(c,'truck',0);
+    c.speed=5;
+    c.exitIndex=r.exits.findIndex(e=>e.path===t.paths[(2*i+3)%6]);
+    assert.ok(c.exitIndex>=0);
+    return c;
+  });
+  for (let tick=0;tick<45*hz;tick++) {
+    // First give the west arm a green with both other bars red.
+    t.signals=tick<8*hz ? {stopDistance:(x,z,fx,fz)=>Math.abs(fz)>.9 ? Math.max(0,-z*fz-13) : Infinity} : null;
+    t.step(1/hz,bystander);
+    if (tick<8*hz) assert.ok(!leads[1].merging && !leads[2].merging,'red queue claimed junction');
+    for (const c of leads) for (const o of leads) if (c.slot<o.slot)
+      assert.ok(separate(c.solid,o.solid) || separate(o.solid,c.solid),'truck clearance');
+  }
+  assert.ok(leads.every((c,i)=>c.path===t.paths[(2*i+3)%6] && c.along>50),'three approaches clear');
+}
+
+// Two well-spaced arrivals on a cut highway. An end in view parks
+// one car. An end beyond draw range or behind the camera can drain.
+for (const [end,heading,allowed] of [[540,0,true],[300,Math.PI,true],[300,0,false]]) {
+  const t=make([street(1,[[0,600],[0,-end]],1)]);
+  const p={x:9,y:0,z:0,speed:0,heading};
+  camera.position.set(9,2,0);
+  camera.lookAt(9,2,-Math.cos(heading));
+  camera.updateMatrixWorld();
+  t.update(camera,p);
+  t.reset();
+  const path=t.paths[0];
+  start(t,path,650);
+  const next=t.cars[1];
+  t.spawn(next,{path,along:110,speed:19,model:'car',paint:0,exitIndex:0},p,camera);
+  assert.equal(next.active,allowed,'road end at '+end+' facing '+heading);
+}
+
+// Two entrances feed the same lane. The upstream truck has committed
+// to turning but its present heading still points across the highway.
+{
+  const t=make([street(1,[[0,-600],[0,600]],1),street(2,[[-400,0],[0,0]]),
+    street(3,[[-140,-300],[0,40]],3)]);
+  const [main,,upstream,,slip]=t.paths;
+  const truck=start(t,upstream,388), car=start(t,slip,t.flow.routes.get(slip).length-18,1);
+  t.fleet.dress(truck,'truck',0);
+  truck.merging=true;
+  truck.stopAt=391;
+  truck.speed=3;
+  car.speed=0;
+  const waitAt=car.along;
+  for (let i=0;i<20*120;i++) {
+    t.step(step,bystander);
+    if (truck.path===upstream) assert.equal(car.along,waitAt,'keep the slip clear');
+    assert.ok(separate(truck.solid,car.solid) || separate(car.solid,truck.solid),'slip contact');
+  }
+  assert.ok(truck.path===main && car.path===main && truck.along>car.along);
+}
+
+// The landing closes after the first driver takes a gap. An approach
+// using a different exit must still be able to clear.
+for (const at of [17,16,14,12,10]) for (const wreck of at===17 ? [false,true] : [false]) {
+  const t=make([street(1,[[-500,0],[0,0]],1),street(2,[[0,-500],[0,0]],2),street(3,[[10,500],[0,0]],3)]);
+  const [west,out,north,,south]=t.paths;
+  const waiting=start(t,west,483);
+  waiting.speed=0;
+  waiting.stopAt=485;
+  const exit=t.flow.routes.get(west).exits.find(e=>e.path===t.partner.get(north));
+  waiting.exitIndex=t.flow.routes.get(west).exits.indexOf(exit);
+  t.step(step,bystander);
+  assert.ok(waiting.merging);
+  const obstruction={speed:0};
+  exit.path.at(exit.at+17,1.65,obstruction);
+  // A truck already past the waiting point must finish first
+  // once the player clears the exit. Nothing may cross its nose.
+  if (at<17) t.fleet.dress(waiting,'truck',0);
+  for (let tick=0;tick<5*120 && 500-waiting.along>at;tick++) t.step(step,bystander);
+  assert.ok(500-waiting.along<=at && waiting.path===west);
+  if (wreck) t.crashes={move:c=>c===waiting,settled:c=>c===waiting};
+  const other=start(t,south,460,1);
+  other.speed=5;
+  other.exitIndex=t.flow.routes.get(south).exits.findIndex(e=>e.path===out);
+  t.fleet.dress(other,'truck',0);
+  for (let i=0;i<45*120;i++) {
+    const blocked=at===17 || i<20*120;
+    t.step(step,wreck || !blocked ? bystander : obstruction);
+    if (blocked) assert.equal(waiting.merging,at<17,'reserve only while inside the junction');
+    assert.ok(separate(waiting.solid,other.solid) || separate(other.solid,waiting.solid), 'blocked turn '+at+' '+wreck+' '+i);
+  }
+  assert.equal(waiting.path===west,at===17);
+  assert.ok(other.path===out && other.along>50,'clear exit beside a blocked driver');
+}
+
+// A follower can creep up to the yield point behind a wreck. It
+// cannot take a turn while the first car still occupies the approach.
+{
+  const t=make([street(1,[[-500,0],[0,0]],1),street(2,[[0,-500],[0,0]],2),street(3,[[10,500],[0,0]],3)]);
+  const wreck=start(t,t.paths[0],492);
+  wreck.speed=0;
+  t.crashes={move:c=>c===wreck,settled:c=>c===wreck};
+  const follower=start(t,t.paths[0],450,1);
+  follower.exitIndex=0;
+  for (let tick=0;tick<30*120;tick++) {
+    t.step(step,bystander);
+    assert.ok(!follower.merging,'claim behind a wreck');
+  }
+  assert.ok(follower.along>480 && follower.speed<.1);
+}
+
+// A close follower reaches the landing just before the lead vehicle
+// finishes the connector. It must not hold that vehicle on the curve.
+for (const model of ['car','truck']) {
+  const t=make([street(1,[[-500,0],[0,0]],1),street(2,[[0,0],[500,0]],2)]);
+  const lead=start(t,t.paths[0],440);
+  t.fleet.dress(lead,model,0);
+  const player={speed:0,spec:{halfLength:3}};
+  for (let tick=0;tick<30*120;tick++) {
+    Object.assign(player,lead.solid,{x:lead.solid.x-lead.solid.half-player.spec.halfLength-1,speed:lead.speed});
+    t.step(step,player);
+  }
+  assert.ok(lead.path===t.paths[2] && lead.along>50,'close follower stopped the lead '+model);
 }

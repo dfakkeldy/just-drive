@@ -392,12 +392,20 @@ export class AmbientTraffic {
     // street behind a parked car while the camera stays on it.
     const route=this.flow!.routes.get(path)!;
     if (camera && !route.exits.length) {
-      const [endX,endZ]=path.points[path.points.length-1];
-      if (Math.hypot(endX-player.x,endZ-player.z)<650 &&
-          this.cars.some(o=>o.active && o.path===path && o.along>=along && route.length-o.along<650)) return;
+      // Test where the lead car will park. Beyond draw range or
+      // behind the camera it can leave unseen before it parks.
+      const end=this.probe;
+      path.at(route.length-15,LANE,end);
+      if (Math.hypot(end.x-player.x,end.z-player.z)<=60 ||
+          Math.hypot(end.x-camera.position.x,end.z-camera.position.z)<=DRAW+10 &&
+          this.inView(end.x,player.y ?? 0,end.z,DRIFT_MAX)) {
+        if (this.cars.some(o=>o.active && o.path===path && o.along>=along && route.length-o.along<650)) return;
+      }
     }
-    for (const o of this.cars) if (o.active && o.path!==this.partner.get(path) &&
-        Math.hypot(o.solid.x-p.x,o.solid.z-p.z)<(o.path===path ? 24 : 10)) return;
+    // A car already taking a turn accepted the gap before this spawn.
+    // Leave the same room around it as around other drivers.
+    for (const o of this.cars) if (o.active && (o.merging || o.path!==this.partner.get(path)) &&
+        Math.hypot(o.solid.x-p.x,o.solid.z-p.z)<(o.merging ? 35 : o.path===path ? 24 : 10)) return;
     for (const list of [this.others,this.extraOthers]) for (const o of list)
       if (Math.hypot(o.x-p.x,o.z-p.z)<35) return;
     // Only the crossing curtain can restore a vehicle inside the view.
@@ -587,7 +595,9 @@ export class AmbientTraffic {
     const moveX = Number.isFinite(this.lastX) ? (player.x - this.lastX) / dt : 0, moveZ = Number.isFinite(this.lastZ) ? (player.z - this.lastZ) / dt : 0;
     this.lastX = player.x; this.lastZ = player.z;
     for (const c of this.cars) {
-      if (!c.active || this.crashes?.move(c,dt)) continue;
+      if (!c.active) continue;
+      // A wreck keeps its body but no longer owns a turn.
+      if (this.crashes?.move(c,dt)) { c.merging=false; continue; }
       const fx = Math.sin(c.solid.heading), fz = -Math.cos(c.solid.heading);
       let target = this.flow ? this.flow.speed(c.path,c.along)*c.pace : CRUISE, side = LANE;
       const sight=Math.max(32,c.speed*c.speed/6+16);
@@ -687,14 +697,11 @@ export class AmbientTraffic {
       }
       if (!giving) c.waited = 0;
       else if (c.speed < .5 && (c.waited += dt) > PATIENCE) { c.passAt = giving.along; c.waited = 0; }
-      if (this.signals) {
-        // Use the same phases and braking limit as the other drivers. Leave
-        // room for the nose of this car when it waits at the bar.
-        const line = signalGap(this.signals, c.solid.x, c.solid.z, c.solid.heading, c.speed);
-        if (line < Infinity) target = Math.min(target, Math.sqrt(6 * Math.max(0, line - c.solid.half - .75)));
-      }
+      // Leave room for the nose of this car when it waits at the bar.
+      const line = signalGap(this.signals, c.solid.x, c.solid.z, c.solid.heading, c.speed);
+      if (line < Infinity) target = Math.min(target, Math.sqrt(6 * Math.max(0, line - c.solid.half - .75)));
       // Stop before the path end. It recycles there once out of the camera.
-      if (this.flow) target=this.flow.approach(c,target,dt,this.cars,player,this.others,this.extraOthers);
+      if (this.flow) target=this.flow.approach(c,target,dt,this.cars,player,this.others,this.extraOthers,line);
       else target = Math.min(target, Math.max(0, (c.path.cumulative[c.path.cumulative.length - 1] - 15 - c.along) * .5));
       c.speed += Math.max(-8 * dt, Math.min(2 * dt, target - c.speed));
       c.side += Math.max(-SIDE_RATE * dt, Math.min(SIDE_RATE * dt, side - c.side));
