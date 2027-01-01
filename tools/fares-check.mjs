@@ -171,7 +171,7 @@ assert.ok(a.job.fares.every(f => f.tip === 0 && f.self), 'the cab gets no tip');
     await a.run(j => j.call !== call, 200); assert.equal(a.job.lost, 1); assert.match(a.job.note, /Another cab/); a.around = quiet; await a.run(j => j.fares.length === 1, 500);
     // With a passenger the fare goes on. The cab waits, and nobody is put out on a closed street.
     await a.run(j => j.phase === 'riding' && a.v.speed > 6, 500); const ride = a.job.call, way = Math.sign(a.job.target.x - a.v.x) * 60; a.around = { ...quiet, bodies: [-2.4, 0, 2.4].map(z => body(a.v.x + way, z)) };
-    const from = a.t; await a.run(() => a.t > from + PASS_ON * 3, 200); assert.ok(a.job.call === ride && a.job.aboard); a.around = quiet; await a.run(j => j.fares.length === 2, 400); paidOnce(a.job);
+    const from = a.t; await a.run(() => a.t > from + PASS_ON * 3, 200); assert.ok(a.job.call.id === ride.id && a.job.aboard); a.around = quiet; await a.run(j => j.fares.length === 2, 400); paidOnce(a.job);
   }
   {
     // The jump and a frame without time together, as after a list over the road: still no fare. By hand and by the cab.
@@ -182,12 +182,17 @@ assert.ok(a.job.fares.every(f => f.tip === 0 && f.self), 'the cab gets no tip');
     }
   }
   {
-    // The street of the destination is closed on both sides. The passenger gets out at a curb further on, and stays beside that street.
+    // Many short jumps are no drive either.
+    const a = open(); a.player = () => HOLD; a.job.start(false); await a.run(j => !!j.call, 5); a.job.take(); const hop = async () => { for (let i = 0; i < 40; i++) { const t = a.job.target, c = a.job.curb, d = Math.hypot(c.x - a.v.x, c.z - a.v.z), k = Math.min(1, 100 / d); a.v.place(a.v.x + (c.x - a.v.x) * k, a.v.z + (c.z - a.v.z) * k, c.heading); a.v.speed = a.v.vx = a.v.vz = 0; a.job.step(DT); if (k === 1) return t; } };
+    await hop(); await a.run(j => j.phase === 'riding', 20); await hop(); await a.run(j => j.phase === 'call', 20); assert.equal(a.job.fares.length, 0, 'no pay for a ride without a drive'); assert.equal(a.job.lost, 1);
+  }
+  {
+    // The street of the destination is closed on both sides. The passenger gets out at another stop near by.
     const a = open(); a.job.start(true); await a.run(j => j.phase === 'riding', 300); a.job.call = { ...a.job.call, to: stops[0] }; a.job.stopTrip();
     a.v.place(1.7, -300, Math.PI); a.v.speed = a.v.vx = a.v.vz = 0; a.v.x = -1.7; a.job.last = null; a.driver.last = null;
     a.around = { ...quiet, bodies: [40, 200].flatMap(x => [-2.4, 0, 2.4].map(z => body(x, z))) };
-    await a.run(j => j.phase === 'alighting', 900); const { walk } = a.job, off = p => Math.min(...grid.map(q => Math.min(...q.pts.slice(1).map((e, i) => { const [x0, z0] = q.pts[i], dx = e[0] - x0, dz = e[1] - z0, k = Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.z - z0) * dz) / (dx * dx + dz * dz))); return Math.hypot(p.x - x0 - dx * k, p.z - z0 - dz * k) - q.halfWidth; }))));
-    assert.ok(Math.hypot(a.v.x - 100, a.v.z) > STOP_REACH && walk.length < 6, `${walk.length.toFixed(1)} m on foot`); assert.ok(walk.pts.slice(1).concat(walk.away).every(p => off(p) > .8), 'beside the street');
+    const asked = a.job.call.to, said = new Set(); await a.run(j => j.phase === 'alighting', 1200, j => said.add(j.note)); const { call, walk } = a.job; assert.notEqual(call.to, asked); assert.ok(stops.includes(call.to) && call.to !== call.from, 'another stop of the table');
+    assert.ok([...said].some(n => n === `The street is closed. ${call.who.name} gets out at ${call.to.name}.`), [...said].join(' ')); assert.ok(walk.length < 6 && Math.hypot(walk.pts.at(-1).x - call.to.stand[0], walk.pts.at(-1).z + call.to.stand[1]) < .01, 'and its own proven place to stand');
     await a.run(j => j.fares.length === 1, 10);
   }
   {

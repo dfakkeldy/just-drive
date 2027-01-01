@@ -12,11 +12,11 @@
  * pause        | the cab pulls over       | it finishes, then waits     | the cab pulls over
  * reset nearby | nothing is lost          | in: back to the curb; out: still a passenger | the passenger stays
  * jump away    | nothing is lost          | the same                    | the fare ends with no pay
- * no way there | another cab takes it     | -                           | the cab looks for a curb further on
+ * no way there | another cab takes it     | -                           | the cab goes to another stop near by
  * end          | no fare, nobody is left in the cab or at the curb. A fare is paid once, after the passenger is out.
  */
 import type { CabDriver, CabMotion, TripResult } from '../driver';
-import { locate, planRoute, type CabNetwork, type NoRoute } from '../route';
+import { planRoute, type CabNetwork, type NoRoute } from '../route';
 import { CallDesk, type Call, type DayPart } from './calls';
 import { RANK, STOPS, STOP_REACH, type Stop } from './stops';
 
@@ -51,12 +51,14 @@ export const QUIET_TIME = 1.5;
 export const RING_TIME = 2.5;
 /** The player's stop: at rest this long, seconds, and this near the passenger along the street, metres. */
 export const STILL_TIME = 1, STOP_ALONG = 6;
-/** A passenger stands this far off the edge of the street, metres. */
-const VERGE = 1.1;
+/** A ride this much shorter than the straight line between the stops was not a drive: the cab was put there. */
+const DRIVEN = .7;
 /** A reset puts the cab on the nearest street. Further than this is a jump to another place, metres. */
 export const RESET_REACH = 120;
-/** Blocked for this long, seconds: another cab takes the call, or this one looks for a curb further on. */
+/** Blocked for this long, seconds: another cab takes the call, or this one goes to another stop near by. */
 export const PASS_ON = 45;
+/** How far the other stop may be from the one that the passenger asked for, metres. */
+const ELSEWHERE = 900;
 /** The most of the fare that a tip adds for a good way, and for a smooth ride. */
 const ROUTE_TIP = .12, SMOOTH_TIP = .13;
 /** What a passenger feels as rough, m/s². A careful driver stays under 4 in a bend. */
@@ -92,6 +94,8 @@ export class CabJob {
   private tries = 0;
   private stuck = 0;
   private rest = 0;
+  /** Destinations of this fare that the cab could not get to. */
+  private readonly closed = new Set<string>();
   private last: Point | null = null;
   private readonly desk: CallDesk;
   private readonly off: () => void;
@@ -148,7 +152,7 @@ export class CabJob {
     const way = planRoute(this.world.net, this.world.vehicle, { ...this.desk.stand(this.home), side: 'same', reach: STOP_REACH }, this.world.driver.spec.halfWidth);
     return typeof way === 'object' && way.metres < 9000;
   }
-  private next(): void { this.phase = 'call'; this.clock = 0; this.call = null; this.walk = null; this.trip = this.tries = this.stuck = this.rest = 0; this.asked = -9; }
+  private next(): void { this.closed.clear(); this.phase = 'call'; this.clock = 0; this.call = null; this.walk = null; this.trip = this.tries = this.stuck = this.rest = 0; this.asked = -9; }
   private say(text: string, seconds = 6): void { this.note = text; this.noteTime = seconds; }
 
   /** The player takes the call. */
@@ -196,19 +200,14 @@ export class CabJob {
     else if (this.phase === 'riding') this.open('alighting', at);
   }
   private open(phase: 'boarding' | 'alighting', at: { readonly x: number; readonly z: number; readonly heading: number }): void {
-    const { net, driver } = this.world, stop = this.stop!, reach = driver.spec.halfWidth + .1;
-    let stand: Point = this.target!, way = this.desk.curb(stop)?.heading ?? at.heading, far = stop.walk;
+    const stop = this.stop!, reach = this.world.driver.spec.halfWidth + .1;
+    const stand: Point = this.target!, way = this.desk.curb(stop)?.heading ?? at.heading;
     const door: Point = { x: at.x + Math.cos(at.heading) * reach, z: at.z + Math.sin(at.heading) * reach };
-    if (Math.hypot(stand.x - at.x, stand.z - at.z) > STOP_REACH + 4) {
-      // A curb further on: the passenger stays beside this street, and does not walk back along the closed one.
-      const here = locate(net, at.x, at.z, at.heading), e = here && net.graph.edges[here.edge], out = Math.max(reach + .6, (e?.halfWidth ?? 3.5) + VERGE - (here?.dist ?? 2));
-      way = at.heading; far = 0; stand = { x: at.x + Math.cos(way) * out, z: at.z + Math.sin(way) * out };
-    }
     const s = Math.sin(way), c = Math.cos(way), ahead = (door.x - stand.x) * s - (door.z - stand.z) * c;
     // First along the edge of the street, then straight to the door: nobody walks in the lane.
     const pts = Math.abs(ahead) < .4 ? [stand, door] : [stand, { x: stand.x + s * ahead, z: stand.z - c * ahead }, door];
     if (phase === 'alighting') pts.reverse();
-    this.phase = phase; this.clock = 0; this.rest = 0; this.walk = { pts, length: sum(pts), away: { x: stand.x + c * far, z: stand.z + s * far } };
+    this.phase = phase; this.clock = 0; this.rest = 0; this.walk = { pts, length: sum(pts), away: { x: stand.x + c * stop.walk, z: stand.z + s * stop.walk } };
     if (phase === 'boarding') { this.metres = this.byHand = this.rough = 0; this.ax = this.az = 0; }
   }
 
@@ -228,7 +227,7 @@ export class CabJob {
     // Steering takes the cab from itself (../index.ts). The shift follows.
     if (this.trip && d.trip?.id === this.trip && !this.locked) {
       if (this.auto && d.state === 'manual') { this.auto = false; this.paused = false; }
-      else if (!this.auto && d.state === 'driving') this.auto = true;
+      else if (!this.auto && d.state === 'driving') { this.auto = true; this.paused = false; }
       else if (this.auto && d.state === 'stopped') this.paused = true;
     }
 
@@ -268,8 +267,19 @@ export class CabJob {
     this.say(answer.text, 3);
     return answer.reason;
   }
-  /** A passenger who rides can also get out a little further on. */
-  private further(): void { if (this.ask(120)) this.say('No way through. Take the wheel, or wait here.', 20); }
+  /** The street of the destination is closed. The passenger gets out at another stop near it: a place that is known to be safe. */
+  private further(): void {
+    const call = this.call!, aim = this.desk.stand(call.to);
+    this.closed.add(call.to.id);
+    const far = (s: Stop) => { const p = this.desk.stand(s); return Math.hypot(p.x - aim.x, p.z - aim.z); };
+    const near = (this.world.stops ?? STOPS).filter(s => !this.closed.has(s.id) && s.id !== call.from.id && far(s) < ELSEWHERE).sort((a, b) => far(a) - far(b));
+    for (const to of near.slice(0, 2)) {
+      this.closed.add(to.id); this.call = { ...call, to };
+      if (!this.ask(STOP_REACH)) { this.say(`The street is closed. ${call.who.name} gets out at ${to.name}.`, 12); return; }
+      this.call = call;
+    }
+    this.say('No way through. Take the wheel, or wait here.', 20);
+  }
   private passOn(): void { this.say(`Another cab picks up ${this.call!.who.name}.`); this.lost++; this.next(); }
 
   /** The player drives: at rest beside the passenger, on their side of the street. */
@@ -312,7 +322,8 @@ export class CabJob {
     this.rough += Math.max(0, Math.hypot(this.ax, this.az) - ROUGH) * .07 * dt;
   }
   private pay(): void {
-    const c = this.call!, notes: string[] = [];
+    const c = this.call!, notes: string[] = [], a = this.desk.stand(c.from), b = this.desk.stand(c.to);
+    if (this.metres < Math.hypot(a.x - b.x, a.z - b.z) * DRIVEN) { this.lost++; this.say(`${c.who.name} did not get a ride. No fare.`, 8); return; }
     let tip = 0;
     // A tip is for the player's own driving: most of the way by hand.
     if (this.byHand > this.metres * .5) {
