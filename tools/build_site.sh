@@ -31,6 +31,9 @@ cp "$BUNDLE/changes/index.html" "$SITE/changes/index.html"
 # The models (web/public/models): small site files beside the land. The game goes on without one that is missing.
 if [ -d "$BUNDLE/models" ]; then cp -R "$BUNDLE/models" "$SITE/models"; fi
 cp -al "$ROOT/data/baked/terrain" "$SITE/terrain"
+# Put the civic index next to each map. The offline inventory already walks Mabou.
+# Never overwrite a file hard-linked from baked land.
+cp -n "$ROOT/web/src/civics/mabou.json" "$SITE/terrain/civics.json"
 # Area packs are published only after the baker marks a complete folder READY.
 # Leave no areas directory or header behind when none are ready.
 AREAS=()
@@ -45,6 +48,9 @@ for area in "$ROOT"/data/baked/areas/*; do
     [ "${file##*/}" = READY ] && continue
     cp -al "$file" "$SITE/areas/$id/"
   done
+  if [ -f "$ROOT/web/src/civics/$id.json" ]; then
+    cp -n "$ROOT/web/src/civics/$id.json" "$SITE/areas/$id/civics.json"
+  fi
   AREAS+=("$id")
 done
 if [ "${#AREAS[@]}" -gt 0 ]; then printf 'areas: %s\n' "${AREAS[*]}"; else echo 'areas: none'; fi

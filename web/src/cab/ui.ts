@@ -1,9 +1,14 @@
+import type { AddressResults } from './addresses';
+import type { Civic } from '../civics';
 import type { TripAnswer, TripResult, TripState } from './driver';
 import { distanceText } from './screen';
 
-export interface Destination { readonly kind: 'place' | 'street' | 'corner'; readonly name: string; readonly x: number; readonly z: number; readonly reach?: number }
+type Search = (query: string) => AddressResults | Promise<AddressResults>;
+export interface Destination { readonly kind: 'place' | 'street' | 'corner' | 'address'; readonly civic?: Civic; readonly name: string; readonly x: number; readonly z: number; readonly reach?: number }
 export interface CabActions {
   readonly touch: boolean;
+  distance(civic: Civic): number;
+  civicSearch(): (id: string) => Promise<Search | null>;
   canOpen(): boolean; pause(paused: boolean): void;
   destinations(): readonly Destination[]; here(): { x: number; z: number };
   areas: readonly { id: string; name: string }[]; area: string;
@@ -20,6 +25,7 @@ export interface Summary { readonly title: string; readonly text: string; readon
 export interface PanelView { readonly offset?: string; readonly state: TripState; readonly label: string; readonly doing: string; readonly left: number; readonly message: string; readonly result: TripResult | null; readonly refuse: string | null; readonly turn: string }
 
 const CSS = `
+#cabPick .unavailable{padding:10px 2px;color:#ffcf8a}
 #cabArea{min-height:38px;padding:0 10px;border-radius:8px;border:1px solid #6b7780;background:#071417;color:inherit;font:16px system-ui}
 #cabPanel{position:fixed;z-index:5;left:10px;bottom:calc(44px + env(safe-area-inset-bottom,0px));box-sizing:border-box;width:min(330px,calc(100vw - 20px));display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--panel,#101b22e0);color:var(--ink,#eef2f6);border-left:3px solid #ffb14d;font:13px/1.35 var(--text,system-ui)}
 #cabPanel[data-light=self]{border-left-color:#39e6c8}#cabPanel[data-light=rest]{border-left-color:#f4f1e4}
@@ -65,6 +71,10 @@ export class CabUI {
   private readonly area = document.createElement('select');
   private remote?: Awaited<ReturnType<CabActions['browse']>>;
   private sequence = 0;
+  private lookup?: ReturnType<CabActions['civicSearch']>;
+  private addresses?: Search | null;
+  private revision = 0;
+  private choice = 0;
   private readonly rows = document.createElement('ul');
   private readonly status = Object.assign(document.createElement('p'), { role: 'status' });
   private restore: HTMLElement | null = null;
@@ -87,13 +97,17 @@ export class CabUI {
     this.card.id = 'cabCard'; this.card.hidden = true; this.card.setAttribute('role', 'dialog'); this.card.setAttribute('aria-modal', 'true'); this.card.setAttribute('aria-labelledby', 'cabCardTitle');
     this.pick.id = 'cabPick'; this.pick.hidden = true; this.pick.setAttribute('role', 'dialog'); this.pick.setAttribute('aria-modal', 'true'); this.pick.setAttribute('aria-labelledby', 'cabPickTitle');
     const card = document.createElement('section'), foot = document.createElement('footer');
-    this.search.type = 'search'; this.search.placeholder = 'Find a place, a street or a corner'; this.search.setAttribute('aria-label', 'Find a place, a street or a corner'); this.search.autocomplete = 'off';
+    this.search.type = 'search'; this.search.maxLength = 100; this.search.placeholder = 'Address, place, street or corner'; this.search.setAttribute('aria-label', this.search.placeholder); this.search.autocomplete = 'off';
     this.area.id = 'cabArea';
     this.area.setAttribute('aria-label', 'Destination area');
     this.area.hidden = !act.areas.length;
     for (const a of act.areas) this.area.add(new Option(a.name, a.id));
     this.area.addEventListener('change', () => { void this.browse(); });
-    this.search.addEventListener('input', () => this.fill());
+    this.search.addEventListener('input', () => {
+      this.choice++; this.act.dismiss();
+      if (!this.area.value || this.area.value === act.area || this.remote) this.status.textContent = '';
+      this.fill();
+    });
     if (act.openMap) foot.append(button('cabMap', 'Choose on the map', () => { this.close(); act.openMap!(); }));
     if (act.shift) foot.append(button('cabPickShift', 'Cab shift', () => { this.close(); this.chooseShift(); }));
     foot.append(button('cabClose', act.touch ? 'Close' : 'Close · Esc', () => this.close()));
@@ -104,6 +118,7 @@ export class CabUI {
     addEventListener('keydown', this.key = ev => {
       if (this.busy) {
         ev.stopPropagation();
+        if (ev.code === 'Enter' && ev.repeat) { ev.preventDefault(); return; }
         if (ev.code === 'Escape') { ev.preventDefault(); this.close(); }
         else if (ev.code === 'Tab') {
           ev.preventDefault();
@@ -114,7 +129,20 @@ export class CabUI {
           ev.preventDefault();
           const all = [...this.rows.querySelectorAll<HTMLElement>('button')], i = all.indexOf(document.activeElement as HTMLElement), next = i + (ev.code === 'ArrowDown' ? 1 : -1);
           (next < 0 ? this.search : all[Math.min(all.length - 1, next)])?.focus();
-        } else if (ev.code === 'Enter' && document.activeElement === this.search) { ev.preventDefault(); this.rows.querySelector<HTMLButtonElement>('button')?.click(); }
+        } else if (ev.code === 'Enter' && document.activeElement === this.search) {
+          ev.preventDefault();
+          if (this.rows.querySelector('.unavailable')) return;
+          const query = this.search.value.trim().toLowerCase();
+          const choices = [...this.rows.querySelectorAll<HTMLButtonElement>('button')];
+          if (!/^#?\d/.test(query)) choices[0]?.click();
+          else {
+            // A missing or ambiguous house number must never send the cab to a corner or a street midpoint.
+            const matches = choices.filter(b => b.dataset.kind === 'address' ||
+              b.dataset.kind === 'street' && b.firstChild?.textContent?.toLowerCase() === query);
+            if (matches.length === 1) matches[0].click();
+            else matches[0]?.focus();
+          }
+        }
       } else if (ev.code === 'KeyJ' && !ev.repeat && !ev.metaKey && !ev.ctrlKey && !typing(ev) && act.canOpen()) { ev.preventDefault(); ev.stopPropagation(); this.open(); }
     }, true);
   }
@@ -126,6 +154,8 @@ export class CabUI {
     if (this.act.shift?.main()) return;
     this.restore = document.activeElement instanceof HTMLElement && document.activeElement !== document.body && !this.panel.contains(document.activeElement) ? document.activeElement : null;
     this.remote = undefined; this.area.value = this.act.area;
+    this.lookup = this.act.civicSearch();
+    this.loadAddresses(this.act.area);
     this.act.pause(true); this.pick.hidden = false; this.status.textContent = ''; this.search.value = ''; this.fill();
     if (this.act.touch) this.rows.querySelector('button')?.focus(); else this.search.focus();   // a phone keeps its keyboard down
   }
@@ -159,9 +189,19 @@ export class CabUI {
     const free = button('fareFree', 'Drive free', () => this.close()); free.className = 'main';
     this.show(s.title, s.text, list, [free, button('fareAgain', 'New shift', () => { this.close(); this.chooseShift(); })]);
   }
+  private loadAddresses(area: string): void {
+    const seq = this.sequence;
+    this.addresses = undefined;
+    void this.lookup!(area).then(search => {
+      if (seq !== this.sequence) return;
+      this.addresses = search;
+      if (this.search.value) this.fill();
+    });
+  }
   private async browse(): Promise<void> {
     const id = this.area.value, seq = ++this.sequence;
     this.act.dismiss();
+    this.loadAddresses(id);
     this.remote = undefined;
     this.status.textContent = '';
     if (id === this.act.area) return this.fill();
@@ -177,29 +217,57 @@ export class CabUI {
       if (seq === this.sequence) this.status.textContent = 'The map did not load. Choose another area or try again.';
     }
   }
-  private fill(): void {
+  private fill(resolved?: AddressResults): void {
     if (this.area.value && this.area.value !== this.act.area && !this.remote) return;
+    const seq = this.sequence, revision = ++this.revision;
+    const items = this.remote?.items ?? this.act.destinations();
     const words = this.search.value.trim().toLowerCase().split(/\s+/).filter(Boolean), here = this.remote?.here ?? this.act.here(), rows: HTMLElement[] = [];
-    for (const [kind, head] of [['place', 'Places'], ['street', 'Streets'], ['corner', 'Corners']] as const) {
+    const query = this.search.value.trim(), numbered = /^#?\d/.test(query);
+    const result = resolved ?? this.addresses?.(query);
+    const loading = result instanceof Promise;
+    if (loading) void result.then(matches => {
+      if (seq === this.sequence && revision === this.revision) this.fill(matches);
+    });
+    const addresses = loading ? [] : result?.matches ?? [];
+    const unavailable = loading ? [] : result?.unavailable ?? [];
+    for (const p of unavailable) {
+      const reason = !loading && result?.incomplete ? 'Could not check the road connection.' : 'No connected road to this address.';
+      rows.push(Object.assign(document.createElement('li'), {
+        className: 'unavailable', textContent: p.label + ', ' + p.community + ' · ' + reason,
+      }));
+    }
+    // A numbered road is a street destination in its own right.
+    const exactStreet = numbered && items.some(d => d.kind === 'street' && d.name.toLowerCase() === query.toLowerCase());
+    const kinds = [['place', 'Places'], ['street', 'Streets'], ['corner', 'Corners']] as const;
+    const address = ['address', 'Addresses on this map'] as const;
+    for (const [kind, head] of numbered ? [address, ...kinds] : [...kinds, address]) {
+      if (unavailable.length && kind !== 'address') continue;
       // Corners are many: they show only for a search.
       if (kind === 'corner' && !words.length) continue;
-      const found = (this.remote?.items ?? this.act.destinations()).filter(d => d.kind === kind && words.every(w => d.name.toLowerCase().includes(w))).slice(0, kind === 'corner' ? 30 : 400);
+      const found: Destination[] = kind === 'address' ? addresses.map(civic => ({
+        kind, civic, x: civic.x, z: civic.z, name: civic.label + ', ' + civic.community,
+      })) : items.filter(d => d.kind === kind && words.every(w => d.name.toLowerCase().includes(w))).slice(0, kind === 'corner' ? 30 : 400);
       if (!found.length) continue;
       rows.push(Object.assign(document.createElement('li'), { className: 'head', textContent: head }));
       for (const d of found) {
         const li = document.createElement('li'), b = button('', '', () => this.choose(d)); b.removeAttribute('id'); b.dataset.kind = kind;
-        b.append(Object.assign(document.createElement('span'), { textContent: d.name }), Object.assign(document.createElement('small'), { textContent: distanceText(Math.hypot(d.x - here.x, d.z - here.z)) }));
+        const duplicate = d.civic && (unavailable.length || found.some(other => other !== d && other.name === d.name));
+        const text = duplicate ? d.name + ' · ' + Math.round(d.civic!.east) + ' E, ' + Math.round(d.civic!.north) + ' N' : d.name;
+        b.append(Object.assign(document.createElement('span'), { textContent: text }), Object.assign(document.createElement('small'), { textContent: distanceText(d.civic ? this.act.distance(d.civic) : Math.hypot(d.x - here.x, d.z - here.z)) }));
         li.append(b); rows.push(li);
       }
     }
-    if (!rows.length) rows.push(Object.assign(document.createElement('li'), { textContent: 'Nothing here has that name.' }));
+    if (numbered && !addresses.length && !unavailable.length && !exactStreet) {
+      const message = loading ? 'Checking connected roads…' : this.addresses ? 'No matching address on this map.' : this.addresses === null ? 'Addresses unavailable on this map.' : 'Loading addresses…';
+      rows.unshift(Object.assign(document.createElement('li'), { textContent: message }));
+    } else if (!rows.length) rows.push(Object.assign(document.createElement('li'), { textContent: 'Nothing here has that name.' }));
     this.rows.replaceChildren(...rows); this.rows.scrollTop = 0;
   }
   private async choose(d: Destination): Promise<void> {
-    const seq = ++this.sequence;
+    const seq = this.sequence, choice = ++this.choice;
     this.status.textContent = 'Finding a route…';
     const answer = await this.act.ride(d, this.area.value || this.act.area);
-    if (this.sequence !== seq) return;
+    if (this.sequence !== seq || choice !== this.choice) return;
     if (answer.ok) this.close(); else this.status.textContent = `${d.name}: ${answer.text}`;
   }
   update(v: PanelView, visible: boolean, shift: ShiftView | null = null): void {
