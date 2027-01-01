@@ -3780,7 +3780,6 @@ if (cabPart && cabRig) {
       dark: nightLook?.level ?? 0, prepare: () => { const build = () => { renderer.compile(scene, camera); }; if (finish?.on) finish.onWorld(build); else build(); } } : null,
   });
   if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: (x, z, name, reach) => { const answer = cab!.go(x, z, name, reach); return answer.ok ? null : answer.text; } };
-  if (cabShiftAsked && started) void cab.work(cabShiftAsked === 'cab-watch');
   if (import.meta.env.DEV) expose({ cab }, false);
 }
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);
@@ -5133,6 +5132,8 @@ if (import.meta.env.DEV && ['ferry', 'train'].includes(params.get('test') ?? '')
   }
   expose({ ferry }, false);
 }
+// Only now: a shift builds shaders ahead, and every hook of a material is set by this point.
+if (cabShiftAsked) void cab?.work(cabShiftAsked === 'cab-watch');
 requestAnimationFrame(frame);
 // The first touch-help step needs the junction index. Build it in its own task after the first frame, not during the load.
 if (touchDevice) requestAnimationFrame(() => { void nextTask().then(() => DrivingHelp.for(roads)); });
