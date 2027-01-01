@@ -1622,6 +1622,7 @@ export class RoadSigns {
     const canvas = document.createElement('canvas');
     canvas.width = cols * TILE_PX;
     canvas.height = rows * TILE_PX;
+    const inset = 32;
     const ctx = canvas.getContext('2d');
     if (ctx) {
       uniqueEntries.forEach((entry, i) => {
@@ -1629,7 +1630,7 @@ export class RoadSigns {
         paintSignTile(ctx, entry, col * TILE_PX, row * TILE_PX, TILE_PX);
       });
       // Leave two clear texels around the white patch at mip 4.
-      const inset = 32, span = TILE_PX - 2 * inset;
+      const span = TILE_PX - 2 * inset;
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(canvas.width - TILE_PX + inset, canvas.height - TILE_PX + inset, span, span);
     }
@@ -1643,10 +1644,13 @@ export class RoadSigns {
     this.atlasRows = rows;
     this.atlas = atlas;
     // Reflective white faces need some light even in LOW without headlamps.
-    // Two texels keep the same atlas and draw call. Only speed faces use white.
-    const reflector = new THREE.DataTexture(new Uint8Array([0,0,0,255, 255,255,255,255]), 2, 1);
+    // A second UV channel samples the same GPU atlas. The post patch is white
+    // and the clear margin beside it reads as black in the light map.
+    const reflector = atlas.clone();
     reflector.channel = 1;
-    reflector.needsUpdate = true;
+    const margin = inset / 2, step = TILE_PX / 2 - margin;
+    reflector.offset.set(1 - margin / canvas.width, margin / canvas.height);
+    reflector.repeat.set(-step / canvas.width, step / canvas.height);
     this.material = new THREE.MeshLambertMaterial({
       map: atlas, vertexColors: true, lightMap: reflector, lightMapIntensity: .55 + 1.5 * this.darkness,
       alphaTest: 0.5,

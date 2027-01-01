@@ -12,6 +12,7 @@ import { intactPosition, joined, ownParts } from './areas/destructible';
  * and only the siding and shingle patterns.
  */
 import * as THREE from 'three';
+import { mabouPattern } from './mabou-pattern';
 import { ensureSnowHeight, winterMaterials } from './weather-surfaces';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addFlag } from './flags';
@@ -30,7 +31,7 @@ type Kit = SiteKit<Tex>;
 type V3 = THREE.Vector3;
 const TEXES: (Tex | null)[] = [null, 'siding', 'shingle', 'seam', 'brick', 'stone'];
 /** Phones (LOW) keep only the lap siding and shingle patterns; brick, stone and ribbed metal are drawn as plain paint
- *  in their colours, which saves three textures and up to three draw calls per cluster. */
+ *  in their colours, which saves one texture and up to three draw calls per cluster. */
 const LOW_TEXES: (Tex | null)[] = [null, 'siding', 'shingle'];
 
 // Paint, from the brief (the overcast frames read darker than the paint; these are the paint).
@@ -804,13 +805,54 @@ type Unit = PlaceName | StreetHalf;
 const BUILDERS: Record<PlaceName, (k: Kit, site: MabouMainSite) => void> = { grocery, postOffice, hall, gas, museum, plaza, cafe, pub, redShop, bank };
 const clusterOf = (u: Unit): Cluster => u === 'streetWest' ? 'west' : u === 'streetEast' ? 'east' : (MAIN_PLACES[u] as MainPlace).cluster;
 
-let shared: Map<Tex | null, THREE.MeshLambertMaterial> | null = null;
-function materials(): Map<Tex | null, THREE.MeshLambertMaterial> {
-  if (shared) return shared;
-  const tex = textures(), mats = new Map<Tex | null, THREE.MeshLambertMaterial>();
-  for (const key of TEXES) mats.set(key, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: key ? tex[key] : null }));
-  return shared = mats;
+// Each pattern is opaque grey. Tile a smaller pattern into the green
+// channel of a larger one, keeping the original texels and repeat period.
+function packPattern(red: THREE.Texture, green: THREE.Texture) {
+  const wall = red.image.getContext('2d')!;
+  const { width, height } = red.image;
+  const w = green.image.width, h = green.image.height;
+  const pixels = wall.getImageData(0, 0, width, height);
+  const tile = green.image.getContext('2d')!.getImageData(0, 0, w, h);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    pixels.data[(y * width + x) * 4 + 1] = tile.data[((y % h) * w + x % w) * 4 + 1];
+  }
+  wall.putImageData(pixels, 0, 0);
+  const map = red.clone();
+  map.repeat.set(green.repeat.x * w / width, green.repeat.y * h / height);
+  return map;
 }
+
+type StreetMaterials = Map<Tex | null, THREE.MeshLambertMaterial>;
+const shared = new Map<boolean, StreetMaterials>();
+function materials(cover: THREE.IUniform | undefined, low: boolean) {
+  let base = shared.get(low);
+  if (!base) {
+    const tex = textures();
+    if (!low) {
+      // Pair patterns from the same cluster so each end saves one upload.
+      tex.shingle = packPattern(tex.brick, tex.shingle);
+      tex.seam = packPattern(tex.stone, tex.seam);
+    }
+    base = new Map();
+    for (const key of low ? LOW_TEXES : TEXES) {
+      base.set(key, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: key ? tex[key] : null }));
+    }
+    if (!low) selectPatterns(base);
+    shared.set(low, base);
+  }
+  if (!cover) return base;
+  // Winter clones the materials, so install the pattern hook after the snow hook.
+  const winter = winterMaterials(base, cover, { metal: new Set<Tex | null>(['seam']) });
+  if (!low) selectPatterns(winter);
+  return winter;
+}
+
+function selectPatterns(mats: StreetMaterials) {
+  for (const [key, material] of mats) {
+    if (key) mabouPattern(material, key === 'shingle' || key === 'seam' ? 'green' : key === 'siding' ? 'rgb' : 'red');
+  }
+}
+
 /** Build one unit: its geometry per surface pattern (not yet merged across units). */
 export function buildUnit(unit: Unit, site: MabouMainSite, groundAt: (x: number, z: number) => number, low: boolean, roads: MapRoad[], winter = false): Map<Tex | null, THREE.BufferGeometry> {
   const kit = new SiteKit<Tex>(low, site.village, groundAt, winter);
@@ -920,7 +962,7 @@ export class MabouMain implements HandBuiltPlace {
     this.group.name = 'mabou-main';
     const cover = terrain.uniforms?.winterCover;
     this.winter = !!cover;
-    this.mats = winterMaterials(materials(), cover, { metal: new Set<Tex | null>(['seam']) });
+    this.mats = materials(cover, low);
     const [VE, VN] = site.village;
     this.roads = roads.map(r => ({ name: r.name, halfWidth: r.halfWidth, pts: r.pts.map(([x, z]): [number, number] => [x + VE, VN - z]) }));
     sideRoads(this.roads);   // found once at load, not in the frame that builds the sidewalk
@@ -940,7 +982,6 @@ export class MabouMain implements HandBuiltPlace {
     // 900 m of the street (see update), so three.js builds their shaders and uploads the patterns before the first
     // place is built, not in the frame that builds it. Each keeper goes once a real mesh with its material is in the scene.
     for (const [tex, material] of this.mats) {
-      if (low && !LOW_TEXES.includes(tex)) continue;
       const g = new THREE.BufferGeometry();
       for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ...(tex ? [['uv', 2]] : [])] as [string, number][]) g.setAttribute(name, new THREE.Float32BufferAttribute([], size));
       if (cover) g.setAttribute('snowHeight', new THREE.Float32BufferAttribute([], 1));
@@ -965,7 +1006,7 @@ export class MabouMain implements HandBuiltPlace {
       b.group.visible = units.some(u => Math.hypot(view.x - u.x, view.z - u.z) < 1600);
     }
     // The shader keepers are drawn only within 900 m of the street, so far views upload none of its patterns. The cost
-    // moves to the 900 m crossing (six small canvases, at most two Lambert programs), well before the 450 m build reach.
+    // moves to the 900 m crossing (three small canvases, at most two Lambert programs), well before the 450 m build reach.
     const near = [...this.centres.values()].some(u => Math.hypot(view.x - u.x, view.z - u.z) < 900);
     for (const keeper of this.keepers) keeper.visible = near;
     const reach = this.low ? 320 : 450;

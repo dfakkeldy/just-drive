@@ -100,6 +100,17 @@ for(const url of urls){
    assert.ok(state.meshes<=c.meshes,`${level} meshes ${state.meshes}`);
    assert.equal(state.counted,state.triangles);assert.equal(state.keepers,0,'the shader keepers go once real meshes use them');
    assert.ok(state.maps<=(level==='low'?3:6),'paint and five patterns (two on LOW)');assert.equal(state.waiting,false);
+   if(level==='desktop') {
+    const packed=await page.read(`(()=>{
+      const {mabouMain:m, renderer:r}=mmm;
+      const gpu=key=>r.properties.get(m.mats.get(key).map).__webglTexture;
+      const maps=['siding','brick','shingle','stone','seam'].map(gpu);
+      return {uploaded:maps.every(Boolean), count:new Set(maps).size,
+        west:gpu('brick')===gpu('shingle'), east:gpu('stone')===gpu('seam'),
+        repeats:['brick','shingle','stone','seam'].map(key=>m.mats.get(key).map.repeat.toArray())};
+    })()`);
+    assert.deepEqual(packed,{uploaded:true,count:3,west:true,east:true,repeats:[[1,1],[.5,.5],[.5,.5],[.5,1/16]]});
+   }
    if(level==='low'){const desktop=JSON.parse(readFileSync(`${out}/desktop.json`,'utf8'));
     for(const k of Object.keys(state.clusters))assert.ok(state.clusters[k].triangles<desktop.clusters[k].triangles,`${k}: LOW is simpler`);}
    // The replaced boxes leave the drawing (a fake list: one box on each spot, one 7 m away) but stay properties.
