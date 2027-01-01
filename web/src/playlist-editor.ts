@@ -381,7 +381,7 @@ export function mountEditor({ music, stations, personal, refresh, play }: Option
   preview();
   function sync() {
     if (!dialog.open || !redraw) return;
-    const view = redraw, top = body.scrollTop;
+    const view = redraw, top = body.scrollTop, message = status.textContent;
     const field = body.querySelector<HTMLInputElement>('#playlistName');
     const draft = field && field.value !== field.defaultValue ? field.value : null;
     const focused = document.activeElement;
@@ -396,6 +396,7 @@ export function mountEditor({ music, stations, personal, refresh, play }: Option
     } else if (focused instanceof HTMLInputElement && focused.type === 'search') {
       body.querySelector<HTMLInputElement>('input[type=search]')?.focus();
     }
+    status.textContent = message;
     body.scrollTop = top;
   }
   return { open: inbox, sync };

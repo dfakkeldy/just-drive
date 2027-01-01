@@ -68,8 +68,10 @@ export function featured(music: ReadonlyMap<string, RadioTrack>): RadioStation {
     tracks: tracksFor(NEW_YEAR.map(id => id + '.mp3'), music) };
 }
 
-export async function localSongs(): Promise<Map<string, RadioTrack>> {
-  const tracks = await personalTracks().catch(() => []);
+export async function localSongs(previous?: Map<string, RadioTrack>): Promise<Map<string, RadioTrack>> {
+  const tracks = await personalTracks().catch(() => null);
+  // A denied read is not evidence that a playing song has been deleted.
+  if (!tracks) return previous ?? new Map();
   return new Map(tracks.map(t => [t.file, t]));
 }
 

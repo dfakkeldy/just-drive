@@ -164,6 +164,20 @@ try {
   assert.equal(await read("q('#name').textContent"), mix.name);
   await tap('#play');
   await playing('PrivateCanary');
+  await read(`{
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function () {
+      IDBFactory.prototype.open = open;
+      window.denied = true;
+      throw new DOMException('Denied', 'SecurityError');
+    };
+    window.localPlaying = player.src;
+  }`);
+  await organize();
+  await until("window.denied === true", 'failed local refresh');
+  await button('Done');
+  assert.ok(await read('player.src === localPlaying && !player.paused && q("#title").textContent === "PrivateCanary"'),
+    'a temporary read failure must not remove the playing import');
   await read(`Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     document.dispatchEvent(new Event('visibilitychange')); player.currentTime = player.duration - 0.6`);
   await playing(second.title);
@@ -224,6 +238,40 @@ try {
   assert.equal(await read("document.querySelectorAll('#programme li').length"), 39, 'featured programme length');
   assert.ok(requests.every(r => r.method === 'GET' && r.url.startsWith(origin + '/') &&
     !/canary|local:|local%3a|unsafe/i.test(r.url) && !r.url.includes(mix.id.slice(3)) && !r.url.includes(mix.files[0].slice(6))), 'no private data or remote audio requests');
+  // Keep the imported audio, but start with no playlists. Hold the first audio
+  // read until both a library edit and a storage event have been processed.
+  await read("localStorage.removeItem('mmm.playlists')");
+  await reload();
+  await read(`{
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (...args) {
+      IDBFactory.prototype.open = open;
+      const request = open.apply(this, args);
+      request.addEventListener('success', event => {
+        event.stopImmediatePropagation();
+        window.finishRead = () => request.onsuccess(event);
+      });
+      return request;
+    };
+  }`);
+  await organize();
+  await until("typeof window.finishRead === 'function'", 'delayed database read');
+  await read(`q('#playlistName').value = 'Road trip'; q('#playlistEditor form').requestSubmit()`);
+  await button('Add songs');
+  await read(`{
+    const data = JSON.parse(localStorage.getItem('mmm.playlists'));
+    data.inbox.push('${second.file}');
+    localStorage.setItem('mmm.playlists', JSON.stringify(data));
+    // A click can happen after another tab's write but before its event.
+    q('#playlistEditor button[aria-label^="Add "]').click();
+    window.dispatchEvent(new StorageEvent('storage', { key: 'mmm.playlists' }));
+    finishRead();
+  }`);
+  await until(`!!q('[aria-label="Add PrivateCanary"]')`, 'an edit cannot cancel the first import inventory');
+  assert.match(await read("q('#playlistEditor [role=status]').textContent"), /changed in another tab/, 'queued refresh keeps the conflict warning');
+  assert.deepEqual((await library()).playlists[0].files, [], 'stale action did not overwrite the newer save');
+  await button('Add ' + second.title);
+  assert.deepEqual((await library()).playlists[0].files, [second.file], 'the updated list remains editable');
   await send('Network.setBlockedURLs', { urls: ['*/audio/radio.json'] });
   await send('Page.reload');
   await until("document.querySelector('#state')?.textContent === 'NO SIGNAL'", 'missing catalogue');

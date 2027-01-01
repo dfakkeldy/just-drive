@@ -287,13 +287,11 @@ async function begin(): Promise<void> {
   const personal = needsLocal() ? await localSongs() : new Map<string, RadioTrack>();
   const plan = () => stationPlan(got.stations, personal);
   let editor: ReturnType<typeof import('./playlist-editor').mountEditor> | undefined;
-  let revision = 0;
   const radio = new ListenRadio(plan(), base, got.start, () => draw());
   const view = page(radio);
   draw = view.draw;
   draw();
   const refresh = () => {
-    revision++;
     // A revision may fire audio events. Draw only after the new keys are mounted.
     draw = () => {};
     radio.refresh(plan(), got.start);
@@ -301,9 +299,16 @@ async function begin(): Promise<void> {
     draw = view.draw;
     draw();
   };
-  async function syncAudio() {
-    const ticket = ++revision, songs = await localSongs();
-    if (ticket !== revision || (songs.size === personal.size && [...songs.keys()].every(id => personal.has(id)))) return;
+  // A library edit must not cancel an in-flight read of the separate audio store.
+  // If a local import or deletion raced that read, take a fresh snapshot.
+  let audioRead = 0;
+  const matches = (files: ReadonlySet<string>) => files.size === personal.size && [...files].every(id => personal.has(id));
+  async function syncAudio(): Promise<void> {
+    const ticket = ++audioRead, before = new Set(personal.keys());
+    const songs = await localSongs(personal);
+    if (ticket !== audioRead) return;
+    if (!matches(before)) return syncAudio();
+    if (matches(new Set(songs.keys()))) return;
     personal.clear();
     for (const [id, song] of songs) personal.set(id, song);
     refresh();
