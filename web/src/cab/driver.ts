@@ -510,23 +510,30 @@ export class CabDriver {
   }
   /** Something stands in the lane: go round it, or go another way, or wait. */
   private goPast(at: CabMotion, block: NonNullable<ReturnType<CabDriver['nearestBody']>>, around: Surroundings): Pedals | null {
+    if (Number.isFinite(around.signal)) return null;
     const line = this.line!, L = this.spec.halfLength;
-    const oncoming = around.bodies.some(b => {
+    const first = this.at(this.along), edge = this.net.graph.edges[line.pts[first].edge];
+    // A marked lane has its own check for traffic along both lanes.
+    // Only a swing into opposing traffic needs the all-directions check.
+    const oncoming = !edge.parallelLane && around.bodies.some(b => {
       if (b === block.body || Math.hypot(b.vx, b.vz) < .5) return false;
       // Everybody who can be here before the cab is back in its own lane.
       const d = Math.hypot(b.x - at.x, b.z - at.z), toward = (at.x - b.x) * b.vx + (at.z - b.z) * b.vz, road = block.end - this.along + 16;
       return toward > 0 && d - road < Math.hypot(b.vx, b.vz) * (road / 4 + 2.5);
     });
-    const first = this.at(this.along), edge = this.net.graph.edges[line.pts[first].edge];
     const by = edge.parallelLane ? Overtake.parked(line, edge, first, at, block.body, around, block.end + L) : block.lean;
-    if (!oncoming && by !== undefined && canPass(line, block.start - L - BESIDE, block.end + L + BESIDE, by, this.spec)) {
+    // Use the full approach to a marked lane. A sharp turn from rest
+    // swings the rear corner over the yellow paint.
+    const from = edge.parallelLane ? block.start : block.start - L - BESIDE;
+    const to = block.end + L + BESIDE;
+    if (!oncoming && by !== undefined && canPass(line, from, to, by, this.spec)) {
       const behind = around.bodies.some(b => this.behind(at, b));
       if (block.gap < SWING && !behind) {
         // Too close to swing out: back up straight first.
         this.out.throttle = at.speed < -1.2 ? 0 : -.5; this.out.steer = 0; this.out.handbrake = false; this.doing = 'Backing up';
         return this.out;
       }
-      if (block.gap >= SWING) { passLine(line, block.start - L - BESIDE, block.end + L + BESIDE, by, Math.max(5, block.gap - BESIDE)); this.held = 0; this.count.recoveries++; return null; }
+      if (block.gap >= SWING) { passLine(line, from, to, by, Math.max(5, from - this.along)); this.held = 0; this.count.recoveries++; return null; }
     }
     if (this.held > REROUTE_AFTER && this.held < REROUTE_AFTER + .5) { this.held += .5; const other = this.reroute(at, line.pts[this.at(block.start)].edge); if (other) return other; }
     if (this.held > GIVE_UP_AFTER) return this.giveUp(at);

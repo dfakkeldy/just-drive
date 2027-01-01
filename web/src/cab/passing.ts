@@ -23,7 +23,7 @@ export class Overtake {
   static parked(line: DriveLine, edge: TourEdge, first: number, v: CabMotion,
     leader: RoadBody, around: Surroundings, until: number) {
     const by = line.pts[first].across;
-    if (!by || !clear(edge,v,around.bodies,true,leader,55)) return;
+    if (!by || !clear(edge,v,around.bodies,true,leader,55,true)) return;
     for (let i = first; i < line.pts.length && line.along[i] < until + 20; i++) {
       if (line.pts[i].edge !== edge.id || !line.pts[i].across) return;
     }
@@ -118,7 +118,7 @@ export class Overtake {
 
 // Project both lanes on the same road, including cars behind the start
 // of this trip. Look through the bend instead of using a tangent ray.
-function clear(edge: TourEdge, v: CabMotion, bodies: readonly RoadBody[], out: boolean, leader: RoadBody | null, reach: number) {
+function clear(edge: TourEdge, v: CabMotion, bodies: readonly RoadBody[], out: boolean, leader: RoadBody | null, reach: number, parked = false) {
   const hit = { s: 0, dist: 0, side: 0, x: 0, z: 0, heading: 0 };
   const here = projectOnEdge(edge, v.x, v.z, hit).s;
   for (const b of bodies) {
@@ -139,6 +139,23 @@ function clear(edge: TourEdge, v: CabMotion, bodies: readonly RoadBody[], out: b
     if (gap < -tail - b.halfLength - closing * seconds ||
         gap > ahead + b.halfLength + Math.max(0, -speed) * seconds) continue;
     if (Math.abs(side) <= width || side * across < 0 && Math.abs(side) < width + Math.abs(across) * 4) return false;
+    // From rest the cab needs longer to get back. Keep both lanes
+    // clear of crossing traffic and wrong-way cars for the whole pass.
+    if (parked && (speed < 0 || Math.abs(across) > .01)) {
+      const home = edge.throughLane?.(p.s) ?? edge.throughLane?.(here);
+      if (home === undefined) return false;
+      // A follower already in our lane and moving away from the
+      // outside lane stays behind the obstruction.
+      if (gap < -b.halfLength && speed > 0 && Math.abs(p.side-home) <= width && across*(lane-home) <= 0) continue;
+      // Compare lateral travel only while the body can be alongside
+      // the manoeuvre. A road behind us may bend before it joins ours.
+      const start = -b.halfLength - 3, end = reach + b.halfLength;
+      const enter = Math.max(0, speed > 0 ? (start-gap)/speed : speed < 0 ? (end-gap)/speed : 0);
+      const leave = Math.min(seconds, speed > 0 ? (end-gap)/speed : speed < 0 ? (start-gap)/speed : seconds);
+      const a = p.side + across*enter, bSide = p.side + across*leave;
+      if (enter <= leave && Math.max(a,bSide) >= Math.min(home,lane)-width &&
+          Math.min(a,bSide) <= Math.max(home,lane)+width) return false;
+    }
     // Do not pull out to pass a queue.
     if (leader && gap > 0 && gap < reach && Math.abs(p.side - (edge.throughLane?.(p.s) ?? 0)) < width) return false;
   }
