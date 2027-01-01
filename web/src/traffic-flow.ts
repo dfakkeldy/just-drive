@@ -367,13 +367,26 @@ export class TrafficFlow {
       // with both drivers waiting. Keep checking the landing and the
       // player until the curve starts. Crossing brakes still apply.
       for (const o of cars) {
-        if (!o.active || o.path===c.path) continue;
+        if (!o.active || o===c) continue;
+        if (o.path===c.path) {
+          if (r.junction && o.merging && o.along>c.along) { blocked=true; break; }
+          continue;
+        }
         if (c.merging && (o.path!==exit.path || o.along<exit.at)) continue;
         // When both roads end at the same node, both drivers must
         // claim a connector. The first one ready at the yield point
         // goes. The other can brake there until the connector clears.
         const shared=r.junction?.has(o.path);
-        if (shared && o.merging) { blocked=true; break; }
+        if (o.merging) {
+          if (shared) { blocked=true; break; }
+          // A vehicle turning onto the same lane just upstream can
+          // reach a slip road before the next driver finishes merging.
+          const incoming=this.routes.get(o.path)!.exits[o.exitIndex];
+          if (incoming.path===exit.path && incoming.at<=exit.at && exit.at-incoming.at<55) {
+            blocked=true;
+            break;
+          }
+        }
         // A stopped queue can accelerate at 2 m/s² and cover another
         // 25 m in five seconds. Left turns cross the other lane first.
         const gap=o.path===exit.path ? exit.at-o.along :
@@ -384,6 +397,9 @@ export class TrafficFlow {
           break;
         }
       }
+      // A new obstruction before the curve can stop the driver
+      // indefinitely. Free other approaches while the landing is blocked.
+      if (left>9 && (blocked || target===0)) c.merging=false;
       if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-hold)));
       else if (left<=yieldAt && target>0 && (stop===undefined || stop<=c.stopAt)) c.merging=true;
     }

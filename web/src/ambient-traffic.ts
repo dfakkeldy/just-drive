@@ -595,7 +595,9 @@ export class AmbientTraffic {
     const moveX = Number.isFinite(this.lastX) ? (player.x - this.lastX) / dt : 0, moveZ = Number.isFinite(this.lastZ) ? (player.z - this.lastZ) / dt : 0;
     this.lastX = player.x; this.lastZ = player.z;
     for (const c of this.cars) {
-      if (!c.active || this.crashes?.move(c,dt)) continue;
+      if (!c.active) continue;
+      // A wreck keeps its body but no longer owns a turn.
+      if (this.crashes?.move(c,dt)) { c.merging=false; continue; }
       const fx = Math.sin(c.solid.heading), fz = -Math.cos(c.solid.heading);
       let target = this.flow ? this.flow.speed(c.path,c.along)*c.pace : CRUISE, side = LANE;
       const sight=Math.max(32,c.speed*c.speed/6+16);

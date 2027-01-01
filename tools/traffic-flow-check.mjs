@@ -315,3 +315,50 @@ for (const [end,heading,allowed] of [[540,0,true],[300,Math.PI,true],[300,0,fals
   t.spawn(next,{path,along:110,speed:19,model:'car',paint:0,exitIndex:0},p,camera);
   assert.equal(next.active,allowed,'road end at '+end+' facing '+heading);
 }
+
+// Two entrances feed the same lane. The upstream truck has committed
+// to turning but its present heading still points across the highway.
+{
+  const t=make([street(1,[[0,-600],[0,600]],1),street(2,[[-400,0],[0,0]]),
+    street(3,[[-140,-300],[0,40]],3)]);
+  const [main,,upstream,,slip]=t.paths;
+  const truck=start(t,upstream,388), car=start(t,slip,t.flow.routes.get(slip).length-18,1);
+  t.fleet.dress(truck,'truck',0);
+  truck.merging=true;
+  truck.stopAt=391;
+  truck.speed=3;
+  car.speed=0;
+  const waitAt=car.along;
+  for (let i=0;i<20*120;i++) {
+    t.step(step,bystander);
+    if (truck.path===upstream) assert.equal(car.along,waitAt,'keep the slip clear');
+    assert.ok(separate(truck.solid,car.solid) || separate(car.solid,truck.solid),'slip contact');
+  }
+  assert.ok(truck.path===main && car.path===main && truck.along>car.along);
+}
+
+// The landing closes after the first driver takes a gap. An approach
+// using a different exit must still be able to clear.
+for (const wreck of [false,true]) {
+  const t=make([street(1,[[-500,0],[0,0]],1),street(2,[[0,-500],[0,0]],2),street(3,[[10,500],[0,0]],3)]);
+  const [west,out,north,,south]=t.paths;
+  const waiting=start(t,west,483);
+  waiting.speed=0;
+  waiting.stopAt=485;
+  const exit=t.flow.routes.get(west).exits.find(e=>e.path===t.partner.get(north));
+  waiting.exitIndex=t.flow.routes.get(west).exits.indexOf(exit);
+  t.step(step,bystander);
+  assert.ok(waiting.merging);
+  const obstruction={speed:0};
+  exit.path.at(exit.at+17,1.65,obstruction);
+  if (wreck) t.crashes={move:c=>c===waiting,settled:c=>c===waiting};
+  const other=start(t,south,460,1);
+  other.speed=5;
+  other.exitIndex=t.flow.routes.get(south).exits.findIndex(e=>e.path===out);
+  for (let i=0;i<30*120;i++) {
+    t.step(step,wreck ? bystander : obstruction);
+    assert.ok(!waiting.merging && waiting.path===west,'blocked driver gave up the turn');
+    assert.ok(separate(waiting.solid,other.solid) || separate(other.solid,waiting.solid));
+  }
+  assert.ok(other.path===out && other.along>50,'clear exit beside a blocked driver');
+}
