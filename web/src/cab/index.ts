@@ -293,7 +293,7 @@ export class CabRide {
     try {
       const unchanged = () => (!current || current()) && generation === this.generation &&
         revision === this.driver.revision && placed === this.world.placements();
-      const plan = await previewRide(this.map, vehicle, vehicle.spec.halfWidth, load, stops.slice(index), [], mode, unchanged, false);
+      const plan = await previewRide(this.map, vehicle, vehicle.spec.halfWidth, Object.assign(load, { boxes: this.load.boxes }), stops.slice(index), [], mode, unchanged, false);
       if (!unchanged()) return refuse('The ride changed.');
       if (this.working || this.world.refuse()) return refuse(this.world.refuse() ?? 'End the shift first.');
       if (plan.failure) {

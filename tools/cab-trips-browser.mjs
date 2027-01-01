@@ -114,7 +114,7 @@ async function entrances() {
     const check = async metres => {
       const panel = await read(`(()=>{const el=[...cabPanel.querySelectorAll('span')].find(e=>e.textContent.includes('m straight'));
         return {text:cabPanel.innerText,fits:!!el && el.clientWidth>0 && el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1}})()`);
-      assert.ok(panel.fits && panel.text.includes(Math.round(metres)+' m straight'),JSON.stringify(panel));
+      assert.ok(panel.fits && panel.text.toLowerCase().includes(Math.round(metres)+' m straight'),JSON.stringify(panel));
     };
     await check(plan.distance);
     await read('cabResume.click()');

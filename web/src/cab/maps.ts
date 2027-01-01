@@ -1,10 +1,11 @@
-import { AREAS, validateAreaManifest } from '../area';
+import { AREAS, readServedAreaBoxes, validateAreaManifest } from '../area';
 import { TroyTrailheadSite } from '../troy-trailhead';
 import type { Road } from '../roads';
 import type { Manifest } from '../terrain';
 import { areaPlaces, churchPlaces, homePlaces, placesFor, westBayPlaces, placePosition, type Place } from '../places';
 import { resolveObservedSigns, type ObservedRoadSign } from '../road-signs';
 import { signedNetwork } from '../speed-signs';
+import { siteEntrances } from './approaches';
 import { CURB_REACH } from './route';
 import type { TripMap } from './trip';
 import type { Destination } from './ui';
@@ -66,7 +67,7 @@ export function mapLoader(current: TripMap, fit: Fit) {
     const entries = await fit(id, m, data.roads);
     return remoteMap(id, m, data, entries);
   }
-  return (id: string) => {
+  const load = (id: string) => {
     let pending = cache.get(id);
     if (!pending) {
       pending = read(id).catch(error => { cache.delete(id); throw error; });
@@ -74,6 +75,18 @@ export function mapLoader(current: TripMap, fit: Fit) {
     }
     return pending;
   };
+  // An empty pin should cost at most the small manifests before we know
+  // which other road packs cover it. Reuse maps already in memory.
+  const boxes = async () => {
+    const served = cache.size < cabAreas.length ? await readServedAreaBoxes(current.area, current.mid) : [];
+    const result = new Map<string, readonly number[]>(served.map(a => [a.id, a.box]));
+    for (const [id, pending] of cache) {
+      const map = await pending.catch(() => null);
+      if (map) result.set(id, map.mid);
+    }
+    return result;
+  };
+  return Object.assign(load, { boxes });
 }
 
 export function mapPlaces({ area, village }: TripMap): Place[] {
@@ -83,7 +96,8 @@ export function mapPlaces({ area, village }: TripMap): Place[] {
 }
 
 export function menuStop(d: Destination, area: string, label = d.entrance ? d.name : d.name + (d.detail ?? '')) {
-  return { area, label, x: d.x, z: d.z, reach: d.reach, junction: d.junction,
+  const site = d.entrance && siteEntrances.find(a => a.area === area && a.street === d.street);
+  return { area, label, east: site?.east, north: site?.north, x: d.x, z: d.z, reach: d.reach, junction: d.junction,
     street: d.kind === 'street' ? d.name : d.street, entrance: d.entrance };
 }
 
@@ -92,13 +106,10 @@ export function destinations(map: TripMap, places: readonly Place[]): Destinatio
   for (const p of places) {
     if (p.trip || p.mission) continue;
     const at = p.spawn ?? p, q = placePosition(at, map.village);
-    // The wharf lane (922) and park track (1672) end at these roads.
-    // Show the walk before selection. The cab stays on the public road.
-    const access = p.id === 'harbour-wharf-view' ? { street: 'Mabou Harbour Road', e: 618800.52, n: 5105101.83 }
-      : p.id === 'sugar-camp' ? { street: 'Long Stretch Road', e: 632107.81, n: 5061678.64 } : undefined;
+    const access = siteEntrances.find(a => a.area === map.area && a.id === p.id && a.east === at.e && a.north === at.n);
     const entrance = access && placePosition(access, map.village);
     const detail = access && ' · entrance on ' + access.street + ' · about ' + Math.round(Math.hypot(at.e - access.e, at.n - access.n)) + ' m straight to site';
-    out.push({ kind: 'place', name: p.name, ...q, street: access?.street, entrance, detail, reach: Math.max(CURB_REACH, (p.radius ?? 0) + 40) });
+    out.push({ kind: 'place', name: p.name, ...q, street: access?.street, entrance, detail, reach: access?.reach ?? Math.max(CURB_REACH, (p.radius ?? 0) + 40) });
   }
   const streets = new Map<string, { length: number; best: number; x: number; z: number }>();
   for (const e of graph.edges) {

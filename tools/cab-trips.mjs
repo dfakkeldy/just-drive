@@ -8,7 +8,7 @@ import { CAB_SPEC } from '../web/src/cab/spec.ts';
 import { sampleEdge, FORWARD_TURN_COS } from '../web/src/tour-rules.ts';
 import { approach, arrival, findTrip, gateKey, nextLeg, readTransfer } from '../web/src/cab/trip.ts';
 import { limitAt } from '../web/src/speed-profile.ts';
-import { curbsNear, locate, planRoute } from '../web/src/cab/route.ts';
+import { cabNetwork, curbsNear, locate, planRoute } from '../web/src/cab/route.ts';
 import { mergeShoreAfterCrossings, evaluateCrossing } from '../web/src/area-crossings-rules.ts';
 import { judiqueHighway } from '../web/src/judique-highway.ts';
 import { mabouRoadOverrides } from '../web/src/november-bridges.ts';
@@ -348,6 +348,22 @@ for (const [label, e, n, heading, toE, toN, street] of [
   console.log(label,{metres,steps,seconds:steps/120,peak,turn,rise,access,slow,curb:d.result.curbError});
 }
 
+// After a turnaround the safe curb is farther down the street. Starting
+// a preview must rebuild that curb even when the pin is behind it.
+{
+  const map = {area:'mabou',mid:[-800,-800,800,800],village:[0,0],
+    net:cabNetwork([{id:1,name:'Test Road',kind:2,halfWidth:3.5,pts:[[0,0],[400,0]]}])};
+  const at = {x:300,z:1.6,heading:Math.PI/2,speed:0};
+  const pin = {area:map.area,label:'Pin',x:375,z:-6,reach:40,side:'same'};
+  const run = fields=>previewRide(map,at,half,async id=>{assert.equal(id,map.area);return map;},fields,[],'regular',()=>true);
+  const ride = await run([pin]), again = await run(ride.stops);
+  assert.equal(ride.legs[0].curb.x,365);
+  assert.deepEqual(again.legs[0].curb,ride.legs[0].curb);
+  const driver = new CabDriver(map.net,CAB_SPEC);
+  assert.ok(driver.request(at,ride.stops[0],pin.label).ok);
+  assert.deepEqual(driver.trip.curb,ride.legs[0].curb);
+}
+
 // No gate leads straight back to Judique. Drive out of the arrival spur on
 // the mapped track. Never turn it into a passenger stop or a route in.
 {
@@ -400,7 +416,12 @@ for (const [area, map] of maps) {
     if (d.entrance) {
       assert.ok(Math.hypot(leg.curb.x - d.entrance.x, leg.curb.z - d.entrance.z) <= 18);
       assert.equal(leg.stop.street, d.street);
-      assert.ok(leg.stop.distance > 150 && leg.stop.distance < 270);
+      assert.ok(leg.stop.distance > 150 && leg.stop.distance <= field.reach);
+      for (const bad of [{...field,x:field.x+5000},{...field,reach:1},{...field,entrance:{x:field.x,z:field.z}}]) {
+        assert.equal(await findTrip(map,at,bad,half,load),'no-street');
+        const trip = {...transfer.trip, stops:[bad],index:0};
+        assert.equal(readTransfer({...transfer,trip},map),null);
+      }
     }
     assert.ok(Math.abs(leg.stop.distance - Math.hypot(leg.end.x - stop.x, leg.end.z - stop.z)) < .001);
     if (area !== stop.area) {
@@ -433,6 +454,50 @@ assert.deepEqual(refused.sort(),[
   'cansocauseway/Blue Ridge Road','cansocauseway/Havre Boucher Road',
 ].sort());
 console.log('Menu',totals,copies,returns,'returns, refused',refused);
+
+// Cut both exits from Hunters Road on just the Mabou copy. The first leg
+// still works there. Only the Port Hood copy allows the return.
+{
+  const map = maps.get('mabou'), at = starts.get(map.area);
+  const field = menuStop(destinations(map,[]).find(d=>d.name==='Hunters Road'),map.area);
+  const edge = map.net.graph.edges[curbsNear(map.net,field,half)[0].edge];
+  const links = map.net.links.map((row,i)=>i===edge.id || i===edge.twin ? [] : row);
+  const cut = {...map,net:{...map.net,links}};
+  const get = async id=>id===cut.area ? cut : maps.get(id);
+  const first = await findTrip(cut,at,field,half,get);
+  assert.equal(typeof first,'object');
+  assert.equal(await findTrip(cut,first.end,at,half,get),'not-connected');
+  const ride = await previewRide(cut,at,half,get,[field,at],[],'regular',()=>true);
+  assert.deepEqual(ride.stops.map(s=>s.area),['porthood','mabou']);
+  assert.equal(ride.legs[0].stop.street,field.street);
+  assert.equal(ride.stops[0].east,map.village[0]+field.x);
+  assert.equal(ride.stops[0].north,map.village[1]-field.z);
+}
+
+// A failed overlap download should offer a retry. Avoid building networks
+// outside the pin, even when there is no road in the selected map.
+{
+  const map = maps.get('pointtupper'), at = starts.get(map.area), reads = [];
+  const pin = {area:map.area,label:'Map pin',x:635167.1-map.village[0],z:map.village[1]-5058507.5};
+  const get = async id=>{reads.push(id); if(id==='westbay') throw Error('offline'); return maps.get(id);};
+  get.boxes = async ()=>new Map([...maps].map(([id,m])=>[id,m.mid]));
+  const ride = await previewRide(map,at,half,get,[pin],[],'regular',()=>true);
+  assert.equal(ride.failure,'not-ready');
+  assert.deepEqual(reads,['pointtupper','westbay']);
+}
+
+// A same-name road a few metres away is not another copy of the pin.
+{
+  const source = maps.get('westbay'), other = maps.get('pointtupper');
+  const {x,z,name} = destinations(source,[]).find(d=>d.name==='MacGregor Lane');
+  const pin = {area:source.area,label:'Map pin',x,z};
+  const edges = other.net.graph.edges.map(e=>e.roadName===name ?
+    {...e,pts:e.pts.map(([a,b])=>[a,b+7])} : e);
+  const parallel = {...other,net:{...other.net,graph:{...other.net.graph,edges}}};
+  const get = async id=>id===other.area ? parallel : maps.get(id);
+  const ride = await previewRide(source,starts.get(source.area),half,get,[pin],[],'regular',()=>true);
+  assert.equal(ride.failure,'not-connected');
+}
 
 // A pinned first stop, a junction and a street on the same overlap.
 for (const mode of ['regular','crazy']) {

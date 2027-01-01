@@ -31,6 +31,9 @@ export async function previewRide(map: TripMap, at: Start, half: number, read: M
     return maps.get(id)!;
   };
   let budget = fields.length + 32;
+  let boxes: Map<string, readonly number[]> | undefined;
+  const inside = (east: number, north: number, [l, b, r, t]: readonly number[], margin = 120) =>
+    east >= l + margin && east <= r - margin && north >= b + margin && north <= t - margin;
   async function* choices(field: TripStop, start: TripMap) {
     if (field.civic) {
       const copies = [field];
@@ -49,18 +52,24 @@ export async function previewRide(map: TripMap, at: Start, half: number, read: M
     yield original;
     if (original.entrance || !current()) return;
     const { east, north, frontage } = original;
+    if (!inside(east, north, source.mid, 0)) return;
+    boxes ??= await read.boxes?.();
+    let missing = false;
     for (const { id } of cabAreas) {
       if (id === source.area) continue;
       if (!current() || !budget) return;
+      const bounds = boxes?.get(id);
+      if (boxes && !bounds) { missing = true; continue; }
+      if (bounds && !inside(east, north, bounds)) continue;
       const other = await load(id).catch(() => null);
-      if (!other) continue;
-      const [l, b, r, t] = other.mid;
-      if (east < l + 120 || east > r - 120 || north < b + 120 || north > t - 120) continue;
+      if (!other) { missing = true; continue; }
+      if (!inside(east, north, other.mid)) continue;
       const dx = source.village[0] - other.village[0], dz = other.village[1] - source.village[1];
       const copy = { ...original, area: id, x: original.x + dx, z: original.z + dz,
         frontage: frontage && { ...frontage, x: frontage.x + dx, z: frontage.z + dz } };
       if (curbsNear(other.net, copy, half).length) yield copy;
     }
+    if (missing && best.legs.length === legs.length) best.failure = 'not-ready';
   }
   async function visit(start: TripMap, pose: Start): Promise<boolean> {
     const i = legs.length, field = fields[i];

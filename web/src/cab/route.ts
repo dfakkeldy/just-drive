@@ -239,13 +239,19 @@ function nearby(e: TourEdge, x: number, z: number, reach: number) {
   return x >= b[0] - reach && x <= b[2] + reach && z >= b[1] - reach && z <= b[3] + reach;
 }
 
+// The driver may have to pass the nearest curb to finish a turnaround.
+// Rebuild that same legal station when checking a preview or a transfer.
+const afterRound = (e: TourEdge, net: CabNetwork) =>
+  e.length - roundStation(net.graph.edges[e.twin]) + PULL_OVER + ROUND_ROOM;
+
 /** Every curb near a point, nearest first. */
 export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): Curb[] {
   if (want.civic?.access === null) return [];
   if (want.entrance) {
     const { entrance, ...stop } = want;
     return curbsNear(net, { ...stop, ...entrance, reach: 18 }, carHalf)
-      .map(c => ({ ...c, distance: Math.hypot(c.x - want.x, c.z - want.z) }));
+      .map(c => ({ ...c, distance: Math.hypot(c.x - want.x, c.z - want.z) }))
+      .filter(c => c.distance <= (want.reach ?? CURB_REACH));
   }
   const arms = want.junction;
   const corner = arms && net.graph.nodes.find(n => Math.hypot(n.x - want.x, n.z - want.z) < .5 &&
@@ -269,9 +275,16 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
     const room = Math.min(CORNER_CLEAR, e.length * .4), s = Math.max(room, Math.min(e.length - room, p.s));
     const sameSide = p.side >= 0;
     if (want.side === 'same' && !sameSide) continue;
-    const pose = sampleEdge(e, s, curbAt(e, s, carHalf), { x: 0, z: 0, heading: 0 });
-    const distance = Math.hypot(pose.x - want.x, pose.z - want.z);
-    if (distance <= reach) out.push({ edge: e.id, s, ...pose, distance, sameSide, street: e.roadName });
+    const add = (station: number) => {
+      const pose = sampleEdge(e, station, curbAt(e, station, carHalf), { x: 0, z: 0, heading: 0 });
+      const distance = Math.hypot(pose.x - want.x, pose.z - want.z);
+      if (distance <= reach) out.push({ edge: e.id, s: station, ...pose, distance, sameSide, street: e.roadName });
+    };
+    add(s);
+    if (want.accepted) {
+      const first = afterRound(e, net);
+      if (s < first && first <= e.length - 4) add(first);
+    }
   }
   // A pin on a narrow access lane can be farther than CURB_REACH from
   // either end. Offer only actual junctions on that lane, and measure
@@ -428,7 +441,7 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
       if (curb.distance > pass) break;
       const e = edges[curb.edge];
       // Just after a turn round at the end of this street, the cab needs room to pull over.
-      const first = e.length - roundStation(edges[e.twin]) + PULL_OVER + ROUND_ROOM;
+      const first = afterRound(e, net);
       if (!want.exit && (from[e.id] === e.twin || e.id === twin.id && from[e.id] === START && net.links[here.id][0]?.round) && curb.s < first) {
         if (want.accepted || first > e.length - 4) continue;
         const pose = sampleEdge(e, first, curbAt(e, first, carHalf), { x: 0, z: 0, heading: 0 });

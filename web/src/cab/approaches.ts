@@ -107,3 +107,12 @@ export function accessRoad<T extends TourRoad>(r: T): T[] {
   }
   return [];
 }
+
+// Public-road ends of the mapped wharf lane (922) and park track (1672).
+// Reach includes room to pull over beside the junction.
+export const siteEntrances = [
+  { id: 'harbour-wharf-view', area: 'mabou', east: 618732.67, north: 5104952.35,
+    street: 'Mabou Harbour Road', e: 618800.52, n: 5105101.83, reach: 183 },
+  { id: 'sugar-camp', area: 'westbay', east: 631996.45, north: 5061904.73,
+    street: 'Long Stretch Road', e: 632107.81, n: 5061678.64, reach: 270 },
+] as const;
