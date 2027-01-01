@@ -147,11 +147,13 @@ console.log('PASS regional intersections, merge priority, stopped queue, sharp j
   }});
   const t=make([vertical]), p={x:1.65,z:0,heading:0,speed:12};
   start(t,t.paths[0],570);
+  start(t,t.paths[0],670,1);
   t.saveCrossing('first',[0,0],p);
   const next=make([vertical],false,[{roadId:1,cx:0,cz:-76,entry:{kind:'stop',bearing:0}}]);
   // The second map also contains the old point, 270 m behind.
   next.resumeCrossing('first',[0,270],p);
-  assert.equal(next.cars.filter(c=>c.active).length,1);
+  assert.equal(next.cars.filter(c=>c.active).length,2);
+  assert.ok(Math.abs(next.cars[1].solid.z+170)<1);
   assert.ok(Math.abs(next.cars[0].solid.z+70)<1);
   assert.equal(store.size,0);
   let stopped=false;
@@ -190,4 +192,19 @@ for (const speed of [0,.2]) {
     if (c.merging) assert.ok(stopped,'stop before late bar');
   }
   assert.ok(stopped && c.path===t.paths[0]);
+}
+
+{
+  const t=make([street(1,[[0,2000],[0,0]],1)]);
+  const p={x:8,z:200,speed:0,heading:0,y:0};
+  camera.position.set(8,2,200);
+  camera.lookAt(0,0,-100);
+  camera.updateMatrixWorld();
+  for (let i=0;i<300*120;i++) {
+    t.step(step,p);
+    if (i%2===0) t.update(camera,p);
+  }
+  const parked=t.cars.filter(c=>c.active && c.path===t.paths[0] && c.speed<.5);
+  assert.equal(parked.length,1,'only one arrival parks at the visible end');
+  assert.ok(parked[0].solid.z<16);
 }

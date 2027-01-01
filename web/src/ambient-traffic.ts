@@ -391,8 +391,11 @@ export class AmbientTraffic {
     // A visible dead end can hold one arrival. Do not fill the whole
     // street behind a parked car while the camera stays on it.
     const route=this.flow!.routes.get(path)!;
-    if (!route.exits.length && route.length-along<650 &&
-        this.cars.some(o=>o.active && o.path===path && route.length-o.along<650)) return;
+    if (camera && !route.exits.length) {
+      const [endX,endZ]=path.points[path.points.length-1];
+      if (Math.hypot(endX-player.x,endZ-player.z)<650 &&
+          this.cars.some(o=>o.active && o.path===path && o.along>=along && route.length-o.along<650)) return;
+    }
     for (const o of this.cars) if (o.active && o.path!==this.partner.get(path) &&
         Math.hypot(o.solid.x-p.x,o.solid.z-p.z)<(o.path===path ? 24 : 10)) return;
     for (const list of [this.others,this.extraOthers]) for (const o of list)
