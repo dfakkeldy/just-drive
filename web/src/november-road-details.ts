@@ -31,7 +31,8 @@ const FARM_YARD: readonly Point[] = [
 ];
 // The survey took the service wires and poles beside the lane for trees.
 const FARM_WIRES: Point[] = [
-  [626751, 5102876], [626751.5, 5102840], [626753, 5102830], [626756, 5102792], [626727, 5102740], [626700, 5102690], [626678, 5102599],
+  [626751, 5102876], [626751.5, 5102840], [626753, 5102830], [626756, 5102792], [626727, 5102740], [626700, 5102690],
+  [626692, 5102671], [626682, 5102649], [626680, 5102625], [626678, 5102599],
 ];
 
 // Baxters Cove harbour (Judique), 21 Nov 2026 dash cam: open gravel from the wharf heads to the long gear shed's lot

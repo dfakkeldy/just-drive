@@ -94,7 +94,7 @@ for (const area of ['mabou', 'porthood']) {
     const models = new NovemberBuildings(area, mapped, village, 1.5, 0, low);
     assert.ok(models.drawing.pos.every(Number.isFinite));
     // Mabou: 20 village, valley and park solids, 2 for the farm house and the rest at the Finlay Point wharf.
-    assert.equal(models.solids.length, area === 'mabou' ? 56 : 1);
+    assert.equal(models.solids.length, area === 'mabou' ? 58 : 1);
     const batch = new Buildings([], village, 1.5, 0, {}, models.drawing);
     assert.equal(batch.triangles, models.drawing.triangles, 'built details use the existing building mesh');
     // The farm house (about 600) and the wharf with its breakwater stones (about 2,300) raised Mabou's envelope from 3,500.
@@ -152,7 +152,7 @@ for (const area of ['mabou', 'porthood']) {
       assert.deepEqual([...byte(overlay, 4)].slice(0, 3), [128, 52, 4], 'the bed is paint only');
     }
     assert.equal(bed.surface(...world(lane.pts[0])), null, 'no gravel over the public road');
-    for (const p of [[626751, 5102860], [626727, 5102740], [626690, 5102648]]) assert.ok(details.excludesTree(...p), 'no trees along the service wires');
+    for (const p of [[626751, 5102860], [626727, 5102740], [626690, 5102666], [626684, 5102653], [626682, 5102649], [626680, 5102628], [626678, 5102601]]) assert.ok(details.excludesTree(...p), 'no trees along the service wires');
     for (const p of [[626670, 5102693], [626676, 5102682], [626640, 5102600]]) assert.ok(!details.excludesTree(...p), 'the real clump beside the lane stays');
     assert.equal(new NovemberRoadDetails(data.roads.filter(r => r !== lane), area, village, -.2, 1.5).sites.length, details.sites.length - 3, 'no farm gravel without the lane');
 
@@ -160,6 +160,12 @@ for (const area of ['mabou', 'porthood']) {
     // Finlay Point wharf: a level slab, open water in the basin, and a mapped road that keeps its surface.
     for (const hill of [1, 1.5, 3]) {
       const [base, lot] = finlayWharfSites(village, -.2, hill), slab = -.2 + 1.82*hill + .06;
+      // Fine tiles draw a height every 2 m. Interpolate on that grid, as the mesh does.
+      const vertex = (x, z) => { const h = base.height(x, z, survey(x + east, north - z)); return h > -.2 ? -.2 + (h + .2)*hill : h; };
+      const meshHeight = (x, z) => {
+        const a = Math.floor(x/2)*2, b = Math.floor(z/2)*2, u = (x-a)/2, v = (z-b)/2;
+        return (1-v)*((1-u)*vertex(a, b) + u*vertex(a+2, b)) + v*((1-u)*vertex(a, b+2) + u*vertex(a+2, b+2));
+      };
       for (let i = 1; i < WHARF_EDGE.length; i++) {
         const [a, b] = [WHARF_EDGE[i-1], WHARF_EDGE[i]], length = Math.hypot(b[0]-a[0], b[1]-a[1]), ux = (b[0]-a[0])/length, un = (b[1]-a[1])/length;
         const at = (along, right) => world([a[0]+ux*along+un*right, a[1]+un*along-ux*right]);
@@ -169,8 +175,12 @@ for (const area of ['mabou', 'porthood']) {
             assert.ok(Math.abs(base.groundHeight(...p) - slab) < 1e-9, 'the wheels ride on the visible slab');
             assert.ok(-.2 + (base.height(...p, 1.62) + .2)*hill < slab, 'the land stays under the slab');
           }
-          const behind = at(m, -4.7), [be, bn] = [behind[0] + east, north - behind[1]];
-          assert.ok(base.height(...behind, survey(be, bn)) > 1.2, `dry ground behind the slab at ${be.toFixed(0)}, ${bn.toFixed(0)}`);
+          // Behind the slab, take the land as its drawn 2 m mesh, with the gravel strip on top of it.
+          for (const right of [-4.3, -5, -5.7, -6.3]) {
+            const p = at(m, right), top = Math.max(meshHeight(...p), base.groundHeight(...p) ?? -9);
+            assert.ok(top > slab - .5*hill && top < slab + .3*hill, `no hole and no step behind the slab, ${right} m at ${m} m: ${(top-slab).toFixed(2)}`);
+          }
+          if (m > 4 && m < length - 4) assert.ok(meshHeight(...at(m, .65)) < slab - .5, 'no land through the timber face');
           assert.equal(base.groundHeight(...at(m, 1)), null, 'no floor beyond the face');
           assert.ok(Math.abs(base.height(...at(m, 1.2), 1.4) + .9) < 1e-9, 'the water starts at the face');
         }

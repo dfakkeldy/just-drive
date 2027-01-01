@@ -24,23 +24,25 @@ const WHARF_LOT: readonly Point[] = [
   ...[...WHARF_EDGE, ...BAY].reverse(),
 ];
 // The slab is 4.2 m wide, and its face stands 0.6 m in front of the surveyed edge.
-const DECK = 1.62, FLOOR = -.9, STRIP = 4.2, FACE = .6;
+// A gravel strip behind it, just below the slab, closes the slope that the coarse land mesh leaves beside the cut.
+const DECK = 1.62, FLOOR = -.9, STRIP = 4.2, FACE = .6, CUT = 2.2, GRAVEL = 2.2;
 const LEGS = WHARF_EDGE.slice(1).map(([be, bn], i) => {
   const [ae, an] = WHARF_EDGE[i], length = Math.hypot(be - ae, bn - an);
   // The first leg runs on to fill the corner of the lot. The next ones overlap a little at the bend.
   return { ae, an, length, az: Math.atan2(be - ae, bn - an) * 180 / Math.PI, ux: (be - ae) / length, un: (bn - an) / length, past: i ? .5 : STRIP };
 });
-const onSlab = (e: number, n: number): boolean => LEGS.some(({ ae, an, length, ux, un, past }) => {
+const onSlab = (e: number, n: number, back = 0): boolean => LEGS.some(({ ae, an, length, ux, un, past }, i) => {
   const along = (e - ae) * ux + (n - an) * un, across = (e - ae) * un - (n - an) * ux;
-  return along >= 0 && along <= length + past && across >= -STRIP && across <= FACE;
+  return along >= 0 && along <= length + past + (i ? 0 : back) && across >= -STRIP - back && across <= FACE;
 });
 /** Under the front of the slab the ground is cut away, well behind the face. The cut stops short of both end walls. */
 const underFront = (e: number, n: number): boolean => LEGS.some(({ ae, an, length, ux, un }, i) => {
   const along = (e - ae) * ux + (n - an) * un, across = (e - ae) * un - (n - an) * ux;
-  return across >= -3.4 && across <= 3 && along >= (i ? -.5 : 1.2) && along <= length + (i === LEGS.length - 1 ? -1.2 : 3.4);
+  return across >= -CUT && across <= 3 && along >= (i ? -.5 : 1.2) && along <= length + (i === LEGS.length - 1 ? -1.2 : CUT);
 });
 /** The top of the slab in the drawn world. */
 const slabTop = (sea: number, exag: number) => sea + (DECK - sea) * exag + .06;
+const BELOW = .1;
 
 function reach(points: readonly Point[], e: number, n: number, closed: boolean): { distance: number; within: boolean } {
   let within = false, distance = Infinity;
@@ -56,6 +58,7 @@ function reach(points: readonly Point[], e: number, n: number, closed: boolean):
 /** The ground under the slab, the basin floor and the lot surface. The mapped road keeps its own ground. */
 export function finlayWharfSites(origin: readonly [number, number], sea: number, exag: number): Site[] {
   const slabAt = (x: number, z: number) => onSlab(x + origin[0], origin[1] - z) ? slabTop(sea, exag) : null;
+  const groundAt = (x: number, z: number) => slabAt(x, z) ?? (onSlab(x + origin[0], origin[1] - z, GRAVEL) ? slabTop(sea, exag) - BELOW : null);
   const box = (points: readonly Point[], pad: number): Site['box'] => {
     const es = points.map(p => p[0]), ns = points.map(p => p[1]);
     return [Math.min(...es) - pad - origin[0], origin[1] - Math.max(...ns) - pad,
@@ -63,14 +66,14 @@ export function finlayWharfSites(origin: readonly [number, number], sea: number,
   };
   return [{
     box: box([...BASIN, ...WHARF_EDGE], 7), roadField: false, preserveRoads: true,
-    groundHeight: slabAt, deckHeight: slabAt, deckDriving: { kind: 9, halfWidth: 4 },
+    groundHeight: groundAt, deckHeight: slabAt, deckDriving: { kind: 9, halfWidth: 4 },
     height(x, z, ground) {
       const e = x + origin[0], n = origin[1] - z;
       if (underFront(e, n)) return Math.min(ground, FLOOR);
       const edge = reach(WHARF_EDGE, e, n, false).distance, basin = reach(BASIN, e, n, true);
       if (basin.within) return ground <= FLOOR ? ground : ground - (ground - FLOOR) * Math.min(1, basin.distance / .5);
-      if (edge > STRIP + 2 || ground < .2) return ground;
-      return DECK + (ground - DECK) * Math.max(0, (edge - STRIP) / 2);
+      if (edge > STRIP + GRAVEL + 2 || ground < .2) return ground;
+      return DECK + (ground - DECK) * Math.max(0, (edge - STRIP - GRAVEL) / 2);
     },
     surface: () => null,
   }, {
@@ -89,7 +92,7 @@ const WIRES: readonly Point[] = [[618808, 5110154], [618878, 5110138], [618900, 
 export const finlayWharfClears = (e: number, n: number): boolean => e > 618730 && e < 618906 && n > 5110070 && n < 5110200
   && (reach(WIRES, e, n, false).distance < 4 || reach(WHARF_LOT, e, n, true).within);
 
-const concrete: RGB = [.48, .45, .38], pile: RGB = [.10, .13, .085], pole: RGB = [.25, .22, .18];
+const concrete: RGB = [.48, .45, .38], gravel: RGB = [.34, .33, .33], pile: RGB = [.10, .13, .085], pole: RGB = [.25, .22, .18];
 const lampGrey: RGB = [.36, .38, .38], mesh: RGB = [.20, .19, .14], lath: RGB = [.42, .36, .25], pale: RGB = [.40, .48, .39];
 // The crest of the breakwater: east, north, surveyed height.
 const CREST = [[618752, 5110148, 3.1], [618750, 5110138, 3.2], [618747.5, 5110126, 3.1], [618746, 5110118, 3.2],
@@ -118,10 +121,18 @@ export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: numb
     place(ae, an, top, az);
     m.noSnow();
     m.box((length + past) / 2, -.25, (FACE - STRIP) / 2, length + past, .5, STRIP + FACE, concrete);
+    m.box((length + past + (past > 1 ? GRAVEL : 0)) / 2, -BELOW - .25, -STRIP - GRAVEL / 2, length + past + (past > 1 ? GRAVEL : 0), .5, GRAVEL, gravel);
+    if (past > 1) m.box(length + past + GRAVEL / 2, -BELOW - .25, (FACE - STRIP) / 2, GRAVEL, .5, STRIP + FACE, gravel);
     // Dark timber faces the water below the slab. A low curb runs along the edge.
     m.box(length / 2, (sea - 1.2 - top - .5) / 2, FACE - .35, length + .5, top - sea + .7, .6, pile);
-    if (past > 1) m.box(.3, (sea - 1.2 - top - .5) / 2, (FACE - STRIP) / 2, .5, top - sea + .7, STRIP + FACE - .1, pile);
-    else if (ae > 618800) m.box(length + past - .3, (sea - 1.2 - top - .5) / 2, (FACE - STRIP) / 2, .5, top - sea + .7, STRIP + FACE - .1, pile);
+    // Each end has its own timber wall and curb.
+    const end = ae < 618750 ? .25 : ae > 618800 ? length + past - .25 : null;
+    if (end !== null) {
+      const middle = (FACE - STRIP) / 2, width = STRIP + FACE;
+      m.box(end, (sea - 1.2 - top - .5) / 2, middle, .48, top - sea + .7, width - .1, pile);
+      m.box(end, .14, middle, .3, .28, width, concrete);
+      block({ e: ae + ux * end + un * middle, n: an + un * end - ux * middle, az, length: .4, width });
+    }
     m.box(length / 2, .14, FACE - .2, length + (past > 1 ? FACE : 0), .28, .3, concrete);
     const pieces = Math.ceil(length / 11);
     for (let j = 0; j < pieces; j++) {
@@ -166,7 +177,7 @@ export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: numb
     for (let j = 0; j < count; j++) {
       const t = (j + random() * .5) / count, off = out - random() * .6, size = .95 + random() * .45;
       const grey = .12 + random() * .13;
-      place(ae + (be - ae) * t + ue * off, an + (bn - an) * t + un * off, lift(ag + (bg - ag) * t - Math.abs(out) * .55), random() * 360);
+      place(ae + (be - ae) * t + ue * off, an + (bn - an) * t + un * off, lift(ag + (bg - ag) * t - Math.abs(out) * .3), random() * 360);
       m.noSnow();
       stone(m, size, .95 * size + .8 * (exag - 1), [grey * 1.12, grey, grey * .93], low ? 4 : 5, random);
     }
