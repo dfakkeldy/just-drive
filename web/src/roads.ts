@@ -102,6 +102,8 @@ export class Roads {
   private readonly flares = new Map<Road, Float64Array>();
   private eraDecks = new Map<number, Deck>();
   private modern:ModernBridges|null=null;
+  /** The bridge decks' material, for the night light of a town (night.ts). */
+  get deckMaterials():readonly THREE.MeshLambertMaterial[] {return this.modern?.groundMaterials??[];}
 
   readonly audit={heightCandidatesMax:0,connectivityBuilds:0};
   // Per-span contacts and stamps belong to the shared bridge grid, not a second spatial index.

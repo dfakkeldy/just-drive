@@ -27,6 +27,8 @@ const cell=(x:number,z:number)=>Math.floor(x/24)*65536+Math.floor(z/24);
  * actual tree, pole, sign or light once, regardless of the number of physics ticks. */
 export class RoadsideDamage {
   onCabinet?: (index:number)=>void;
+  /** A pole or a lamp post went down, or stands again after a reset. */
+  onPost?: (x:number,z:number,down:boolean)=>void;
   private cells=new Map<number,Target[]>();
   private near: Target[]=[];
   private broken=new Set<Target>();
@@ -165,6 +167,7 @@ export class RoadsideDamage {
       const f={target:o,dx,dz,time:0,duration:Math.min(.94,.27+o.height*.044),rest,angle:.04};
       this.broken.add(o);this.moving.push(f);o.tip(f);
       if(o.cabinet!==undefined)this.onCabinet?.(o.cabinet);
+      if(o.kind==='pole' || o.kind==='lamp')this.onPost?.(o.x,o.z,true);
       if(tree)this.drive.fell(hit,speed,Math.min(.13,.015+o.height*.0055),o.resistance);
       else this.drive.smash(hit,speed,o.kind==='tree'||o.kind==='pole',o.resistance);
     }
@@ -179,7 +182,10 @@ export class RoadsideDamage {
     }
   }
   reset(){
-    for(const o of this.broken)o.tip();
+    for(const o of this.broken){
+      o.tip();
+      if(o.kind==='pole' || o.kind==='lamp')this.onPost?.(o.x,o.z,false);
+    }
     this.broken.clear();this.moving.length=this.near.length=0;this.x=Infinity;
   }
 }

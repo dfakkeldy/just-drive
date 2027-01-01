@@ -12,6 +12,7 @@ import { apartmentCourt, macleanPair, waterfrontHouses } from './hawkesbury-wate
 import { plazaAisle } from './hawkesbury-entrances';
 export { harbourDeck } from './hawkesbury-moorings';
 export { townStreets } from './hawkesbury-streets';
+export { lightPoles, lightPosts } from './street-light-plan';
 
 /**
  * Port Hawkesbury from the public-safe dash cam brief (the project brief): the hardware and auto store front, the car
