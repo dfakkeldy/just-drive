@@ -37,6 +37,13 @@ export async function checkCivicTrips(maps, starts, half) {
     if (typeof planRoute(net, starts.get(p.area), target, half) === 'object') local.add(p.id);
   }
   console.log('Raw', points.length, 'distinct', ids.size, 'ambiguous', [...labels.values()].filter(g => g.size > 1).length, 'relaxed', relaxed, 'local', local.size);
+  // Already parked beside a lane. The preview must use the driver's
+  // current position even if a second curb has a shorter planned route.
+  const parked = { x: -5886.715246767856, z: -1898.2421812383384, heading: 2.7215903222700883, speed: 0 };
+  const point = points.find(p => p.area === 'pointtupper' && p.id.startsWith('ns:111100035:'));
+  const here = await findTrip(maps.get(point.area), parked, civicStop(point), half, load);
+  assert.equal(here.metres, 0);
+  assert.equal(here.stop.distance, Math.hypot(parked.x - point.x, parked.z - point.z));
   let first;
   for (const [area, start] of maps) {
     const at = starts.get(area), can = await connectedCivics(start, at, half, load);

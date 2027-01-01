@@ -1,7 +1,7 @@
 import { RidePlanner, plannerStyle, type PlannerActions } from './planner';
 import type { CabMode } from './trip';
 import type { AddressResults } from './addresses';
-import type { Civic } from '../civics';
+import { civicCurb, type Civic } from '../civics';
 import type { TripAnswer, TripResult, TripState } from './driver';
 import { distanceText } from './screen';
 
@@ -159,7 +159,7 @@ export class CabUI {
       this.planner = new RidePlanner(act.planner, () => this.close(), () => {
         act.dismiss(); this.planner!.hide(); card.hidden = false;
         this.pick.setAttribute('aria-labelledby', 'cabPickTitle');
-        this.status.textContent = ''; plan.focus();
+        this.status.textContent = ''; this.fill(); plan.focus();
       });
       this.pick.append(this.planner.page);
     }
@@ -331,11 +331,8 @@ export class CabUI {
       const stop = await this.act.previewCivic(d.civic).catch(() => 'Road map unavailable. Try again.');
       if (this.sequence !== seq || choice !== this.choice) return;
       if (typeof stop === 'string') { this.status.textContent = stop; return; }
-      const { via, along } = d.civic.access;
-      const entrance = along === undefined ? '' : ' · Entrance via ' + via;
       this.status.textContent = '';
-      const note = Object.assign(document.createElement('li'), { textContent:
-        d.name + ' · Stop on ' + stop.street + entrance + ' · ' + Math.round(stop.distance) + ' m straight to the address.' });
+      const note = Object.assign(document.createElement('li'), { textContent: d.name + ' · ' + civicCurb(d.civic.access, stop) });
       const actions = document.createElement('li');
       const ride = button('cabConfirm', 'Ride to this curb', () => {
         if (ride.isConnected && this.sequence === seq && choice === this.choice) void this.choose(d, ride);

@@ -121,6 +121,10 @@ try {
     await waitFor("retryTest.attempts===2 && cabPick.textContent.includes('Try again.')");
   } finally { await read('mmm.cab.ui.act.ride=retryTest.ride;delete window.retryTest'); }
   assert.equal(await read('mmm.cab.driver.trip.id'), trip);
+  await read('cabPlan.click();rideBack.click()');
+  await waitFor("!!cabPick.querySelector('button[data-kind=address]') && !document.querySelector('#cabConfirm')");
+  await read("cabPick.querySelector('button[data-kind=address]').click()");
+  await waitFor("!!document.querySelector('#cabConfirm')");
   await read('cabResults.click()');
   await search('999999 Unknown Road');
   assert.ok(await read("cabPick.textContent.includes('No matching address on this map.')"));
@@ -171,6 +175,30 @@ try {
   assert.equal(actual.id, lane.id);
   assert.equal(actual.street, lane.road);
   assert.ok(preview.includes(Math.round(actual.distance) + ' m straight'));
+  // A replacement stays a preview while the rider edits any of the three fields.
+  const active = await read('mmm.cab.driver.trip.id');
+  await read('mmm.cab.ui.open()');
+  await tap('#cabPlan');
+  const pick = async (button, point) => {
+    await tap(button);
+    await waitFor("!!ridePlanner.querySelector('input')");
+    await read(`(()=>{ const q=ridePlanner.querySelector('input'); q.value=${JSON.stringify(point.query)}; q.dispatchEvent(new Event('input')); })()`);
+    await waitFor("ridePlanner.querySelectorAll('button[data-kind=address]').length===1");
+    await tap('#ridePlanner button[data-kind=address]');
+    await waitFor('!!document.querySelector("#rideStart")');
+  };
+  await pick('#rideFrom', far);
+  await pick('#rideTo', lane);
+  await pick('#rideAdd', additional(400221581));
+  await waitFor("!!ridePlanner.querySelector('.leg.failed')");
+  assert.ok(await read("rideStart.disabled && ridePlanner.textContent.includes('No verified road entrance')"));
+  await pick('#rideStop0', lane);
+  await waitFor('!rideStart.disabled');
+  const notes = await read("Array.from(ridePlanner.querySelectorAll('.leg'), b=>b.textContent)");
+  for (const [i, point] of [far, lane, lane].entries())
+    assert.ok(notes[i].includes('Stop on ' + point.road) && notes[i].includes(' m straight'));
+  assert.equal(await read('mmm.cab.driver.trip.id'), active);
+  await read('mmm.cab.ui.close()');
   await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   for (const [area, pid, heading] of [['pointtupper', 35300375, 126], ['mabou', 28100038, 126]]) {
     const p = point(area, pid);

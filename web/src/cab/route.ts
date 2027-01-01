@@ -11,6 +11,7 @@ import { cruiseSpeed, limitAt, speedProfiles, travelTime, type SpeedProfile, typ
 import { accessRoad, atWalls, carriageways, directed, serves } from './approaches';
 import { cabLanes } from './lanes';
 import { railwayRoad } from '../railway-road';
+import type { Civic } from '../civics';
 import type { Bounds } from '../playable-bounds';
 import type { ThroughLanes } from '../through-lanes';
 
@@ -191,7 +192,7 @@ export interface StopRequest {
   /** A through lane at the wall. Never a passenger stop. */
   readonly exit?: { readonly heading: number; readonly road: string };
   readonly street?: string;
-  readonly civic?: { readonly access?: { street: string } | null; readonly area: string; readonly roadId: number; readonly street: string; readonly x: number; readonly z: number; readonly east: number; readonly north: number };
+  readonly civic?: Pick<Civic, 'access' | 'area' | 'roadId' | 'street' | 'x' | 'z' | 'east' | 'north'>;
   readonly x: number; readonly z: number;
   /** 'same': only a curb on the point's own side of the street. 'any' (the default) prefers it. */
   readonly side?: 'same' | 'any';

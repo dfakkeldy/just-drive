@@ -162,6 +162,11 @@ export class CivicHud {
   }
 }
 
+export function civicCurb(access: NonNullable<Civic['access']>, stop: { street: string | null; distance: number }) {
+  const entrance = access.along === undefined ? '' : ' · Entrance via ' + access.via;
+  return 'Stop on ' + stop.street + entrance + ' · ' + Math.round(stop.distance) + ' m straight to the address.';
+}
+
 /** Aim just to the address side of the centre line. Do not let a cheaper route pick a neighbouring street. */
 export function civicStop(civic: Civic) {
   const dx = civic.x - civic.frontX, dz = civic.z - civic.frontZ;
