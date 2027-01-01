@@ -8,7 +8,7 @@ import { Roads } from '../web/src/roads.ts';
 import { Vehicle } from '../web/src/vehicle.ts';
 import { townStreets } from '../web/src/hawkesbury-streets.ts';
 import { OBSERVED_ROAD_SIGNS, resolveObservedSigns } from '../web/src/road-signs.ts';
-import { highway19Signs } from '../web/src/judique-guides.ts';
+import { highway19Signs, shoreSigns, inlandSigns } from '../web/src/judique-guides.ts';
 import { signedNetwork } from '../web/src/speed-signs.ts';
 import { cabNetwork } from '../web/src/cab/route.ts';
 
@@ -91,10 +91,12 @@ export function flatLand(list, { half = 3000 } = {}) {
   const surfaceAt = (x, z) => { const r = nearest(x, z, 60); return { ground: 10, canopy: 0, level: 8, kind: r && r.dist <= r.road.halfWidth ? r.road.kind : 0, roadDist: r?.dist ?? 99, halfWidth: r?.road.halfWidth ?? 0 }; };
   return { terrain: { surfaceAt, heightAt: () => 10, drawnHeightAt: () => 10, withGroundContact: (_, run) => run(), withContactHeight: (_, run) => run(), contactRevision: 0 }, roads: { roads, nearest, deckHeight: () => null }, load: async () => {}, bounds: [-half, -half, half, half] };
 }
+export function mapEntries(map) {
+  return map.town?.withRoadSigns(OBSERVED_ROAD_SIGNS) ??
+    (map.area === 'judique' ? OBSERVED_ROAD_SIGNS.concat(highway19Signs, shoreSigns, inlandSigns, map.markers ?? []) : OBSERVED_ROAD_SIGNS);
+}
 export function mapSigns(map, roads) {
-  const entries = map.town?.withRoadSigns(OBSERVED_ROAD_SIGNS) ??
-    (map.area === 'judique' ? OBSERVED_ROAD_SIGNS.concat(highway19Signs) : OBSERVED_ROAD_SIGNS);
-  return resolveObservedSigns(roads.roads, map.manifest.village, true, entries);
+  return resolveObservedSigns(roads.roads, map.manifest.village, true, mapEntries(map));
 }
 export function network(roads, bounds) {
   const map = maps.get(roads);

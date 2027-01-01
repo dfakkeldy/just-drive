@@ -41,6 +41,7 @@ function wayIndex([east, north]: readonly number[]) {
     const road = name === 'Canso Causeway' ? 'Highway 104' : name;
     const grid = names.get(road) ?? new Map<number, Segment[]>();
     names.set(road, grid);
+    for (let i = 2; i < line.length; i++) line[i] += line[i-2];
     for (let i = 2; i < line.length; i += 2) {
       const x = line[i-2] - east, z = north - line[i-1], dx = line[i] - east - x, dz = north - line[i+1] - z;
       const length = Math.hypot(dx, dz);
@@ -118,7 +119,7 @@ export function speedProfiles(graph: TourGraph, sources?: SpeedSources): SpeedPr
   for (const board of sources?.boards ?? []) {
     let best = 20, edge = -1, at = 0;
     for (const e of graph.edges) {
-      if (e.roadName !== board.road) continue;
+      if (e.wrongWay || e.roadName !== board.road) continue;
       const p = projectOnEdge(e, board.x, board.z, { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 });
       if (Math.cos(p.heading - board.heading) < .65 || p.dist >= best) continue;
       best = p.dist; edge = e.id; at = p.s;
@@ -127,7 +128,8 @@ export function speedProfiles(graph: TourGraph, sources?: SpeedSources): SpeedPr
   }
   return graph.edges.map(e => {
     const grid = e.roadName && index?.get(e.roadName);
-    const base = e.kind === 1 ? 70 : e.kind === 2 ? 50 : 35;
+    // Carry the rotary's 50 to the westbound 70 board at the end of its exit.
+    const base = e.roadName === 'Highway 104 - Highway 105 Rotary Off' ? 50 : e.kind === 1 ? 70 : e.kind === 2 ? 50 : 35;
     const fallback: SpeedStep = { at: 0, kmh: base, source: 'fallback' };
     const local = signs[e.id].sort((a, b) => a.at - b.at);
     if (!sources || !grid && !local.length && e.roadName !== 'Lower River Road') return [fallback];

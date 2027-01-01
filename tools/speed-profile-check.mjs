@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import { car, flatLand, landDir, mapSigns, network, openLand, readMap } from './cab-world.mjs';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
 import { CabDriver } from '../web/src/cab/driver.ts';
-import { approachSpeed, cabNetwork, planRoute } from '../web/src/cab/route.ts';
+import { approachSpeed, cabNetwork, planRoute, roundStation } from '../web/src/cab/route.ts';
+import { RoadsideDamage } from '../web/src/areas/roadside-damage.ts';
+import { speedSigns } from '../web/src/speed-signs.ts';
 import { limitAt, travelTime } from '../web/src/speed-profile.ts';
 import { projectOnEdge, sampleEdge } from '../web/src/tour-rules.ts';
 import { AREAS } from '../web/src/area.ts';
 import { mergeShoreAfterCrossings } from '../web/src/area-crossings-rules.ts';
 import { OBSERVED_ROAD_SIGNS } from '../web/src/road-signs.ts';
+import { judiqueHighway, paintLocalBridges } from '../web/src/judique-highway.ts';
+import { mabouRoadOverrides } from '../web/src/november-bridges.ts';
 
 const quiet = { bodies: [], signal: Infinity, held: false, signalled: () => false };
 const close = (a, b, tolerance = 1e-5) => assert.ok(Math.abs(a-b) <= tolerance, a + ' vs ' + b);
@@ -53,6 +57,28 @@ async function synthetic() {
   assert.deepEqual([999,1000,2200].map(s => limitAt(r,s).kmh), [70,80,80]);
   const flipped = cabNetwork([{ ...road, pts: [...road.pts].reverse() }], null, null, [], undefined, sources);
   assert.deepEqual(flipped.profiles, [r,f]);
+  // This dead end has a different limit on the way back. Turn nine metres
+  // before the tip, then meet the 70 board twelve metres along the reverse edge.
+  const posts = speedSigns(net, { forEachNearbySegment(x,z,reach,visit) { visit(road,0); } }, [0,0], []);
+  assert.equal(posts.entryAt.get(1), 12);
+  const signed = { ...net, ...posts };
+  assert.equal(approachSpeed(signed,0,1,11.99),50);
+  assert.equal(approachSpeed(signed,0,1,12),70);
+  const back = planRoute(signed, place(net.graph.edges[0],2350,1.65),
+    { ...place(net.graph.edges[1],500,3.6), side:'same' }, CAB_SPEC.halfWidth);
+  assert.equal(back.legs[0].to, 2391);
+  close(back.seconds, 22 + (41+3)*3.6/50 + (500-12)*3.6/70);
+  // Exercise the same collision registration, tip and reset as a fitted sign.
+  const post = posts.generated.find(b => b.entry.text === '100');
+  let tipped, hits = 0;
+  const damage = new RoadsideDamage(w.terrain, null, null, {
+    placed:posts.generated, tip(b,tilt) { assert.equal(b,post); tipped=tilt; },
+  }, null, { smash() { hits++; } });
+  const hit = { x:post.x, y:10, z:post.z+1.8, speed:10, vx:0, vz:-10, heading:0, spec:CAB_SPEC };
+  damage.step(1/60,hit); damage.step(1/60,hit);
+  assert.ok(tipped && hits===1);
+  damage.reset();
+  assert.equal(tipped,undefined);
   const seconds = 3.6*(270/70 + 1300/100 + 650/50);
   close(travelTime(f,30,2250), seconds);
   const turn = planRoute(net, place(net.graph.edges[0],1000,1.65),
@@ -83,7 +109,7 @@ async function synthetic() {
 function onRoad(net, name, x, z, heading) {
   let best;
   for (const e of net.graph.edges) {
-    if (e.roadName !== name) continue;
+    if (e.wrongWay || e.roadName !== name) continue;
     const p = projectOnEdge(e,x,z,{});
     if (Math.cos(p.heading-heading) < .6 || best && p.dist >= best.dist) continue;
     best = { ...p, edge:e, kmh:limitAt(net.profiles[e.id],p.s).kmh };
@@ -92,9 +118,15 @@ function onRoad(net, name, x, z, heading) {
 }
 
 function land() {
-  const maps = new Map(), seen = new Set();
+  const maps = new Map(), seen = [];
   for (const {id} of AREAS) {
-    const map = readMap(id,landDir(id)), {roads} = openLand(map), net = network(roads,map.bounds);
+    const map = readMap(id,landDir(id));
+    if (id === 'mabou') map.data.roads = mabouRoadOverrides(map.data.roads, true, id);
+    if (id === 'judique') {
+      judiqueHighway(map.data.roads, map.manifest.village, true)?.applyToRoads(map.data.roads);
+      map.markers = paintLocalBridges(map.data.roads);
+    }
+    const {roads} = openLand(map), net = network(roads,map.bounds);
     const signs = mapSigns(map,roads), boards = [...signs.filter(b => b.entry.kind === 'speed'), ...net.generated];
     const totals = { osm:0, inferred:0, fallback:0, posted:0 };
     let metres = 0, inside = 0, entrances = 0;
@@ -103,7 +135,10 @@ function land() {
       const p = onRoad(net,b.entry.road || null,b.cx,b.cz,-b.yaw);
       assert.ok(p && p.dist < 1, id + ' ' + JSON.stringify(b.entry));
       assert.equal(+b.entry.text,limitAt(net.profiles[p.edge.id],p.s+.01).kmh, JSON.stringify(b.entry));
-      if (!net.generated.includes(b)) { seen.add(b.entry); continue; }
+      if (!net.generated.includes(b)) {
+        seen.push(b.entry);
+        continue;
+      }
       const near = roads.nearest(b.x,b.z,25,r => r.kind <= 3);
       assert.ok(!near || near.dist > near.road.halfWidth + .65, 'outside the road ' + JSON.stringify(b.entry));
       assert.ok((b.x-b.cx)*Math.cos(p.heading)+(b.z-b.cz)*Math.sin(p.heading) > 2, 'right shoulder');
@@ -111,6 +146,7 @@ function land() {
     }
     // Enumerate every legal incoming turn independently of sign generation.
     for (const e of net.graph.edges) {
+      if (e.wrongWay) continue;
       const profile = net.profiles[e.id];
       const verify = (s,kmh) => {
         const p = place(e,s);
@@ -124,12 +160,13 @@ function land() {
         if (i && step.kmh !== profile[i-1].kmh) { verify(step.at,step.kmh); inside++; }
       }
       metres += e.length;
-      const before = profile.at(-1).kmh;
       for (const l of net.links[e.id]) {
-        const next = net.graph.edges[l.to], after = net.profiles[l.to][0].kmh;
-        if (l.round || before === after) continue;
+        const next = net.graph.edges[l.to], end = l.round ? roundStation(e) : e.length;
+        const start = l.round ? e.length - end : 0;
+        const before = limitAt(profile, end).kmh, after = limitAt(net.profiles[l.to], start).kmh;
+        if (before === after) continue;
         const s = net.entryAt.get(l.to);
-        assert.ok(s >= 0 && s < next.length);
+        assert.ok(s >= start && s < next.length, JSON.stringify([id,e.id,l.to,s,start]));
         assert.equal(approachSpeed(net,e.id,l.to,s-.001),before);
         assert.equal(approachSpeed(net,e.id,l.to,s),after);
         const p = place(next,s);
@@ -139,7 +176,8 @@ function land() {
     }
     close(Object.values(totals).reduce((a,b)=>a+b,0),metres);
     console.log(id,'directed km', (metres/1000).toFixed(2), 'OSM %', (100*totals.osm/metres).toFixed(1),
-      'no OSM km', ((metres-totals.osm)/1000).toFixed(2), 'inside',inside,'turns',entrances,'entry posts',net.entryAt.size,'generated',net.generated.length);
+      'no OSM km', ((metres-totals.osm)/1000).toFixed(2), 'inferred km', (totals.inferred/1000).toFixed(2),
+      'fallback km', (totals.fallback/1000).toFixed(2), 'inside',inside,'turns',entrances,'entry posts',net.entryAt.size,'generated',net.generated.length);
   }
   const joins = mergeShoreAfterCrossings();
   for (const c of joins) {
@@ -151,8 +189,15 @@ function land() {
     };
     assert.equal(at(c.from,c.gateE,c.gateN,c.gateHeading),at(c.to,c.arriveE,c.arriveN,c.arriveHeading),c.road);
   }
-  assert.equal(OBSERVED_ROAD_SIGNS.filter(s=>s.kind==='speed').length,22);
-  console.log('PASS',joins.length,'crossings, every directed transition,',seen.size,'resolved speed observations including repeated areas');
+  const observed = OBSERVED_ROAD_SIGNS.filter(s=>s.kind==='speed');
+  assert.equal(observed.length,22);
+  for (const s of observed) {
+    // The town refits Henry Paint's old pin to station 54.6 on its surveyed verge.
+    const [east,north] = s.road === 'Henry Paint Street' ? [628352.84,5051570.03] : s.at;
+    assert.ok(seen.some(b => b.road === s.road && b.bearing === s.bearing && b.text === s.text &&
+      Math.hypot(b.at[0]-east,b.at[1]-north) < 15), JSON.stringify(s));
+  }
+  console.log('PASS',joins.length,'crossings, every directed transition,',observed.length,'catalogue boards and',seen.length,'placements including overlaps and local additions');
 }
 
 async function real() {

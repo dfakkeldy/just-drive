@@ -15,8 +15,10 @@ for (const { id, properties: { tags }, geometry } of features) {
     const { e, n } = latLonToUtm20(lat, lon);
     return [Math.round(e), Math.round(n)];
   });
+  // Keep the first point absolute. Metre deltas compress well in the game bundle.
+  for (let i = line.length - 1; i >= 2; i--) line[i] -= line[i-2];
   ways.push([id, tags.name, forward, backward, ...line]);
 }
-const meta = { source, source_sha256, attribution, licence, columns: 'way, name, forward km/h, backward km/h, east, north, ... (EPSG:2961)' };
+const meta = { source, source_sha256, attribution, licence, columns: 'way, name, forward km/h, backward km/h, east, north, delta east, delta north, ... (EPSG:2961)' };
 writeFileSync('web/src/speed-ways.json', JSON.stringify(meta, null, 2).slice(0, -2)
   + ',\n  "ways": [\n' + ways.map(row => '    ' + JSON.stringify(row)).join(',\n') + '\n  ]\n}\n');

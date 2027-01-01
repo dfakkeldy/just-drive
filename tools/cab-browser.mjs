@@ -53,6 +53,8 @@ if (parts.includes('desktop')) {
   // A real ride with a turn, past the lights, to an actual stop.
   assert.match(await find('granville green'), /Granville Green/);
   assert.ok(await read('cabPick.hidden'), 'the list closes');
+  // The request is synchronous. The panel follows on the next rendered frame.
+  await waitFor('!document.getElementById("cabStop").hidden', 'the driving panel', 5000);
   const going = await read(state); assert.ok(going.state === 'driving' && going.trip === 'Granville Green' && going.shown === 'cabStop', JSON.stringify(going));
   await sleep(700); await shot('ride');
   assert.equal(await read(`mmm.car?.root ? 1 : mmm.scene.getObjectByName('Cab yoke').visible ? 0 : 1`), 1, 'the yoke folds away');

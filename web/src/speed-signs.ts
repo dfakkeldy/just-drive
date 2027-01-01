@@ -34,6 +34,7 @@ export function transitions(net: CabNetwork): Transition[] {
     }
   }
   for (const edge of net.graph.edges) {
+    if (edge.wrongWay) continue;
     const steps = net.profiles[edge.id];
     if (needed.has(edge.id)) out.push({ edge, step: steps[0], entry: true });
     for (let i = 1; i < steps.length; i++)
