@@ -118,7 +118,7 @@ export class LotProps {
         level: (p) => this.terrain.levelAt(p.x, p.z), pose: (p, o) => this.pose(p, o),
         shown: (p: Item) => !p.away });
       if (type!==undefined) for(const item of items) if(item.solid) {
-        parkedSlots.set(item.solid,{geometry,type,colour:item.colour,hide:hidden=>{item.away=hidden;}});
+        parkedSlots.set(item.solid,{geometry,type,colour:item.colour,hide(hidden){this.hidden=item.away=hidden;}});
       }
     }
     this.near = new NearInstances(kinds, this.material);
@@ -194,7 +194,7 @@ export class LotProps {
     for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
       const vl = this.vehicleCells.get(cellKey(i, j));
       if (!vl) continue;
-      for (let k = 0; k < vl.length; k++) visit(vl[k].id, vl[k].solid);
+      for (const {id, solid} of vl) if (!parkedSlots.get(solid)?.hidden) visit(id,solid);
     }
   }
 
