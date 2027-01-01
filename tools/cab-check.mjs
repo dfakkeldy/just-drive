@@ -49,9 +49,11 @@ const start = (roads, x, z, heading) => { const world = flatLand(roads), net = n
 const arrived = (d, near = 1) => { assert.equal(d.result?.end, 'arrived', `${d.trip?.label ?? d.result?.label}: arrived, not ${d.result?.end ?? d.state}: ${d.doing}`); assert.equal(d.state, 'arrived'); assert.ok(d.result.curbError < near, `at the curb: ${d.result.curbError.toFixed(2)} m`); return d.result; };
 
 const REAL = process.argv.includes('--real');
-if (!REAL) await madeUp(); else await real();
+if (process.argv.includes('--braking')) await brakingSweep();
+else if (!REAL) await madeUp(); else await real();
 
 async function madeUp() {
+await brakingSweep(false);
 // ---- The ride ----
 {
   const saved = id => () => ({ getItem: () => id }), q = text => new URLSearchParams(text);
@@ -689,4 +691,60 @@ else {
   }
   console.log(rows.join('\n')); console.log(`PASS ${rows.length} real trips in a row with the real Vehicle, at rest for ${REST_TIME} s at each curb`);
 }
+}
+
+// Run with node tools/run-node-check.mjs tools/cab-check.mjs --braking.
+// No land, browser or external services. Traffic does not react to the cab.
+// Measure contact before push-out, with the game's own collision envelopes.
+async function brakingSweep(full = true) {
+  const { bodyGap } = await import('../web/src/parked.ts');
+  const road = street(1, 'Main', [[-400,0],[1000,0]], {
+    kind:1, halfWidth:7.55, throughLanes:[[0,1.8,1.8],[1400,1.8,1.8]],
+  });
+  const way = Math.PI/2;
+  const failures = [];
+  for (const test of ['reveal','continuous','alone']) {
+    let runs=0, arrived=0, contacts=0, crossed=0, minGap=Infinity;
+    const cases = [];
+    // A newly reported body is a stress input, not a stock spawn.
+    if (test==='reveal') for (let i=0;i<=30;i++) for (let j=0;j<13;j++)
+      cases.push({initial:12, brake:2+j*.5, other:195, reveal:i*.2});
+    // Same two trajectories but no sudden entry into view.
+    if (test==='continuous') for (let i=0;i<=50;i++) for (let j=0;j<4;j++)
+      cases.push({initial:12, brake:2+j*.5, other:220+i*.2, reveal:0});
+    if (test==='alone') for (const initial of [12,20,30]) for (let j=0;j<=40;j++)
+      cases.push({initial, brake:j*.2, other:0, reveal:Infinity});
+    for (const kind of ['car','truck']) for (const scenario of cases) {
+      const {initial,brake,other,reveal}=scenario;
+      // Keep the previously failing examples in every ordinary cab run.
+      if (!full && !(brake===2 && (test==='alone' && initial===12 ||
+          test==='continuous' && other===224.8 || test==='reveal' && reveal===3.6))) continue;
+      const {world,v,driver}=start([road],0,1.8,way);
+      const spec=GARAGE.find(e=>e.id===kind).spec;
+      const leader=car(world,spec,initial,1.8,way);
+      leader.speed=leader.vx=8;
+      assert.ok(driver.request(v,{x:700,z:2},'brake').ok);
+      let gap=Infinity, left=Infinity;
+      for(let i=0;i<120*60 && driver.state==='driving';i++){
+        const t=i/60, speed=leader.speed;
+        const bodies=[{...body(leader.x,leader.z,way,speed),halfLength:spec.halfLength,halfWidth:spec.halfWidth}];
+        if(t>=reveal) bodies.push(body(other+5*t,5.4,way,5));
+        const throttle=t<brake ? .12+(8-speed)*.4 : speed>.1 ? -1 : 0;
+        v.update(DT,driver.drive(DT,v,{...quiet(),bodies}));
+        leader.update(DT,{throttle,steer:0,handbrake:t>=brake});
+        gap=Math.min(gap,bodyGap(v,leader));
+        left=Math.min(left,v.z);
+      }
+      runs++;
+      minGap=Math.min(minGap,gap);
+      if(driver.state==='arrived') arrived++;
+      if(gap<=0) contacts++;
+      if(left<0) crossed++;
+      if(driver.state!=='arrived' || gap<=0 || left<0)
+        failures.push({test,kind,...scenario,gap,left,state:driver.state,doing:driver.doing});
+    }
+    console.log(JSON.stringify({test,runs,arrived,contacts,crossed,minGap}));
+  }
+  console.log('First failures',failures.slice(0,4));
+  assert.equal(failures.length,0,'no contact, centre crossing or failure to arrive');
 }

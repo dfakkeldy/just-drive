@@ -60,9 +60,11 @@ export class Overtake {
   update(m: number, v: CabMotion, around: Surroundings): number | null {
     if (m >= this.returning + this.ramp) return null;
     // A car can come into view during the outward move. Abandon it
-    // while still in the original lane. Do not steer across a neighbour.
+    // while still in the original lane and with room to stop in it.
+    // At rest the ordinary parked-car handler can take over.
     if (this.returning === Infinity && m - this.start < RAMP / 2 &&
-        !clear(this.edge, v, around.bodies, true, null, Math.min(220, this.end - m))) {
+        (v.speed < .25 || !clear(this.edge, v, around.bodies, true, null, Math.min(220, this.end - m)) &&
+          clear(this.edge, v, around.bodies, false, null, 6 + v.speed ** 2 / 10))) {
       this.returning = m;
       this.shift();
     }
@@ -128,7 +130,7 @@ function clear(edge: TourEdge, v: CabMotion, bodies: readonly RoadBody[], out: b
     const lane = guide?.(p.s) ?? guide?.(here);
     if (lane === undefined) return false;
     const side = p.side - lane, width = 1.45 + b.halfWidth + b.halfLength * Math.abs(Math.sin(b.heading - p.heading));
-    const ahead = out ? reach : RAMP + 14;
+    const ahead = out ? reach : Math.min(reach, RAMP + 14);
     // Allow for braking on both ramps. A car fast enough to catch
     // the cab on the way back also occupies the passing lane.
     const seconds = out ? 15 : 5;
