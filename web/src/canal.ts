@@ -30,7 +30,7 @@ const DECK = 3, ARM = 9, GATE = 16, STOP_LINE = 12, HOLD = 20, CLEARANCE = 56, G
  * (the truck, the horse) brakes less; one that misjudges it is stopped by the arm line. */
 const BRAKE = 8;
 /** An ambient highway car, as AmbientTraffic keeps it. */
-interface Traffic { readonly active: boolean; readonly solid: { readonly x: number; readonly z: number; readonly heading: number } }
+interface Traffic { readonly active: boolean; readonly solid: { readonly half?: number; readonly x: number; readonly z: number; readonly heading: number } }
 /** A stopped stand-in that ambient traffic keeps its distance from (AmbientTraffic.others). */
 interface Driver { x: number; z: number; heading: number; readonly speed: 0; readonly spec: { readonly halfLength: number }; readonly queue: true }
 
@@ -208,7 +208,7 @@ export class Canal {
   /** On the span or between its gates: the band the barrier closes. */
   private onSpan(p: { along: number; across: number }) { return Math.abs(p.along) < this.halfLength + GATE && Math.abs(p.across) < 6; }
   /** Over the deck, which hides while a vessel passes. */
-  private onDeck(p: { along: number; across: number }) { return Math.abs(p.along) < this.halfLength + DECK && Math.abs(p.across) < 6; }
+  private onDeck(p: { along: number; across: number }, half = 0) { return Math.abs(p.along) < this.halfLength + Math.max(DECK, half + .5) && Math.abs(p.across) < 6; }
   /** Holds the closure: the player between the arms (their car under or inside one), or, within the gate band, rolling
    * toward the span too fast to stop clear of the arm. One whose body is stopped or slow outside the arm waits there and
    * sees it close, unless a car is crossing toward them in reach of its lane: it would stop 12 m short of them, on the
@@ -231,14 +231,15 @@ export class Canal {
     for (const t of this.traffic) {
       if (!t.active) continue;
       const q = this.project(t.solid.x, t.solid.z, this.trafficProjection);
-      if (Math.abs(q.across) >= 6 || Math.abs(q.along) >= reach + TRAFFIC_NOSE) continue;
+      const nose = Math.max(TRAFFIC_NOSE, (t.solid.half ?? 0) + .25);
+      if (Math.abs(q.across) >= 6 || Math.abs(q.along) >= reach + nose) continue;
       const toward = Math.sin(t.solid.heading) * this.along.x - Math.cos(t.solid.heading) * this.along.y;
-      if (under && side * q.along > reach - TRAFFIC_NOSE || side * toward > 0) return true;
+      if (under && side * q.along > reach - nose || side * toward > 0) return true;
     }
     return false;
   }
   private trafficOnDeck() {
-    for (const t of this.traffic) if (t.active && this.onDeck(this.project(t.solid.x, t.solid.z, this.trafficProjection))) return true;
+    for (const t of this.traffic) if (t.active && this.onDeck(this.project(t.solid.x, t.solid.z, this.trafficProjection), t.solid.half)) return true;
     return false;
   }
   /** No spawn on the span while traffic stops for it. */
@@ -248,7 +249,7 @@ export class Canal {
     for (const t of this.traffic) {
       if (!t.active) continue;
       const q = this.project(t.solid.x, t.solid.z, this.trafficProjection);
-      if (Math.abs(q.along - along) < 4.5 && Math.abs(q.across - across) < 2.5) return true;
+      if (Math.abs(q.along - along) < (t.solid.half ?? 2.25) + 2.25 && Math.abs(q.across - across) < 2.5) return true;
     }
     return false;
   }
