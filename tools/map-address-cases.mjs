@@ -63,7 +63,9 @@ export async function checkMap(page, base) {
   assert.match(await read('mapMatches.innerText'), /Port Hood/);
   await key('Enter');
   assert.ok(await read('mapCard.hidden && document.activeElement.dataset.civic'));
-  await type('227 Cove Rd, Aulds Cove');
+  await type('105 Prince St, Port Hawkesbury, NS');
+  assert.deepEqual(await read("[...mapMatches.querySelectorAll('[data-exact]')].map(b=>b.dataset.civic)"), ['ns:35300379:105']);
+  await type('227 Cove Rd, Aulds Cove, Nova Scotia, Canada');
   await key('Enter');
   assert.ok(await read(`mapCard.hidden && new Set([...mapMatches.querySelectorAll('button')]
     .map(b=>b.textContent)).size===13 && document.activeElement.dataset.civic`));

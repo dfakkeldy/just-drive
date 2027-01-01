@@ -89,7 +89,7 @@ try {
   const isolated = point('pointtupper', 40800024);
   await read('mmm.cab.ui.open()');
   const trip = await read('mmm.cab.driver.trip.id');
-  await search(isolated.number + ' ' + isolated.street + ', ' + isolated.community);
+  await search(isolated.number + ' ' + isolated.street + ', ' + isolated.community + ', N.S.');
   for (let i=0;i<600 && !await read("!!document.querySelector('#cabPick .unavailable')");i++) await sleep(100);
   assert.ok(await read("cabPick.textContent.includes('No connected road to this address.') && !cabPick.querySelector('li button')"));
   await enter();
@@ -188,7 +188,7 @@ try {
     await tap('#ridePlanner button[data-kind=address]');
     await waitFor('!!document.querySelector("#rideStart")');
   };
-  await pick('#rideFrom', far);
+  await pick('#rideFrom', { query: far.query + ', Nova Scotia, Canada' });
   await pick('#rideTo', lane);
   await pick('#rideAdd', additional(400221581));
   await waitFor("!!ridePlanner.querySelector('.leg.failed')");
