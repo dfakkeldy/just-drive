@@ -522,9 +522,9 @@ export class CabDriver {
       return toward > 0 && d - road < Math.hypot(b.vx, b.vz) * (road / 4 + 2.5);
     });
     const by = edge.parallelLane ? Overtake.parked(line, edge, first, at, block.body, around, block.end + L) : block.lean;
-    // Use the full approach to a marked lane. A sharp turn from rest
-    // swings the rear corner over the yellow paint.
-    const from = edge.parallelLane ? block.start : block.start - L - BESIDE;
+    // Finish moving across when the rear axle reaches the stopped car.
+    // A sharper turn from rest swings the rear corner over the yellow.
+    const from = edge.parallelLane ? block.start + this.spec.wheelbase / 2 : block.start - L - BESIDE;
     const to = block.end + L + BESIDE;
     if (!oncoming && by !== undefined && canPass(line, from, to, by, this.spec)) {
       const behind = around.bodies.some(b => this.behind(at, b));

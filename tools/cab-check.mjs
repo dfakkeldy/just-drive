@@ -661,11 +661,15 @@ else {
   // the marked outer lane is free. Drive the same route without it first.
   for (const e of [north,edges[north.twin]]) {
     const twin = edges[e.twin], pose = s => sampleEdge(e,s,e.throughLane(s),{});
-    const start = pose(12), leader = pose(54), parked = body(leader.x,leader.z,leader.heading);
+    const cases = [0,9.8,6.5].map(interval=>({interval,station:54,shift:0}));
+    // At the near end of the dashes a close start tests the rear swing.
+    if (e === north) cases.push({interval:6.5,station:24,shift:-.05});
     let control;
-    for (const interval of [0,9.8,6.5]) {
-      await world.load(start.x,start.z);
-      const v = car(world,CAB_SPEC,start.x,start.z,start.heading), d = new CabDriver(net,CAB_SPEC);
+    for (const {interval,station,shift} of cases) {
+      const leader = pose(station), parked = body(leader.x,leader.z,leader.heading);
+      const p = sampleEdge(e,12,e.throughLane(12)+shift,{});
+      await world.load(p.x,p.z);
+      const v = car(world,CAB_SPEC,p.x,p.z,p.heading), d = new CabDriver(net,CAB_SPEC);
       assert.ok(d.request(v,{...pose(e.length-15),side:'same'},'Reeves stopped leader').ok);
       let gap = Infinity, yellow = Infinity;
       const run = await ride(world,d,v,t=>{
@@ -690,11 +694,11 @@ else {
           gap = Math.min(gap,Math.hypot(Math.max(0,along),Math.max(0,across))-CAB_SPEC.envelope.radius);
         }
       }});
-      console.log('Reeves stopped leader',JSON.stringify({edge:e.id,interval,gap,yellow,seconds:run.seconds}));
+      console.log('Reeves stopped leader',JSON.stringify({edge:e.id,station,interval,gap,yellow,seconds:run.seconds}));
       assert.equal(arrived(d).reroutes,0);
       assert.ok(Number.isFinite(gap) && gap>.75 && yellow>0);
       control ??= run.seconds;
-      assert.ok(run.seconds<=control+1);
+      if (station === 54) assert.ok(run.seconds<=control+1);
     }
   }
 
