@@ -2,7 +2,11 @@
 // Use the same fitted streets, tile loader and vehicle as cab-real.
 import assert from 'node:assert/strict';
 import * as T from '../web/node_modules/three/build/three.module.js';
-import { car, network, openLand, readMap } from './cab-world.mjs';
+import { readFileSync } from 'node:fs';
+import { CivicIndex, civicStop, searchCivics } from '../web/src/civics.ts';
+import { curbsNear } from '../web/src/cab/route.ts';
+import { previewRide } from '../web/src/cab/plan.ts';
+import { car, network, openLand, readMap, mapSigns } from './cab-world.mjs';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
 import { CabDriver } from '../web/src/cab/driver.ts';
 import { AmbientTraffic } from '../web/src/ambient-traffic.ts';
@@ -62,4 +66,70 @@ for (const edge of [north,net.graph.edges[north.twin]]) {
   assert.equal(driver.result?.end,'arrived');
   assert.ok(passes>0 && clearance>.3 && peak>4);
   assert.equal(contacts,0);
+}
+
+// The follower brakes for the first drop-off, then starts moving again
+// as the cab swings across the street. Keep the same traffic for all legs.
+const area = 'pointtupper', { village, mid } = map.manifest;
+const index = new CivicIndex(JSON.parse(readFileSync('web/src/civics/pointtupper.json')));
+const stops = ['4271 Industrial Park Road', '105 Prince Street', '303 Reeves Street'].map(query =>
+  civicStop(searchCivics([index], query, area)[0]));
+const start = curbsNear(net, stops[2], CAB_SPEC.halfWidth)[0];
+const town = { area, net, village, mid };
+const plan = await previewRide(town, start, CAB_SPEC.halfWidth, async () => town, stops, [index], 'regular', () => true, false);
+assert.equal(plan.failure, undefined);
+assert.ok(plan.legs.every(l => !l.gates.length));
+await world.load(start.x, start.z, 750);
+for (const low of [false, true]) {
+  const v = car(world, CAB_SPEC, start.x, start.z, start.heading), driver = new CabDriver(net, CAB_SPEC);
+  const traffic = new AmbientTraffic(world.roads, world.terrain, low);
+  traffic.regional(area, () => 16, [...mapSigns(map, world.roads), ...net.generated], net);
+  const lights = traffic.signals = TrafficSignals.forArea(area, village, world.roads, world.terrain, false, map.town.signals);
+  const signalled = (x, z) => lights.stops.some(s => Math.hypot(s.x - x, s.z - z) < 32);
+  const results = [];
+  function depart() {
+    const stop = plan.stops[results.length];
+    if (stop) assert.ok(driver.request(v, stop, stop.label).ok);
+  }
+  driver.onResult(r => {
+    assert.equal(r.end, 'arrived');
+    assert.equal(r.label, stops[results.length].label);
+    assert.ok(r.curbError < 1 && Math.abs(v.speed) < .12);
+    results.push(r);
+    depart();
+  });
+  depart();
+  const camera = new T.PerspectiveCamera(58, 16/9, .1, 150000), look = new T.Vector3(), aim = new T.Vector3();
+  const { back, speedBack, maxSpeedBack, height, lookAhead, lookHeight } = CAB_SPEC.chase;
+  let heading = v.heading, contacts = 0, queued = false;
+  for (let i = 0; i < 60 * 750 && driver.state === 'driving'; i++) {
+    if (i % 60 === 0) await world.load(v.x, v.z, 660);
+    const bodies = [];
+    for (const c of traffic.cars) if (c.active) {
+      const { x, z, heading, half, halfWidth } = c.solid;
+      bodies.push({ x, z, heading, halfWidth, halfLength: half, vx: Math.sin(heading)*c.speed, vz: -Math.cos(heading)*c.speed });
+      if (results.length === 1 && driver.round && c.speed < 3 && Math.hypot(v.x-x, v.z-z) < 16) queued = true;
+    }
+    const input = driver.drive(1/60, v, { bodies, signal: signalGap(lights, v.x, v.z, v.heading, v.speed), held: false, signalled });
+    v.update(1/60, input, () => {
+      traffic.step(1/120, v);
+      const { x, z } = v;
+      traffic.resolve(v);
+      if (Math.hypot(v.x-x, v.z-z) > 1e-6) contacts++;
+    });
+    // Visibility controls spawning. Follow the moving cab as in chase().
+    const want = v.speed > 0 && Math.hypot(v.vx, v.vz) > 2 ? Math.atan2(v.vx, -v.vz) : v.heading;
+    heading += Math.atan2(Math.sin(want-heading), Math.cos(want-heading)) * 3.5/60;
+    const d = back + Math.min(Math.abs(v.speed)*speedBack, maxSpeedBack);
+    camera.position.lerp(aim.set(v.x-Math.sin(heading)*d, v.y+height, v.z+Math.cos(heading)*d), i ? 7/60 : 1);
+    look.lerp(aim.set(v.x+Math.sin(v.heading)*lookAhead, v.y+lookHeight, v.z-Math.cos(v.heading)*lookAhead), i ? 7/60 : 1);
+    camera.lookAt(look);
+    camera.updateMatrixWorld();
+    lights.update(1/60, camera.position);
+    traffic.update(camera, v);
+  }
+  console.log({ low, queued, contacts, state: driver.state, metres: results.map(r => Math.round(r.metres)) });
+  assert.equal(contacts, 0);
+  assert.equal(results.length, 3);
+  assert.ok(queued && results[1].turnsRound === 1 && results.every(r => !r.reroutes));
 }

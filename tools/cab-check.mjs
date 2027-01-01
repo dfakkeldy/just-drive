@@ -595,6 +595,26 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
   v.place(0, 60, 0); driver.drive(DT, v, quiet()); assert.equal(driver.result.end, 'moved'); assert.equal(driver.trip, null);
 }
 {
+  // The gap is measured in seconds. A fast car can reach the turn
+  // from beyond the usual lookout. Start a little crooked at the curb.
+  const { world, v, driver } = start([street(1, 'Main', [[0, 0], [500, 0]])], 210, 2.2, Math.PI / 2 - .2);
+  assert.ok(driver.request(v, { x: 60, z: -6 }, 'back').ok);
+  await ride(world, driver, v, t => ({
+    ...quiet(), bodies: [body(295 - t * 20, -1.65, -Math.PI / 2, 20)],
+  }), { each(t) {
+    if (t < 4.25) assert.ok(Math.hypot(v.x - 210, v.z - 2.2) < .1, 'wait for the oncoming car');
+  } });
+  assert.equal(arrived(driver).turnsRound, 1);
+}
+{
+  // A car behind rules out even the first reverse step at a dead end.
+  const { v, driver } = start(grid, 398.6, 86, Math.PI);
+  assert.ok(driver.request(v, { x: 340, z: -6 }, 'leave the end').ok);
+  assert.ok(driver.round?.backUp > 0);
+  const input = driver.drive(DT, v, { ...quiet(), bodies: [body(v.x, v.z - 6, v.heading)] });
+  assert.ok(input.handbrake && !input.throttle);
+}
+{
   // The wrong way round on a narrow street: a turn in the width of the road.
   const { world, v, driver } = start([street(1, 'Narrow Lane', [[0, 0], [300, 0]], { kind: 3, halfWidth: 2.7 })], 200, 1.4, Math.PI / 2);
   assert.ok(driver.request(v, { x: 60, z: -6 }, 'back').ok);
