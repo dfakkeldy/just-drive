@@ -111,7 +111,7 @@ their own rides. Developers: see [web/src/cab/README.md](web/src/cab/README.md).
 ## Cab shifts in Port Hawkesbury
 
 On the Port Hawkesbury map the cab can work. Press **Cab shift** on its panel, or choose one of the two
-lines in **Places** from any ride.
+lines in **Places** from any road vehicle.
 
 - **Drive the cab.** A call says who waits, where, and what the ride pays. Press **J** or tap **Take call**,
   find the passenger, and stop with them on your right. Drive to the place they ask for and stop there. A

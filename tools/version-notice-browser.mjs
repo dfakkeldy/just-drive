@@ -257,7 +257,7 @@ try {
     const before = navigations;
     published = 'B';
     await t.read(`window.__tickVersion()`);
-    await t.until(`document.querySelector('meta[name="mmm-page"]').content==='${nextVersions[just ? 'just' : 'mail'].pageKey}' && window.__publisherBuild==='B'`);
+    await t.until(`document.querySelector('meta[name="mmm-page"]')?.content==='${nextVersions[just ? 'just' : 'mail'].pageKey}' && window.__publisherBuild==='B'`);
     assert.equal(await t.read('location.href'), origin + address);
     assert.equal(navigations, before + 1);
     assert.equal(await t.read(`!!document.getElementById('offlineUpdate')`), false);
@@ -290,7 +290,7 @@ try {
     await sleep(100);
     assert.equal(navigations, before);
     await t.read(`document.getElementById('offlineReload').click()`);
-    await t.until(`document.querySelector('meta[name="mmm-page"]').content==='${nextVersions[just ? 'just' : 'mail'].pageKey}' && window.__publisherBuild==='B'`);
+    await t.until(`document.querySelector('meta[name="mmm-page"]')?.content==='${nextVersions[just ? 'just' : 'mail'].pageKey}' && window.__publisherBuild==='B'`);
     assert.equal(navigations, before + 1);
     table.push({ case: 'drive notice, no overlap, reopened title safe, button reload', brand: just ? 'just' : 'mail', width, height, result: 'PASS', boxes });
     await t.close();
@@ -472,7 +472,7 @@ try {
     assert.equal(navigations, before);
     const address = await sw.read('location.href');
     await sw.read(`document.getElementById('offlineReload').click()`);
-    await sw.until(`document.querySelector('meta[name="mmm-page"]').content==='${nextVersions[brand].pageKey}' && window.__publisherBuild==='B'`);
+    await sw.until(`document.querySelector('meta[name="mmm-page"]')?.content==='${nextVersions[brand].pageKey}' && window.__publisherBuild==='B'`);
     assert.equal(await sw.read('location.href'), address);
     table.push({ case: 'real offline worker plus poll gives exactly one notice and reloads to B', brand, result: 'PASS' });
     await sw.read(`navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister())))`);
