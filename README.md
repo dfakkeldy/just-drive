@@ -20,6 +20,7 @@ The game shows the land and music credits on its title card and About pages.
 | Material | Where it is | Its terms |
 | --- | --- | --- |
 | Elevation, trees, building shapes, Point Tupper industrial height samples, water tower height samples and Canso Canal lock height samples | Natural Resources Canada, High Resolution Digital Elevation Model. Fetched by `pipeline/`; Point Tupper industrial samples in `web/src/pt-industry-data.ts`; water tower and tank samples in `web/src/water-towers-data.ts`; Canso Canal lock height and alignment samples in `web/src/canal-lock.ts` | Open Government Licence – Canada |
+| Civic points for navigation | [Nova Scotia Civic Address File](https://data.novascotia.ca/d/tntn-er5g) and [Nova Scotia Road Network](https://data.novascotia.ca/d/484g-adjn) | Contains information licensed under the [Open Government Licence – Nova Scotia](https://novascotia.ca/opendata/licence.asp). |
 | Roads, water, building locations, forest types, Town of Port Hawkesbury municipal boundary, Point Tupper industrial/marine coordinates, water tower/tank coordinates and Canso Canal wall/pier coordinates | Province of Nova Scotia. Fetched by `pipeline/`; Point Tupper coordinates in `web/src/pt-industry-data.ts`; water tower and tank coordinates in `web/src/water-towers-data.ts`; Canso Canal retaining wall and boom pier coordinates in `web/src/canal-lock.ts`; Town of Port Hawkesbury boundary in `web/src/port-hawkesbury-boundary.json` | Contains information licensed under the [Open Government Licence – Nova Scotia](https://support.novascotia.ca/services/open-data-portal-licence); the provincial intensity layer is under the Nova Scotia Unrestricted Data Use License |
 | Property-line map images | Loaded at run time from the province's map service by `web/src/property-lines.ts`; not in git | Restricted Map Services License – NSPRD, with the attribution shown in the game |
 | Highway camera images | Loaded at run time from 511 Nova Scotia (`511.novascotia.ca`) by `web/src/highway-cameras.ts` and `tools/just-home.mjs`; never proxied or stored in git or the site | Non-commercial / educational reproduction without modification, Crown copyright © Government of Nova Scotia, Department of Public Works ([511 terms](https://511.novascotia.ca/about/about)), with attribution and disclaimer shown beside the cameras |
@@ -93,7 +94,10 @@ roads on the baked land.
 Choose **Self-driving cab** in the ride picker, on every modern map of Just Drive, or open
 `?mode=explore&vehicle=cab`. It is a tall glass cab with a small lighthouse lantern on its roof.
 
-Press **J** or tap **WHERE TO**. Choose a place or a street, or type two street names to find a corner.
+Press **J** or tap **WHERE TO**. Type a civic number and street on this map. Add the community
+to narrow the list. Pick the address to ride to its roadside stop. You can also choose a place or
+a street, or type two street names to find a corner. In modern driving the road name shows the nearest
+reliable civic number. Coverage varies by road. Mail customers and their addresses stay fictional.
 The big map has the same choice: open a place or a road there and press **Ride here in the cab**.
 The cab then drives to the curb by itself. It keeps its lane, stops for red lights, gives way, follows
 traffic and turns round at a dead end. It stops at the nearest curb, and it says so when it cannot get

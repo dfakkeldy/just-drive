@@ -470,6 +470,9 @@ forest-smash-browser	unproven	no	Hardware WebGL with the Mabou land and a touch 
 smash-browser	unproven	no	Hardware WebGL with the Mabou land and a touch viewport.
 gt-view-browser	unproven	no	Hardware WebGL with the Mabou land and a touch viewport.
 racing-car-browser	unproven	no	Hardware WebGL with all installed modern areas.
+civics	portable	yes	Synthetic streets and derived map indexes
+civics-real	portable	yes	Node with installed Mabou and Point Tupper land
+civics-browser	unproven	no	WebGL on Point Tupper and Mabou land
 cab	portable	yes	Node check on made-up streets; no land data needed
 cab-mutations	portable	yes	Node mutation controls of the cab rules; no land data needed
 cab-real	portable	yes	Node check on installed Point Tupper land; skips without it

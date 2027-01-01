@@ -183,10 +183,10 @@ export class CabDriver {
   }
   private finish(end: TripEnd, at: CabMotion): void {
     const trip = this.trip!;
-    const { curb, want } = trip, c = this.count;
+    const { curb, want } = trip, c = this.count, destination = want.civic ?? want;
     this.result = {
       id: trip.id, label: trip.label, end, x: at.x, z: at.z, heading: at.heading,
-      distance: Math.hypot(at.x - want.x, at.z - want.z), curbError: Math.hypot(at.x - curb.x, at.z - curb.z),
+      distance: Math.hypot(at.x - destination.x, at.z - destination.z), curbError: Math.hypot(at.x - curb.x, at.z - curb.z),
       sameSide: curb.sameSide, street: curb.street, metres: c.metres, seconds: c.seconds,
       turnsRound: c.rounds, reroutes: c.reroutes, recoveries: c.recoveries, takeovers: c.takeovers,
     };

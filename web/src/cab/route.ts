@@ -12,7 +12,7 @@ import type { Bounds } from '../playable-bounds';
 import type { ThroughLanes } from '../through-lanes';
 
 type Pt = readonly [number, number];
-export type CabRoad = TourRoad & { readonly railway?: string | boolean; readonly tags?: { railway?: string | boolean } };
+export type CabRoad = TourRoad & { readonly joinedIds?: readonly number[]; readonly railway?: string | boolean; readonly tags?: { railway?: string | boolean } };
 
 /** The map gives these carriageways no travel direction, so a driver cannot know the right way. The cab leaves them out. */
 const ONE_WAY = /\b(NB|SB|EB|WB)\b|Ramp|Rotary/;
@@ -66,6 +66,8 @@ function joinShort(roads: readonly CabRoad[]): CabRoad[] {
       if (best < 0) continue;
       const r = list[best]!, add = flip ? [...s.pts].reverse() : s.pts;
       list[best] = atStart ? moved(r, [...add.slice(0, -1), ...r.pts], length(add)) : { ...r, pts: [...r.pts, ...add.slice(1)] };
+      // Keep the original IDs of short pieces merged into the same named street.
+      if (s.name && r.name === s.name) list[best] = { ...list[best]!, joinedIds: [...(r.joinedIds ?? []), s.id, ...(s.joinedIds ?? [])] };
       list[i] = null; changed = true;
     }
   }
@@ -126,7 +128,7 @@ function cutCrossings(roads: readonly CabRoad[], deck: (x: number, z: number) =>
 
 /** A turn from one edge to the next. `round` is a turn round, back along the same street. */
 interface Link { readonly to: number; readonly cost: number; readonly round: boolean }
-export interface CabNetwork { readonly graph: TourGraph; readonly links: readonly (readonly Link[])[]; readonly speed: readonly number[] }
+export interface CabNetwork { readonly joinedIds?: ReadonlyMap<number, number>; readonly graph: TourGraph; readonly links: readonly (readonly Link[])[]; readonly speed: readonly number[] }
 
 /** Legal speed on an edge, m/s: 50 km/h in town, 70 km/h on an open highway, 30 km/h past a row of houses. */
 export function edgeSpeed(e: Pick<TourEdge, 'kind' | 'washboard' | 'halfWidth' | 'houseCount' | 'length'>): number {
@@ -142,7 +144,9 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = null, extension: Bounds | null = null,
   buildings: Parameters<typeof buildTourGraph>[1] = [], deck?: (x: number, z: number) => boolean): CabNetwork {
-  const graph = buildTourGraph(cabRoads(roads, deck), buildings, bounds, extension), speed = graph.edges.map(edgeSpeed);
+  const open = cabRoads(roads, deck), joinedIds = new Map<number, number>();
+  for (const r of open) for (const id of r.joinedIds ?? []) joinedIds.set(id, r.id);
+  const graph = buildTourGraph(open, buildings, bounds, extension), speed = graph.edges.map(edgeSpeed);
   const links = graph.edges.map(e => {
     const end = e.pts[e.pts.length - 1], out: Link[] = [];
     for (const id of graph.nodes[e.to].outEdges) {
@@ -156,7 +160,7 @@ export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = nu
     if (!out.length) out.push({ to: e.twin, round: true, cost: ROUND_TIME });
     return out;
   });
-  return { graph, links, speed };
+  return { graph, links, speed, joinedIds };
 }
 
 /** A place to stop at the right-hand side of a street. */
@@ -169,6 +173,7 @@ export interface Curb {
   readonly street: string | null;
 }
 export interface StopRequest {
+  readonly civic?: import('../civics').Civic;
   readonly x: number; readonly z: number;
   /** 'same': only a curb on the point's own side of the street. 'any' (the default) prefers it. */
   readonly side?: 'same' | 'any';
@@ -191,7 +196,9 @@ export function curbAt(e: TourEdge, s: number, carHalf: number): number {
 /** Every curb near a point, nearest first. */
 export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): Curb[] {
   const reach = want.reach ?? CURB_REACH, out: Curb[] = [], p: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
+  const roadId = want.civic && (net.joinedIds?.get(want.civic.roadId) ?? want.civic.roadId);
   for (const e of net.graph.edges) {
+    if (want.civic && (e.roadId !== roadId || e.roadName !== want.civic.street)) continue;
     if (e.bridge || e.length < 16 || projectOnEdge(e, want.x, want.z, p).dist > reach) continue;
     const room = Math.min(CORNER_CLEAR, e.length * .4), s = Math.max(room, Math.min(e.length - room, p.s));
     const sameSide = p.side >= 0;

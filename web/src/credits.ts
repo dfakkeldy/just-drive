@@ -5,6 +5,7 @@
 export const CONTACT = 'justdrive@fakkeldy.ca';
 
 export const LAND_CREDITS = `<p>Elevation, trees and building shapes: Natural Resources Canada, High Resolution Digital Elevation Model. Contains information licensed under the Open Government Licence – Canada.</p>
+<p>Nova Scotia Civic Address File and Nova Scotia Road Network. Contains information licensed under the <a href="https://novascotia.ca/opendata/licence.asp">Open Government Licence – Nova Scotia</a>.</p>
 <p>Roads, railways, water, building locations, utility lines and towers, forest types, designated areas, and Point Tupper dams, culverts, conveyors, industrial stack, marine dolphins, wharves and some fences and gates: Province of Nova Scotia. Contains information licensed under the Open Government Licence – Nova Scotia.</p>
 <p>Public wharf outlines: Province of Nova Scotia. Contains information licensed under the Open Government Licence – Nova Scotia.</p>
 <p>Environment and Climate Change Canada - <span lang="fr">Environnement et Changement climatique Canada</span>. (2025) “Canadian National Wetlands Inventory - <span lang="fr">Inventaire national des terres humides du Canada</span>”. Available at: <a href="https://open.canada.ca/data/en/dataset/d5af4ac5-ebdb-4645-bb0a-8ec5cac5e29f">Canadian National Wetlands Inventory</a> (Accessed 14 November 2026). Contains information licensed under the Open Government Licence – Canada.</p>

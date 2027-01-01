@@ -4,6 +4,8 @@
  *
  * Another mode (a taxi job) uses `cab.driver` for its trips. See README.md in this folder.
  */
+import { cabAddressSearch } from './addresses';
+import { civicStop, type Civic, type CivicIndex } from '../civics';
 import type { Input, Vehicle } from '../vehicle';
 import type { Roads } from '../roads';
 import type { Bounds } from '../playable-bounds';
@@ -40,6 +42,7 @@ export interface CabWorld {
   pause(paused: boolean): void;
   openMap?(): void;
   readonly touch: boolean;
+  readonly civics: Promise<CivicIndex[]> | null;
   /** Port Hawkesbury, where the cab can work a shift (fares/). Null on the other maps. */
   readonly town: {
     readonly scene: THREE.Scene; readonly low: boolean;
@@ -87,7 +90,12 @@ export class CabRide {
     this.placed = world.placements(); this.assist = vehicle.assist;
     this.ui = new CabUI({
       touch: world.touch, canOpen: () => world.canOpen(), pause: p => world.pause(p),
-      destinations: () => this.destinations(), here: () => vehicle, ride: d => this.go(d.x, d.z, d.name, d.reach),
+      destinations: () => this.destinations(), here: () => vehicle,
+      civicSearch: async () => {
+        const [index] = await world.civics ?? [];
+        return index ? cabAddressSearch(index, this.network, vehicle, vehicle.spec.halfWidth) : null;
+      },
+      ride: d => this.go(d.x, d.z, d.name, d.reach, d.civic),
       stop: () => this.driver.stop(vehicle), resume: () => this.resume(), cancel: () => this.driver.cancel(vehicle), openMap: world.openMap,
       ...(world.town ? { shift: { start: (auto: boolean) => { void this.work(auto); }, press: (id: Parameters<NonNullable<CabRide['fares']>['press']>[0]) => this.press(id), main: () => this.working && (this.fares!.main(), true), refuse: () => world.refuse() } } : {}),
     });
@@ -123,11 +131,11 @@ export class CabRide {
   /** The camera at a stop, while the cab works by itself. False: the ordinary camera. */
   aim(camera: THREE.PerspectiveCamera, dt: number): boolean { return !!this.fares?.scene.aim(camera, dt); }
   /** Ask the cab to drive to the curb by a world point. */
-  go(x: number, z: number, label: string, reach?: number): TripAnswer {
+  go(x: number, z: number, label: string, reach?: number, civic?: Civic): TripAnswer {
     const no = this.world.refuse();
     const answer: TripAnswer = no ? { ok: false, reason: 'not-ready', text: no }
       : this.working ? { ok: false, reason: 'not-ready', text: 'The cab is on shift. End the shift first.' }
-      : this.driver.request(this.world.vehicle, { x, z, ...(reach ? { reach } : {}) }, label);
+      : this.driver.request(this.world.vehicle, civic ? civicStop(civic) : { x, z, ...(reach ? { reach } : {}) }, label);
     this.say(answer.ok ? '' : answer.text);
     return answer;
   }
