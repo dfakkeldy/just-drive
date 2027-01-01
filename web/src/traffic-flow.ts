@@ -16,7 +16,7 @@ export type SignedRoads = {
 };
 type Piece = { road: Road; start: number; end: number; dir: 1 | -1 };
 type Station = { path: SceneRoad; at: number; x: number; z: number };
-type Exit = { path: SceneRoad; at: number; x: number; z: number; turn: number };
+type Exit = { path: SceneRoad; across?: SceneRoad; at: number; x: number; z: number; turn: number };
 type Limit = { at: number; speed: number };
 type Route = {
   pieces: Piece[]; limits: Limit[]; stops: number[]; exits: Exit[]; length: number;
@@ -113,7 +113,7 @@ export class TrafficFlow {
         }
       }
   }
-  finish(signs: readonly PlacedRoadSign[], network?: SignedRoads) {
+  finish(signs: readonly PlacedRoadSign[], partners: ReadonlyMap<SceneRoad,SceneRoad>, network?: SignedRoads) {
     const p=pose(), q=pose();
     for (const [path,r] of this.routes) {
       path.at(r.length,1.65,p);
@@ -126,7 +126,7 @@ export class TrafficFlow {
         to.at(at,1.65,q);
         const turn=Math.atan2(Math.sin(q.heading-p.heading),Math.cos(q.heading-p.heading));
         if (Math.abs(turn)>2.1 || Math.hypot(p.x-q.x,p.z-q.z)>7) return;
-        r.exits.push({path:to, at, x:q.x, z:q.z, turn});
+        r.exits.push({path:to, across:turn<0 ? partners.get(to) : undefined, at, x:q.x, z:q.z, turn});
       });
       r.exits.sort((a,b)=>Math.abs(a.turn)-Math.abs(b.turn));
       for (const s of signs) {
@@ -338,11 +338,12 @@ export class TrafficFlow {
       // player until the curve starts. Crossing brakes still apply.
       for (const o of cars) {
         if (!o.active || o.path===c.path) continue;
-        const gap=exit.at-o.along;
-        if (c.merging && (o.path!==exit.path || gap>0)) continue;
+        if (c.merging && (o.path!==exit.path || o.along<exit.at)) continue;
         // A stopped queue can accelerate at 2 m/s² and cover another
-        // 25 m in the five seconds allowed for the turn.
-        if (o.path===exit.path && gap>0 && gap<5*o.speed+25 ||
+        // 25 m in five seconds. Left turns cross the other lane first.
+        const gap=o.path===exit.path ? exit.at-o.along :
+          o.path===exit.across ? length(o.path)-exit.at-o.along : Infinity;
+        if (gap>0 && gap<5*o.speed+25 ||
             conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed,o.solid.half)) {
           blocked=true;
           break;

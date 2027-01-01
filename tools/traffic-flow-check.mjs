@@ -76,6 +76,31 @@ for (const hz of [10,120]) for (const delay of [0,1.2,4]) {
   assert.ok(gap>7.5 && truck.path===through.path && Math.min(through.along,truck.along)>650,
     'queue and turning truck must both clear at '+hz+' Hz, gap '+gap);
 }
+// A left turn must leave room for a queue restarting in the lane
+// it crosses. Check both rectangles on each truck's two axes.
+for (const hz of [10,120]) {
+  const t=make([street(1,[[0,-600],[0,600]],1),street(2,[[-400,0],[0,0]])]);
+  const through=start(t,t.paths[0],590), truck=start(t,t.paths[2],388,1);
+  for (const c of [through,truck]) {
+    t.fleet.dress(c,'truck',0);
+    c.speed=0;
+  }
+  truck.stopAt=391;
+  truck.exitIndex=1;
+  const separate=(a,b)=>{
+    const dx=b.x-a.x,dz=b.z-a.z,fx=Math.sin(a.heading),fz=-Math.cos(a.heading);
+    const sin=Math.abs(Math.sin(b.heading-a.heading)),cos=Math.abs(Math.cos(b.heading-a.heading));
+    return Math.abs(dx*fx+dz*fz)>a.half+b.half*cos+b.halfWidth*sin ||
+      Math.abs(dx*fz-dz*fx)>a.halfWidth+b.halfWidth*cos+b.half*sin;
+  };
+  for (let i=0;i<20*hz;i++) {
+    t.signals=i<.3*hz ? {stopDistance:(_x,_z,_fx,fz)=>fz>.9 ? 0 : Infinity} : null;
+    t.step(1/hz,bystander);
+    const a=through.solid,b=truck.solid;
+    assert.ok(separate(a,b) || separate(b,a),'left turn contact at '+i/hz);
+  }
+  assert.ok(truck.path===t.paths[1] && through.along>650,'both trucks clear the crossing');
+}
 for (const driver of ['player','ai','extra']) {
   const t=make([street(1,[[0,600],[0,-600]],1),street(2,[[-400,0],[0,0]])]);
   const c=start(t,t.paths[2],300), exit=t.flow.routes.get(c.path).exits[0];
