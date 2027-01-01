@@ -61,7 +61,7 @@ export interface ArtStyle {
   finish: { shade: number; glow: number; from: number; corners: number; grain: number };
 }
 
-export const STYLES: Record<ArtStyleId, ArtStyle> = {
+const FILM_STYLES = {
   // The Train Came Over on a Boat: flat inks, dark outlines, a big pale sun, hills in layers.
   poster: {
     clay: null,
@@ -141,5 +141,33 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
     waves: { lines: 0.73, spacing: 11, path: 0.25, mirror: 0.10 },
     ink: { colour: 0x292043, near: 0, far: 0, trees: 0, land: 1, width: 1 }, lamp: 0xffd275,
     finish: { shade: 1, glow: 0.08, from: 0.94, corners: 0.055, grain: 0 },
+  },
+} satisfies Record<string, ArtStyle>;
+
+export const STYLES: Record<ArtStyleId, ArtStyle> = {
+  ...FILM_STYLES,
+  // The sister game LS5's look: Toy village's round light, clouds and waves in bold colours and clear air.
+  // The day air, the palette and the other ground and road colours are LS5's. LS5 has one time of day per look, so the
+  // dusk, night and grey air were made here. Three more values are this game's own: warm gravel, which stands apart from
+  // pavement; brighter gold, for October leaves; and a light haze, because the land here goes on for kilometres.
+  vivid: {
+    ...FILM_STYLES.village,
+    air: {
+      day: { top: 0x205ee2, mid: 0x239fff, low: 0x89ddff, sun: 0xffcf19, cloud: 0xffffff, far: 0x484ea6, deep: 0x0760b9, water: 0x09a8c4, glint: 0xbcfff8,
+        shade: 0x8c959f, lit: 0xfffef8, bright: 0xfff9da, level: 1.06 },
+      dusk: { top: 0x4b3bb0, mid: 0xff6f61, low: 0xffc13d, sun: 0xfff0a0, cloud: 0xffc9a3, far: 0x8a4fa0, deep: 0x4a3fb5, water: 0xff8a76, glint: 0xffe79a,
+        shade: 0x7a5fb0, lit: 0xffdcae, bright: 0xffe9b8, level: 1.04 },
+      night: { top: 0x0a1670, mid: 0x1746a8, low: 0x3c8fd0, sun: 0xfff2c4, cloud: 0x3566b8, far: 0x1d3f8c, deep: 0x0b3a86, water: 0x1484b4, glint: 0x8ff0ff,
+        shade: 0x33509a, lit: 0x6f9cf0, bright: 0x9dceff, level: 0.68 },
+      grey: { top: 0x6a90bd, mid: 0x98b9d8, low: 0xd9e9f2, sun: 0xfff6d8, cloud: 0xeef5fa, far: 0x7c93b8, deep: 0x1d7fae, water: 0x4db3c9, glint: 0xeafcff,
+        shade: 0xa4b6d2, lit: 0xe8f0fb, bright: 0xf7faff, level: 0.80 },
+    },
+    ground: { grass: 0x16b762, grass2: 0x85d03b, rough: 0x7bca2b, forest: 0x0b8469, conifer: 0x064e55, green: 0x27a549, red: 0xe83d26, gold: 0xffa01f },
+    road: { asphalt: 0x505476, gravel: 0xe0a566, white: 0xfffefa, yellow: 0xffcd12 },
+    // A stronger saturation boost before matching would pull orange signs toward red.
+    palette: [0xe7003d, 0xff7200, 0xffc606, 0x9c4634, 0xfff9ed, 0x00b881, 0x008ddd, 0x4150c2, 0x8a26d9, 0xd92881, 0x10213d],
+    snap: 0.45, colour: 1.05, haze: 1.2,
+    sun: { ...FILM_STYLES.village.sun, halo: 0 },
+    finish: { shade: 1, glow: 0, from: 1, corners: 0, grain: 0 },
   },
 };

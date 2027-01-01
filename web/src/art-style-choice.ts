@@ -2,8 +2,8 @@
 // It is decided once, when the page's modules load, because every shader is written for one style (art-style.ts).
 // So the setting loads the page again, as Low detail does.
 //
-//   style=poster | tide | village   one style for this visit, over the saved choice
-//   style=today                     today's look for this visit
+//   style=poster | tide | village | vivid   one style for this visit, over the saved choice
+//   style=today                             today's look for this visit
 //
 // The mail game keeps its own look: a style needs the drive-around mode.
 
@@ -16,6 +16,7 @@ export const ART_STYLES = [
   { id: 'poster', label: 'Poster' },
   { id: 'tide', label: 'Tide' },
   { id: 'village', label: 'Toy village' },
+  { id: 'vivid', label: 'Vivid village' },
 ] as const;
 export type ArtStyleId = typeof ART_STYLES[number]['id'];
 

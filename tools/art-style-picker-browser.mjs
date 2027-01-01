@@ -1,9 +1,9 @@
 // The "Art style" list in the settings panel, in a real page on a desktop (1280 by 800) and a phone (390 by 844, touch, Low detail):
 // the list in the drive-around mode, Toy village saved and drawn after the reload, kept on a plain reload, Today clears it,
-// Poster and Tide chosen and drawn too,
+// Poster, Tide and Vivid village chosen and drawn too,
 // and the mail game shows no list and draws today's look even with a style saved. No shader may fail on any page.
-// The style is seen in the shaders the page sends to WebGL: every styled shader has artLum(). Only Toy village has artHousePart,
-// only Poster has artWinter, and only Tide's etched sky has its "wind streaks".
+// The style is seen in the shaders the page sends to WebGL: every styled shader has artLum(). Only the two villages have artHousePart,
+// only Poster has artWinter, only Tide's etched sky has its "wind streaks", and only Vivid village has its own blue overhead.
 // Pictures of the open panel go to $MMM_CHECK_OUT/evidence/art-style-picker-browser/, or data/work/art-styles/picker/ without it.
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -14,9 +14,13 @@ const out = process.env.MMM_CHECK_OUT ? join(process.env.MMM_CHECK_OUT, 'evidenc
   : new URL('../data/work/art-styles/picker/', import.meta.url).pathname;
 mkdirSync(out, { recursive: true });
 
+// A screen colour as art-style.ts writes it into a shader: linear light, five decimals.
+const glsl = hex => `vec3(${[16, 8, 0].map(s => (hex >> s & 255) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).toFixed(5)).join(', ')})`;
+const VIVID_SKY = glsl(0x205ee2);   // art-styles.ts: vivid.air.day.top
+
 // Runs before the page's own code on every document, reloads too: it counts the shader sources, the link checks and failed shaders.
 const PROBE = `(() => {
-  const probe = window.__artProbe = { sources: 0, styled: 0, clay: 0, print: 0, tide: 0, linked: 0, failed: [] };
+  const probe = window.__artProbe = { sources: 0, styled: 0, clay: 0, print: 0, tide: 0, vivid: 0, linked: 0, failed: [] };
   for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
     if (!C) continue;
     const source = C.prototype.shaderSource, shaderState = C.prototype.getShaderParameter, programState = C.prototype.getProgramParameter;
@@ -26,6 +30,7 @@ const PROBE = `(() => {
       if (text.includes('artHousePart')) probe.clay++;
       if (text.includes('artWinter')) probe.print++;
       if (text.includes('wind streaks')) probe.tide++;
+      if (text.includes('${VIVID_SKY}')) probe.vivid++;
       return source.call(this, shader, text);
     };
     C.prototype.getShaderParameter = function (shader, name) {
@@ -71,7 +76,7 @@ const measure = () => {
     options: [...list.options].map(o => [o.value, o.textContent]) };
 };
 
-const OFFERED = [['', 'Today'], ['poster', 'Poster'], ['tide', 'Tide'], ['village', 'Toy village']];
+const OFFERED = [['', 'Today'], ['poster', 'Poster'], ['tide', 'Tide'], ['village', 'Toy village'], ['vivid', 'Vivid village']];
 for (const [name, width, height, touch] of [['desktop', 1280, 800, false], ['phone', 390, 844, true]]) {
   const tab = await (await cdpFetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
   const c = await cdp(tab.webSocketDebuggerUrl, { deadline: 180000 });
@@ -120,7 +125,7 @@ for (const [name, width, height, touch] of [['desktop', 1280, 800, false], ['pho
     await c.send('Storage.clearDataForOrigin', { origin: base, storageTypes: 'local_storage' });
     const device = `hud=1&radio=0${touch ? '&q=low&touch=1' : ''}`;
 
-    // a. The drive-around mode offers the four looks and starts on Today.
+    // a. The drive-around mode offers the five looks and starts on Today.
     await visit(`mode=explore&${device}`, 'drive-around page');
     const first = await open('drive-around page');
     assert.ok(first.list, `${name}: no #artStyle in the drive-around mode`);
@@ -136,7 +141,7 @@ for (const [name, width, height, touch] of [['desktop', 1280, 800, false], ['pho
     assert.equal(village.saved, 'village', `${name}: Toy village is saved`);
     assert.ok(!new URLSearchParams(village.search).has('style'), `${name}: the saved choice needs no style= in the address`);
     assert.deepEqual([village.list, village.value, village.mode], [true, 'village', 'explore'], `${name}: the list shows Toy village`);
-    assert.ok(village.probe.styled > 0 && village.probe.clay > 0, `${name}: Toy village shaders ${JSON.stringify(village.probe)}`);
+    assert.ok(village.probe.styled > 0 && village.probe.clay > 0 && village.probe.vivid === 0, `${name}: Toy village shaders ${JSON.stringify(village.probe)}`);
     await shot('village');
 
     // c. A plain reload keeps Toy village.
@@ -172,15 +177,18 @@ for (const [name, width, height, touch] of [['desktop', 1280, 800, false], ['pho
     const today = await open('Today page');
     assert.deepEqual([today.saved, today.value, today.list, today.probe.styled], [null, '', true, 0], `${name}: Today clears the choice ${JSON.stringify(today.probe)}`);
 
-    // f. Poster and Tide are chosen from the list and drawn, each with only its own shaders. Then Today again.
+    // f. Poster, Tide and Vivid village are chosen from the list and drawn, each with only its own shaders (Vivid village shares
+    // Toy village's clay light). Then Today again.
     const drawn = [];
-    for (const [value, label, own] of [['poster', 'Poster', 'print'], ['tide', 'Tide', 'tide']]) {
+    for (const [value, label, own] of [['poster', 'Poster', 'print'], ['tide', 'Tide', 'tide'], ['vivid', 'Vivid village', 'vivid']]) {
       await choose(value, `${label} page`);
       const look = await open(`${label} page`);
       assert.deepEqual([look.saved, look.value, look.list], [value, value, true], `${name}: ${label} is saved and shown`);
-      const { styled, clay, print, tide } = look.probe;
+      const { styled, clay, print, tide, vivid } = look.probe, other = { clay, print, tide, vivid };
+      delete other[own];
+      if (own === 'vivid') { assert.ok(clay > 0, `${name}: ${label} has the clay light`); delete other.clay; }
       assert.ok(styled > 0 && look.probe[own] > 0, `${name}: ${label} shaders ${JSON.stringify(look.probe)}`);
-      assert.deepEqual([clay, own === 'print' ? tide : print], [0, 0], `${name}: ${label} draws no other look ${JSON.stringify(look.probe)}`);
+      assert.ok(Object.values(other).every(n => n === 0), `${name}: ${label} draws no other look ${JSON.stringify(look.probe)}`);
       drawn.push(`${label} ${styled}`);
       await shot(value);
     }
