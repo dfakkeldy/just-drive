@@ -1037,6 +1037,10 @@ export class PortHawkesburySite {
     return { ...d, x, y, groundX:b.x, groundY:b.y, height };
   }
   readonly damage = new DamageGroups();
+  readonly pumps = {
+    gasBar: GAS_ISLANDS.map(x=>({x})),
+    eastGas: GAS_ISLANDS.map(x=>({x})),
+  };
   readonly properties = new Map<number,Destructible>();
   property(b: Building | number) {
     const id=typeof b==='number' ? b : b.buildingId??b.id;
@@ -1078,17 +1082,21 @@ export class PortHawkesburySite {
     // The hardware store's cart-bay posts, and the gas bars' curbed tree beds.
     for (const x of CART_BAY_POSTS) this.solids.push(this.rect(PH_PLACES.hardware, x - 0.1, x + 0.1, 21.1, 21.3));
     this.damage.get(PH_PLACES.hardware).bind(this.solids.slice(-CART_BAY_POSTS.length));
-    for (const [name, beds] of Object.entries(GAS_TREES) as [PlaceName, P2[]][]) for (const [x, z] of beds) {
+    for (const [name, beds] of Object.entries(GAS_TREES) as [PlaceName, P2[]][]) for (const bed of beds) {
+      const [x,z]=bed;
       this.solids.push(this.rect(PH_PLACES[name], x - 1.4, x + 1.4, z - 1.4, z + 1.4));
-      this.damage.get(PH_PLACES[name]).bind(this.solids.slice(-1));
+      this.damage.get(bed,'tree').bind(this.solids.slice(-1));
     }
     // Canopy columns and pump islands at the two gas bars, and the hardware store's garden-centre canopy posts.
     for (const name of ['gasBar', 'eastGas'] as const) {
       const p = PH_PLACES[name];
       const start=this.solids.length;
       for (const [x, z] of GAS_COLUMNS) this.solids.push(this.rect(p, x - 0.3, x + 0.3, z - 0.3, z + 0.3));
-      for (const x of GAS_ISLANDS) this.solids.push(this.rect(p, x - 0.6, x + 0.6, 3, 9));
       this.damage.get(p).bind(this.solids.slice(start));
+      for (const pump of this.pumps[name]) {
+        this.solids.push(this.rect(p, pump.x - 0.6, pump.x + 0.6, 3, 9));
+        this.damage.get(pump,'pump').bind(this.solids.slice(-1));
+      }
     }
     for (const x of CANOPY_POSTS) this.solids.push(this.rect(PH_PLACES.hardware, x - 0.15, x + 0.15, 25.6, 25.9));
     this.damage.get(PH_PLACES.hardware).bind(this.solids.slice(-CANOPY_POSTS.length));

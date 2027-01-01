@@ -1,4 +1,4 @@
-import { Destructible } from './areas/destructible';
+import { Destructible, joined, startParts } from './areas/destructible';
 /**
  * Port Hawkesbury Post Office on Pitt Street (replacing baked building 149 and its wings 3081 and 3082).
  * Modelled by eye from public aerial imagery, public street-level photography and the provincial 1 m LiDAR DSM/DTM.
@@ -124,7 +124,7 @@ function framedWindow(k: Kit, f: Face, u: number, y0: number, w: number, h: numb
   }
 }
 
-function buildPostOfficeModel(k: Kit, decals: ApronDecals, village: readonly [number, number]): { signMatrix: THREE.Matrix4 } {
+function buildPostOfficeModel(k: Kit, pole: Destructible, box: Destructible, decals: ApronDecals, village: readonly [number, number]): { signMatrix: THREE.Matrix4 } {
   const f = PH_POST_OFFICE.frame;
   k.at(f, 0.15);
   const brickTex: Tex | null = k.low ? null : 'brick';
@@ -227,6 +227,7 @@ function buildPostOfficeModel(k: Kit, decals: ApronDecals, village: readonly [nu
   const signMatrix = frameMat.clone().multiply(vFront.at(signU, signY, 0.07));
 
   // Red street letter box standing beside the entrance door (generic shape, no Canada Post logo).
+  const finishBox=startParts(k,box);
   const [lx, lz] = PH_POST_OFFICE.letterBox;
   const lg = k.ground(lx, lz);
   k.span(lx - 0.24, lx + 0.24, lg - 0.05, lg + 0.42, lz - 0.24, lz + 0.24, C.postBoxBase);
@@ -235,6 +236,8 @@ function buildPostOfficeModel(k: Kit, decals: ApronDecals, village: readonly [nu
   k.span(lx - 0.16, lx + 0.16, lg + 1.0, lg + 1.08, lz + 0.26, lz + 0.31, C.darkFrame);
 
   // Flagpole with Canadian flag out front of the SW glazed lobby (matching public street view).
+  finishBox();
+  const finishPole=startParts(k,pole);
   const [fx, fz] = PH_POST_OFFICE.flagpole;
   const fg = k.ground(fx, fz);
   k.cylinder(0.24, 0.22, 0.55, fx, fg - 0.1, fz, C.concrete, 8);
@@ -242,6 +245,7 @@ function buildPostOfficeModel(k: Kit, decals: ApronDecals, village: readonly [nu
   k.add(new THREE.SphereGeometry(0.08, 8, 6), C.pole, null, k.matrix(fx, fg + 8.1, fz));
   addFlag(k, 'canada', fx, fg + 7.25, fz + 0.07, 0.9);
 
+  finishPole();
   // ---- 3. Rear L-shaped sorting & loading wings (replacing wings 3081 and 3082) ----
   const [rx0, rx1, rz0, rz1] = PH_POST_OFFICE.rects[2];
   const rH = 6.1;
@@ -288,6 +292,9 @@ export class PortHawkesburyPostOffice {
   readonly centre: { x: number; z: number };
   built = false;
   triangles = 0;
+  private readonly structure=new Destructible();
+  private readonly pole=new Destructible('pole');
+  private readonly box=new Destructible('mailbox');
   private baseY: number | null = null;
   private nextCheck = 0;
   private readonly probes: { x: number; z: number }[];
@@ -296,7 +303,9 @@ export class PortHawkesburyPostOffice {
   constructor(private readonly village: readonly [number, number], private readonly terrain: Terrain, private readonly low: boolean) {
     this.group.name = 'port-hawkesbury-post-office';
     this.solids = postOfficeSolids(village);
-    new Destructible().bind(this.solids).group(this.group);
+    this.structure.bind(this.solids.slice(0,-2));
+    this.pole.bind(this.solids.slice(-2,-1));
+    this.box.bind(this.solids.slice(-1));
     this.clear = postOfficeClear(village);
     const f = PH_POST_OFFICE.frame;
     this.centre = { x: f.e - village[0], z: village[1] - f.n };
@@ -337,7 +346,9 @@ export class PortHawkesburyPostOffice {
     const cover = this.terrain.uniforms?.winterCover;
     const kit: Kit = new SiteKit(this.low, this.village, groundAt, !!cover);
     const decals = new ApronDecals(this.village, groundAt, this.low ? 3 : 2);
-    const { signMatrix } = buildPostOfficeModel(kit, decals, this.village);
+    const finish=startParts(kit,this.structure);
+    const { signMatrix } = buildPostOfficeModel(kit, this.pole, this.box, decals, this.village);
+    finish();
     this.baseY = kit.base;
 
     const textures = this.low ? null : makeTextures();
@@ -346,6 +357,7 @@ export class PortHawkesburyPostOffice {
       if (!parts.length) continue;
       const geometry = mergeGeometries(parts);
       if (!geometry) throw new Error('ph-post-office: geometry could not be merged');
+      joined(parts,geometry);
       for (const p of parts) p.dispose();
       geometry.computeBoundingSphere();
       const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: tex && textures ? textures[tex] : null });
@@ -378,6 +390,7 @@ export class PortHawkesburyPostOffice {
     const signMat = new THREE.MeshLambertMaterial({ map: signTex });
     const signMesh = new THREE.Mesh(signGeo, signMat);
     signMesh.name = 'ph-post-office-sign';
+    this.structure.group(signMesh);
     this.group.add(signMesh);
     this.disposables.push(signTex, signGeo, signMat);
     this.triangles += 2;

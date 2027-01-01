@@ -31,7 +31,7 @@ import type { Terrain } from './terrain';
 import { Face, Kit as SiteKit, canvas, grey } from './site-kit';
 import { ensureSnowHeight, winterMaterials } from './weather-surfaces';
 import {
-  CANOPY_POSTS, CART_BAY_POSTS, GARAGE_APRON, GAS_COLUMNS, GAS_ISLANDS, GAS_TREES, PH_GROUPS, PH_ITEMS, PH_LOTS, PH_PADS, PH_PLACES, PH_SIGNS, PLACE_VEHICLES,
+  CANOPY_POSTS, CART_BAY_POSTS, GARAGE_APRON, GAS_COLUMNS, GAS_TREES, PH_GROUPS, PH_ITEMS, PH_LOTS, PH_PADS, PH_PLACES, PH_SIGNS, PLACE_VEHICLES,
   STALL_D, layoutLot, lotBox, lotSolids, lotToMap, parkedPose, pavedKeys, pavedTest, toMap,
   type GroupName, type LotLayout, type LotSpec, type MapRoad, type P2, type PhPlace, type PortHawkesburySite, type Sign,
 } from './port-hawkesbury-site';
@@ -487,7 +487,8 @@ function dealerB(k: Kit, site: PortHawkesburySite): void {
 }
 
 /** A gas bar: a flat canopy on four square columns over two pump islands, a neutral fascia; a small flat-roofed kiosk. */
-function gasBar(k: Kit, p: PhPlace, kiosk: [number, number, number, number], trees: P2[] = []): void {
+function gasBar(k: Kit, site: PortHawkesburySite, name: 'gasBar'|'eastGas', kiosk: [number, number, number, number]): void {
+  const p=PH_PLACES[name];
   k.at(p, 0.1);
   const top = 5.3;
   k.span(-9, 9, top - 0.75, top, 0.5, 11.5, C.white);
@@ -495,13 +496,14 @@ function gasBar(k: Kit, p: PhPlace, kiosk: [number, number, number, number], tre
   k.span(-9.05, 9.05, top - 0.55, top - 0.15, 0.45, 11.55, C.emblem);
   for (const [x, z] of GAS_COLUMNS) k.box(0.45, top - 0.75, 0.45, x, (top - 0.75) / 2, z, C.white);
   k.withSnow('none', () => {
-    for (const x of GAS_ISLANDS) {
+    for (const pump of site.pumps[name]) ownParts(k,site.damage.get(pump),()=>{
+      const {x}=pump;
       k.grounded(x - 0.6, x + 0.6, 3, 9, 0.2, C.concrete);
       for (const z of [4.8, 7.2]) {
         k.span(x - 0.3, x + 0.3, 0.2, 1.9, z - 0.45, z + 0.45, C.pump);
         k.span(x - 0.32, x + 0.32, 1.2, 1.6, z - 0.3, z + 0.3, C.screen);
       }
-    }
+    });
   });
   if (!k.low) for (const x of [-6.8, -2.3, 2.3, 6.8]) k.span(x - 0.5, x + 0.5, top - 0.8, top - 0.78, 1.5, 10.5, 0xf6f6ee);
   const [x0, x1, z0, z1] = kiosk, front = new Face('z+', z1);
@@ -513,7 +515,11 @@ function gasBar(k: Kit, p: PhPlace, kiosk: [number, number, number, number], tre
   manDoor(k, front, mid + 4.6, false, C.glass);
   k.grounded(x0 - 0.5, x1 + 0.5, z1, z1 + 1.6, 0.15, C.concrete);
   wallUnit(k, new Face('x+', x1), 0.5 - (z0 + z1) / 2, 0.6);   // on an x+ wall, u runs along -z
-  for (const [x, z] of trees) { bed(k, x - 1.4, x + 1.4, z - 1.4, z + 1.4); youngTree(k, x, z, 4); }
+  for (const tree of GAS_TREES[name] ?? []) ownParts(k,site.damage.get(tree),()=>{
+    const [x,z]=tree;
+    bed(k, x - 1.4, x + 1.4, z - 1.4, z + 1.4);
+    youngTree(k, x, z, 4);
+  });
 }
 
 // ---- the corner garage (game 1133), brief section 1 ----------------------------------------------------------------
@@ -616,8 +622,8 @@ export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: 
   }
   for (const place of PH_GROUPS[name].places) ownParts(kit,site.damage.get(PH_PLACES[place]),()=>{
     if (place === 'hardware') { hardware(kit); kit.withSnow('none', () => { ownParts(kit,site.damage.get(PH_SIGNS.hardwarePylon),()=>pylonBox(kit, PH_SIGNS.hardwarePylon)); ownParts(kit,site.damage.get(PH_ITEMS.hardwareHydrant),()=>hydrant(kit, PH_ITEMS.hardwareHydrant)); }); }
-    if (place === 'gasBar') { gasBar(kit, PH_PLACES.gasBar, [4, 16, -11, -3.5], GAS_TREES.gasBar); kit.withSnow('none', () => ownParts(kit,site.damage.get(PH_SIGNS.plazaPylon),()=>multiPylon(kit, PH_SIGNS.plazaPylon))); }
-    if (place === 'eastGas') gasBar(kit, PH_PLACES.eastGas, [-6, 6, -20, -12], GAS_TREES.eastGas);
+    if (place === 'gasBar') { gasBar(kit, site, place, [4, 16, -11, -3.5]); kit.withSnow('none', () => ownParts(kit,site.damage.get(PH_SIGNS.plazaPylon),()=>multiPylon(kit, PH_SIGNS.plazaPylon))); }
+    if (place === 'eastGas') gasBar(kit, site, place, [-6, 6, -20, -12]);
     if (place === 'dealerA') dealerA(kit,site);
     if (place === 'dealerB') { dealerB(kit,site); kit.withSnow('none', () => ownParts(kit,site.damage.get(PH_SIGNS.bigBoxPylon),()=>bigBoxPylon(kit, PH_SIGNS.bigBoxPylon))); }
     if (place === 'garage') garage(kit,site);

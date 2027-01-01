@@ -2022,7 +2022,8 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
   } else yardProps.reset(1);
   yardProps.onBreak = (p,speed,byBale) => {
     if (shift instanceof Shift) shift.propBroken(scoreKind(p.kind),p.owner,p.x,p.z,speed,byBale);
-    if (!byBale) vehicle.crashDrive?.yardImpact(p.x,p.z,speed,p.kind);
+    if (byBale) vehicle.crashDrive?.destroyedAt(p.kind,p,speed);
+    else vehicle.crashDrive?.yardImpact(p.x,p.z,speed,p.kind);
   };
   yardProps.onImpact = speed => {
     if (vehicle.damageActive) shift.damage.hit('impact', speed);
