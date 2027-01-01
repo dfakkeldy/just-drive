@@ -324,7 +324,9 @@ export class TrafficFlow {
       // The player can close the landing too late to stop before the
       // curve. Keep braking on the connector until the lane is clear.
       exit.path.at(exit.at+9,1.65,this.to);
-      if (this.onLanding(c,player.x,player.z,player.heading,player.spec?.halfLength ?? 3)) return 0;
+      // A close follower can enter the same area behind our tail.
+      const ahead=(player.x-c.solid.x)*Math.sin(c.solid.heading)-(player.z-c.solid.z)*Math.cos(c.solid.heading);
+      if (ahead>-c.solid.half && this.onLanding(c,player.x,player.z,player.heading,player.spec?.halfLength ?? 3)) return 0;
       return Math.min(target,6);
     }
     const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);

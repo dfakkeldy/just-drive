@@ -386,3 +386,17 @@ for (const at of [17,16,14,12,10]) for (const wreck of at===17 ? [false,true] : 
   }
   assert.ok(follower.along>480 && follower.speed<.1);
 }
+
+// A close follower reaches the landing just before the lead vehicle
+// finishes the connector. It must not hold that vehicle on the curve.
+for (const model of ['car','truck']) {
+  const t=make([street(1,[[-500,0],[0,0]],1),street(2,[[0,0],[500,0]],2)]);
+  const lead=start(t,t.paths[0],440);
+  t.fleet.dress(lead,model,0);
+  const player={speed:0,spec:{halfLength:3}};
+  for (let tick=0;tick<30*120;tick++) {
+    Object.assign(player,lead.solid,{x:lead.solid.x-lead.solid.half-player.spec.halfLength-1,speed:lead.speed});
+    t.step(step,player);
+  }
+  assert.ok(lead.path===t.paths[2] && lead.along>50,'close follower stopped the lead '+model);
+}
