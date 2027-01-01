@@ -13,7 +13,7 @@ export async function checkCivicTrips(maps, starts, half) {
   const ids = new Set(points.map(p => p.id)), query = p => p.label + ', ' + p.community;
   const routes = new Set(), local = new Set(), labels = new Map();
   const original = new Set(points.filter(p => p.access === undefined).map(p => p.id));
-  const originalRoutes = new Set(), oldBypass = new Set(), oldReverse = new Set();
+  const originalRoutes = new Set();
   const curbName = p => p.access?.street ?? p.street;
   let relaxed = 0;
   assert.equal(ids.size, 6488);
@@ -29,6 +29,7 @@ export async function checkCivicTrips(maps, starts, half) {
       continue;
     }
     assert.ok(curbs.length && curbs.every(c => c.street === curbName(p) && net.graph.edges[c.edge].roadId === (net.joinedIds.get(p.roadId) ?? p.roadId)), p.id);
+    assert.ok(curbs.every(c => c.distance <= 27));
     if (!p.access && !curbsNear(net, { ...target, reach: 22 }, half).length) {
       assert.ok(curbs[0].sameSide && curbs[0].distance < 26);
       relaxed++;
@@ -49,7 +50,7 @@ export async function checkCivicTrips(maps, starts, half) {
       assert.ok(absent.incomplete && !absent.matches.length && absent.unavailable.includes(overlap));
       assert.equal((await pick(index)(query(overlap))).matches[0].area, 'porthood');
     }
-    const found = new Set(), bypass = new Set(), reverse = new Set();
+    const found = new Set(), bypass = new Set(), reverse = new Set(), oldBypass = new Set(), oldReverse = new Set();
     for (const index of all) {
       const search = pick(index);
       for (const p of index.matches('', [])) {
@@ -76,13 +77,15 @@ export async function checkCivicTrips(maps, starts, half) {
     }
     console.log(area, 'found', found.size, 'isolated', ids.size - found.size, 'fallback', bypass.size, reverse.size);
     assert.deepEqual(found, expected);
-    // The 22 remaining IDs must not be lost to the filter or to map ordering.
+    // Check every refusal on the actual graph, including the original 22.
     if (!first) for (const p of points) if (!can(p) && p.access !== null) {
       const path = await findTrip(maps.get(p.area), starts.get(p.area), civicStop(p), half, load);
       assert.equal(path, 'not-connected', p.id + ' filtered despite a route');
     }
     assert.equal([...original].filter(id => found.has(id)).length, 5191);
     assert.equal(found.size, 6398);
+    assert.equal(bypass.size, 91);
+    assert.equal(reverse.size, 5);
     assert.equal(oldBypass.size, 68);
     assert.equal(oldReverse.size, 1);
     first ??= expected;
@@ -96,5 +99,6 @@ export async function checkCivicTrips(maps, starts, half) {
   assert.equal([...labels.values()].filter(g => g.size > 1).length, 10);
   assert.equal([...labels.values()].filter(g => [...g].filter(id => original.has(id)).length > 1).length, 6);
   assert.equal(relaxed, 1);
+  assert.equal(routes.size, 32);
   assert.equal(originalRoutes.size, 24);
 }

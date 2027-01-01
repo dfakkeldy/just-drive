@@ -17,11 +17,13 @@ import { findTrip, gateKey, nextLeg, readTransfer, validStop, type CabMode, type
 import { signalGap, type SignalHook } from '../traffic-signal-rules';
 import type { Solid } from '../parked';
 import { CabDriver, REFUSAL, type RoadBody, type TripAnswer } from './driver';
-import { cabNetwork, type CabNetwork, type StopRequest } from './route';
+import { cabNetwork, type NoRoute, type CabNetwork, type StopRequest } from './route';
 import type { CabRig } from './model';
 import { drawScreen } from './screen';
 import { CabUI, type Destination } from './ui';
 export { buildCab, CAB_SPEC, CAB_ENGINE, type CabRig } from './model';
+
+const routeFailure = (reason: NoRoute) => reason === 'not-ready' ? 'A road map did not load. Try again.' : REFUSAL[reason];
 
 type MovingCar = { readonly active: boolean; readonly speed: number; readonly solid: Solid };
 export interface CabWorld {
@@ -113,7 +115,7 @@ export class CabRide {
       previewCivic: async p => {
         const path = await findTrip(this.map, vehicle, civicStop(p), vehicle.spec.halfWidth,
           world.connected ? this.load : async () => this.map);
-        return typeof path === 'string' ? REFUSAL[path] : path.stop;
+        return typeof path === 'string' ? routeFailure(path) : path.stop;
       },
       civicSearch: () => {
         const picker = addressPicker(this.map, vehicle, vehicle.spec.halfWidth, world.connected ? this.load : undefined,
@@ -261,7 +263,7 @@ export class CabRide {
       if (this.working || this.world.refuse()) return refuse(this.world.refuse() ?? 'End the shift first.');
       if (typeof path === 'string' || typeof previous === 'string') {
         const reason = typeof previous === 'string' ? previous : 'not-connected';
-        const text = reason === 'not-ready' ? 'A road map did not load. Try again.' : REFUSAL[reason];
+        const text = routeFailure(reason);
         this.say(text);
         return { ok: false, reason, text };
       }

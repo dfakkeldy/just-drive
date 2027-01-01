@@ -95,7 +95,8 @@ class SourceRoads:
                     heapq.heappush(todo, (distance + piece.length, other, street))
             if exits:
                 _, rid, name, anchor = min(exits, key=lambda item: item[:2])
-                return [rid, round(anchor.x, 1), round(anchor.y, 1), name, round(distance, 1), via]
+                return [rid, round(anchor.x, 1), round(anchor.y, 1), name,
+                        round(distance, 1), via, round(front.x, 1), round(front.y, 1)]
 
 
 def addresses(points, roads):
@@ -161,7 +162,8 @@ def build_area(folder, stops, source):
                     groups[street, community].append([pid, number, road['id'], east, north, x, y])
                     kept += 1
                     continue
-                access = [road['id'], x, y, street]
+                if bounds.contains(front):
+                    access = [road['id'], x, y, street]
         if not access and line:
             access = source.entrance(line, front, bounds, by_name, lanes)
         additional[street, community].append([pid, number, east, north, access])

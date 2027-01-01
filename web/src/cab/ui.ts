@@ -266,8 +266,8 @@ export class CabUI {
     } else if (!rows.length) rows.push(Object.assign(document.createElement('li'), { textContent: 'Nothing here has that name.' }));
     this.rows.replaceChildren(...rows); this.rows.scrollTop = 0;
   }
-  private async choose(d: Destination, confirmed = false): Promise<void> {
-    const seq = this.sequence, choice = ++this.choice;
+  private async choose(d: Destination, confirmed?: HTMLButtonElement): Promise<void> {
+    const seq = this.sequence, choice = confirmed ? this.choice : ++this.choice;
     this.status.textContent = 'Finding a route…';
     if (d.civic?.access && !confirmed) {
       this.act.dismiss();
@@ -275,13 +275,13 @@ export class CabUI {
       if (this.sequence !== seq || choice !== this.choice) return;
       if (typeof stop === 'string') { this.status.textContent = stop; return; }
       const { via, along } = d.civic.access;
-      const entrance = along === undefined ? '' : ' at ' + via + ' access';
+      const entrance = along === undefined ? '' : ' · Entrance via ' + via;
       this.status.textContent = '';
       const note = Object.assign(document.createElement('li'), { textContent:
         d.name + ' · Stop on ' + stop.street + entrance + ' · ' + Math.round(stop.distance) + ' m straight to the address.' });
       const actions = document.createElement('li');
       const ride = button('cabConfirm', 'Ride to this curb', () => {
-        if (this.sequence === seq && choice === this.choice) void this.choose(d, true);
+        if (ride.isConnected && this.sequence === seq && choice === this.choice) void this.choose(d, ride);
       });
       const back = button('cabResults', 'Back to results', () => {
         this.choice++; this.act.dismiss(); this.status.textContent = ''; this.fill(); this.search.focus();
@@ -291,7 +291,9 @@ export class CabUI {
       ride.focus();
       return;
     }
+    if (confirmed) confirmed.disabled = true;
     const answer = await this.act.ride(d, this.area.value || this.act.area);
+    if (confirmed) confirmed.disabled = false;
     if (this.sequence !== seq || choice !== this.choice) return;
     if (answer.ok) this.close(); else this.status.textContent = `${d.name}: ${answer.text}`;
   }

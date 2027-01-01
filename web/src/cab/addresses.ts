@@ -105,7 +105,7 @@ export function addressPicker(start: TripMap, at: Pose, half: number, load: MapL
     return (query: string) => {
       const raw = searchCivics([index], query);
       const direct = local?.(query) ?? [];
-      if (!load || !raw.length || local && raw.every(p => direct.includes(p))) return addressResults(query, raw, direct);
+      if (!load || !raw.length || local && raw.every(p => direct.includes(p) || p.access === null && !exactAddress(query, p))) return addressResults(query, raw, direct);
       connected ??= connectedCivics(start, at, half, load);
       packs ??= indexes();
       return Promise.all([connected, packs]).then(([canReach, all]) => {

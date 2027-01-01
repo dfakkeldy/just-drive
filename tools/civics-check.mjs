@@ -38,16 +38,42 @@ assert.deepEqual(searchCivics([rejected, index], '41A Oneil', undefined, p => p.
 assert.deepEqual(searchCivics([index, index], '41A Oneil'), [p, other]);
 const loaders = { './civics/test.json': async () => pack, './civics/bad.json': async () => { throw Error('offline'); } };
 assert.equal((await loadCivics(loaders)).length, 1);
+assert.deepEqual(await loadCivics({ './civics/test.json': async () => ({ ...pack, updated: {} }) }), []);
+assert.equal((await loadCivics({ './civics/test.json': async () => ({ ...pack, updated: {}, additional: [] }) })).length, 1);
 assert.deepEqual(await loadCivics(loaders, 'bad'), []);
 assert.deepEqual(await loadCivics(loaders, 'test', [1, 1]), []);
 assert.deepEqual(await loadCivics({ './civics/old.json': async () => pack }), []);
 
+// Public points remain searchable even without a usable stop. Only the
+// backed entrance can target another street. No extra row can label the HUD.
+const extended = new CivicIndex({ area: 'test', village: [0, 0], groups: [], additional: [
+  ['Bay Lane', 'Cove', Array.from({ length: 13 }, (_, i) =>
+    [100 + i, '20', 0, 100 + i, [1, 0, 0, p.street, 100, 'Bay Lane', 0, 100]])],
+  ['Bay Lane', 'Cove', [[200, '21', 10, 10, null],
+    [201, '22', 10, 20, [1, 0, 0, p.street]],
+    [202, '23', 10, 20, [1, 0, 0, p.street, 4, 'Bay Lane', 0, 500]]]],
+  [p.street, 'Cove', [[300, '24', 10, 200, [1, 10, 0, p.street]]]],
+] });
+const shared = searchCivics([extended, extended], '20 Bay Ln, Cove');
+assert.equal(shared.length, 13);
+assert.equal(searchCivics([extended], '20 Bay').length, 12);
+assert.equal(extended.nearest(1, p.street, 10, 0), undefined);
 const street = (id, name, pts) => ({ id, name, pts, kind: 2, halfWidth: 3.5, bridge: false });
 const main = street(1, p.street, [[-200, 0], [200, 0]]);
 const side = street(2, 'River Road', [[5, -200], [5, 200]]);
 const twin = street(3, p.street, [[-200, -8], [200, -8]]);
 const net = cabNetwork([main, side, twin]), want = civicStop(p);
 const curbs = curbsNear(net, want, 1);
+for (const q of ['21', '22', '23']) {
+  const [invalid] = searchCivics([extended], q + ' Bay Ln');
+  assert.equal(invalid.access, null);
+  assert.deepEqual(curbsNear(net, { ...civicStop(invalid), reach: 27 }, 1), []);
+}
+const [long] = searchCivics([extended], '24');
+for (const point of [long, shared[0]]) {
+  const options = curbsNear(net, civicStop(point), 1);
+  assert.ok(options.length && options.every(c => c.street === p.street && net.graph.edges[c.edge].roadId === 1));
+}
 const short = street(1, p.street, [[-5, 0], [5, 0]]);
 const joined = cabNetwork([short, street(10, p.street, [[5, 0], [200, 0]])]);
 assert.ok(curbsNear(joined, want, 1).length, 'a short frontage keeps its ID when joined');

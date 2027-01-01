@@ -10,9 +10,11 @@ export interface Civic {
   readonly roadId: number; readonly frontX: number; readonly frontZ: number;
 }
 type Row = [number, string, number, number, number, number, number];
-type Access = [roadId: number, east: number, north: number, street: string, along?: number, via?: string];
+type Access = [roadId: number, east: number, north: number, street: string,
+  along?: number, via?: string, frontageEast?: number, frontageNorth?: number];
 type Extra = [number, string, number, number, Access | null];
 export interface CivicPack {
+  updated?: Record<string, string>;
   additional?: [string, string, Extra[]][];
   area: string; village: [number, number]; groups: [string, string, Row[]][];
 }
@@ -40,13 +42,20 @@ export class CivicIndex {
     const add = (street: string, community: string, rows: Extra[], nearby: boolean) => {
       const list: Civic[] = [];
       for (const [pid, number, east, north, entry] of rows) {
-        const [roadId, fe, fn, name, along, via] = entry ?? [-1, east, north, ''];
         if (!Number.isSafeInteger(pid) || pid <= 0 || !street || !community || !/^[1-9]\d*(?:[A-Z]|-\d+)?$/.test(number) ||
-            ![east, north, fe, fn, e, n, roadId].every(Number.isFinite) || !Number.isInteger(roadId) ||
-            entry && (!name || (along === undefined ? name !== street : !Number.isFinite(along) || along < 0))) continue;
+            ![east, north, e, n].every(Number.isFinite)) continue;
+        const [rid, x, y, name, along, via, fx, fy] = entry ?? [];
+        // An entrance cannot be farther from the source frontage than the
+        // traced lane plus the 10 m map fit and rounding to tenths of a metre.
+        const valid = entry && Number.isSafeInteger(rid) && Number.isFinite(x) && Number.isFinite(y) && name &&
+          (along === undefined ? name === street : Number.isFinite(along) && along >= 0 &&
+            typeof via === 'string' && Number.isFinite(fx) && Number.isFinite(fy) &&
+            Math.hypot(x! - fx!, y! - fy!) <= along + 10.2);
+        if (nearby && !valid) continue;
+        const [roadId, fe, fn] = valid ? entry : [-1, east, north];
         const p: Civic = { id: 'ns:' + pid + ':' + number, area: pack.area, number, street, community,
           label: number + ' ' + street, east, north, x: east - e, z: n - north, roadId, frontX: fe - e, frontZ: n - fn,
-          access: nearby ? undefined : entry ? { street: name, along, via: via || street } : null };
+          access: nearby ? undefined : valid ? { street: name, along, via: via || street } : null };
         this.ids.add(p.id); list.push(p);
         if (!nearby) continue;
         const key = cell(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
@@ -94,6 +103,8 @@ export async function loadCivics(loaders: Record<string, () => Promise<CivicPack
     if (area && path !== './civics/' + area + '.json') return;
     try {
       const pack = await load();
+      // An older cached pack cannot answer a negative lookup for the full map.
+      if (pack.updated && !Array.isArray(pack.additional)) return;
       if (path !== './civics/' + pack.area + '.json' || village && (village[0] !== pack.village[0] || village[1] !== pack.village[1])) return;
       return new CivicIndex(pack);
     } catch { return; }
@@ -128,7 +139,7 @@ export function searchCivics(indexes: readonly CivicIndex[], query: string, area
       // Cap suggestions only. Filter each map copy before deduplicating.
       if (found.has(p.id) || exact.has(p.id)) continue;
       const full = number && terms.length && exactAddress(text, p);
-      if (!full && found.size >= LIMIT || accept && !accept(p)) continue;
+      if ((!full && found.size >= LIMIT) || (accept && !accept(p))) continue;
       if (full) exact.set(p.id, p);
       else found.set(p.id, p);
       if (!terms.length && found.size === LIMIT) return [...found.values()];
