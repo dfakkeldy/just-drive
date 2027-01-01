@@ -16,14 +16,18 @@
  * end          | no fare, nobody is left in the cab or at the curb. A fare is paid once, after the passenger is out.
  */
 import type { CabDriver, CabMotion, TripResult } from '../driver';
-import { planRoute, type CabNetwork } from '../route';
+import { locate, planRoute, type CabNetwork, type NoRoute } from '../route';
 import { CallDesk, type Call, type DayPart } from './calls';
 import { RANK, STOPS, STOP_REACH, type Stop } from './stops';
 
 export type Phase = 'off' | 'call' | 'pickup' | 'boarding' | 'riding' | 'alighting' | 'over';
 export interface Point { readonly x: number; readonly z: number }
 /** What the passenger walks: along the edge of the street, and between there and the door. */
-export interface Walk { readonly pts: readonly Point[]; readonly length: number; /** 1: the door on the right of the cab, -1: on its left. */ readonly door: 1 | -1 }
+export interface Walk {
+  readonly pts: readonly Point[]; readonly length: number;
+  /** After getting out: where the passenger goes, away from the street. */
+  readonly away: Point;
+}
 export interface Paid {
   readonly id: number; readonly name: string; readonly from: string; readonly to: string;
   readonly fare: number; readonly tip: number; /** Why there is a tip, or what cost it. */ readonly notes: readonly string[];
@@ -47,8 +51,10 @@ export const QUIET_TIME = 1.5;
 export const RING_TIME = 2.5;
 /** The player's stop: at rest this long, seconds, and this near the passenger along the street, metres. */
 export const STILL_TIME = 1, STOP_ALONG = 6;
+/** A passenger stands this far off the edge of the street, metres. */
+const VERGE = 1.1;
 /** A reset puts the cab on the nearest street. Further than this is a jump to another place, metres. */
-export const RESET_REACH = 60;
+export const RESET_REACH = 120;
 /** Blocked for this long, seconds: another cab takes the call, or this one looks for a curb further on. */
 export const PASS_ON = 45;
 /** The most of the fare that a tip adds for a good way, and for a smooth ride. */
@@ -101,9 +107,13 @@ export class CabJob {
   get on(): boolean { return this.phase !== 'off' && this.phase !== 'over'; }
   /** Nobody drives while the doors are open. */
   get locked(): boolean { return this.phase === 'boarding' || this.phase === 'alighting'; }
+  /** The cab works by itself and has no trip just now: it brakes, and waits. */
+  get hold(): boolean { return this.on && this.auto && this.world.driver.state === 'idle'; }
   /** The stop that the cab goes to now. */
   get stop(): Stop | null { const c = this.call; return !c ? null : this.phase === 'pickup' || this.phase === 'boarding' || this.phase === 'call' ? c.from : c.to; }
   get target(): Point | null { return this.stop && this.phase !== 'call' ? this.desk.stand(this.stop) : null; }
+  /** The curb at the stop. */
+  get curb() { return this.target && this.desk.curb(this.stop!); }
   get total(): number { return this.fares.reduce((t, f) => t + f.fare + f.tip, 0); }
   /** 1 smooth, 0 rough. */
   get comfort(): number { return Math.max(0, 1 - this.rough); }
@@ -123,6 +133,7 @@ export class CabJob {
   /** Start the shift. False when the cab cannot get into the town at all. */
   start(auto: boolean): boolean {
     if (this.on) this.end();
+    this.world.driver.cancel(this.world.vehicle);   // a trip of before the shift
     this.fares.length = 0; this.lost = 0; this.last = null; this.auto = auto; this.paused = false; this.call = null;
     this.next();
     if (!this.reaches()) {
@@ -151,6 +162,7 @@ export class CabJob {
     if (!this.on) return;
     const d = this.world.driver;
     this.auto = true; this.paused = false; this.asked = -9; this.tries = 0; this.stuck = 0;
+    if (d.trip && d.trip.id !== this.trip) d.cancel(this.world.vehicle);
     if (this.trip && d.trip?.id === this.trip && d.state !== 'driving' && !d.resume(this.world.vehicle).ok) this.stopTrip();
   }
   /** The player drives, from here on. */
@@ -184,13 +196,19 @@ export class CabJob {
     else if (this.phase === 'riding') this.open('alighting', at);
   }
   private open(phase: 'boarding' | 'alighting', at: { readonly x: number; readonly z: number; readonly heading: number }): void {
-    const stand = this.target!, s = Math.sin(at.heading), c = Math.cos(at.heading), W = this.world.driver.spec.halfWidth;
-    const dx = stand.x - at.x, dz = stand.z - at.z, ahead = dx * s - dz * c, right = dx * c + dz * s, door: 1 | -1 = right >= 0 ? 1 : -1;
-    const from = (f: number, r: number): Point => ({ x: at.x + s * f + c * r, z: at.z - c * f + s * r });
+    const { net, driver } = this.world, stop = this.stop!, reach = driver.spec.halfWidth + .1;
+    let stand: Point = this.target!, way = this.desk.curb(stop)?.heading ?? at.heading, far = stop.walk;
+    const door: Point = { x: at.x + Math.cos(at.heading) * reach, z: at.z + Math.sin(at.heading) * reach };
+    if (Math.hypot(stand.x - at.x, stand.z - at.z) > STOP_REACH + 4) {
+      // A curb further on: the passenger stays beside this street, and does not walk back along the closed one.
+      const here = locate(net, at.x, at.z, at.heading), e = here && net.graph.edges[here.edge], out = Math.max(reach + .6, (e?.halfWidth ?? 3.5) + VERGE - (here?.dist ?? 2));
+      way = at.heading; far = 0; stand = { x: at.x + Math.cos(way) * out, z: at.z + Math.sin(way) * out };
+    }
+    const s = Math.sin(way), c = Math.cos(way), ahead = (door.x - stand.x) * s - (door.z - stand.z) * c;
     // First along the edge of the street, then straight to the door: nobody walks in the lane.
-    const pts = Math.abs(ahead) < .4 ? [stand, from(0, door * (W + .1))] : [stand, from(0, right), from(0, door * (W + .1))];
+    const pts = Math.abs(ahead) < .4 ? [stand, door] : [stand, { x: stand.x + s * ahead, z: stand.z - c * ahead }, door];
     if (phase === 'alighting') pts.reverse();
-    this.phase = phase; this.clock = 0; this.rest = 0; this.walk = { pts, length: sum(pts), door };
+    this.phase = phase; this.clock = 0; this.rest = 0; this.walk = { pts, length: sum(pts), away: { x: stand.x + c * far, z: stand.z + s * far } };
     if (phase === 'boarding') { this.metres = this.byHand = this.rough = 0; this.ax = this.az = 0; }
   }
 
@@ -198,15 +216,21 @@ export class CabJob {
   step(dt: number): void {
     const at = this.world.vehicle;
     if (this.noteTime > 0 && (this.noteTime -= dt) <= 0) this.note = '';
+    // A frame without time can follow a jump (a list over the road). Keep the old place, so the next frame sees the jump.
+    if (!(dt > 0)) return;
     const was = this.last; this.last = { x: at.x, z: at.z };
-    if (!this.on || !(dt > 0)) return;
+    if (!this.on) return;
     const moved = was ? Math.hypot(at.x - was.x, at.z - was.z) : 0;
     if (moved > 4 + Math.abs(at.speed) * dt * 3) this.jumped(moved);
     else if (this.phase === 'riding') this.feel(dt, at, moved);
     this.clock += dt;
     const d = this.world.driver;
     // Steering takes the cab from itself (../index.ts). The shift follows.
-    if (this.auto && !this.locked && d.state === 'manual') { this.auto = false; this.paused = false; }
+    if (this.trip && d.trip?.id === this.trip && !this.locked) {
+      if (this.auto && d.state === 'manual') { this.auto = false; this.paused = false; }
+      else if (!this.auto && d.state === 'driving') this.auto = true;
+      else if (this.auto && d.state === 'stopped') this.paused = true;
+    }
 
     if (this.phase === 'call') {
       if (!this.call) { if (this.clock > QUIET_TIME && (this.call = this.desk.ring(at, this.world.part()))) this.clock = 0; }
@@ -230,15 +254,22 @@ export class CabJob {
     }
     if (this.paused || this.clock - this.asked < 2) return;
     this.asked = this.clock;
-    if (!this.ask(STOP_REACH) && ++this.tries >= 4) { this.tries = 0; if (this.phase === 'pickup') this.passOn(); else this.further(); }
+    const no = this.ask(STOP_REACH);
+    if (!no || ++this.tries < 4) return;
+    this.tries = 0;
+    // The cab itself is in a wrong place: no other call helps. The player has to drive it to a street.
+    if (no === 'off-road' || no === 'not-connected' || no === 'not-ready') { this.auto = false; this.say('The cab needs you: drive it to a street in town.', 20); }
+    else if (this.phase === 'pickup') this.passOn(); else this.further();
   }
-  private ask(reach: number): boolean {
+  /** Ask the driver for the trip. Null: it goes. Else the reason why not. */
+  private ask(reach: number): NoRoute | null {
     const answer = this.world.driver.request(this.world.vehicle, { ...this.target!, side: 'same', reach }, this.stop!.name);
-    if (answer.ok) this.trip = answer.trip.id; else this.say(answer.text, 3);
-    return answer.ok;
+    if (answer.ok) { this.trip = answer.trip.id; return null; }
+    this.say(answer.text, 3);
+    return answer.reason;
   }
   /** A passenger who rides can also get out a little further on. */
-  private further(): void { if (!this.ask(120)) this.say('No way through. Take the wheel, or wait here.', 20); }
+  private further(): void { if (this.ask(120)) this.say('No way through. Take the wheel, or wait here.', 20); }
   private passOn(): void { this.say(`Another cab picks up ${this.call!.who.name}.`); this.lost++; this.next(); }
 
   /** The player drives: at rest beside the passenger, on their side of the street. */
@@ -254,11 +285,13 @@ export class CabJob {
   beside(): 'here' | 'side' | null {
     const stand = this.target, at = this.world.vehicle;
     if (!stand) return null;
-    const s = Math.sin(at.heading), c = Math.cos(at.heading), dx = stand.x - at.x, dz = stand.z - at.z, ahead = Math.abs(dx * s - dz * c), right = dx * c + dz * s;
-    if (ahead > STOP_ALONG || Math.abs(right) > 16) return null;
     const curb = this.desk.curb(this.stop!);
-    const side = curb ? Math.hypot(curb.x - stand.x, curb.z - stand.z) : 3;
-    return right > this.world.driver.spec.halfWidth && right < side + 1.7 ? 'here' : 'side';
+    if (!curb) return null;
+    // Measured along the street and not along the cab: a cab that stands across the street is not at the curb.
+    const s = Math.sin(curb.heading), c = Math.cos(curb.heading), dx = stand.x - at.x, dz = stand.z - at.z, ahead = Math.abs(dx * s - dz * c), right = dx * c + dz * s;
+    if (ahead > STOP_ALONG || Math.abs(right) > 16) return null;
+    const side = (stand.x - curb.x) * c + (stand.z - curb.z) * s;
+    return Math.cos(at.heading - curb.heading) > .9 && right > this.world.driver.spec.halfWidth && right < side + 1.7 ? 'here' : 'side';
   }
 
   private jumped(metres: number): void {

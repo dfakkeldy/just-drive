@@ -29,7 +29,7 @@ function desk(world, net, village, pose, { stops, seed = 7, part = 'day' } = {})
         if (Math.round(t / DT) % 60 === 0) await world.load(v.x, v.z);
         let pedals = driver.drive(DT, v, api.around);
         if (!job.auto && !job.locked) pedals = api.player?.(job, api) ?? HOLD;
-        v.update(DT, job.locked ? HOLD : pedals ?? HOLD);
+        v.update(DT, job.locked ? HOLD : job.hold ? { throttle: v.speed > .5 ? -.4 : 0, steer: 0, handbrake: v.speed < .6 } : pedals ?? { throttle: 0, steer: 0, handbrake: false });
         job.step(DT);
         if (job.phase !== phase) { phase = job.phase; log.push(phase); }
         each?.(job, api);
@@ -102,8 +102,15 @@ assert.ok(a.job.fares.every(f => f.tip === 0 && f.self), 'the cab gets no tip');
     for (const speed of [3, 9, 20]) { put(-40, 2.6, right); a.v.speed = speed; a.v.vx = s * speed; a.v.vz = -c * speed; const from = a.t; await a.run(() => a.t > from + 12, 20, j => { if (Math.abs(a.v.speed) > .2) assert.equal(j.phase, 'pickup'); a.player = () => ({ throttle: .3, steer: 0, handbrake: false }); }); assert.equal(a.job.phase, 'pickup'); }
     a.player = () => HOLD;
     put(0, 6.6, right + Math.PI); let from = a.t; await a.run(() => a.t > from + 3, 5); assert.equal(a.job.phase, 'pickup', 'on the other side of the street'); assert.match(a.job.note, /on your right/);
+    put(0, 6.6, right); from = a.t; await a.run(() => a.t > from + 3, 5); assert.equal(a.job.phase, 'pickup', 'in the other lane');
     put(8, 2.6, right); from = a.t; await a.run(() => a.t > from + 3, 5); assert.equal(a.job.phase, 'pickup', 'too far along');
-    put(3, 2.6, right); await a.run(j => j.phase === 'boarding', 3); assert.equal(a.job.walk.door, 1);
+    put(3, 2.6, right); await a.run(j => j.phase === 'boarding', 3);
+    // Along the street, and not across it or askew. A slow roll past is no stop either, and half a second is too short.
+    const b = open(); b.job.start(false); await b.run(j => !!j.call, 5); b.job.take(); b.player = () => HOLD;
+    const u = b.job.target, way = { rank: Math.PI / 2, first: Math.PI / 2, north: 0, second: -Math.PI / 2, east: 0, far: -Math.PI / 2 }[b.job.stop.id], S = Math.sin(way), C = Math.cos(way), set = (ahead, side, heading, speed = 0) => { b.v.place(u.x - C * side + S * ahead, u.z - S * side - C * ahead, heading); b.v.speed = speed; b.v.vx = Math.sin(heading) * speed; b.v.vz = -Math.cos(heading) * speed; };
+    for (const turn of [90, 45, -60, 179]) { set(-1, 2.9, way + turn * Math.PI / 180); const t0 = b.t; await b.run(() => b.t > t0 + 3, 5); assert.equal(b.job.phase, 'pickup', `turned by ${turn} degrees`); }
+    for (const creep of [.4, 1]) { set(-5, 2.6, way, creep); for (let i = 0; i < 300; i++) { b.v.speed = creep; b.v.x += S * creep * DT; b.v.z -= C * creep * DT; b.job.step(DT); } assert.equal(b.job.phase, 'pickup', `a roll at ${creep} m/s`); }
+    set(0, 2.6, way); for (let i = 0; i < 36; i++) b.job.step(DT); set(0, 2.6, way, 3); b.job.step(DT); set(0, 2.6, way); for (let i = 0; i < 36; i++) b.job.step(DT); assert.equal(b.job.phase, 'pickup', 'two short stops are not one stop');
   }
   {
     // The passenger walks along the edge of the street and then to the door, and never in the lane.
@@ -165,6 +172,48 @@ assert.ok(a.job.fares.every(f => f.tip === 0 && f.self), 'the cab gets no tip');
     // With a passenger the fare goes on. The cab waits, and nobody is put out on a closed street.
     await a.run(j => j.phase === 'riding' && a.v.speed > 6, 500); const ride = a.job.call, way = Math.sign(a.job.target.x - a.v.x) * 60; a.around = { ...quiet, bodies: [-2.4, 0, 2.4].map(z => body(a.v.x + way, z)) };
     const from = a.t; await a.run(() => a.t > from + PASS_ON * 3, 200); assert.ok(a.job.call === ride && a.job.aboard); a.around = quiet; await a.run(j => j.fares.length === 2, 400); paidOnce(a.job);
+  }
+  {
+    // The jump and a frame without time together, as after a list over the road: still no fare. By hand and by the cab.
+    for (const auto of [true, false]) {
+      const a = open(); a.player = goodPlayer; a.job.start(auto); await a.run(j => j.phase === 'riding' && a.v.speed > 5, 300); const t = a.job.target;
+      a.v.place(t.x, t.z - 2, a.v.heading); a.v.speed = a.v.vx = a.v.vz = 0; a.driver.moved(a.v); a.job.step(0); a.job.step(0); a.player = () => HOLD;
+      await a.run(j => j.lost === 1, 2); assert.equal(a.job.fares.length, 0, 'a jump pays nothing');
+    }
+  }
+  {
+    // The street of the destination is closed on both sides. The passenger gets out at a curb further on, and stays beside that street.
+    const a = open(); a.job.start(true); await a.run(j => j.phase === 'riding', 300); a.job.call = { ...a.job.call, to: stops[0] }; a.job.stopTrip();
+    a.v.place(1.7, -300, Math.PI); a.v.speed = a.v.vx = a.v.vz = 0; a.v.x = -1.7; a.job.last = null; a.driver.last = null;
+    a.around = { ...quiet, bodies: [40, 200].flatMap(x => [-2.4, 0, 2.4].map(z => body(x, z))) };
+    await a.run(j => j.phase === 'alighting', 900); const { walk } = a.job, off = p => Math.min(...grid.map(q => Math.min(...q.pts.slice(1).map((e, i) => { const [x0, z0] = q.pts[i], dx = e[0] - x0, dz = e[1] - z0, k = Math.max(0, Math.min(1, ((p.x - x0) * dx + (p.z - z0) * dz) / (dx * dx + dz * dz))); return Math.hypot(p.x - x0 - dx * k, p.z - z0 - dz * k) - q.halfWidth; }))));
+    assert.ok(Math.hypot(a.v.x - 100, a.v.z) > STOP_REACH && walk.length < 6, `${walk.length.toFixed(1)} m on foot`); assert.ok(walk.pts.slice(1).concat(walk.away).every(p => off(p) > .8), 'beside the street');
+    await a.run(j => j.fares.length === 1, 10);
+  }
+  {
+    // A trip of before the shift, still running or waiting, does not run on into it.
+    for (const auto of [true, false]) for (const wait of [true, false]) {
+      const a = open(); a.player = () => HOLD; assert.ok(a.driver.request(a.v, { x: 594, z: 60 }, 'before').ok); await a.run(() => a.t > 3, 5); if (wait) a.driver.takeOver();
+      a.job.start(auto); assert.equal(a.driver.trip, null); if (auto) await a.run(j => j.fares.length === 1, 400); else { await a.run(() => a.t > 12, 20); assert.ok(a.driver.state === 'idle' && !a.job.auto); }
+    }
+  }
+  {
+    // Anybody else may stop or start the driver. The shift follows.
+    const a = open(); a.job.start(true); await a.run(j => j.phase === 'riding' && a.v.speed > 5, 300); a.driver.stop(a.v); await a.run(j => j.paused, 40); a.job.letDrive(); await a.run(j => j.fares.length === 1, 300);
+    await a.run(j => j.phase === 'riding' && a.v.speed > 3 && Math.hypot(j.target.x - a.v.x, j.target.z - a.v.z) > 120, 400); a.job.takeWheel(); a.player = () => ({ throttle: a.v.speed > .3 ? -.3 : 0, steer: 0, handbrake: a.v.speed < .3 }); await a.run(() => Math.abs(a.v.speed) < .1, 20); { const q = a.driver.resume(a.v); assert.ok(q.ok, `${q.reason} ${a.v.x} ${a.v.z} ${a.v.heading}`); } await a.run(j => j.auto, 1); await a.run(j => j.fares.length === 2, 300); assert.ok(a.job.fares[1].tip === 0 && a.job.fares[1].self, 'no tip for the driving of the cab');
+    await a.run(j => j.phase === 'pickup' && a.v.speed > 4, 60); a.driver.cancel(a.v); assert.ok(!a.job.auto, 'somebody ended the trip: the player has the wheel');
+    a.job.letDrive(); await a.run(() => !!a.driver.trip && a.v.speed > 4, 60); a.job.dispose(); assert.equal(a.driver.trip, null, 'nothing runs on after the shift');
+  }
+  {
+    // No trip yet: the cab brakes and waits. It never rolls on with nobody at the wheel, also when it is paused there.
+    const a = open(); a.v.speed = a.v.vx = 14; a.job.start(true); const x = a.v.x; await a.run(() => Math.abs(a.v.speed) < .3, 6); assert.ok(a.v.x - x < 40); a.job.pause(); const at = a.v.x, from = a.t; await a.run(() => a.t > from + 20, 30); assert.ok(a.v.x - at < 1 && a.job.phase === 'call'); a.job.letDrive(); await a.run(j => j.fares.length === 1, 400);
+  }
+  {
+    // Out in a field the cab cannot start. It keeps the call, asks for the player, and does not plan a way in every frame.
+    const a = open(); a.job.start(true); await a.run(j => j.phase === 'pickup', 8); a.job.takeWheel(); const { call } = a.job; a.v.place(300, 200, 0); a.v.speed = a.v.vx = a.v.vz = 0; a.player = () => HOLD; await a.run(() => a.t > 9, 9);
+    let asked = 0; const request = a.driver.request.bind(a.driver); a.driver.request = (...q) => { asked++; return request(...q); };
+    const from = a.t; a.job.letDrive(); await a.run(j => !j.auto, 30); assert.ok(asked <= 5 && a.t - from > 5, `${asked} tries in ${(a.t - from).toFixed(1)} s`); assert.ok(a.job.call === call && a.job.lost === 0 && a.job.phase === 'pickup'); assert.match(a.job.note, /needs you/);
+    a.v.place(300, 1.6, Math.PI / 2); a.v.speed = 0; a.job.letDrive(); await a.run(j => j.fares.length === 1, 400);
   }
   {
     // The end, in every phase. Nobody is left, no trip runs on, and only a passenger who is out has paid.

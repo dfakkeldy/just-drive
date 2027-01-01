@@ -14,7 +14,7 @@ and `--part stops`, `--part watch` or `--part drive` for one part of that.
 
 ## Rules that must stay true
 
-- A stop counts only at rest: one second, beside the passenger, with the passenger on the right of the cab.
+- A stop counts only at rest: one second, beside the passenger, along the street, with the passenger on the right of the cab.
 - The pedals are locked while a door is open.
 - A fare is paid once, when the passenger is out and the door is shut. The price is fixed at the call.
 - The cab sees vehicles and not people. So the stop table keeps people out of traffic: every stop, and the whole

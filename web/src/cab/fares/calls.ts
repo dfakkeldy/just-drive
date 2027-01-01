@@ -59,7 +59,7 @@ export class CallDesk {
   private readonly curbs = new Map<string, Curb | null>();
   private readonly metres = new Map<string, number>();
   private seed: number;
-  constructor(private readonly net: CabNetwork, private readonly village: readonly [number, number], private readonly carHalf: number, seed: number, private readonly stops: readonly Stop[] = STOPS) { this.seed = seed >>> 0; }
+  constructor(private readonly net: CabNetwork, private readonly village: readonly [number, number], private readonly carHalf: number, seed: number, private readonly stops: readonly Stop[] = STOPS) { this.seed = seed >>> 0; for (let i = 0; i < 4; i++) this.random(); }   // small seeds start close together
   private random(): number { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0; return this.seed / 4294967296; }
   private pick<T>(list: readonly T[], weight: (item: T) => number): T | null {
     let sum = 0;
