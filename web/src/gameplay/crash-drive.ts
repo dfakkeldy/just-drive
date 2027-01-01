@@ -112,7 +112,8 @@ export class CrashDrive implements CrashResponse {
     if(closing<4)return true;
     if(!other){
       this.strikes++;
-      other={...motion,spin:0,body:new BodyPanels(car.mesh)};
+      const height=car.model==='truck' ? 3.3 : car.model==='pickup' ? 1.86 : 1.5;
+      other={...motion,spin:0,body:new BodyPanels(car.mesh,car.solid.halfWidth,car.solid.half,height)};
       this.wrecks.set(car,other);
     }
     car.speed=0;

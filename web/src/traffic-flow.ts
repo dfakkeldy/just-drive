@@ -1,7 +1,7 @@
 import type { Road } from './roads';
 import type { PlacedRoadSign } from './road-signs';
 import type { SceneRoad } from './road-scene-rules';
-import type { TrafficCar } from './ambient-traffic';
+import type { TrafficCar, TrafficOther } from './ambient-traffic';
 import { createTrafficDemand, type TrafficDemand } from './traffic-demand';
 import { cabLanes } from './cab/lanes';
 import { laneAt } from './through-lanes';
@@ -23,7 +23,7 @@ type Route = {
   due: number; initial: number; seed: number; mix: number; last: number; near: number; distance: number;
 };
 export interface TrafficTrip {
-  path: SceneRoad; along: number; speed: number; model: Model; paint: number;
+  path: SceneRoad; along: number; speed: number; model: Model; paint: number; exitIndex: number;
 }
 const CELL = 320;
 const cell = (x: number, z: number) => x + 65536*z;
@@ -194,6 +194,25 @@ export class TrafficFlow {
     });
     return best;
   }
+  relative(c:TrafficCar,player:{x:number;z:number;heading:number}) {
+    const r=this.routes.get(c.path)!, at=c.path.alongAt(player.x,player.z);
+    c.path.at(at,1.65,this.probe);
+    const road=pieceAt(r,c.along).road.name;
+    if (Math.hypot(this.probe.x-player.x,this.probe.z-player.z)>12) return {road};
+    const same=Math.cos(this.probe.heading-player.heading)>0;
+    return {road,same,offset:c.along-at};
+  }
+  // A seam can have hundreds of metres of unbaked land between gates.
+  // Transfer the gap along the same named road when no world point fits.
+  arrival(item:{road:string;same:boolean;offset:number},player:{x:number;z:number;heading:number}) {
+    if (!item.road || typeof item.same!=='boolean' || !Number.isFinite(item.offset)) return;
+    const base=this.match(player.x,player.z,player.heading+(item.same ? 0 : Math.PI),item.road);
+    if (!base) return;
+    const {path}=base, along=base.along+item.offset;
+    if (along<10 || along>length(path)-15 || !this.at(path,along).daily ||
+        pieceAt(this.routes.get(path)!,along).road.name!==item.road) return;
+    return {path,along};
+  }
   private focus(x:number,z:number) {
     for (const path of this.nearby) this.routes.get(path)!.distance=Infinity;
     this.nearby.clear();
@@ -240,7 +259,8 @@ export class TrafficFlow {
         if (next.daily) {
           r.mix=(r.mix+.61803398875)%1;
           const model=r.mix<demand.truckShare ? 'truck' : r.mix<demand.truckShare+demand.workShare ? 'pickup' : 'car';
-          this.waiting.push({path,along,speed:this.speed(path,along)*(.89+.1*random(r)),model,paint:Math.floor(random(r)*6)});
+          const exitIndex=r.exits.length>1 && r.seed%4===0 ? 1 : 0;
+          this.waiting.push({path,along,exitIndex,speed:this.speed(path,along)*(.89+.1*random(r)),model,paint:Math.floor(random(r)*6)});
         }
         r.due+=.48+1.04*random(r);
       }
@@ -248,12 +268,25 @@ export class TrafficFlow {
     }
   }
   take() { return this.waiting.shift(); }
-  approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:{x:number;z:number;speed:number}) {
+  // Cars turning in upstream of the observer already contribute to the
+  // measured flow on that street. Hold back one scheduled arrival.
+  private join(path:SceneRoad, at:number) {
+    const r=this.routes.get(path)!;
+    if (this.nearby.has(path) && at<r.last && r.last-at<500) r.due+=1;
+  }
+  entrySpeed(trip:TrafficTrip) {
+    const r=this.routes.get(trip.path)!;
+    const stop=r.stops.find(s=>s>=trip.along) ?? Infinity;
+    const room=Math.min(stop-trip.along-5,r.length-trip.along-16);
+    return Math.min(trip.speed,Math.sqrt(6*Math.max(0,room)));
+  }
+  approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:{x:number;z:number;speed:number;heading:number},
+           others:readonly TrafficOther[],extra:readonly TrafficOther[]) {
     const r=this.routes.get(c.path)!, left=r.length-c.along;
-    const exit=r.exits[0];
+    const exit=r.exits[c.exitIndex];
     if (c.merging) return Math.min(target,6);
     const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);
-    const stop=sign!==undefined && sign<r.length-14 ? sign : exit ? r.length-9 : sign;
+    const stop=sign!==undefined && sign<r.length-14 ? sign : exit && Math.abs(exit.turn)>.55 ? r.length-9 : sign;
     if (stop!==undefined && stop-c.along<120 && stop>c.stopAt) {
       const gap=stop-c.along-c.solid.half;
       if (gap<.6 && c.speed<.5) c.stopped+=dt;
@@ -268,12 +301,14 @@ export class TrafficFlow {
     if (left<40) {
       const conflict=(x:number,z:number,h:number,v:number)=>{
         const dx=exit.x-x,dz=exit.z-z,d=Math.hypot(dx,dz);
-        return d<11 || d<12+v*3 && dx*Math.sin(h)-dz*Math.cos(h)>.85*d;
+        return d<10 || d<14+Math.abs(v)*5 && (dx*Math.sin(h)-dz*Math.cos(h))*Math.sign(v)>.82*d;
       };
-      let blocked=Math.hypot(player.x-exit.x,player.z-exit.z)<12;
+      let blocked=conflict(player.x,player.z,player.heading,player.speed);
+      for (const o of others) if (conflict(o.x,o.z,o.heading,o.speed)) blocked=true;
+      for (const o of extra) if (conflict(o.x,o.z,o.heading,o.speed)) blocked=true;
       for (const o of cars) if (o.active && o.path!==c.path &&
           conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed)) { blocked=true; break; }
-      if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-10)));
+      if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-12)));
       else if (left<=9) c.merging=true;
     }
     return target;
@@ -281,7 +316,7 @@ export class TrafficFlow {
   private readonly from=pose();
   private readonly to=pose();
   turn(c:TrafficCar,travel:number,out:ReturnType<typeof pose>) {
-    const r=this.routes.get(c.path)!, exit=r.exits[0];
+    const r=this.routes.get(c.path)!, exit=r.exits[c.exitIndex];
     const m=c.along+travel-r.length;
     const a=this.from,b=this.to;
     c.path.at(r.length-9,1.65,a);
@@ -293,8 +328,13 @@ export class TrafficFlow {
     out.z=u**3*a.z+3*u*u*t*z1+3*u*t*t*z2+t**3*b.z;
     out.heading=Math.atan2(u*u*(x1-a.x)+2*u*t*(x2-x1)+t*t*(b.x-x2),
       u*u*(a.z-z1)+2*u*t*(z1-z2)+t*t*(z2-b.z));
-    if (t>=1) {
+  }
+  completeTurn(c:TrafficCar,travel:number) {
+    const r=this.routes.get(c.path)!, exit=r.exits[c.exitIndex];
+    if (c.along+travel>=r.length+9) {
+      this.join(exit.path,exit.at+9);
       c.path=exit.path;
+      c.exitIndex=0;
       c.along=exit.at+9-travel;
       c.stopAt=c.passAt=-1;
       c.merging=false;

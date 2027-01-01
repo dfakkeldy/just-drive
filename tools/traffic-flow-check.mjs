@@ -1,0 +1,159 @@
+// Regional scheduler and junctions at the game's fixed physics rate.
+import assert from 'node:assert/strict';
+import * as T from '../web/node_modules/three/build/three.module.js';
+import { AmbientTraffic } from '../web/src/ambient-traffic.ts';
+
+const street=(id,pts,kind=2,extra={})=>({id,pts,kind,halfWidth:3.5,name:'Road '+id,...extra});
+const bystander={x:900,z:900,heading:0,speed:0};
+function make(lines,low=false,signs=[],network) {
+  const t=new AmbientTraffic({roads:lines,deckHeight:()=>null},{heightAt:()=>0},low);
+  t.regional('fixture',()=>16,signs,network);
+  return t;
+}
+function start(t,path,along,i=0) {
+  const c=t.cars[i];
+  Object.assign(c,{path,along,speed:12,pace:.95,active:true});
+  path.at(along,1.65,c.solid);
+  t.place(c);
+  return c;
+}
+const step=1/120;
+const camera=new T.PerspectiveCamera(60,16/9,.1,10000);
+const vertical=street(1,[[0,500],[0,-500]]);
+const horizontal=street(2,[[-500,0],[500,0]]);
+{
+  const t=make([vertical,horizontal]);
+  const pair=[t.paths[0],t.paths[2]].map((path,i)=>{
+    const m=path.alongAt(1.65,1.65);
+    t.flow.routes.get(path).stops.push(m-8);
+    return start(t,path,m-100,i);
+  });
+  let gap=Infinity;
+  for (let i=0;i<60*120;i++) {
+    t.step(step,bystander);
+    const [a,b]=pair.map(c=>c.solid);
+    gap=Math.min(gap,Math.hypot(a.x-b.x,a.z-b.z));
+  }
+  assert.ok(gap>4 && pair.every(c=>c.along>550),'crossroads conflict '+gap);
+}
+for (const driver of ['player','ai','extra']) {
+  const t=make([street(1,[[0,600],[0,-600]],1),street(2,[[-400,0],[0,0]])]);
+  const c=start(t,t.paths[2],300), exit=t.flow.routes.get(c.path).exits[0];
+  const p={speed:18,spec:{halfLength:2.25}};
+  if (driver==='ai') t.others=[p];
+  if (driver==='extra') t.extraOthers=[p];
+  let gap=Infinity;
+  for (let i=0;i<30*120;i++) {
+    exit.path.at(exit.at-250+18*i*step,1.65,p);
+    t.step(step,driver==='player'?p:bystander);
+    gap=Math.min(gap,Math.hypot(c.solid.x-p.x,c.solid.z-p.z));
+  }
+  assert.ok(gap>5 && c.path===exit.path,'merge with '+driver+': '+gap);
+}
+{
+  const t=make([street(1,[[0,600],[0,-600]],1)],false,[
+    {roadId:1,cx:0,cz:600,entry:{kind:'speed',bearing:0,text:'100'}},
+    {roadId:1,cx:0,cz:63.75,entry:{kind:'stop',bearing:0}},
+  ]);
+  const path=t.paths[0], lead=start(t,path,534);
+  lead.speed=lead.pace=0;
+  const player={x:10,z:-400,speed:0,heading:0};
+  camera.position.set(10,2,-400); camera.updateMatrixWorld();
+  const c=t.cars[1];
+  t.spawn(c,{path,along:505,speed:26,model:'truck',paint:2,exitIndex:0},player,camera);
+  assert.ok(c.active && c.speed<13);
+  for (let i=0;i<600;i++) {
+    t.step(step,player);
+    assert.ok(lead.along-c.along>lead.solid.half+c.solid.half);
+  }
+  assert.ok(c.speed<.5);
+}
+{
+  const t=make([street(1,[[0,500],[0,0]]),street(2,[[0,0],[600,200]])]);
+  const c=start(t,t.paths[0],400);
+  let d=0;
+  for (let i=0;i<3600;i++) {
+    const {x,z}=c.solid;
+    t.step(step,bystander);
+    d=Math.max(d,Math.hypot(x-c.solid.x,z-c.solid.z));
+  }
+  assert.ok(d<.2 && c.path!==t.paths[0],'sharp join '+d);
+}
+{
+  const road=street(1,[[0,2000],[0,-2000]],1,{startDirection:1});
+  const t=make([road],true,[],{graph:{edges:[{id:0,roadId:1,pts:road.pts,length:4000}]},
+    profiles:[[{at:0,kmh:80},{at:1700,kmh:50}]]});
+  assert.equal(t.flow.speed(t.paths[0],800),80/3.6);
+  assert.equal(t.flow.speed(t.paths[0],1900),50/3.6);
+  const p={x:10,z:0,heading:0,speed:0};
+  camera.position.set(p.x,2,p.z); camera.updateMatrixWorld();
+  let spawns=0;
+  for (let i=0;i<120*120;i++) {
+    const active=t.cars.map(c=>c.active);
+    t.step(step,p);
+    t.update(camera,p);
+    t.cars.forEach((c,j)=>{
+      if (!c.active) return;
+      assert.equal(c.path,t.paths[0]);
+      if (!active[j]) {
+        spawns++;
+        assert.ok(!c.mesh.visible || !t.inView(c.solid.x,c.y,c.solid.z));
+      }
+    });
+  }
+  assert.ok(spawns>0);
+  t.update(camera,p,false);
+  assert.ok(t.cars.every(c=>!c.active && !c.mesh.visible));
+}
+console.log('PASS regional intersections, merge priority, stopped queue, sharp joins, direction, profiles and rooms');
+
+{
+  const highway=street(10,[[0,3000],[0,-18000]],1);
+  for (const speed of [0,12,200/3.6]) {
+    const t=make([highway],true);
+    const player={x:1.65,z:0,heading:0,speed};
+    let opposing=0, peak=0;
+    const previous=new Map();
+    for (let i=0;i<180*120;i++) {
+      player.z-=speed*step;
+      t.step(step,player);
+      if (i%2) continue;
+      camera.position.set(player.x,2,player.z+5);
+      camera.updateMatrixWorld();
+      t.update(camera,player);
+      for (const c of t.cars) {
+        const before=previous.get(c);
+        if (!c.active) {
+          if (before?.visible) assert.ok(before.distance>400,'lost a visible car');
+          previous.delete(c);
+          continue;
+        }
+        const gap=player.z-c.solid.z, distance=Math.hypot(player.x-c.solid.x,gap);
+        const visible=c.mesh.visible && t.inView(c.solid.x,c.y,c.solid.z) && distance<400;
+        if (!before) assert.ok(!visible && distance>100,'traffic appeared ahead');
+        if (before?.gap>0 && gap<=0 && c.path===t.paths[1]) opposing++;
+        previous.set(c,{distance,gap,visible});
+      }
+      peak=Math.max(peak,previous.size);
+    }
+    console.log({speed,opposing,peak});
+    assert.ok(opposing>0 && peak<=20);
+  }
+}
+{
+  const store=new Map();
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{
+    setItem:(k,v)=>store.set(k,v),getItem:k=>store.get(k),removeItem:k=>store.delete(k),
+  }});
+  const t=make([vertical]), p={x:1.65,z:0,heading:0,speed:12};
+  start(t,t.paths[0],570);
+  t.saveCrossing('first',[0,0],p);
+  const next=make([vertical]);
+  next.resumeCrossing('first',[0,900],p);
+  assert.equal(next.cars.filter(c=>c.active).length,1);
+  assert.ok(Math.abs(next.cars[0].solid.z+70)<1);
+  assert.equal(store.size,0);
+  next.reset();
+  assert.ok(!next.cars.some(c=>c.active));
+  console.log('PASS same-road seam transfer and reset');
+}

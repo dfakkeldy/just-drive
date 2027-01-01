@@ -7,7 +7,7 @@ import { readMap, openLand } from './cab-world.mjs';
 import { TrafficSignals } from '../web/src/traffic-signals.ts';
 import { resolveObservedSigns, OBSERVED_ROAD_SIGNS } from '../web/src/road-signs.ts';
 
-const stations={mabou:27,porthood:38,judique:42,glencoe:5,cansocauseway:33,pointtupper:236,westbay:79};
+const stations={mabou:28,porthood:38,judique:42,glencoe:5,cansocauseway:33,pointtupper:236,westbay:79};
 const flat={heightAt:()=>0};
 const camera=new T.PerspectiveCamera(60,16/9,.1,150000);
 const run=process.argv[2];
@@ -33,6 +33,9 @@ for (const [area,id] of Object.entries(stations)) {
       .sort((a,b)=>b[1].length-a[1].length)[0];
     if (local) tests.push(local);
   }
+  if (area==='westbay') {
+    tests.push(routes.find(([,r])=>r.pieces.some(p=>p.road.id===15)));
+  }
   for (const [path,r] of tests) {
     const selected=r.pieces.find(p=>p.road.id===id);
     const at=selected ? Math.max(600,Math.min(r.length-600,(selected.start+selected.end)/2)) : r.length/2;
@@ -50,11 +53,11 @@ for (const [area,id] of Object.entries(stations)) {
       let peak=0, visible=0, samples=0;
       for(let tick=-1200;tick<36000;tick++) {
         if (t.signals) t.signals.seconds=tick/10;
-        for(const c of t.cars) c.previous=c.active ? c.along : Infinity;
+        for(const c of t.cars) { c.previous=c.along; c.previousPath=c.active ? c.path : null; }
         t.step(.1,player);
         if(tick>=0) for(const c of t.cars) {
           const j=c.path===path ? 0 : c.path===back ? 1 : -1;
-          if(!c.active || j<0 || c.previous>=points[j] || c.along<points[j]) continue;
+          if(!c.active || c.previousPath!==c.path || j<0 || c.previous>=points[j] || c.along<points[j]) continue;
           actual[j]++;
           if(c.model==='truck') trucks[j]++;
           if(c.model==='pickup') pickups[j]++;
@@ -69,6 +72,10 @@ for (const [area,id] of Object.entries(stations)) {
       const row={area,road:r.pieces.find(p=>p.end>=at).road.name,at:Math.round(at),hour,source:flows[0].source,status:flows[0].status,target,actual,trucks,pickups,
         expectedTruck:flows.map(f=>f.truckShare),meanVisible:+(visible/samples).toFixed(2),peak};
       console.log(JSON.stringify(row));
+      for (const j of [0,1]) {
+        assert.ok(Math.abs(actual[j]-target[j])<=Math.max(6,target[j]*.22),JSON.stringify(row));
+        if (actual[j]>=80) assert.ok(Math.abs(trucks[j]/actual[j]-flows[j].truckShare)<.07,JSON.stringify(row));
+      }
     }
   }
 }

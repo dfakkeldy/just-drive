@@ -22,7 +22,7 @@ function shape(model: Model, colour: THREE.Color, far: boolean) {
       for (const s of [-1, 1]) {
         for (const x of [-2.96, -1.87, 2.87]) m.cyl(x, .5, s*.96, .5, .37, tyre, 'z', 8);
         m.box(3.96, 1, s*.8, .05, .2, .4, [.9,.9,.82]);
-        m.box(-4, .86, s*.91, .05, .16, .32, [.8,.025,.016]);
+        m.box(-4, .86, s*.91, .05, .16, .32, [.5,.04,.03]);
       }
       m.box(3.96, 1.38, 0, .06, .78, 1.15, tyre);
     }
@@ -54,8 +54,7 @@ export class TrafficFleet extends THREE.Group {
     };
     this.positionBuffer = buffer('position', 3);
     this.normal = buffer('normal', 3);
-    this.color = buffer('color', 4);
-    material.transparent = true;
+    this.color = buffer('color', 3);
     this.batch = new THREE.Mesh(geometry, material);
     this.batch.frustumCulled = false;
     this.add(this.batch);
@@ -85,15 +84,20 @@ export class TrafficFleet extends THREE.Group {
       const distance = this.eye?.distanceTo(mesh.position) ?? 0;
       if (distance >= DRAW) continue;
       const fade = Math.min(1, (DRAW - distance) / 80);
-      const g = distance > (this.low ? 65 : 115) ? this.geometryFor(c.model, this.paint.get(c)!, true) : mesh.geometry;
+      const far = distance > (this.low ? 65 : 115);
+      const paint = this.paintOf(c);
+      const intact = mesh.geometry === this.geometryFor(c.model, paint, false);
+      const g = far && intact ? this.geometryFor(c.model, paint, true) : mesh.geometry;
       const { position, normal, color } = g.attributes;
       mesh.updateMatrix();
       for (let i = 0; i < position.count; i++, end++) {
-        const p = this.point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrix);
+        // Ease the distant silhouette down to a pixel using the same
+        // opaque shader as nearby cars. Smoke still sorts in front.
+        const p = this.point.fromBufferAttribute(position, i).multiplyScalar(fade).applyMatrix4(mesh.matrix);
         this.positionBuffer.setXYZ(end, p.x, p.y, p.z);
         p.fromBufferAttribute(normal, i).applyQuaternion(mesh.quaternion);
         this.normal.setXYZ(end, p.x, p.y, p.z);
-        this.color.setXYZW(end, color.getX(i), color.getY(i), color.getZ(i), fade);
+        this.color.setXYZ(end, color.getX(i), color.getY(i), color.getZ(i));
       }
     }
     this.batch.visible = end > 0;

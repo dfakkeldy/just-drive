@@ -14,7 +14,7 @@ import type { Vehicle } from './vehicle';
 
 type Pt = readonly [number, number];
 export type TrafficCar = {
-  model: Model; pace: number; stopAt: number; stopped: number; merging: boolean;
+  slot: number; model: Model; pace: number; exitIndex: number; stopAt: number; stopped: number; merging: boolean;
   mesh: THREE.Mesh; path: SceneRoad; along: number; speed: number; active: boolean; solid: Solid; solids: Solid[];
   /** Metres right of the centre line (LANE in the lane); less while easing past a stopped player. */
   side: number; held: number; passing: boolean; waited: number; passAt: number;
@@ -70,7 +70,7 @@ export function highwayChains(roads: readonly Road[]): { pts: Pt[]; pieces: Set<
   return chainsFor(pieces);
 }
 
-function chainsFor(pieces: readonly Road[]) {
+function chainsFor(pieces: readonly Road[], regional = false) {
   const used = new Set<Road>(), chains: { pts: Pt[]; pieces: Set<Road>; halfWidth: number }[] = [];
   const near = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]) < JOIN;
   const unit = (a: Pt, b: Pt) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
@@ -84,6 +84,7 @@ function chainsFor(pieces: readonly Road[]) {
         if (!start && !finish) continue;
         count++;
         const p = start ? r.pts : [...r.pts].reverse(), [gx, gz] = unit(p[0], p[1]), cos = fx * gx + fz * gz;
+        if (regional && cos<.7) continue;
         if (!best || cos > best.cos) best = { pts: p, road: r, cos };
       }
       if (!best || count > 1 && best.cos < .7) return;
@@ -280,7 +281,7 @@ export class AmbientTraffic {
     mesh.visible = false;
     this.group.add(mesh);
     const solid = { x: 0, z: 0, heading: 0, half: 2.25, halfWidth: .9 };
-    this.cars.push({ mesh, model:'car', pace:1, stopAt:-1, stopped:0, merging:false,
+    this.cars.push({ mesh, slot:this.cars.length, model:'car', pace:1, exitIndex:0, stopAt:-1, stopped:0, merging:false,
       path: this.paths[0], along: 0, speed: 0, active: false, solid, solids: [solid],
       side: LANE, held: 0, passing: false, waited: 0, passAt: -1, y: 0, placedAt: 0 });
   }
@@ -292,7 +293,7 @@ export class AmbientTraffic {
     const divided=new Set(open.filter(r=>!flow.demand.at(r,0,1,12).daily || !flow.demand.at(r,0,-1,12).daily));
     // Split carriageways only link through their legal exits. Never let
     // a two-way chain run backwards along one half of a divided road.
-    this.build([1,2,3].flatMap(kind=>chainsFor(open.filter(r=>r.kind===kind && !divided.has(r))))
+    this.build([1,2,3].flatMap(kind=>chainsFor(open.filter(r=>r.kind===kind && !divided.has(r)),true))
       .concat([...divided].map(r=>({pts:r.pts,pieces:new Set([r]),halfWidth:r.halfWidth}))));
     if (!this.paths.length) { this.cars.length=0; this.group.clear(); return; }
     flow.finish(signs,network);
@@ -318,7 +319,7 @@ export class AmbientTraffic {
     for (const chain of chains) {
       const forward = new SceneRoad(chain.pts, 0, 1);
       const length = forward.cumulative[forward.cumulative.length - 1];
-      if (length <= (this.flow ? 35 : 100)) continue;
+      if (length <= (this.flow ? 12 : 100)) continue;
       const reverse = new SceneRoad([...chain.pts].reverse(), 0, 1);
       followLanes(forward,chain.pieces);
       followLanes(reverse,chain.pieces);
@@ -350,10 +351,11 @@ export class AmbientTraffic {
   }
   // The crossing curtain replaces the whole page. Carry only moving cars
   // that still have a legal lane in the overlap on the destination map.
-  saveCrossing(area:string,village:readonly number[]) {
+  saveCrossing(area:string,village:readonly number[],player:Vehicle) {
     if (!this.flow || !this.live) return;
     const cars=this.cars.filter(c=>c.active && c.speed>0 && !c.merging && !c.passing).map(c=>({
       e:c.solid.x+village[0], n:village[1]-c.solid.z, heading:c.solid.heading,
+      ...this.flow!.relative(c,player),
       speed:c.speed, model:c.model, paint:this.fleet!.paintOf(c)
     }));
     try { sessionStorage.setItem('drive.traffic',JSON.stringify({area,ts:Date.now(),cars})); } catch { /* private browsing */ }
@@ -370,7 +372,8 @@ export class AmbientTraffic {
         const {e,n,heading,speed,model,paint}=item;
         if (![e,n,heading,speed,paint].every(Number.isFinite) || speed<=0 || speed>30 ||
             !['car','pickup','truck'].includes(model) || !Number.isInteger(paint) || paint<0 || paint>=6) continue;
-        const match=this.flow.match(e-village[0],village[1]-n,heading);
+        const match=this.flow.match(e-village[0],village[1]-n,heading,item.road) ??
+          this.flow.arrival(item,player);
         const c=this.cars.find(o=>!o.active);
         if (!match || !c) continue;
         const {path,along}=match;
@@ -398,8 +401,22 @@ export class AmbientTraffic {
     if (y===null || !far && this.inView(p.x,y,p.z)) return;
     this.crashes?.recycle(c);
     this.fleet!.dress(c,model,paint);
-    Object.assign(c,{path,along,speed,pace:speed/this.flow!.speed(path,along),y,placedAt:along,
-      active:true,side:LANE,held:0,passing:false,waited:0,passAt:-1,stopAt:-1,stopped:0,merging:false});
+    let initial=this.flow!.entrySpeed(trip);
+    for (const o of this.cars) if (o.active && o.path===path) {
+      const gap=o.along-along;
+      if (gap>0) initial=Math.min(initial,Math.sqrt(Math.max(0,o.speed**2+6*(gap-12))));
+      else if (-gap<12+o.speed**2/12) return;
+    }
+    const fx=Math.sin(p.heading), fz=-Math.cos(p.heading);
+    for (const list of [this.others,this.extraOthers]) for (const o of list) {
+      const gap=(o.x-p.x)*fx+(o.z-p.z)*fz;
+      if (gap>0 && gap<150 && Math.abs((o.x-p.x)*fz-(o.z-p.z)*fx)<6)
+        initial=Math.min(initial,Math.sqrt(6*Math.max(0,gap-12)));
+    }
+    const line=this.signals?.stopDistance(p.x,p.z,fx,fz) ?? Infinity;
+    initial=Math.min(initial,Math.sqrt(6*Math.max(0,line-c.solid.half-1)));
+    Object.assign(c,{path,along,speed:initial,pace:speed/this.flow!.speed(path,along),y,placedAt:along,
+      active:true,exitIndex:trip.exitIndex,side:LANE,held:0,passing:false,waited:0,passAt:-1,stopAt:-1,stopped:0,merging:false});
     Object.assign(c.solid,p);
     c.mesh.visible=false;
     if (!far) this.place(c);
@@ -540,14 +557,15 @@ export class AmbientTraffic {
   }
   /** Stand a car on the ground, nose up or down with the slope like a parked car. */
   place(c: Car): void {
-    const { x, z, heading } = c.solid, fx = Math.sin(heading) * 1.4, fz = -Math.cos(heading) * 1.4;
+    const axle=c.model==='truck' ? 2.915 : c.model==='pickup' ? 1.8 : 1.4;
+    const { x, z, heading } = c.solid, fx = Math.sin(heading) * axle, fz = -Math.cos(heading) * axle;
     const deck = this.onDeck(c.path, c.along);
     const y = this.ground(x, z, deck), nose = this.ground(x + fx, z + fz, deck), tail = this.ground(x - fx, z - fz, deck);
     c.mesh.visible = y !== null;
     if (y === null) return;
     c.y = y; c.placedAt = c.along;
     c.mesh.position.set(x, y + .03, z);
-    c.mesh.rotation.set(0, Math.PI / 2 - heading, nose === null || tail === null ? 0 : Math.atan2(nose - tail, 2.8), 'YXZ');
+    c.mesh.rotation.set(0, Math.PI / 2 - heading, nose === null || tail === null ? 0 : Math.atan2(nose - tail, 2*axle), 'YXZ');
   }
   resolve(body: Parameters<typeof pushOut>[0]): void {
     for (const c of this.cars) if (c.active && c.mesh.visible && !this.crashes?.resolve(body,c)) pushOut(body, c.solids);
@@ -600,9 +618,25 @@ export class AmbientTraffic {
         if (!o.active || c===o) continue;
         if (this.flow && o.path!==c.path && o.path!==this.partner.get(c.path)) {
           const dx=o.solid.x-c.solid.x, dz=o.solid.z-c.solid.z;
-          const gap=dx*fx+dz*fz, lateral=Math.abs(dx*fz-dz*fx);
-          if (gap>0 && gap<sight && lateral<CLEAR && Math.cos(o.solid.heading-c.solid.heading)>-.5)
-            target=Math.min(target,Math.sqrt(8*Math.max(0,gap-c.solid.half-o.solid.half-2)));
+          const gap=dx*fx+dz*fz, across=dz*fx-dx*fz;
+          if (gap>-12 && gap<sight+30 && Math.abs(across)<145) {
+            const angle=o.solid.heading-c.solid.heading;
+            const sin=Math.sin(angle), cos=Math.cos(angle);
+            if (Math.abs(sin)>.38) {
+              // Intersection of the two forward rays. Yield before the
+              // crossing, including when both cars leave stop signs at once.
+              const other=-across/sin, here=gap+other*cos;
+              if (here>0 && here<sight && other>-o.solid.half-2 && other<Math.max(15,5*o.speed)) {
+                const mine=here/Math.max(2,c.speed), theirs=other/Math.max(2,o.speed);
+                const busy=other<o.solid.half+2 || (Math.abs(mine-theirs)<2.8 &&
+                  (theirs<mine-.35 || Math.abs(mine-theirs)<=.35 && o.slot<c.slot));
+                if (busy && (here>c.solid.half+2 || other<o.solid.half+2 && o.slot<c.slot))
+                  target=Math.min(target,Math.sqrt(8*Math.max(0,here-c.solid.half-o.solid.halfWidth-3)));
+              }
+            } else if (cos>0 && gap>0 && gap<sight && Math.abs(across)<CLEAR) {
+              target=Math.min(target,Math.sqrt(8*Math.max(0,gap-c.solid.half-o.solid.half-2)));
+            }
+          }
         }
         if (this.crashes?.settled(o)) {
           const dx=o.solid.x-c.solid.x, dz=o.solid.z-c.solid.z;
@@ -650,7 +684,7 @@ export class AmbientTraffic {
         if (line < Infinity) target = Math.min(target, Math.sqrt(6 * Math.max(0, line - c.solid.half - .75)));
       }
       // Stop before the path end. It recycles there once out of the camera.
-      if (this.flow) target=this.flow.approach(c,target,dt,this.cars,player);
+      if (this.flow) target=this.flow.approach(c,target,dt,this.cars,player,this.others,this.extraOthers);
       else target = Math.min(target, Math.max(0, (c.path.cumulative[c.path.cumulative.length - 1] - 15 - c.along) * .5));
       c.speed += Math.max(-8 * dt, Math.min(2 * dt, target - c.speed));
       c.side += Math.max(-SIDE_RATE * dt, Math.min(SIDE_RATE * dt, side - c.side));
@@ -660,6 +694,7 @@ export class AmbientTraffic {
       else c.path.at(c.along+travel,c.side,next);
       // Near the player, do not drive onto land that has not loaded. Far away, read no ground (no far tile kept).
       if (Math.hypot(next.x - player.x, next.z - player.z) < NEAR && this.terrain.heightAt(next.x, next.z) === null) continue;
+      if (this.flow && c.merging) this.flow.completeTurn(c,travel);
       c.along += c.speed * dt; c.solid.x = next.x; c.solid.z = next.z; c.solid.heading = next.heading;
     }
   }

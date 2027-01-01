@@ -2657,7 +2657,7 @@ const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCross
   areaId: AREA.id, site: SITE, village: manifest.village, loadedMid: manifest.mid, arrival: activeCrossingArrival,
   resolveCrossing: resolveServedCrossing,
   captureFrame: () => {
-    ambientTraffic?.saveCrossing(AREA.id, manifest.village);
+    ambientTraffic?.saveCrossing(AREA.id, manifest.village, vehicle);
     try { drawWorld(); } catch { /* ignore */ }
     return captureCanvasSnapshot(canvas, LOW ? 640 : 960);
   },

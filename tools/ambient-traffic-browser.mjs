@@ -87,10 +87,13 @@ try {
       const v=m.vehicle,cam=m.camera;
       const active=()=>t.cars.filter(c=>c.active);
       const times=[],max={active:0,visible:0,triangles:0};
+      const renderer=m.renderer, gl=renderer.getContext();
+      const draws=[];
+      const limit=m.area.id==='glencoe' ? 72000 : 1800;
       let moving=false;
       // Run the production traffic step on this map's loaded tiles. Keep
       // the game camera and vehicle still while the simulation advances.
-      for(let frame=0;frame<1800;frame++){
+      for(let frame=0;frame<limit;frame++){
         const start=performance.now();
         for(let k=0;k<12;k++) t.step(1/120,v);
         t.update(cam,v);
@@ -99,17 +102,25 @@ try {
         const live=active();
         moving ||= live.some(c=>c.speed>1);
         max.active=Math.max(max.active,live.length);
-        max.visible=Math.max(max.visible,live.filter(c=>c.mesh.visible).length);
+        const visible=live.filter(c=>c.mesh.visible && t.inView(c.solid.x,c.y,c.solid.z) && c.mesh.position.distanceTo(cam.position)<410).length;
+        max.visible=Math.max(max.visible,visible);
+        if(visible && draws.length<8 && frame%4===0){
+          const before=performance.now();
+          renderer.render(t.group,cam);
+          draws.push(performance.now()-before);
+          if(gl.getError()) throw Error('traffic draw failed');
+        }
+        if(frame>=1800 && draws.length>=8)break;
         max.triangles=Math.max(max.triangles,t.fleet.children[0].geometry.drawRange.count/3);
       }
       times.sort((a,b)=>a-b);
-      const gl=m.renderer.getContext();
-      return {area:m.area.id,paths:t.paths.length,slots:t.cars.length,moving,max,p95:times[1710],error:gl.getError()};
+      return {draws,area:m.area.id,paths:t.paths.length,slots:t.cars.length,moving,max,p95Per100msSimulation:times[Math.floor(times.length*.95)],error:gl.getError()};
     })()`);
     console.log('REGIONAL',JSON.stringify(run));
     assert.equal(run.area,area);
     assert.ok(run.paths>0 && run.slots===(low?20:36));
     assert.equal(run.error,0);
+    assert.ok(run.moving && run.max.visible>0 && run.draws.length>0,JSON.stringify(run));
     assert.ok(run.max.triangles<=run.slots*360);
     report.regions.push(run);
   }
