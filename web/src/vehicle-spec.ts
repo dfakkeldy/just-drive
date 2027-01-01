@@ -13,6 +13,29 @@ export function deepFreeze<T>(value: T): DeepReadonly<T> {
   return value as DeepReadonly<T>;
 }
 
+/** Metres, seconds, per unit mass. Regenerative braking works as a resistance: it can stop the car but never push it back. */
+export interface ElectricDrive {
+  /** The most a lifted pedal slows the car, m/s², and the power limit that fades it at speed, W/kg. */
+  readonly regen: number; readonly regenPower: number;
+  /** What is left of it at walking pace, m/s², and the speed where it is whole again, m/s. */
+  readonly crawl: number; readonly crawlSpeed: number;
+  /** A lifted pedal keeps a stopped car still against this much slope pull, m/s². */
+  readonly hold: number;
+  /** The share of the pull at rest, and the speed where the pull is whole, m/s: a tap of the pedal is a small step. */
+  readonly launch: number; readonly launchSpeed: number;
+}
+/** The pedal travel over which regenerative braking gives way to power. */
+export const REGEN_PEDAL = .15;
+/** How hard regenerative braking resists now, m/s². Zero with the pedal down, on the brake, or without an electric drive. */
+export function regenBrake(drive: ElectricDrive | undefined, speed: number, throttle: number): number {
+  if (!drive || throttle < 0 || throttle >= REGEN_PEDAL) return 0;
+  const v = Math.abs(speed), low = drive.crawl + (drive.regen - drive.crawl) * Math.min(1, v / drive.crawlSpeed);
+  return Math.min(low, drive.regenPower / Math.max(v, .1)) * (1 - throttle / REGEN_PEDAL);
+}
+/** The share of the full pull that the drive gives at this speed. */
+export const launchShare = (drive: ElectricDrive | undefined, speed: number): number =>
+  drive ? Math.min(1, drive.launch + (1 - drive.launch) * Math.abs(speed) / drive.launchSpeed) : 1;
+
 /** Metres, seconds, radians; acceleration and power are per unit mass. Shared surface rules stay in Vehicle. */
 export type VehicleSpec = DeepReadonly<{
   /** Absent for motors: their arithmetic and random sequence stay unchanged. */
@@ -51,6 +74,8 @@ export type VehicleSpec = DeepReadonly<{
   pitchGain: number; pitchLimit: number; rollGain: number; rollLimit: number; leanRate: number;
   shakePitch: number; shakeRoll: number; shakeHeight: number; washboardYaw: number; washboardSideways: number;
   hardSteerDrag: number;
+  /** An electric drive's answer to the pedal. Absent: a lifted pedal only coasts, and the pull from rest is whole at once. */
+  electric?: ElectricDrive;
   /** Fraction of lateral inertia retained during yaw; omitted preserves the original arcade velocity rotation. */
   lateralInertia?: number;
   chase: { back: number; height: number; lookAhead: number; lookHeight: number; speedBack: number; maxSpeedBack: number };

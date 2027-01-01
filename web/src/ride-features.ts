@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { HudState } from './hud-text';
 import type { Input } from './vehicle';
-import { RACING_CAR, type GarageEntry } from './garage';
+import type { GarageEntry, PickerCar } from './garage';
 import { isSxsKind } from './ride-kinds';
 import {HorseRampHint} from './horse-ramp-hint';
 import type {Yard} from './yard';
@@ -17,10 +17,10 @@ import type { Ride } from './ride';
 import type { Terrain } from './terrain';
 
 /** UI, input and camera hooks for the solver selected by the garage. No second vehicle registry. */
-export function rideFeatures(vehicle: Ride, entry: GarageEntry, terrain: Terrain, explore: boolean, radio = true, just = false, drone = false, racing = false) {
+export function rideFeatures(vehicle: Ride, entry: GarageEntry, terrain: Terrain, explore: boolean, radio = true, just = false, drone = false, pickerCar: PickerCar | null = null) {
   let bike = !drone && vehicle instanceof BikeRide ? vehicle : null;
   let kind: string = drone ? 'drone' : entry.id;
-  let picked = racing ? RACING_CAR : kind;   // the picker's button: the racing car drives as the car
+  let picked: string = pickerCar ?? kind;   // the picker's button: the racing car and the cab drive as the car
   const horse = kind === 'horse';
   const sound = horse ? new HorseSound() : null;
   let playing = false;
@@ -83,6 +83,7 @@ export function rideFeatures(vehicle: Ride, entry: GarageEntry, terrain: Terrain
     },
     get help(): string {
       let line = horse ? (explore ? horseHelp : horseMailHelp) : kind === 'bike' ? bikeHelp : exploreHelp;
+      if (picked === 'cab') line = line.replace(' · O: save picture', ' · J: where to?');
       if (just && !radio) line = line.replace(' · T: radio', '');
       if (just) line = line.replace(/\bShift\b/g, '⇧');
       return line;

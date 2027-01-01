@@ -70,6 +70,44 @@ usual traffic, places and start. The ordinary car handles as before and is still
 In a shared room, other players see it as the ordinary car. Mail shifts keep the mail car, and 1884
 keeps its own rides.
 
+## The electric sports car
+
+Choose **Electric sports car** in the ride picker, or open `?mode=explore&vehicle=ev`. It is the Suete EV,
+named for the southeast winds of western Cape Breton. It is low and violet, with the glass far forward, two
+pale sails behind it and one red line around the tail. You sit in the middle. Press **V** for that view.
+
+It pulls at once, with no gears and no clutch. Lift off and the motors brake the car by themselves, and the
+tail light comes on. On a winding road you can often drive with one pedal. It holds still on a hill. Ease
+the pedal to creep in a parking lot. It grips through a bend and does not slide under power as the racing
+car does. Above about 150 km/h the racing car pulls harder, and it has the higher top speed.
+
+Like the racing car, it is on every modern map, stays with you over a map border and is an ordinary car to
+other players in a room. Mail shifts, Crash Drive, the Highway 19 race and 1884 keep their own rides.
+
+`node tools/run-node-check.mjs tools/ev-check.mjs` prints a table of the ordinary car, the racing car and
+this one: acceleration, slowing down, cornering and a drive on a winding road. Add `--real` for two Mabou
+roads on the baked land.
+
+## The self-driving cab
+
+Choose **Self-driving cab** in the ride picker, on every modern map of Just Drive, or open
+`?mode=explore&vehicle=cab`. It is a tall glass cab with a small lighthouse lantern on its roof.
+
+Press **J** or tap **WHERE TO**. Choose a place or a street, or type two street names to find a corner.
+The big map has the same choice: open a place or a road there and press **Ride here in the cab**.
+The cab then drives to the curb by itself. It keeps its lane, stops for red lights, gives way, follows
+traffic and turns round at a dead end. It stops at the nearest curb, and it says so when it cannot get
+to a place. Press **V** for the view from the front seat.
+
+Steer, brake or accelerate to take over at any time. The trip waits, and **Resume** goes on from where
+you are. **Stop** pulls over and keeps the trip. A reset or a jump to a place ends it. The light line
+and the lantern are green while the cab drives, amber while you drive and white at a stop.
+
+The cab does not use tracks, private lanes, ramps or the Port Hastings rotary, because the map gives
+ramps and the rotary no direction. It scores nothing while it drives itself, and it does not drive
+itself during a room race or game. Other players see it as the ordinary car. Mail shifts and 1884 keep
+their own rides. Developers: see [web/src/cab/README.md](web/src/cab/README.md).
+
 ## Crash Drive
 
 **Smash scenery** starts on in modern solo driving, including mail shifts and
@@ -137,7 +175,7 @@ penalties out of the driving model. The LS5 simulator has its own build and cont
 
 In Point Tupper, open **Places** (L on a keyboard) and choose **Port Hawkesbury Airport**.
 Select **Stage** in the left lane and wait for green. Enter or Y / Triangle also stages the car.
-Race the pace car over 402 m in the car, racing car, pickup, side by side or dirt bike. The result shows reaction time,
+Race the pace car over 402 m in the car, racing car, electric sports car, pickup, side by side or dirt bike. The result shows reaction time,
 elapsed time and trap speed. The game saves the best elapsed time for each vehicle on this device.
 
 To start there from a link, use `?area=pointtupper&start=airport-drag`.

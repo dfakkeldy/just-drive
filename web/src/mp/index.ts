@@ -41,7 +41,8 @@ export class Multiplayer {
   private readonly social: SocialView | null;
   readonly ghosts: Ghosts;
   readonly horns = new Horns();
-  private peers: readonly import('./wire').PeerView[] = [];
+  /** The other drivers as they are drawn now. */
+  peers: readonly import('./wire').PeerView[] = [];
   status = 'Looking for other drivers…';
   private readonly chip: HTMLElement | null;
   private readonly gear: HTMLElement | null;

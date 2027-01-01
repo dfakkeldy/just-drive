@@ -123,7 +123,7 @@ console.log('PASS drone rules: gimbal tilt on held keys, level flight relative t
 const garageSource = readFileSync(new URL('../web/src/garage.ts', import.meta.url), 'utf8');
 const isDroneMatch = garageSource.match(/export function isDroneVehicle[\s\S]*?\n\}/);
 assert.ok(isDroneMatch, 'isDroneVehicle exists in garage.ts');
-const garageHelper = await load(`const VEHICLE_KEY = 'mmm.vehicle'; const GARAGE = [{ id: 'car', mail: true }, { id: 'bike', mail: true }, { id: 'horse', mail: true }]; const periodRides = () => GARAGE;\n${isDroneMatch[0]}`);
+const garageHelper = await load(`const isPickerCar = id => ['gt', 'ev', 'cab'].includes(id); const VEHICLE_KEY = 'mmm.vehicle'; const GARAGE = [{ id: 'car', mail: true }, { id: 'bike', mail: true }, { id: 'horse', mail: true }]; const periodRides = () => GARAGE;\n${isDroneMatch[0]}`);
 const mem = v => ({ getItem: () => v });
 assert.equal(garageHelper.isDroneVehicle(new URLSearchParams('vehicle=drone'), true, () => mem(null)), true, 'URL vehicle=drone in explore');
 assert.equal(garageHelper.isDroneVehicle(new URLSearchParams('vehicle=drone'), false, () => mem('drone')), false, 'never drone in mail play');

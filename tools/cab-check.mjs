@@ -1,0 +1,433 @@
+// The self-driving cab: its road graph, its curbs, its driving line, and trips with the real Vehicle.
+// Made-up streets run everywhere. `--real` runs the real roads and land of Port Hawkesbury in place of them, where
+// data/baked has them.
+// Usage: node tools/run-node-check.mjs tools/cab-check.mjs [--real [--trips N] [--seed N]]
+import assert from 'node:assert/strict';
+import { car, flatLand, landDir, network, openLand, readMap } from './cab-world.mjs';
+import { CAB_SPEC } from '../web/src/cab/spec.ts';
+import { CabDriver, PASS_AFTER, REST_TIME } from '../web/src/cab/driver.ts';
+import { cabNetwork, cabRoads, curbsNear, planRoute } from '../web/src/cab/route.ts';
+import { driveLines } from '../web/src/cab/line.ts';
+import { signalGap, signalStopDistance, SIGNAL_JUNCTIONS } from '../web/src/traffic-signal-rules.ts';
+import { areaPlaces } from '../web/src/places-areas.ts';
+import { GARAGE, isDroneVehicle, isRacingCar, pickerCar, readVehicle } from '../web/src/garage.ts';
+import { pushOut } from '../web/src/parked.ts';
+import { RIDE_KINDS } from '../web/src/ride-kinds.ts';
+
+const W = CAB_SPEC.halfWidth, DT = 1 / 60;
+const street = (id, name, pts, more = {}) => ({ id, name, kind: 2, halfWidth: 3.5, pts, ...more });
+const quiet = () => ({ bodies: [], signal: Infinity, held: false, signalled: () => false });
+const body = (x, z, heading = 0, speed = 0) => ({ x, z, heading, vx: Math.sin(heading) * speed, vz: -Math.cos(heading) * speed, halfLength: 2.25, halfWidth: .9 });
+
+/** Drive until the trip changes state. Every step is checked: no jump, and the wheels stay on a street. Made-up corners
+ *  are square. A real curb is round, so an inner wheel may pass a made-up edge by `edge` metres. */
+async function ride(world, driver, v, around, { limit = 400, until = d => d.state !== 'driving', each, edge = .5, outside, solids } = {}) {
+  let t = 0, n = 0, worst = -9, top = 0, where = '', touched = 0, x = v.x, z = v.z;
+  for (; t < limit && !until(driver); t += DT) {
+    if (Math.round(t / DT) % 60 === 0) await world.load(v.x, v.z);
+    const a = typeof around === 'function' ? around(t) : around, pedals = driver.drive(DT, v, a);
+    if (!pedals) break;
+    // While the game holds the car it ignores the pedals, as main.ts does.
+    v.update(DT, a.held ? { throttle: 0, steer: 0, handbrake: true } : pedals, solids && (() => { const px = v.x, pz = v.z; pushOut(v, solids); if (Math.hypot(v.x - px, v.z - pz) > 1e-6) touched++; }));
+    const step = Math.hypot(v.x - x, v.z - z);
+    assert.ok(step < Math.abs(v.speed) * DT + (solids ? .3 : .06), `no jump: ${step.toFixed(2)} m in one step at ${Math.round(v.x)},${Math.round(v.z)}`);
+    x = v.x; z = v.z; top = Math.max(top, v.speed);
+    const s = Math.sin(v.heading), c = Math.cos(v.heading);
+    if (++n % 4 === 0) for (const f of [1, -1]) for (const r of [1, -1]) {
+      const px = v.x + s * f * 1.28 + c * r * .79, pz = v.z - c * f * 1.28 + s * r * .79, out = (outside ?? plain)(world, px, pz, v.y);
+      if (out > worst) { worst = out; where = `${Math.round(px)},${Math.round(pz)} ${driver.doing}`; }
+    }
+    each?.(t, v, driver);
+  }
+  assert.ok(worst < edge, `the wheels stay on the street: ${worst.toFixed(2)} m outside at ${where}`);
+  return { seconds: t, worst, top, touched };
+}
+const plain = (world, x, z) => { let out = 9; for (const r of world.roads.roads) for (let i = 0; i + 1 < r.pts.length; i++) out = Math.min(out, toSegment(x, z, r.pts[i], r.pts[i + 1]) - r.halfWidth); return out; };
+function toSegment(x, z, [ax, az], [bx, bz]) { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - ax - dx * t, z - az - dz * t); }
+const start = (roads, x, z, heading) => { const world = flatLand(roads), net = network(world.roads, world.bounds), v = car(world, CAB_SPEC, x, z, heading); return { world, net, v, driver: new CabDriver(net, CAB_SPEC) }; };
+const arrived = (d, near = 1) => { assert.equal(d.result?.end, 'arrived', `${d.trip?.label ?? d.result?.label}: arrived, not ${d.result?.end ?? d.state}: ${d.doing}`); assert.equal(d.state, 'arrived'); assert.ok(d.result.curbError < near, `at the curb: ${d.result.curbError.toFixed(2)} m`); return d.result; };
+
+const REAL = process.argv.includes('--real');
+if (!REAL) await madeUp(); else await real();
+
+async function madeUp() {
+// ---- The ride ----
+{
+  const saved = id => () => ({ getItem: () => id }), q = text => new URLSearchParams(text);
+  assert.equal(pickerCar(q('vehicle=cab'), true, saved(null)), 'cab'); assert.equal(pickerCar(q(''), true, saved('cab')), 'cab');
+  assert.equal(pickerCar(q('vehicle=gt'), true, saved('cab')), 'gt', 'the address wins over the saved ride');
+  for (const text of ['vehicle=car', 'vehicle=bike', 'vehicle=drone', 'car=sxs', 'era=1884', 'era=1884&vehicle=cab']) assert.equal(pickerCar(q(text), true, saved('cab')), null, text);
+  assert.equal(pickerCar(q('vehicle=cab'), false, saved('cab')), null, 'mail play keeps the mail car');
+  assert.equal(isRacingCar(q('vehicle=cab'), true, saved('gt')), false); assert.equal(isDroneVehicle(q('vehicle=cab'), true, saved('drone')), false);
+  assert.equal(readVehicle(q('vehicle=cab'), true, saved('bike')).id, 'car', 'it drives in the car’s place');
+  // The room server and the replays know a fixed list of rides. The cab is not one of them, so it changes neither.
+  assert.ok(!RIDE_KINDS.includes('cab') && !GARAGE.some(e => e.id === 'cab'));
+}
+
+// ---- The graph ----
+{
+  // A short bridge, a taper of very short pieces, and a crossroads with no shared end: the tour's graph breaks at each.
+  const taper = Array.from({ length: 7 }, (_, i) => street(20 + i, 'Main Street', [[200 + i * 5, 0], [205 + i * 5, 0]], { kind: 1, halfWidth: 7 - i * .4 }));
+  const roads = [street(1, 'Main Street', [[0, 0], [90, 0]], { kind: 1 }), street(2, 'Main Street', [[90, 0], [99, 0]], { kind: 1, bridge: true }), street(3, 'Main Street', [[99, 0], [200, 0]], { kind: 1 }),
+    ...taper, street(4, 'Main Street', [[235, 0], [500, 0]], { kind: 1 }), street(5, 'Cross Street', [[320, -200], [320, 200]]),
+    street(6, 'Railroad', [[0, 60], [500, 60]], { kind: 3 }), street(7, 'Highway 9 EB Ramp', [[0, 80], [500, 80]]), street(8, 'Farm Track', [[0, 90], [500, 90]], { kind: 4 }), street(9, 'Far Road', [[0, 900], [500, 900]])];
+  const net = cabNetwork(roads), names = new Set(net.graph.edges.map(e => e.roadName));
+  assert.deepEqual([...names].sort(), ['Cross Street', 'Far Road', 'Main Street'], 'no railway, no one-way ramp, no track');
+  const from = { x: 10, z: 2, heading: Math.PI / 2 }, route = planRoute(net, from, { x: 316, z: 150 }, W);
+  assert.equal(typeof route, 'object', 'past the bridge and the taper, and round the crossroads'); assert.equal(route.curb.street, 'Cross Street');
+  assert.ok(Math.abs(route.metres - 460) < 15, `the direct way: ${route.metres}`);
+  assert.equal(planRoute(net, from, { x: 250, z: 905 }, W), 'not-connected'); assert.equal(planRoute(net, from, { x: 2000, z: 2000 }, W), 'no-street');
+  assert.equal(planRoute(net, { x: 30, z: 40, heading: 0 }, { x: 324, z: 150 }, W), 'off-road', 'a field is not a start');
+  // A deck over a road is not a crossroads.
+  assert.equal(cabRoads(roads, x => Math.abs(x - 320) < 5).length + 1, cabRoads(roads).length);
+  // Every street can be reached from every street, because a dead end is a place to turn round.
+  const main = net.graph.edges.filter(e => e.roadName !== 'Far Road');
+  for (const e of main) { const seen = new Set([e.id]), list = [e.id]; for (const id of list) for (const l of net.links[id]) if (!seen.has(l.to)) { seen.add(l.to); list.push(l.to); } assert.equal(seen.size, main.length); }
+}
+
+// ---- The curb ----
+{
+  const net = cabNetwork([street(1, 'Long Street', [[0, 0], [0, -400]])]);
+  const east = curbsNear(net, { x: 20, z: -200 }, W), west = curbsNear(net, { x: -20, z: -200 }, W);
+  assert.ok(east[0].sameSide && east[0].x > 1 && Math.cos(east[0].heading) > .9, 'a point to the east: stop northbound on the east side');
+  assert.ok(west[0].sameSide && west[0].x < -1 && Math.cos(west[0].heading) < -.9, 'a point to the west: stop southbound');
+  assert.equal(curbsNear(net, { x: 20, z: -200, side: 'same' }, W).length, 1); assert.equal(curbsNear(net, { x: 20, z: -200, reach: 5 }, W).length, 0);
+  for (const z of [-1, -399]) assert.ok(curbsNear(net, { x: 20, z }, W).every(c => c.s >= 12 && c.s <= 388), 'clear of the ends');
+}
+
+// ---- Trips on made-up streets ----
+const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]]), street(2, 'Second Street', [[-200, -160], [400, -160]]), street(3, 'North Road', [[0, 120], [0, -300]]), street(4, 'East Road', [[200, 120], [200, -300]]), street(5, 'End Court', [[400, 0], [400, 90]], { halfWidth: 3 })];
+{
+  // Left, right, and both ways along the same streets, one trip after another with the same car.
+  const { world, v, driver } = start(grid, -150, 1.6, Math.PI / 2), ends = [];
+  driver.onResult(r => ends.push(r));
+  for (const [x, z, label] of [[6, -230, 'left turn'], [-150, -166, 'left again'], [194, 70, 'across'], [340, -6, 'right'], [406, 60, 'into the court'], [-120, 6, 'out of the court'], [-150, -6, 'the other side of the same street']]) {
+    const answer = driver.request(v, { x, z, side: 'same' }, label);
+    assert.ok(answer.ok, label + ': ' + answer.text);
+    await ride(world, driver, v, quiet());
+    const r = arrived(driver);
+    assert.ok(r.sameSide && r.distance < 9, `${label}: ${r.distance.toFixed(1)} m`);
+    assert.ok(Math.abs(v.speed) < .15, 'really at rest');
+    // It stays at rest. Nothing moves it until the next request.
+    const at = [v.x, v.z];
+    for (let i = 0; i < 120; i++) v.update(DT, driver.drive(DT, v, quiet()));
+    assert.ok(Math.hypot(v.x - at[0], v.z - at[1]) < .05, 'the parking brake holds');
+  }
+  assert.equal(ends.length, 7); assert.ok(ends.every(r => r.end === 'arrived') && ends.some(r => r.turnsRound > 0), 'a dead end was turned round in, by driving');
+  assert.equal(new Set(ends.map(r => r.id)).size, 7);
+}
+{
+  // The cab gives way at the end of a side street, and it waits for the cars that come.
+  const { world, v, driver } = start(grid, 1.6, 100, 0);
+  assert.ok(driver.request(v, { x: 150, z: 6 }, 'right turn').ok);
+  let rest = 0;
+  const other = t => ({ ...quiet(), bodies: t < 26 ? [0, 30, 60].map(m => body(-60 + m + (t % 3) * 10, 1.6, Math.PI / 2, 10)) : [] });
+  const far = [];
+  await ride(world, driver, v, other, { each: (t, c) => { if (c.z > 4 && c.z < 14 && Math.abs(c.speed) < .2) { rest += DT; far.push(c.z); } } });
+  arrived(driver); assert.ok(rest > 5, `it waited at the corner: ${rest.toFixed(1)} s`); assert.ok(Math.min(...far) - CAB_SPEC.halfLength > 3.4, 'with its nose outside the other street');
+}
+{
+  // A red light: the cab stops at the line, goes on green, and never backs up or goes another way.
+  const { world, v, driver } = start(grid, -150, 1.6, Math.PI / 2), junction = { ...SIGNAL_JUNCTIONS[0], offset: 0 };
+  const stops = [{ x: -6, z: 1.6, dx: -1, dz: 0, halfWidth: 3, phase: 1, junction }];
+  let now = 0;
+  const hook = { stopDistance: (x, z, fx, fz) => signalStopDistance(stops, now, x, z, fx, fz) };
+  assert.ok(driver.request(v, { x: 150, z: 6 }, 'through the light').ok);
+  let nose = -99, wait = 0;
+  await ride(world, driver, v, t => { now = t; return { ...quiet(), signal: signalGap(hook, v.x, v.z, v.heading, v.speed), signalled: () => true }; }, { each: (t, c) => { if (t < 29) nose = Math.max(nose, c.x + CAB_SPEC.halfLength); if (Math.abs(c.speed) < .1) wait += DT; } });
+  const r = arrived(driver);
+  assert.ok(nose < -6 && nose > -9, `it stopped at the line: ${nose.toFixed(1)}`); assert.ok(wait > 8 && r.recoveries === 0 && r.reroutes === 0);
+}
+{
+  // Slow traffic: the cab follows it and never touches it.
+  const { world, v, driver } = start(grid, -150, 1.6, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 340, z: 6 }, 'behind a tractor').ok);
+  let gap = 99;
+  await ride(world, driver, v, t => ({ ...quiet(), bodies: [body(-120 + 4 * t, 1.6, Math.PI / 2, 4)] }), { limit: 500, each: (t, c) => { const x = -120 + 4 * t; if (x > c.x) gap = Math.min(gap, x - c.x - 2.25 - CAB_SPEC.halfLength); } });
+  arrived(driver); assert.ok(gap > 1.5, `it kept its distance: ${gap.toFixed(1)} m`);
+}
+{
+  // A parked car in the lane: wait, then pass it where the street is wide enough. It waits for the oncoming car first.
+  const wide = grid.map(r => r.id === 1 ? { ...r, halfWidth: 4.4 } : r), { world, v, driver } = start(wide, -150, 2, Math.PI / 2), parked = body(-60, 2.6, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 150, z: 6 }, 'past a parked car').ok);
+  let touch = 9, first = 0;
+  const around = t => ({ ...quiet(), bodies: [parked, ...(t < 24 ? [body(-40 + Math.max(0, 24 - t) * 3, -2, -Math.PI / 2, 3)] : [])] });
+  await ride(world, driver, v, around, { each: (t, c) => { if (Math.abs(c.x + 60) < 4.3) { touch = Math.min(touch, Math.abs(c.z - 2.6) - W - .9); first ||= t; } } });
+  const r = arrived(driver); assert.ok(touch > .2, `clear of the parked car: ${touch.toFixed(2)} m`); assert.ok(first > 22 && first > PASS_AFTER, `after the oncoming car: ${first.toFixed(0)} s`); assert.equal(r.reroutes, 0);
+}
+{
+  // The oncoming car can be far away when the cab wants to pass. It does not yield, and they never meet in its lane.
+  const wide = grid.map(r => r.id === 1 ? { ...r, halfWidth: 4.4 } : r), parked = body(-60, 2.6, Math.PI / 2);
+  for (const far of [60, 95, 130, 160]) {
+    const { world, v, driver } = start(wide, -110, 2, Math.PI / 2);
+    assert.ok(driver.request(v, { x: 150, z: 6 }, `oncoming from ${far} m`).ok);
+    const x = t => -60 + far - Math.max(0, t - 9) * 13; let near = 9;
+    await ride(world, driver, v, t => ({ ...quiet(), bodies: [parked, body(x(t), -2.1, -Math.PI / 2, t > 9 ? 13 : 0)] }), { each: (t, c) => { if (Math.abs(x(t) - c.x) < 4.3) near = Math.min(near, Math.abs(c.z + 2.1) - W - .9); } });
+    arrived(driver); assert.ok(near > .2, `they pass each other ${near.toFixed(2)} m apart`);
+  }
+}
+{
+  // A street closed by a wreck: turn round and go another way.
+  const { world, v, driver } = start(grid, 20, 1.6, Math.PI / 2), wreck = [-2.4, 0, 2.4].map(z => body(120, z, 0));
+  assert.ok(driver.request(v, { x: 194, z: 70 }, 'round the block').ok);
+  await ride(world, driver, v, { ...quiet(), bodies: wreck }, { limit: 300 });
+  const r = arrived(driver); assert.ok(r.reroutes >= 1 && r.turnsRound >= 1, JSON.stringify(r));
+}
+{
+  // The only street is closed: stop, say so, keep the trip, and go on when it opens.
+  const { world, v, driver } = start([street(1, 'Only Street', [[0, 0], [400, 0]])], 30, 1.6, Math.PI / 2), wreck = [-2.4, 0, 2.4].map(z => body(200, z, 0));
+  assert.ok(driver.request(v, { x: 350, z: 6 }, 'no way round').ok);
+  await ride(world, driver, v, { ...quiet(), bodies: wreck }, { limit: 300 });
+  assert.equal(driver.state, 'blocked'); assert.ok(driver.trip && !driver.result && v.x < 196, 'at rest before the wreck, with the trip kept');
+  await ride(world, driver, v, quiet(), { limit: 300, until: d => d.state === 'arrived' });
+  arrived(driver);
+}
+{
+  // Stop, go on, take over, drive away by hand, and go on again from there.
+  const { world, v, driver } = start(grid, -150, 1.6, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 194, z: 70 }, 'with a break').ok);
+  await ride(world, driver, v, quiet(), { limit: 8 });
+  const asked = v.x; driver.stop(v); assert.equal(driver.state, 'stopping');
+  await ride(world, driver, v, quiet(), { limit: 30, until: d => d.state === 'stopped' });
+  assert.equal(driver.state, 'stopped'); assert.ok(v.x - asked < 75 && Math.abs(v.speed) < .15 && v.z > 1.9, 'it pulled over soon');
+  assert.ok(driver.trip, 'the destination is kept'); assert.ok(driver.resume(v).ok);
+  await ride(world, driver, v, quiet(), { limit: 6 });
+  driver.takeOver(); assert.equal(driver.state, 'manual'); assert.equal(driver.drive(DT, v, quiet()), null, 'the player has the wheel');
+  for (let i = 0; i < 90; i++) v.update(DT, { throttle: .4, steer: 0, handbrake: false });
+  for (let i = 0; i < 240; i++) v.update(DT, { throttle: 0, steer: 0, handbrake: true });
+  assert.ok(driver.resume(v).ok); await ride(world, driver, v, quiet());
+  assert.equal(arrived(driver).takeovers, 1);
+  driver.takeOver(); assert.equal(driver.state, 'idle', 'after an arrival the player just drives away');
+}
+{
+  // A reset or a jump ends a trip. It never counts as an arrival.
+  const { world, v, driver } = start(grid, -150, 1.6, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 194, z: 70 }, 'moved').ok);
+  await ride(world, driver, v, quiet(), { limit: 5 });
+  v.place(194, 68, Math.PI); v.speed = v.vx = v.vz = 0;
+  assert.equal(driver.drive(DT, v, quiet()), null); assert.equal(driver.result.end, 'moved'); assert.equal(driver.state, 'idle');
+  // A refused request leaves a running trip alone; a new good one replaces it.
+  const second = start(grid, -150, 1.6, Math.PI / 2);
+  assert.ok(second.driver.request(second.v, { x: 150, z: 6 }, 'kept').ok);
+  assert.equal(second.driver.request(second.v, { x: 2900, z: 2900 }, 'nowhere').reason, 'no-street'); assert.equal(second.driver.trip?.label, 'kept'); assert.equal(second.driver.state, 'driving');
+  assert.ok(second.driver.request(second.v, { x: 6, z: -230 }, 'new').ok); assert.equal(second.driver.result.end, 'replaced'); assert.equal(second.driver.trip?.label, 'new');
+}
+{
+  // At speed: the cab brakes in its lane first. It does not turn across the road, and it passes a curb that is too close.
+  for (const speed of [8, 14, 20, 28]) for (const [x, z] of [[-120, -6], [40, 6]]) {
+    const { world, v, driver } = start([street(1, 'Fast Road', [[-300, 0], [700, 0]])], 20, 1.6, Math.PI / 2);
+    v.speed = speed; v.vx = speed;
+    assert.ok(driver.request(v, { x, z, side: 'same' }, 'at speed').ok);
+    await ride(world, driver, v, quiet(), { edge: .1 });
+    arrived(driver);
+  }
+  // Too fast for the next corner: straight on, and back by another street.
+  const { world, v, driver } = start(grid, -25, 1.6, Math.PI / 2);
+  v.speed = v.vx = 20; assert.ok(driver.request(v, { x: 6, z: 90 }, 'past the corner').ok);
+  await ride(world, driver, v, quiet()); arrived(driver);
+}
+{
+  // Near the end of a dead end, and past the usual place to turn round: still no wheel over the end.
+  for (const left of [1, 4, 8, 12]) for (const speed of [0, 5]) {
+    const { world, v, driver } = start(grid, 398.6, 90 - left - speed * 1.6, Math.PI);
+    v.speed = speed; v.vz = speed;
+    assert.ok(driver.request(v, { x: 340, z: -6 }, `${left} m from the end at ${speed} m/s`).ok);
+    for (const leg of driver.route.legs) assert.ok(leg.to >= leg.from, 'a leg never runs backwards');
+    let far = 0;
+    await ride(world, driver, v, quiet(), { each: (t, c) => { far = Math.max(far, c.z); } }); assert.equal(arrived(driver).turnsRound, 1);
+    assert.ok(far < 90.6, `it stays on the street: ${far.toFixed(1)}`);
+  }
+}
+{
+  // Stopped just before the curb: go on means a few metres, not round the block.
+  for (const before of [1, 9]) {
+    const { world, v, driver } = start(grid, 150 - before, 2, Math.PI / 2);
+    const a = driver.request(v, { x: 150, z: 6 }, 'nearly there'); assert.ok(a.ok && a.metres < 20, `${a.metres} m`);
+    await ride(world, driver, v, quiet()); arrived(driver, 5);
+  }
+}
+{
+  // Straight over an equal street, with cars at random times: it never waits with its nose in the other street.
+  for (let run = 0; run < 24; run++) {
+    const { world, v, driver } = start(grid, 1.6, 100, 0), at = 4 + run * .25;
+    assert.ok(driver.request(v, { x: 6, z: -100 }, 'straight over').ok);
+    await ride(world, driver, v, t => ({ ...quiet(), bodies: t > at ? [body(-70 + (t - at) * 12, 1.6, Math.PI / 2, 12)] : [] }), { each: (t, c) => { if (Math.abs(c.speed) < .3) assert.ok(c.z - 2.1 > 3.4 || c.z < -8, `stopped at ${c.z.toFixed(1)} in run ${run}`); if (t > at && Math.abs(c.z - 1.6) < 3) assert.ok(Math.abs(-70 + (t - at) * 12 - c.x) > 3.3, `it met the other car in run ${run}`); } });
+    arrived(driver);
+  }
+}
+{
+  // The front wheels point ahead when the cab drives off along a straight street, whatever its compass direction.
+  for (const way of [0, 45, 90, 180, 250]) for (const wait of [0, 4]) {
+    const h = way * Math.PI / 180, s = Math.sin(h), c = Math.cos(h), at = m => [s * m + c * 1.68, -c * m + s * 1.68];
+    const { world, v, driver } = start([street(1, 'Compass Street', [[-s * 60, c * 60], [s * 300, -c * 300]])], ...at(0), h), [x, z] = at(150);
+    assert.ok(driver.request(v, { x: x + c * 4, z: z + s * 4 }, `heading ${way}`).ok);
+    let most = 0;
+    const ahead = t => ({ ...quiet(), bodies: t < wait ? [body(s * 9 + c * 1.68, -c * 9 + s * 1.68, h)] : [] });
+    await ride(world, driver, v, ahead, { limit: wait + 4, each: () => { most = Math.max(most, Math.abs(v.steerAngle)); } });
+    assert.ok(most < .08, `the wheels turn ${(most * 57.3).toFixed(0)} degrees on a straight street`);
+  }
+}
+{
+  // The next trip may be asked for inside the result of the last one. This is how a taxi goes on.
+  const { world, v, driver } = start(grid, -150, 1.6, Math.PI / 2), ends = [];
+  driver.onResult(r => { ends.push(r.label + ' ' + r.end); if (r.label === 'pickup') assert.ok(driver.request(v, { x: 194, z: 70 }, 'drop-off').ok); });
+  assert.ok(driver.request(v, { x: 60, z: 6 }, 'pickup').ok);
+  await ride(world, driver, v, quiet()); arrived(driver);
+  assert.deepEqual(ends, ['pickup arrived', 'drop-off arrived']); assert.ok(Math.hypot(v.x - 194, v.z - 70) < 9);
+  // The same from a cancelled trip. A point at the curb where the cab stands is an arrival at once.
+  ends.length = 0; assert.ok(driver.request(v, { x: -150, z: 6 }, 'pickup').ok); driver.cancel(v);
+  assert.equal(driver.state, 'driving'); assert.equal(driver.trip?.label, 'drop-off');
+  const at = [v.x, v.z]; await ride(world, driver, v, quiet()); arrived(driver, 5);
+  assert.ok(Math.hypot(v.x - at[0], v.z - at[1]) < .2 && driver.result.metres < 1, 'the cab was there already');
+}
+{
+  // Stop behind a closed street stays a stop, also when the street opens.
+  const { world, v, driver } = start(grid, 20, 1.6, Math.PI / 2), wreck = [-2.4, 0, 2.4].map(z => body(70, z, 0));
+  assert.ok(driver.request(v, { x: 150, z: 6 }, 'stop behind').ok);
+  await ride(world, driver, v, { ...quiet(), bodies: wreck }, { limit: 5 }); driver.stop(v);
+  await ride(world, driver, v, { ...quiet(), bodies: wreck }, { limit: 20, until: () => false });
+  assert.equal(driver.state, 'stopped', 'soon, not only when it gives up'); const x = v.x;
+  await ride(world, driver, v, { ...quiet(), bodies: wreck }, { limit: 60, until: () => false });
+  await ride(world, driver, v, quiet(), { limit: 20, until: () => false }); assert.ok(Math.abs(v.x - x) < .1, 'a stop never undoes itself');
+}
+{
+  // Somebody stands at the curb: stop right behind them. With a short reach that is not good enough.
+  const one = [street(1, 'Only Street', [[0, 0], [400, 0]])], parked = body(200, 2, Math.PI / 2);
+  const { world, v, driver } = start(one, 30, 1.6, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 200, z: 6 }, 'taken').ok); await ride(world, driver, v, { ...quiet(), bodies: [parked] });
+  const r = arrived(driver); assert.ok(r.distance < 14 && v.x + CAB_SPEC.halfLength < 200 - 2.25 - 1, `${r.distance.toFixed(1)} m away, behind the other car`);
+}
+{
+  // No curb is further from the point than the request allows, also after a turn round at a dead end.
+  const net = cabNetwork(grid);
+  for (let x = 330; x < 420; x += 6) for (let z = -8; z < 96; z += 8) for (const reach of [12, 20, 40]) {
+    const r = planRoute(net, { x: 300, z: 1.6, heading: Math.PI / 2 }, { x, z, reach }, W);
+    if (typeof r === 'object') assert.ok(r.curb.distance <= reach + .01, `${r.curb.distance.toFixed(1)} m with a reach of ${reach}`);
+  }
+}
+{
+  // Cars that never leave a gap: the cab does not pull out in front of them. It goes another way.
+  const { world, v, driver } = start(grid, 1.6, 100, 0);
+  assert.ok(driver.request(v, { x: 150, z: 6 }, 'a steady stream').ok);
+  let near = 99;
+  const stream = t => ({ ...quiet(), bodies: [0, 20, 40, 60, 80, 100].map(m => body(-60 + m + (t % 2) * 10, 1.6, Math.PI / 2, 10)) });
+  await ride(world, driver, v, stream, { limit: 120, until: () => false, each: (t, c) => { if (Math.abs(c.z) < 30 && c.z > 0) for (const b of stream(t).bodies) near = Math.min(near, Math.hypot(b.x - c.x, b.z - c.z)); } });
+  assert.ok(near > 4, `never in front of a car: ${near.toFixed(1)} m`);
+}
+{
+  // The game holds the car for a while: no backing up, and the trip goes on. A tow while the player drives ends a trip.
+  const { world, v, driver } = start(grid, -150, 1.6, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 194, z: 70 }, 'held').ok);
+  await ride(world, driver, v, t => ({ ...quiet(), held: t > 4 && t < 34 && 'screen' })); const r = arrived(driver); assert.ok(r.recoveries === 0 && r.reroutes === 0, 'a screen is not a blocked street');
+  // An animal that does not leave is a reason for another street.
+  const cow = start(grid, 20, 1.6, Math.PI / 2); assert.ok(cow.driver.request(cow.v, { x: 194, z: 70 }, 'a cow').ok);
+  await ride(cow.world, cow.driver, cow.v, () => ({ ...quiet(), held: Math.abs(cow.v.x - 90) < 8 && Math.abs(cow.v.z) < 5 && Math.cos(cow.v.heading - Math.PI / 2) > .5 && cow.driver.count.reroutes === 0 && 'animal' })); assert.ok(arrived(cow.driver).reroutes >= 1);
+  assert.ok(driver.request(v, { x: -150, z: 6 }, 'towed').ok); driver.takeOver(); driver.drive(DT, v, quiet());
+  v.place(0, 60, 0); driver.drive(DT, v, quiet()); assert.equal(driver.result.end, 'moved'); assert.equal(driver.trip, null);
+}
+{
+  // The wrong way round on a narrow street: a turn in the width of the road.
+  const { world, v, driver } = start([street(1, 'Narrow Lane', [[0, 0], [300, 0]], { kind: 3, halfWidth: 2.7 })], 200, 1.4, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 60, z: -6 }, 'back').ok);
+  await ride(world, driver, v, quiet()); assert.equal(arrived(driver).turnsRound, 1);
+}
+{
+  // A wall right on the corner, a hand's width off the road: the right turn clears it, whatever the widths of the streets.
+  for (const [a, b] of [[3.5, 3.5], [3.1, 3.5], [7, 3.5], [3.5, 6]]) {
+    const { world, v, driver } = start([street(1, 'Up Street', [[0, 120], [0, -120]], { halfWidth: a }), street(2, 'Wall Street', [[-120, 0], [120, 0]], { halfWidth: b })], a * .48, 60, 0);
+    const wall = { x: a + .25 + 10, z: b + .25 + 10, half: 10, halfWidth: 10, heading: 0 };
+    assert.ok(driver.request(v, { x: 90, z: b + 2 }, 'round the wall').ok);
+    const run = await ride(world, driver, v, quiet(), { solids: [wall] });
+    arrived(driver); assert.equal(run.touched, 0, `clear of a wall on a ${a} by ${b} corner`);
+  }
+  // A thin post at the sharp corner itself, a hand's width outside both edges, on corners of every angle.
+  for (const turn of [60, 75, 90, 105]) for (const half of [3.5, 4.5]) {
+    const t = turn * Math.PI / 180, out = [Math.sin(t), -Math.cos(t)], right = [Math.cos(t), Math.sin(t)];
+    // The edge of the first street is x = half. Walk along the edge of the second one until it meets that.
+    const m = (half - right[0] * half) / out[0], corner = [half, right[1] * half + out[1] * m], in2 = [1 + right[0], right[1]], l = Math.hypot(...in2);
+    const post = { x: corner[0] + in2[0] / l * .2, z: corner[1] + in2[1] / l * .2, half: .05, halfWidth: .05, heading: 0 };
+    const { world, v, driver } = start([street(1, 'Up Street', [[0, 120], [0, -120]], { halfWidth: half }), street(2, 'Skew Street', [[-out[0] * 120, -out[1] * 120], [out[0] * 120, out[1] * 120]], { halfWidth: half })], half * .48, 60, 0);
+    assert.ok(driver.request(v, { x: out[0] * 90 + right[0] * (half + 2), z: out[1] * 90 + right[1] * (half + 2), side: 'same' }, `a turn of ${turn} degrees`).ok);
+    const run = await ride(world, driver, v, quiet(), { solids: [post] });
+    arrived(driver); assert.equal(run.touched, 0, `clear of the post on a corner of ${turn} degrees, ${half} m`);
+  }
+  // The cab stands off its lane just before such a corner, as after a turn round: it is in its lane before it turns.
+  for (const before of [9, 11, 14, 18, 24]) for (const off of [-1.5, 0, 2.5]) {
+    const { world, v, driver } = start([street(1, 'Up Street', [[0, 120], [0, -120]]), street(2, 'Wall Street', [[-120, 0], [120, 0]])], off, before, 0);
+    assert.ok(driver.request(v, { x: 90, z: 6 }, `from ${off} m, ${before} m before the corner`).ok);
+    const run = await ride(world, driver, v, quiet(), { solids: [{ x: 13.75, z: 13.75, half: 10, halfWidth: 10, heading: 0 }] });
+    arrived(driver); assert.equal(run.touched, 0, `clear of the wall from ${off} m, ${before} m before`);
+  }
+  // A post in the cab's own line, which it cannot see: it backs up and takes a wider line.
+  const { world, v, driver } = start([street(1, 'Post Street', [[0, 120], [0, -120]], { halfWidth: 4 })], 2, 100, 0);
+  assert.ok(driver.request(v, { x: 6, z: -90 }, 'past a post').ok);
+  await ride(world, driver, v, quiet(), { solids: [{ x: 2.3, z: 0, half: .2, halfWidth: .2, heading: 0 }] });
+  const r = arrived(driver); assert.ok(r.recoveries >= 1 && r.recoveries <= 3, `${r.recoveries} tries`);
+}
+console.log('PASS made-up streets: graph, curbs, trips, signals, traffic, blocked streets, stop, take over and go on');
+
+}
+
+// ---- The real maps ----
+async function real() {
+const arg = (name, other) => { const i = process.argv.indexOf(name); return i < 0 ? other : Number(process.argv[i + 1]); };
+const dir = landDir('pointtupper');
+if (!dir) console.log('SKIP the real roads and land: data/baked/areas/pointtupper is not here');
+else {
+  const map = readMap('pointtupper', dir), world = openLand(map), net = network(world.roads, map.bounds), { edges, nodes } = net.graph;
+  const at = (e, n) => map.at(e, n), reeves = { ...at(628086.7, 5052826.7), heading: 140 * Math.PI / 180 };
+  // Every street in the town and round it is one network. Mulgrave is over the strait, and only the rotary joins it.
+  const seen = new Set(), list = [edges.find(e => e.roadName === 'Reeves Street').id];
+  for (const id of list) for (const l of net.links[id]) if (!seen.has(l.to)) { seen.add(l.to); list.push(l.to); }
+  const km = [...seen].reduce((sum, id) => sum + edges[id].length, 0) / 2000;
+  assert.ok(km > 145, `one network of ${km.toFixed(0)} km`);
+  for (const name of ['Reeves Street', 'Granville Street', 'Pitt Street', 'Reynolds Street', 'Industrial Park Road', 'Tamarac Drive', 'Queen Street Extension', 'Paint Street', 'Highway 4'])
+    if (edges.some(e => e.roadName === name)) assert.ok(edges.some(e => e.roadName === name && seen.has(e.id)), name + ' can be reached');
+  assert.ok(nodes.some(n => { const s = new Set(n.outEdges.map(i => edges[i].roadName)); return s.has('Bernard Street') && s.has('Reynolds Street'); }), 'the grid streets meet');
+  const answers = Object.fromEntries(areaPlaces('pointtupper').map(p => [p.id, planRoute(net, reeves, at(p.e, p.n), W)]));
+  for (const [id, r] of Object.entries(answers)) assert.equal(typeof r === 'string' ? r : 'ok', ['mcnairs-cove', 'pirate-harbour'].includes(id) ? 'not-connected' : 'ok', id);
+  // No driving line has a step or leaves the streets.
+  const rnd = (seed => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296))(arg('--seed', 11));
+  const town = edges.filter(e => seen.has(e.id) && e.length > 40 && !e.bridge && Math.abs(e.pts[0][0] - 200) < 1700 && Math.abs(e.pts[0][1]) < 1400), pick = () => town[Math.floor(rnd() * town.length)];
+  let lines = 0;
+  for (let i = 0; i < 150; i++) {
+    const a = pick(), b = pick(), p = a.pts[a.pts.length >> 1], q = b.pts[b.pts.length >> 1], r = planRoute(net, { x: p[0], z: p[1], heading: a.startHeading }, { x: q[0], z: q[1] }, W);
+    assert.equal(typeof r, 'object', `${a.roadName} to ${b.roadName}`);
+    for (const line of driveLines(net, r, CAB_SPEC)) { lines++; for (let k = 1; k < line.pts.length; k++) { const s = line.along[k] - line.along[k - 1]; assert.ok(s < 2.6, `an even line: ${s.toFixed(1)} m on ${edges[line.pts[k].edge].roadName}`); } }
+  }
+  console.log(`PASS Port Hawkesbury: ${km.toFixed(0)} km in one network, ${lines} driving lines, two places over the strait refused`);
+
+  const outside = (w, x, z, y) => {
+    const s = w.terrain.surfaceAt(x, z, y), f = map.town.streetFinish?.surface(x, z, 0, 8);
+    let out = Math.min(s?.kind ? s.roadDist - s.halfWidth : 9, f ? f.dist - f.half : 9);
+    // The tiles keep only the nearest street for each sample, so ask the streets themselves too.
+    w.roads.forEachNearbySegment(x, z, 2, (r, i) => { if (r.kind < 4) out = Math.min(out, toSegment(x, z, r.pts[i], r.pts[i + 1]) - r.halfWidth); });
+    return out;
+  };
+  // Starts four metres from the end of real dead ends, facing the end: turn round, and no wheel past the end.
+  const ends = town.filter(e => net.links[e.id].some(l => l.round) && e.length < 400).slice(0, 12);
+  assert.ok(ends.length >= 8, 'real dead ends');
+  for (const e of ends) {
+    const s = e.length - 4, k = e.cum.findIndex(m => m >= s), [ax, az] = e.pts[k - 1], [bx, bz] = e.pts[k], h = Math.atan2(bx - ax, az - bz), t = (s - e.cum[k - 1]) / (e.cum[k] - e.cum[k - 1]);
+    const x = ax + (bx - ax) * t + Math.cos(h) * 1.4, z = az + (bz - az) * t + Math.sin(h) * 1.4;
+    await world.load(x, z);
+    const c = car(world, CAB_SPEC, x, z, h), d = new CabDriver(net, CAB_SPEC), back = e.pts[Math.max(0, Math.floor(e.pts.length * .25))];
+    assert.ok(d.request(c, { x: back[0], z: back[1] }, e.roadName ?? 'a lane').ok);
+    await ride(world, d, c, quiet(), { limit: 200, outside, edge: .8 }); arrived(d, 1.5);
+  }
+  console.log(`PASS ${ends.length} real dead ends, from four metres before the end`);
+
+  await world.load(reeves.x, reeves.z);
+  const v = car(world, CAB_SPEC, reeves.x, reeves.z, reeves.heading), driver = new CabDriver(net, CAB_SPEC), rows = [];
+  // Across the town and back, with the same car, then any streets.
+  const stops = [['Point Tupper', at(627529.5, 5051763.5)], ['Granville Green', at(627728, 5052338)], ['Community Park', at(628708.4, 5052921.3)], ['Port Hawkesbury', at(628086.7, 5052826.7)],
+    ...Array.from({ length: arg('--trips', 4) }, () => { const e = pick(), m = e.pts[Math.floor(rnd() * e.pts.length)]; return [e.roadName ?? 'a street', { x: m[0] + (rnd() - .5) * 30, z: m[1] + (rnd() - .5) * 30 }]; })];
+  for (const [label, want] of stops) {
+    const answer = driver.request(v, want, label);
+    assert.ok(answer.ok, `${label}: ${answer.text}`);
+    const run = await ride(world, driver, v, quiet(), { limit: answer.seconds * 3 + 120, outside, edge: .4 }), r = arrived(driver, 1);
+    rows.push(`${label}: ${Math.round(r.metres)} m in ${Math.round(r.seconds)} s, ${r.curbError.toFixed(1)} m from the curb, ${r.turnsRound} turned round, top ${Math.round(run.top * 3.6)} km/h, wheels ${run.worst < 0 ? 'inside the street' : run.worst.toFixed(1) + ' m over the edge at most'}`);
+  }
+  console.log(rows.join('\n')); console.log(`PASS ${rows.length} real trips in a row with the real Vehicle, at rest for ${REST_TIME} s at each curb`);
+}
+}
