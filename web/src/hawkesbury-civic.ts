@@ -32,7 +32,7 @@ function matches(roads: readonly Road[], a:Point, b:Point) {
 export function civicEntrance(roads:readonly Road[], field:StreetField, village:readonly [number,number],
     lots:LotPaint[], paint:PaintShape[], walls:Solid[], lamps:Lamp[], bays:Parked[][],
     lawn:(e:number,n:number,add:boolean)=>boolean, clear:(e:number,n:number)=>void,
-    trees:{east:number; north:number; height:number; radius:number; spruce?:boolean}[]) {
+    trees:{east:number; north:number; height:number; radius:number; spruce?:boolean}[], surveyedLoop=false) {
   const mouth=matches(roads,start,link), drive=matches(roads,link,end);
   if (!mouth || !drive) return;
   field.add([map(0,0),map(128,0)],[0,128],{
@@ -73,13 +73,17 @@ export function civicEntrance(roads:readonly Road[], field:StreetField, village:
   area([[38,2],[45,19],[62,37],[77,44],[86,29],[84,20],[73,6],[69,1.3]]);
   area([[42.4,42],[59.6,36.6],[65,41.1],[52.45,46.5]],0);
   area([[36,6],[36,10],[35.3,16.17],[32,23],[24,26],[19,20],[18.6,6]],0);
-  // The return loop and the grass-and-tree island at the school.
+  // The return loop and the grass-and-tree island at the school. The lanes
+  // carry the pavement once their tracks match. Otherwise draw a plain ring.
   const loop=(r:number):Point[]=>Array.from({length:28},(_,i)=>{
     const t=i*Math.PI/14;
     return [146+21.8*r*Math.cos(t),9.8+20.3*r*Math.sin(t)];
   });
-  area(loop(1));area(loop(.61),0);
+  if(!surveyedLoop){area(loop(1));area(loop(.61),0);}
   area([[100,-2],[109,-16],[114,-24],[129,-15],[139,-6],[128,1]]);
+  if(surveyedLoop)area([[138.12,-3.54],[141.14,-5.93],[144.35,-7.13],[148.18,-7],[152.16,-4.65],
+    [158.42,1.91],[164.34,8.31],[165.69,12.36],[164.78,16.78],[161.56,21.23],[157.26,23.8],
+    [152.63,24.25],[148.11,22.83],[141.65,16.47],[135.54,9.97],[134.23,6.36],[134.5,2.18],[135.89,-.86]],0);
   area([[100,-12],[103,-16],[114,-30],[121,-25],[116,-12],[112,-8],[106,-9]],0);
   for (const [x,z,h,r] of [
     [33,-10.7,3.82,2.06],[45,-10.4,4.55,2.14],[63.9,-9.45,4.27,2.05],
@@ -171,7 +175,8 @@ export function civicEntrance(roads:readonly Road[], field:StreetField, village:
     walls.push({x:e-village[0],z:village[1]-n,half:w/2,halfWidth:depth/2,heading:yaw});
   };
   for(const [x,z] of [[33.18,-8.33],[52.73,-9.61],[70.12,-10.12],[86.93,-14.75],
-    [36.41,5.87],[72.06,11.37],[100.32,3.64],[112.36,-15.28],[133.51,13.78]]){
+    [36.41,5.87],[72.06,11.37],[100.32,3.64],[112.36,-15.28],
+    surveyedLoop ? [137.6,8.9] : [133.51,13.78]]){
     const [east,north]=map(x,z);
     lamps.push({east,north,road:133.4,height:6.3,kind:'straight'});
   }

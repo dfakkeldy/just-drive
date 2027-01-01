@@ -349,6 +349,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   }
   let shopLane:ShopLane|undefined;
   let schoolDrive:number|undefined,campus:[SchoolLane,SchoolLane]|undefined;
+  let surveyedLoop=false;
   const laneways=fitLaneways(roads,field,lots,surfaces,signs,lamps,drive=>{
     schoolDrive=drive;
     provincialWalks(roads,buildings,village,origin,low,(e,n)=>{lawnAt(e,n,true);clearTree(e,n);},surfaces,lamps,garden);
@@ -367,7 +368,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       hedges.push({x:e-village[0],z:village[1]-n,kind:4,seed:i*29,
         radius:.55+i%3*.045,height:.62+i%4*.09,colour:i%2 ? 0x5e7439 : 0x77783d});
     }
-  });
+  },()=>{surveyedLoop=true;});
   const entrances=town && wilsonEntrances(roads,village,field,signs,surfaces,walls,buildings,driveway,sidePoles,clearTree,hedges,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   let sydneyAccess: Road['openRange'];
@@ -1209,7 +1210,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       stopBar(565.88,1,1.42,6.17,bars);
       for (const m of [566.96,569.45]) band(m-.095,m+.095,-3,3,'white');
       pittLots(buildings, lots, surfaces, walls, lamps, village, bays);
-      const civic=civicEntrance(roads,field,village,lots,surfaces,walls,lamps,bays,lawnAt,clearTree,trees);
+      const civic=civicEntrance(roads,field,village,lots,surfaces,walls,lamps,bays,lawnAt,clearTree,trees,surveyedLoop);
       if (civic) {
         walkOpenings.push({road:reeves.id,centre:civic.centre,radius:7.6});
         widths.set(civic.mouth,4.33);
