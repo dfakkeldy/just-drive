@@ -82,8 +82,8 @@ export class RidePlanner {
   };
   constructor(private act: PlannerActions, private close: () => void, private back: () => void) {
     this.page.id = 'ridePlanner'; this.page.hidden = true;
-    this.mode.ariaLabel = 'Ride mode';
-    this.mode.onchange = () => this.show();
+    this.mode.id = 'rideMode'; this.mode.ariaLabel = 'Ride mode';
+    this.mode.onchange = () => this.show('rideMode');
   }
   open(variant?: HTMLSelectElement) {
     this.mode.replaceChildren(...(variant ? [...variant.options].map(o => new Option(o.text, o.value)) : [new Option('Regular cab', 'regular')]));
@@ -109,6 +109,11 @@ export class RidePlanner {
       const targets = [...this.page.querySelectorAll<HTMLElement>('button:enabled, input, select, canvas[tabindex="0"]')].filter(e => e.getClientRects().length);
       const i = targets.indexOf(document.activeElement as HTMLElement);
       targets[(i + (ev.shiftKey ? targets.length - 1 : 1)) % targets.length]?.focus();
+      return;
+    }
+    if (ev.target instanceof HTMLButtonElement && (ev.key === 'Enter' || ev.code === 'Space')) {
+      ev.preventDefault();
+      if (!ev.repeat) ev.target.click();
       return;
     }
     if (ev.target instanceof HTMLCanvasElement) ev.target.onkeydown?.(ev);
@@ -172,7 +177,16 @@ export class RidePlanner {
     if (!fields.length) { summary.textContent = 'Choose a place, address, junction or map pin.'; return; }
     const { map, at, load, half } = this.act, mode = this.mode.value as CabMode;
     const current = () => version === this.version;
-    void previewRide(map, at, half, load, fields, this.indexes, mode, current).then(plan => {
+    const previewFields = async () => {
+      const plan = await previewRide(map, at, half, load, fields, this.indexes, mode, current);
+      if (!current() || !plan.failure || this.indexes.length === cabAreas.length || !fields.some(s => s.civic)) return plan;
+      // A quick selection can beat the second copy of an overlapping address.
+      const indexes = (await Promise.all(cabAreas.map(a => this.act.read(a.id).catch(() => [])))).flat();
+      if (!current()) return plan;
+      this.indexes = indexes;
+      return previewRide(map, at, half, load, fields, indexes, mode, current);
+    };
+    void previewFields().then(plan => {
       if (!current()) return;
       let metres = 0, seconds = 0;
       for (const [i, note] of notes.entries()) {
@@ -226,6 +240,7 @@ export class RidePlanner {
     this.page.append(tools, input, status, rows, pin);
     input.focus({ preventScroll: true });
     const all: { area: string; d: Destination }[] = [];
+    const packs = new Map(this.indexes.map(index => [index.area, index]));
     let loading = true, incomplete = false, revision = 0;
     const fill = () => {
       const query = input.value.trim(), words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -251,6 +266,8 @@ export class RidePlanner {
       }
       status.textContent = loading ? 'Loading maps…' : !results.length ? 'No matches. Check the name or map.' : '';
       if (incomplete) status.textContent += ' Some maps could not load. Reopen to retry.';
+      // Keep the focused choice in place when another area becomes available.
+      if (rows.contains(document.activeElement)) return;
       rows.replaceChildren(...results); rows.scrollTop = 0;
     };
     const display = async () => {
@@ -275,6 +292,7 @@ export class RidePlanner {
     };
     area.onchange = () => void display();
     input.oninput = fill;
+    input.onfocus = fill;
     this.page.onkeydown = ev => {
       if (version !== this.version || input.hidden || ev.isComposing) return;
       const buttons = [...rows.querySelectorAll('button')];
@@ -288,19 +306,28 @@ export class RidePlanner {
         (i < 0 ? input : buttons[Math.min(i, buttons.length - 1)])?.focus();
       }
     };
-    void Promise.all(cabAreas.map(async a => {
-      const [indexes, items] = await Promise.all([this.act.read(a.id).catch(() => []), this.catalog.get(a.id) ?? this.act.items(a.id).then(items => {
-        this.catalog.set(a.id, items);
-        return items;
-      }).catch(() => null)]);
-      if (!indexes.length || !items) incomplete = true;
-      return { indexes, items, area: a.id };
-    })).then(data => {
-      if (version !== this.version) return;
-      this.indexes = data.flatMap(p => p.indexes);
-      for (const p of data) for (const d of p.items ?? []) all.push({ area: p.area, d });
-      loading = false;
-      if (!input.hidden) fill();
-    });
+    // The local list and civic index are useful while a remote road map is still loading.
+    let pending = cabAreas.length * 2;
+    let frame = 0;
+    const update = () => {
+      loading = --pending > 0;
+      if (!frame && version === this.version) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (version === this.version && !input.hidden) fill();
+      });
+    };
+    for (const { id } of cabAreas) {
+      void this.act.read(id).then(indexes => {
+        if (version !== this.version) return;
+        if (!indexes.length) incomplete = true;
+        for (const index of indexes) packs.set(index.area, index);
+        this.indexes = cabAreas.flatMap(a => packs.get(a.id) ?? []);
+      }).catch(() => { incomplete = true; }).finally(update);
+      const items = this.catalog.get(id) ?? this.act.items(id);
+      void Promise.resolve(items).then(list => {
+        this.catalog.set(id, list);
+        for (const d of list) all.push({ area: id, d });
+      }).catch(() => { incomplete = true; }).finally(update);
+    }
   }
 }

@@ -300,6 +300,7 @@ export class CabUI {
       if (key === this.shown) return;
       this.shown = key; this.panel.hidden = !visible;
       if (!visible) return;
+      delete this.panel.dataset.order; delete this.panel.dataset.replan;
       this.panel.dataset.shift = '1'; this.panel.dataset.light = shift.light; this.panel.dataset.state = 'shift'; this.head.hidden = false;
       this.headText.textContent = shift.head; this.headTotal.textContent = shift.total; this.title.textContent = shift.title; this.note.textContent = shift.note;
       for (const b of [this.where, this.shiftButton, this.stopButton, this.goButton, this.endButton]) b.hidden = true;
