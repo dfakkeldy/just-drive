@@ -22,7 +22,9 @@ export interface VehiclePlacement { x: number; z: number; heading: number; y?:nu
 /** The most the touch speed limit brakes beyond taking the engine away, in m/s². */
 export const LIMIT_BRAKE = 1.2;
 /** `held`: the game holds the car (an animal ahead): its handbrake is a brake and never starts a slide. */
-export interface Input { throttle: number; steer: number; handbrake: boolean; touch?: boolean; held?: boolean }
+export interface GuidedPose extends VehiclePlacement { y: number; speed: number; endFrame?: boolean }
+export type Guide = (v: Vehicle, dt: number, ground: (x: number, z: number) => number | null) => GuidedPose;
+export interface Input { throttle: number; steer: number; handbrake: boolean; touch?: boolean; held?: boolean; guide?: Guide }
 
 /** Water drag per metre of wheel sunk in a puddle, per m/s: a lane-wide pond at 50 km/h slows the car about 0.4 g. */
 export const PUDDLE_DRAG = 0.7;
@@ -820,9 +822,83 @@ export class Vehicle {
       this.drivingHelp ??= DrivingHelp.for(this.roads);
       this.junctionClear = this.drivingHelp.clear(this.x, this.z);
     } else { this.touchRoad = null; this.junctionClear = 0; }
+    if (input.guide) {
+      this.acc += dt;
+      while (this.acc >= STEP) {
+        if (this.guidedStep(input.guide, afterStep)) { this.acc = 0; break; }
+        this.acc -= STEP;
+      }
+      this.sync(dt);
+      return;
+    }
     this.acc = Math.min(this.acc + dt, 0.1);
     while (this.acc >= STEP) { this.step(STEP, this.beforeStep ? this.beforeStep(STEP, input) : input); afterStep?.(); this.acc -= STEP; }
     this.sync(dt);
+  }
+
+  private surfaceType(s: Surface, onRoad: boolean) {
+    return this.terrain.cartRoads && onRoad ? (s.washboard ? SURFACES.washboard : s.kind === 4 ? SURFACES.track : SURFACES.gravel) : s.deck && s.kind===9 ? SURFACES.concrete : onRoad ? (s.kind <= 2 || s.kind === 9 || s.kind === 13 ? SURFACES.paved : s.washboard ? SURFACES.washboard : s.rough ? SURFACES.rough : s.kind === 12 ? SURFACES.grass : s.kind === 3 || s.kind >= 8 || s.gravel ? SURFACES.gravel : s.kind === 5 ? SURFACES.trail : SURFACES.track)
+      : s.mineral ? SURFACES.gravel : s.lotAsphalt ? SURFACES.paved : s.lotGravel ? SURFACES.gravel : s.canopy > 1.6 ? SURFACES.brush : SURFACES.grass;
+  }
+
+  private rememberRoad(vf: number) {
+    this.lastGood = { x: this.x, z: this.z, heading: this.heading, y:this.y };
+    const tip = this.trail[this.trail.length - 1];
+    if (!tip || Math.hypot(tip.x - this.x, tip.z - this.z) > 8) {
+      this.trail.push({ x: this.x, z: this.z, heading: vf < 0 ? this.heading + Math.PI : this.heading, y:this.y });
+      if (this.trail.length > 80) this.trail.shift();
+    }
+  }
+
+  private rememberSafe() {
+    if (!this.#hasSafe) {
+      this.#safeNow.x = this.#safeBack.x = this.x;
+      this.#safeNow.z = this.#safeBack.z = this.z;
+      this.#safeNow.heading = this.#safeBack.heading = this.heading;
+      this.#safeNow.y = this.#safeBack.y = this.y;
+      this.#hasSafe = true;
+    } else if (Math.hypot(this.x - this.#safeNow.x, this.z - this.#safeNow.z) >= 12) {
+      this.#safeBack.x = this.#safeNow.x; this.#safeBack.z = this.#safeNow.z; this.#safeBack.heading = this.#safeNow.heading; this.#safeBack.y = this.#safeNow.y;
+      this.#safeNow.x = this.x; this.#safeNow.z = this.z; this.#safeNow.heading = this.heading; this.#safeNow.y = this.y;
+    }
+  }
+
+  /** A motor constrained to a path. Gate and contact handlers see every
+   * substep and can move struck objects. Their impulses cannot push the
+   * motor off its track. Manual input drops the constraint immediately. */
+  private guidedStep(guide: Guide, afterStep?: () => void) {
+    const { x, y, z, heading } = this;
+    const p = guide(this, STEP, this.hoofGround);
+    const distance = Math.hypot(p.x - x, p.y - y, p.z - z);
+    const scale = distance > 0 ? p.speed / distance : 0;
+    const vx = (p.x - x) * scale, vz = (p.z - z) * scale;
+    this.airborne = false;
+    this.vy = 0;
+    this.prevGround = p.y;
+    this.pitch += (Math.atan2(p.y - y, Math.hypot(p.x - x, p.z - z)) - this.pitch) * .1;
+    this.roll *= .9;
+    const turn = Math.atan2(Math.sin(p.heading - heading), Math.cos(p.heading - heading));
+    this.steerAngle = THREE.MathUtils.clamp(Math.atan2(turn * this.spec.wheelbase, distance), -this.spec.maxSteer, this.spec.maxSteer);
+    this.spin += distance / this.spec.wheelRadius;
+    this.lean.set(0, turn * p.speed / STEP);
+    this.shake = 0;
+    this.x = p.x; this.y = p.y; this.z = p.z; this.heading = p.heading;
+    this.vx = vx; this.vz = vz; this.speed = p.speed;
+    this.beforeClamp?.(x, z, p.x, p.z, vx, vz, p.heading, p.speed);
+    this.roads.guardrails?.block(this, STEP);
+    afterStep?.();
+    this.x = p.x; this.y = p.y; this.z = p.z; this.heading = p.heading;
+    this.vx = vx; this.vz = vz; this.speed = p.speed;
+    const surface = this.terrain.surfaceAt(this.x, this.z, this.y);
+    if (surface && this.inside(this.x, this.z, 0)) {
+      const onRoad = surface.deck || surface.kind > 0 && surface.roadDist <= surface.halfWidth + .4;
+      this.surfaceName = this.surfaceType(surface, onRoad).name;
+      if (onRoad && p.speed > 2 && this.isDryPose(this.x, this.z, this.y)) {
+        this.rememberRoad(p.speed);
+        if (this.y >= this.seaLevel + SEA_SURFACE_MARGIN) this.rememberSafe();
+      }
+    }
+    return p.endFrame;
   }
 
   private step(dt: number, input: Input) {
@@ -918,8 +994,7 @@ export class Vehicle {
       }
       this.#waterStopped = false;
     }
-    const surf = this.terrain.cartRoads && onRoad ? (s.washboard ? SURFACES.washboard : s.kind === 4 ? SURFACES.track : SURFACES.gravel) : siteDeck && s.kind===9 ? SURFACES.concrete : onRoad ? (s.kind <= 2 || s.kind === 9 || s.kind === 13 ? SURFACES.paved : s.washboard ? SURFACES.washboard : s.rough ? SURFACES.rough : s.kind === 12 ? SURFACES.grass : s.kind === 3 || s.kind >= 8 || s.gravel ? SURFACES.gravel : s.kind === 5 ? SURFACES.trail : SURFACES.track)
-      : s.mineral ? SURFACES.gravel : s.lotAsphalt ? SURFACES.paved : s.lotGravel ? SURFACES.gravel : s.canopy > 1.6 ? SURFACES.brush : SURFACES.grass;
+    const surf = this.surfaceType(s, onRoad);
     this.surfaceName = surf.name;
     const roadGripFn = getTerrainRoadGrip(this.terrain);
     const onBridge = !!s.bridge || (onDeck && !helpOff);
@@ -1240,24 +1315,10 @@ export class Vehicle {
     } else {
       this.sunk = 0;
       if (!this.airborne && !this.atEdge && missing === 0 && ground >= this.seaLevel + SEA_SURFACE_MARGIN) {
-        if (!this.#hasSafe) {
-          this.#safeNow.x = this.#safeBack.x = this.x;
-          this.#safeNow.z = this.#safeBack.z = this.z;
-          this.#safeNow.heading = this.#safeBack.heading = this.heading;
-          this.#safeNow.y = this.#safeBack.y = this.y;
-          this.#hasSafe = true;
-        } else if (Math.hypot(this.x - this.#safeNow.x, this.z - this.#safeNow.z) >= 12) {
-          this.#safeBack.x = this.#safeNow.x; this.#safeBack.z = this.#safeNow.z; this.#safeBack.heading = this.#safeNow.heading; this.#safeBack.y = this.#safeNow.y;
-          this.#safeNow.x = this.x; this.#safeNow.z = this.z; this.#safeNow.heading = this.heading; this.#safeNow.y = this.y;
-        }
+        this.rememberSafe();
       }
       if (onRoad && (!onDeck || !this.airborne) && Math.abs(vf) > 2) {
-        this.lastGood = { x: this.x, z: this.z, heading: this.heading, y:this.y };
-        const tip = this.trail[this.trail.length - 1];
-        if (!tip || Math.hypot(tip.x - this.x, tip.z - this.z) > 8) {
-          this.trail.push({ x: this.x, z: this.z, heading: vf < 0 ? this.heading + Math.PI : this.heading, y:this.y });
-          if (this.trail.length > 80) this.trail.shift();
-        }
+        this.rememberRoad(vf);
       }
     }
   }
