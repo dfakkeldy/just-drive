@@ -19,7 +19,7 @@ async function wait(test) {
   }
   assert.fail(JSON.stringify(s));
 }
-async function drive(area, next, mode, index) {
+async function drive(area, next, mode, index, minimum = 1200) {
   const inMap = await wait(s=>s.area===area && s.ready);
   console.log('In',area,inMap.mode,inMap.state,Math.round(inMap.left),inMap.why);
   assert.equal(inMap.mode,mode);
@@ -45,7 +45,7 @@ async function drive(area, next, mode, index) {
     assert.ok(result.step<1,JSON.stringify(result));
     last=result.s;
     if (last.state==='arrived') {
-      assert.ok(!next && last.result.curbError<3 && last.result.metres>1200,JSON.stringify(last));
+      assert.ok(!next && last.result.curbError<3 && last.result.metres>minimum,JSON.stringify(last));
       console.log('Arrived',area,JSON.stringify(last.result));
       return;
     }
@@ -54,6 +54,79 @@ async function drive(area, next, mode, index) {
   }
   assert.fail(JSON.stringify(last));
 }
+// A West Bay street and a precise pin on its isolated copy. Both must lead
+// through Long Stretch Road to the same point on the Point Tupper map.
+async function overlap() {
+  await page.navigate(base + '&area=westbay&at=628602.14,5059562.43,254');
+  await wait(s=>s.ready && s.area==='westbay');
+  await read("mmm.cab.ui.open();cabMode.value='regular';cabMode.dispatchEvent(new Event('change'));cabPick.querySelector('input').focus()");
+  await page.send('Input.insertText',{text:'MacGregor Lane'});
+  await read("cabPick.querySelector('[data-kind=street]').click()");
+  await wait(s=>s.state==='driving' && s.gates?.length===1);
+  const target = await read('mmm.cab.itinerary.stops[0]');
+  assert.equal(target.area,'pointtupper');
+  assert.equal(target.street,'MacGregor Lane');
+  assert.ok(Math.hypot(target.east-628512.33,target.north-5059378.6)<.05);
+  assert.ok(await read(`(async()=>{
+    const c=mmm.cab, old=c.driver.trip;
+    const bad=await c.toPoint({x:0,z:1e6},'Impossible');
+    if(bad.ok || c.driver.trip!==old) return false;
+    const [e,n]=c.map.village;
+    const pin=await c.toPoint({x:628512.64-e,z:n-5059378.12},'Map pin');
+    const s=c.itinerary.stops[0];
+    return pin.ok && s.area==='pointtupper' && s.east===628512.64 && s.north===5059378.12 &&
+      s.frontage.street==='MacGregor Lane' && s.accepted;
+  })()`));
+  const expected = await read('mmm.cab.itinerary.stop');
+  await drive('westbay','pointtupper','regular',0);
+  await drive('pointtupper',null,'regular',0,300);
+  const error = await read(`(()=>{const c=mmm.cab,[e,n]=c.map.village,r=c.driver.result;
+    return Math.hypot(e+r.x-${expected.east},n-r.z-${expected.north})})()`);
+  assert.ok(error<3);
+  const back=await read(`(async()=>{const c=mmm.cab,[e,n]=(await c.load('westbay')).village;
+    const a=await c.startTrip([{area:'westbay',label:'Long Stretch Road',street:'Long Stretch Road',
+      x:628602.14-e,z:n-5059562.43}],'crazy');
+    return a.ok && c.itinerary.gates.length===1;})()`);
+  assert.ok(back);
+  await drive('pointtupper','westbay','crazy',0);
+  await drive('westbay',null,'crazy',0);
+  console.log('Overlap round trip, regular preview error',error,'m');
+}
+
+async function entrances() {
+  for (const [area, at, name, street, east, north] of [
+    ['mabou','619071.24,5105124.22,309.49','Mabou Harbour wharf','Mabou Harbour Road',618732.67,5104952.35],
+    ['westbay','632326.31,5061852.93,225.4','Sugar Camp Off-Road Park','Long Stretch Road',631996.45,5061904.73],
+  ]) {
+    const phone = area==='westbay';
+    await page.send('Emulation.setDeviceMetricsOverride',{width:phone?390:1280,height:phone?844:800,deviceScaleFactor:1,mobile:phone});
+    await page.navigate(base + '&area=' + area + '&at=' + at + (phone?'&touch=1':''));
+    await wait(s=>s.ready && s.area===area);
+    await read(`mmm.cab.ui.open();cabMode.value='regular';cabMode.dispatchEvent(new Event('change'));
+      [...cabPick.querySelectorAll('[data-kind=place]')].find(b=>b.textContent.includes('${name}')).click()`);
+    await wait(s=>s.state==='driving');
+    const plan=await read('mmm.cab.itinerary.stop');
+    assert.equal(plan.street,street);
+    assert.ok(Math.abs(plan.distance-Math.hypot(plan.east-east,plan.north-north))<.001 && plan.distance>150);
+    await read('cabStop.click()');
+    await wait(s=>s.state==='stopped');
+    await sleep(500);
+    const check = async metres => {
+      const panel = await read(`(()=>{const el=[...cabPanel.querySelectorAll('span')].find(e=>e.textContent.includes('m straight'));
+        return {text:cabPanel.innerText,fits:!!el && el.clientWidth>0 && el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1}})()`);
+      assert.ok(panel.fits && panel.text.toLowerCase().includes(Math.round(metres)+' m straight'),JSON.stringify(panel));
+    };
+    await check(plan.distance);
+    await read('cabResume.click()');
+    await drive(area,null,'regular',0,200);
+    const arrival=await read('mmm.cab.driver.result');
+    assert.equal(arrival.street,street);
+    assert.ok(Math.abs(arrival.distance-plan.distance)<1);
+    await sleep(500);
+    await check(arrival.distance);
+  }
+}
+
 // Exercise the same itinerary on both layouts. A repeated civic must get its own arrival.
 async function planner(phone, mode) {
   const layout = phone ? 'phone' : 'desktop';
@@ -321,5 +394,7 @@ try {
   await drive('porthood','judique','regular');
   await drive('judique',null,'regular');
   await checkPlanner();
+  await overlap();
+  await entrances();
   assert.deepEqual(page.errors,[]);
 } finally { await page.close(); }

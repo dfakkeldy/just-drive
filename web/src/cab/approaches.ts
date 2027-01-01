@@ -89,6 +89,12 @@ export function accessRoad<T extends TourRoad>(r: T): T[] {
   if (r.kind !== 4) return [r];
   const pts = r.pts, last = pts.at(-1);
   if (!last || r.halfWidth !== 1.5 || r.startDirection !== undefined || r.tourRoute !== undefined) return [];
+  // Canso's General Line arrival has no reverse gate. Allow the cab
+  // to leave that spur on the surveyed track to Creignish Mountain Road.
+  // The cab never enters from the main road or drops passengers on it.
+  if (r.name === 'General Line Road' && pts.length === 757 &&
+      Math.hypot(last[0] - pts[0][0] + 896.5, last[1] - pts[0][1] + 2743.3) < .03)
+    return [{ ...r, startDirection: -1 }];
   const match = access.find(([name, , count, dx, dz]) => name === r.name && count === pts.length &&
     Math.hypot(last[0] - pts[0][0] - dx, last[1] - pts[0][1] - dz) < .03);
   if (!match) return [];
@@ -101,3 +107,12 @@ export function accessRoad<T extends TourRoad>(r: T): T[] {
   }
   return [];
 }
+
+// Public-road ends of the mapped wharf lane (922) and park track (1672).
+// Reach includes room to pull over beside the junction.
+export const siteEntrances = [
+  { id: 'harbour-wharf-view', area: 'mabou', east: 618732.67, north: 5104952.35,
+    street: 'Mabou Harbour Road', e: 618800.52, n: 5105101.83, reach: 183 },
+  { id: 'sugar-camp', area: 'westbay', east: 631996.45, north: 5061904.73,
+    street: 'Long Stretch Road', e: 632107.81, n: 5061678.64, reach: 270 },
+] as const;

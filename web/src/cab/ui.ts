@@ -8,7 +8,12 @@ import { distanceText } from './screen';
 const unavailableReason = (p: Civic, incomplete?: boolean) => incomplete ? 'Could not check the road connection.'
   : p.access === null ? 'No verified road entrance on this map.' : 'No connected road to this address.';
 type Search = (query: string) => AddressResults | Promise<AddressResults>;
-export interface Destination { readonly kind: 'place' | 'street' | 'corner' | 'address'; readonly civic?: Civic; readonly name: string; readonly x: number; readonly z: number; readonly reach?: number }
+export interface Destination {
+  readonly junction?: readonly [string, string];
+  readonly street?: string;
+  readonly entrance?: { x: number; z: number };
+  readonly detail?: string;
+  readonly kind: 'place' | 'street' | 'corner' | 'address'; readonly civic?: Civic; readonly name: string; readonly x: number; readonly z: number; readonly reach?: number }
 export interface CabActions {
   planner?: PlannerActions;
   readonly touch: boolean;
@@ -335,7 +340,7 @@ export class CabUI {
       for (const d of found) {
         const li = document.createElement('li'), b = button('', '', () => this.choose(d)); b.removeAttribute('id'); b.dataset.kind = kind;
         const duplicate = d.civic && (unavailable.length || found.some(other => other !== d && other.name === d.name));
-        const text = duplicate ? d.name + ' · ' + Math.round(d.civic!.east) + ' E, ' + Math.round(d.civic!.north) + ' N' : d.name;
+        const text = duplicate ? d.name + ' · ' + Math.round(d.civic!.east) + ' E, ' + Math.round(d.civic!.north) + ' N' : d.name + (d.detail ?? '');
         b.append(Object.assign(document.createElement('span'), { textContent: text }), Object.assign(document.createElement('small'), { textContent: distanceText(d.civic ? this.act.distance(d.civic) : Math.hypot(d.x - here.x, d.z - here.z)) }));
         li.append(b); rows.push(li);
       }
@@ -400,9 +405,9 @@ export class CabUI {
     this.panel.toggleAttribute('data-order', !!v.order);
     this.head.hidden = !v.order; this.headText.textContent = v.order ?? ''; this.headTotal.textContent = '';
     this.title.textContent = v.state === 'idle' ? 'Self-driving cab' : v.state === 'arrived' ? `Arrived: ${v.label}` : v.label;
-    const far = v.result && v.result.distance > 5 ? ` ${v.result.street ?? 'Curb'} · ${distanceText(v.result.distance)} away.` : '';
+    const far = v.result && v.result.distance > 5 ? `${Math.round(v.result.distance)} m straight to pin · ${v.result.street ?? 'Curb'}` : '';
     this.note.textContent = v.message || v.refuse || (v.state === 'idle' ? 'You have the wheel.' : v.state === 'manual' ? 'You have the wheel. The trip waits.'
-      : v.state === 'arrived' ? `Ready for the next trip.${far}` : v.state === 'stopped' ? 'Stopped. The trip waits.' : v.state === 'blocked' ? 'The road is blocked. Take over, or wait here.'
+      : v.state === 'arrived' ? far || 'Ready for the next trip.' : v.state === 'stopped' ? 'Stopped. The trip waits.' : v.state === 'blocked' ? 'The road is blocked. Take over, or wait here.'
       : `${distanceText(v.left)} to go · ${v.doing || v.turn || v.offset || 'On the way'}`);
     this.where.hidden = on || waits && !(this.act.planner && (v.state === 'stopped' || this.act.touch));
     this.panel.toggleAttribute('data-replan', waits && !this.where.hidden);

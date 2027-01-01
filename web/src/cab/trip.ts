@@ -1,4 +1,5 @@
 import { AREA_CROSSINGS, AREA_CROSSINGS_SHORE_AFTER, AREA_SIGN_LABELS, crossingsForArea, shoreAfterCrossingFor, type AreaCrossing } from '../area-crossings-rules';
+import { siteEntrances } from './approaches';
 import { cruiseSpeed, limitAt } from '../speed-profile';
 import { curbsNear, locate, planRoute, stoppedCurb, type Route, type CabNetwork, type Curb, type NoRoute, type StopRequest } from './route';
 
@@ -22,7 +23,9 @@ export interface Itinerary {
   stop: { street: string | null; east: number; north: number; distance: number };
 }
 type Pose = { x: number; z: number; heading: number; speed?: number };
-export type MapLoader = (area: string) => Promise<TripMap>;
+export type MapLoader = ((area: string) => Promise<TripMap>) & {
+  boxes?: () => Promise<Map<string, readonly number[]>>;
+};
 export const gateKey = (c: AreaCrossing) => [c.from, c.to, c.gateE, c.gateN].join('/');
 const gates = new Map([...AREA_CROSSINGS, ...AREA_CROSSINGS_SHORE_AFTER].map(c => [gateKey(c), c]));
 const rad = Math.PI / 180;
@@ -39,6 +42,13 @@ export function arrival(map: TripMap, c: AreaCrossing): Pose | null {
 export function validStop(s: TripStop): boolean {
   return !!s && Object.hasOwn(AREA_SIGN_LABELS, s.area) && typeof s.label === 'string' && !!s.label &&
     !s.exit && Number.isFinite(s.x) && Number.isFinite(s.z) &&
+    (s.junction === undefined || Array.isArray(s.junction) && s.junction.length === 2 &&
+      s.junction[0] !== s.junction[1] && s.junction.every(name => typeof name === 'string' && !!name)) &&
+    (s.accepted === undefined || !!s.accepted && [s.accepted.x, s.accepted.z, s.accepted.heading].every(Number.isFinite)) &&
+    (s.entrance === undefined || !!s.entrance && !s.civic && !s.junction && siteEntrances.some(a =>
+      s.area === a.area && s.east === a.east && s.north === a.north && s.street === a.street && s.reach === a.reach &&
+      Math.hypot(s.entrance!.x - s.x - (a.e - a.east), s.entrance!.z - s.z - (a.north - a.n)) < .01)) &&
+    (s.frontage === undefined || !!s.frontage && [s.frontage.x, s.frontage.z].every(Number.isFinite)) &&
     (s.reach === undefined || Number.isFinite(s.reach) && s.reach > 0) &&
     (s.east === undefined && s.north === undefined || Number.isFinite(s.east) && Number.isFinite(s.north));
 }

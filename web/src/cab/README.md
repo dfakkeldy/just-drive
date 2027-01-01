@@ -32,6 +32,12 @@ Use **Stop** to pause or steer to take over, then **Resume** or **End trip**.
 
 Use `await cab.startTrip(stops, mode)` with a list of `TripStop` values from `trip.ts`.
 Each has an area ID, label and x/z in that map. Optional east/north check the world position.
+The picker and preview try the original map first for a street, junction or pin.
+On an overlap they can try the same world point on another map, including when a later leg fails.
+A junction needs both roads at that point. The ride keeps the chosen map and curb across transfers.
+West Bay lists the two distant sections of Cameron Mountain Road separately.
+At the Mabou Harbour wharf lane and Sugar Camp the cab stops beside the entrance.
+The panel shows the straight-line distance from the curb to the site.
 A civic target uses the road frontage for steering and the address point for the offset.
 Pass `cab.selectedMode` to use the choice in **Where to?**, or pass `'regular'` or `'crazy'` explicitly.
 Omitting the mode starts a regular ride. Check `answer.ok` before replacing a planner preview.
@@ -117,9 +123,10 @@ a curb where the cab stands already is an arrival after that second. The cab the
 ### What the cab does not do
 
 - It skips ramps and divided roads whose direction is unknown. The Port Hastings rotary has a directed route.
-- It skips tracks and private lanes (kind 4) except three verified approaches to Troy Drive, Ballams Point Lane
+- It skips tracks and private lanes (kind 4) except the approaches to Troy Drive, Ballams Point Lane
   and Golden Shore Lane. The cab uses those approaches only to reach or leave the side road. It follows their
-  centre at up to 4 m/s. It does not turn round or take passengers on the narrow approach.
+  centre at up to 4 m/s. From the General Line Road crossing into Canso, it can also
+  follow the narrow section south to regain the main network. It does not turn round or take passengers on the narrow approach.
 - It gives way by the shape of a junction, not by the drawn stop signs.
 - It sees vehicles. A person or a prop on the road is not in `bodies`. When something solid stops it, it backs up
   and takes a wider line, and after four tries it looks for another street.
@@ -149,7 +156,7 @@ These are **game limits**. The actual extent of each zone is uncertain.
 * `inferred` carries a local speed through a gap, or aligns a zone with the sign on that approach.
   In particular the south end of Industrial Park Road lacks continuous tag coverage.
 * `fallback` means a game choice of 70 on a highway, 50 on other pavement, 35 on gravel and
-  15 on the three narrow access lanes. The driver and travel time also use the lower handling
+  15 on narrow access lanes. The driver and travel time also use the lower handling
   caps of 4 m/s on those lanes and 7 m/s on washboard.
   The [provincial network](https://data.novascotia.ca/api/views/484g-adjn) has road classes and directions.
   It has no speed column. A national road segment speed of −1 means unknown.

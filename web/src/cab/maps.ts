@@ -1,11 +1,12 @@
 import { readMapRoads, type RoadData } from '../map-roads';
-import { AREAS } from '../area';
+import { AREAS, readServedAreaBoxes } from '../area';
 import { TroyTrailheadSite } from '../troy-trailhead';
 import type { Road } from '../roads';
 import type { Manifest } from '../terrain';
 import { areaPlaces, churchPlaces, homePlaces, placesFor, westBayPlaces, placePosition, type Place } from '../places';
 import { resolveObservedSigns, type ObservedRoadSign } from '../road-signs';
 import { signedNetwork } from '../speed-signs';
+import { siteEntrances } from './approaches';
 import { CURB_REACH } from './route';
 import type { TripMap } from './trip';
 import type { Destination } from './ui';
@@ -55,7 +56,7 @@ export function mapLoader(current: TripMap, fit: Fit) {
     const entries = await fit(id, m, data.roads);
     return remoteMap(id, m, data, entries);
   }
-  return (id: string) => {
+  const load = (id: string) => {
     let pending = cache.get(id);
     if (!pending) {
       pending = read(id).catch(error => { cache.delete(id); throw error; });
@@ -63,6 +64,18 @@ export function mapLoader(current: TripMap, fit: Fit) {
     }
     return pending;
   };
+  // An empty pin should cost at most the small manifests before we know
+  // which other road packs cover it. Reuse maps already in memory.
+  const boxes = async () => {
+    const served = cache.size < cabAreas.length ? await readServedAreaBoxes(current.area, current.mid) : [];
+    const result = new Map<string, readonly number[]>(served.map(a => [a.id, a.box]));
+    for (const [id, pending] of cache) {
+      const map = await pending.catch(() => null);
+      if (map) result.set(id, map.mid);
+    }
+    return result;
+  };
+  return Object.assign(load, { boxes });
 }
 
 export function mapPlaces({ area, village }: TripMap): Place[] {
@@ -71,12 +84,21 @@ export function mapPlaces({ area, village }: TripMap): Place[] {
   return [...(area === 'judique' ? [...homePlaces(), ...churchPlaces()] : []), ...areaPlaces(area)];
 }
 
+export function menuStop(d: Destination, area: string, label = d.entrance ? d.name : d.name + (d.detail ?? '')) {
+  const site = d.entrance && siteEntrances.find(a => a.area === area && a.street === d.street);
+  return { area, label, east: site?.east, north: site?.north, x: d.x, z: d.z, reach: d.reach, junction: d.junction,
+    street: d.kind === 'street' ? d.name : d.street, entrance: d.entrance };
+}
+
 export function destinations(map: TripMap, places: readonly Place[]): Destination[] {
   const out: Destination[] = [], { graph } = map.net;
   for (const p of places) {
     if (p.trip || p.mission) continue;
     const at = p.spawn ?? p, q = placePosition(at, map.village);
-    out.push({ kind: 'place', name: p.name, ...q, reach: Math.max(CURB_REACH, (p.radius ?? 0) + 40) });
+    const access = siteEntrances.find(a => a.area === map.area && a.id === p.id && a.east === at.e && a.north === at.n);
+    const entrance = access && placePosition(access, map.village);
+    const detail = access && ' · entrance on ' + access.street + ' · about ' + Math.round(Math.hypot(at.e - access.e, at.n - access.n)) + ' m straight to site';
+    out.push({ kind: 'place', name: p.name, ...q, street: access?.street, entrance, detail, reach: access?.reach ?? Math.max(CURB_REACH, (p.radius ?? 0) + 40) });
   }
   const streets = new Map<string, { length: number; best: number; x: number; z: number }>();
   for (const e of graph.edges) {
@@ -87,10 +109,21 @@ export function destinations(map: TripMap, places: readonly Place[]): Destinatio
     if (row.best < 0 || value > row.length) { row.length = value; row.best = e.id; [row.x, row.z] = m; }
     streets.set(e.roadName, row);
   }
-  for (const [name, s] of [...streets].sort((a, b) => a[0].localeCompare(b[0]))) out.push({ kind: 'street', name, x: s.x, z: s.z });
+  for (const [name, s] of [...streets].sort((a, b) => a[0].localeCompare(b[0]))) {
+    // West Bay includes two distant roads with this name. Keep both choices.
+    const west = map.area === 'westbay' && name === 'Cameron Mountain Road' &&
+      graph.edges.find(e => e.roadName === name && !e.wrongWay && !e.bridge &&
+        graph.nodes[e.from].outEdges.some(i => graph.edges[i].roadName === 'Highway 105'));
+    const split = west && Math.hypot(s.x - west.pts[0][0], s.z - west.pts[0][1]) > 10000;
+    if (split) {
+      const [x, z] = west.pts[west.pts.length >> 1];
+      out.push({ kind: 'street', name, x, z, detail: ' · near Highway 105' });
+    }
+    out.push({ kind: 'street', name, x: s.x, z: s.z, detail: split ? ' · eastern section' : undefined });
+  }
   for (const n of graph.nodes) {
     const names = [...new Set(n.outEdges.filter(id => graph.edges[id].kind !== 4).map(id => graph.edges[id].roadName).filter((q): q is string => !!q))].sort();
-    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) out.push({ kind: 'corner', name: `${names[i]} at ${names[j]}`, x: n.x, z: n.z });
+    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) out.push({ kind: 'corner', junction: [names[i], names[j]], name: `${names[i]} at ${names[j]}`, x: n.x, z: n.z });
   }
   return out;
 }

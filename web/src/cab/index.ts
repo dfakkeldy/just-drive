@@ -4,14 +4,15 @@
  *
  * Another mode (a taxi job) uses `cab.driver` for its trips. See README.md in this folder.
  */
+import { previewRide } from './plan';
 import { addressPicker } from './addresses';
 import { civicStop, type CivicIndex } from '../civics';
 import type { Input, Vehicle } from '../vehicle';
 import type * as THREE from 'three';
 import type { Place } from '../places';
 import { AREA_CROSSINGS_SHORE_AFTER, PORTHOOD_SHORE_AFTER_MID_Y, type AreaCrossing, type CrossingHandoff } from '../area-crossings-rules';
-import { cabAreas, destinations, mapLoader, mapPlaces } from './maps';
-import { findTrip, gateKey, nextLeg, readTransfer, validStop, type CabMode, type Itinerary, type Path, type Transfer, type TripMap, type TripStop } from './trip';
+import { cabAreas, destinations, mapLoader, mapPlaces, menuStop } from './maps';
+import { findTrip, gateKey, nextLeg, readTransfer, validStop, type CabMode, type Itinerary, type Transfer, type TripMap, type TripStop } from './trip';
 import { signalGap, type SignalHook } from '../traffic-signal-rules';
 import type { Solid } from '../parked';
 import { CRAZY_SPEED } from './crazy';
@@ -164,8 +165,8 @@ export class CabRide {
           const stop = civicStop(d.civic);
           return world.connected ? this.startTrip([stop], this.selectedMode) : this.local(stop, stop.label);
         }
-        const stop = { x: d.x, z: d.z, reach: d.reach, street: d.kind === 'street' ? d.name : undefined };
-        return area === world.area ? this.toPoint(stop, d.name) : this.startTrip([{ ...stop, area, label: d.name }], this.selectedMode);
+        const stop = menuStop(d, area);
+        return world.connected ? this.startTrip([stop], this.selectedMode) : this.local(stop, stop.label);
       },
       dismiss: () => { this.generation++; },
       stop: () => this.driver.stop(vehicle), resume: () => this.retry ? this.retryRide(this.retry) : this.resume(), cancel: () => {
@@ -251,10 +252,10 @@ export class CabRide {
         return { ok: false, reason: 'not-ready', text: 'The ride changed.' };
       return this.begin([{ ...want, area, label, east, north, x: east - map.village[0], z: map.village[1] - north }], 0, this.selectedMode, undefined, current);
     }
-    const answer = this.local(want, label);
-    // Some roads leave the current map and re-enter on a different component.
-    if (answer.ok || answer.reason !== 'not-connected' || !this.world.connected) return answer;
-    return this.begin([{ ...want, area: this.map.area, label }], 0, this.selectedMode, undefined, current);
+    if (!this.world.connected) return this.local(want, label);
+    const place = this.destinations().find(d => d.kind === 'place' && d.name === label && d.x === want.x && d.z === want.z);
+    const stop = place ? menuStop(place, this.map.area) : { ...want, area: this.map.area, label };
+    return this.begin([stop], 0, this.selectedMode, undefined, current);
   }
   private local(want: StopRequest, label: string): TripAnswer {
     this.generation++;
@@ -290,25 +291,20 @@ export class CabRide {
       return map;
     };
     try {
-      const path = await findTrip(this.map, vehicle, target, vehicle.spec.halfWidth, load, { mode });
-      // Check onward stops before replacing a ride. The driver will plan
-      // again from the actual curb after each stop.
-      const onward: Pick<Path, 'gates' | 'metres' | 'stop'>[] = [];
-      let previous = path;
-      for (let i = index + 1; i < stops.length && typeof previous !== 'string'; i++) {
-        const map = await this.load(stops[i - 1].area);
-        previous = await findTrip(map, previous.end, stops[i], vehicle.spec.halfWidth, load);
-        if (typeof previous !== 'string') onward.push({ gates: previous.gates, metres: previous.metres, stop: previous.stop });
-      }
-      if (current && !current() || generation !== this.generation || revision !== this.driver.revision || placed !== this.world.placements()) return refuse('The ride changed.');
+      const unchanged = () => (!current || current()) && generation === this.generation &&
+        revision === this.driver.revision && placed === this.world.placements();
+      const plan = await previewRide(this.map, vehicle, vehicle.spec.halfWidth, Object.assign(load, { boxes: this.load.boxes }), stops.slice(index), [], mode, unchanged, false);
+      if (!unchanged()) return refuse('The ride changed.');
       if (this.working || this.world.refuse()) return refuse(this.world.refuse() ?? 'End the shift first.');
-      if (typeof path === 'string' || typeof previous === 'string') {
-        const reason = typeof previous === 'string' ? previous : 'not-connected';
-        const text = routeFailure(reason);
+      if (plan.failure) {
+        const reason = plan.failure, text = routeFailure(reason);
         this.say(text);
         return { ok: false, reason, text };
       }
-      const trip: Itinerary = { stops, index, mode, portHoodOverlap, onward, gates: path.gates, remaining: 0, stop: path.stop };
+      const [path, ...rest] = plan.legs;
+      const onward = rest.map(({ gates, metres, stop }) => ({ gates, metres, stop }));
+      const trip: Itinerary = { stops: [...stops.slice(0, index), ...plan.stops], index, mode, portHoodOverlap,
+        onward, gates: path.gates, remaining: 0, stop: path.stop };
       const want = nextLeg(this.map, trip);
       if (!want) return refuse('The road map changed. Try again.');
       const answer = this.driver.request(vehicle, want, target.label, mode === 'crazy');
@@ -453,8 +449,9 @@ export class CabRide {
     const stop = this.itinerary?.stop;
     const offset = stop && stop.distance > 5 ? [stop.street ?? 'Curb', Math.round(stop.distance) + ' m from pin'].join(' · ') : '';
     const ride = this.itinerary;
-    const order = ride && ride.stops.length > 1 ? `Point ${ride.index + 1} of ${ride.stops.length}` : undefined;
-    this.ui.update({ order, offset, state: this.retry ? 'manual' : d.state, label: this.retry?.trip.stops[this.retry.trip.index].label ?? d.trip?.label ?? d.result?.label ?? '', doing: d.doing, left: remaining, message: this.message, result: d.result, refuse: this.world.refuse(), turn }, visible, shift);
+    const order = ride && ride.stops.length > 1 ? `Point ${ride.index + 1} of ${ride.stops.length}` : '';
+    const entrance = ride?.stops[ride.index].entrance ? `${Math.round(ride.stop.distance)} m straight to site` : '';
+    this.ui.update({ order: [order, entrance].filter(Boolean).join(' · '), offset, state: this.retry ? 'manual' : d.state, label: this.retry?.trip.stops[this.retry.trip.index].label ?? d.trip?.label ?? d.result?.label ?? '', doing: d.doing, left: remaining, message: this.message, result: d.result, refuse: this.world.refuse(), turn }, visible, shift);
     const title = shift ? shift.title : d.trip?.label ?? (d.state === 'arrived' ? d.result?.label ?? '' : 'Where to?');
     const note = shift ? shift.note : d.state === 'arrived' ? 'You have arrived' : d.trip ? d.doing || turn || 'On the way' : this.world.touch ? 'Press WHERE TO' : 'Press J to choose';
     const view = { title, note, left: remaining, speed: Math.abs(v.speed) * 3.6, self: d.engaged, route: this.ahead(), x: v.x, z: v.z, heading: v.heading };

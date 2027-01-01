@@ -192,6 +192,14 @@ export interface StopRequest {
   /** A through lane at the wall. Never a passenger stop. */
   readonly exit?: { readonly heading: number; readonly road: string };
   readonly street?: string;
+  /** Both named roads must meet at this point. */
+  readonly junction?: readonly [string, string];
+  /** Centre line at the chosen pin, independent of map-specific edge IDs. */
+  readonly frontage?: { x: number; z: number; street: string | null };
+  /** A named site's mapped driveway mouth. Keep x and z at the site. */
+  readonly entrance?: { x: number; z: number };
+  /** The accepted curb in this copy of the map. */
+  readonly accepted?: { x: number; z: number; heading: number };
   readonly civic?: Pick<Civic, 'access' | 'area' | 'roadId' | 'street' | 'x' | 'z' | 'east' | 'north'>;
   readonly x: number; readonly z: number;
   /** 'same': only a curb on the point's own side of the street. 'any' (the default) prefers it. */
@@ -200,6 +208,10 @@ export interface StopRequest {
   readonly reach?: number;
 }
 export const CURB_REACH = 150;
+const ENTRANCE_REACH = 18;
+export function besideEntrance(want: StopRequest, x: number, z: number): boolean {
+  return !want.entrance || Math.hypot(x - want.entrance.x, z - want.entrance.z) <= ENTRANCE_REACH;
+}
 /** Keep a stop this far from a junction or a dead end. */
 const CORNER_CLEAR = 12;
 
@@ -231,9 +243,24 @@ function nearby(e: TourEdge, x: number, z: number, reach: number) {
   return x >= b[0] - reach && x <= b[2] + reach && z >= b[1] - reach && z <= b[3] + reach;
 }
 
+// The driver may have to pass the nearest curb to finish a turnaround.
+// Rebuild that same legal station when checking a preview or a transfer.
+const afterRound = (e: TourEdge, net: CabNetwork) =>
+  e.length - roundStation(net.graph.edges[e.twin]) + PULL_OVER + ROUND_ROOM;
+
 /** Every curb near a point, nearest first. */
 export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): Curb[] {
   if (want.civic?.access === null) return [];
+  if (want.entrance) {
+    const { entrance, ...stop } = want;
+    return curbsNear(net, { ...stop, ...entrance, reach: ENTRANCE_REACH }, carHalf)
+      .map(c => ({ ...c, distance: Math.hypot(c.x - want.x, c.z - want.z) }))
+      .filter(c => c.distance <= (want.reach ?? CURB_REACH));
+  }
+  const arms = want.junction;
+  const corner = arms && net.graph.nodes.find(n => Math.hypot(n.x - want.x, n.z - want.z) < .5 &&
+    arms.every(name => n.outEdges.some(id => net.graph.edges[id].roadName === name)));
+  if (arms && !corner) return [];
   const reach = want.reach ?? CURB_REACH, out: Curb[] = [], p: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   for (const e of net.graph.edges) {
     if (e.kind === 4 || !nearby(e, want.x, want.z, reach)) continue;
@@ -245,20 +272,30 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
     }
     if (want.civic && (e.roadId !== (net.joinedIds?.get(want.civic.roadId) ?? want.civic.roadId) || e.roadName !== (want.civic.access?.street ?? want.civic.street))) continue;
     if (want.street && e.roadName !== want.street) continue;
+    if (corner && e.from !== corner.id && e.to !== corner.id) continue;
+    if (want.frontage && (e.roadName !== want.frontage.street ||
+      projectOnEdge(e, want.frontage.x, want.frontage.z, p).dist > .5)) continue;
     if (e.wrongWay || e.bridge || e.length < 16 || projectOnEdge(e, want.x, want.z, p).dist > reach) continue;
     const room = Math.min(CORNER_CLEAR, e.length * .4), s = Math.max(room, Math.min(e.length - room, p.s));
     const sameSide = p.side >= 0;
     if (want.side === 'same' && !sameSide) continue;
-    const pose = sampleEdge(e, s, curbAt(e, s, carHalf), { x: 0, z: 0, heading: 0 });
-    const distance = Math.hypot(pose.x - want.x, pose.z - want.z);
-    if (distance <= reach) out.push({ edge: e.id, s, ...pose, distance, sameSide, street: e.roadName });
+    const add = (station: number) => {
+      const pose = sampleEdge(e, station, curbAt(e, station, carHalf), { x: 0, z: 0, heading: 0 });
+      const distance = Math.hypot(pose.x - want.x, pose.z - want.z);
+      if (distance <= reach) out.push({ edge: e.id, s: station, ...pose, distance, sameSide, street: e.roadName });
+    };
+    add(s);
+    if (want.accepted) {
+      const first = afterRound(e, net);
+      if (s < first && first <= e.length - 4) add(first);
+    }
   }
   // A pin on a narrow access lane can be farther than CURB_REACH from
   // either end. Offer only actual junctions on that lane, and measure
   // the walk from the original pin. Explicit reach and address limits stand.
-  if (!out.length && !want.exit && !want.street && !want.civic && want.reach === undefined && want.side !== 'same') {
+  if (!out.length && !corner && !want.frontage && !want.exit && !want.street && !want.civic && want.reach === undefined && want.side !== 'same') {
     const { edges, nodes } = net.graph;
-    const lane = edges.find(e => e.kind === 4 && projectOnEdge(e, want.x, want.z, p).dist <= e.halfWidth + 2);
+    const lane = edges.find(e => e.kind === 4 && serves(e.roadName) && projectOnEdge(e, want.x, want.z, p).dist <= e.halfWidth + 2);
     if (lane) for (const e of edges) {
       if (e.kind !== 4 || e.roadName !== lane.roadName) continue;
       const node = nodes[e.to];
@@ -270,7 +307,13 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
       }
     }
   }
-  return out.sort((a, b) => a.distance - b.distance);
+  // At a bridge crossing both requested arms can forbid stopping. Only
+  // then use another curb at that very node, never a nearby junction.
+  const named = arms && out.filter(c => c.street && arms.includes(c.street));
+  const choices = named?.length ? named : out;
+  const lock = want.accepted;
+  return (lock ? choices.filter(c => Math.hypot(c.x - lock.x, c.z - lock.z) < .001 &&
+    Math.cos(c.heading - lock.heading) > .99) : choices).sort((a, b) => a.distance - b.distance);
 }
 
 /** Where the cab is on the network now. */
@@ -402,12 +445,13 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
       if (curb.distance > pass) break;
       const e = edges[curb.edge];
       // Just after a turn round at the end of this street, the cab needs room to pull over.
-      const first = e.length - roundStation(edges[e.twin]) + PULL_OVER + ROUND_ROOM;
+      const first = afterRound(e, net);
       if (!want.exit && (from[e.id] === e.twin || e.id === twin.id && from[e.id] === START && net.links[here.id][0]?.round) && curb.s < first) {
-        if (first > e.length - 4) continue;
+        if (want.accepted || first > e.length - 4) continue;
         const pose = sampleEdge(e, first, curbAt(e, first, carHalf), { x: 0, z: 0, heading: 0 });
         curb = { ...curb, ...pose, s: first, distance: Math.hypot(pose.x - want.x, pose.z - want.z) };
         if (curb.distance > (want.reach ?? CURB_REACH)) continue;
+        if (!besideEntrance(want, curb.x, curb.z)) continue;
       }
       const firstPost = begin(e.id);
       const run = curb.s < firstPost && previous(e.id) >= 0
