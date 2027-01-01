@@ -308,6 +308,11 @@ export function placeBoxes(sites: readonly Site[]): (readonly [number, number, n
 // The remaining bits store the linear pavement tone in steps of 1/255.
 const streetPaint = new WeakMap<ArrayBufferLike, Uint8Array>();
 
+// A wider junction replaces the texels that the spur uses to
+// interpolate its last metre. Save just those samples for this tile.
+// The key is the road array that Terrain keeps until the tile retires.
+const unpavedCorners = new WeakMap<Uint8ClampedArray, Map<number, number>>();
+
 /** Apply a runtime field sample. Kind 11 only paints; it cannot change a mapped road's driving samples. */
 export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,zero:number,dScale:number,wScale:number):void {
   if(f.coverage!==undefined)road[k+3]=Math.round(Math.max(0,Math.min(1,f.coverage))*255);
@@ -348,6 +353,11 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
         if (distance === undefined || flags !== original || road[k + 1] !== Math.round(half / wScale) ||
             Math.abs((road[k] - zero) * dScale - distance) > dScale * .501) return;
       }
+    }
+    if (f.trackShoulder && f.kind === 2 && f.dist <= f.half && ((flags & 31) === 3 || (flags & 31) === 4)) {
+      let original = unpavedCorners.get(road);
+      if (!original) unpavedCorners.set(road, original = new Map());
+      original.set(k, ((flags & 31) << 16) | (road[k + 1] << 8) | road[k]);
     }
     // Later street or site samples may replace a curb at a junction.
     const index = (road.byteOffset + k) >> 2;
@@ -1832,10 +1842,18 @@ export class Terrain {
             && Math.abs(r[i] - this.zero) * enc.distance <= r[i + 1] * enc.halfWidth;
           const k10 = k00 + 4, k01 = k00 + S * 4, k11 = k01 + 4;
           if (paved(k00) || paved(k10) || paved(k01) || paved(k11)) {
-            // A corner on the pavement is drivable. For any other road
-            // outside its edge, keep the nearest spur distance.
+            // A corner barely inside the pavement is still near the
+            // edge of the turn. Preserve its depth, on the spur's side.
+            const sign = r[k] < this.zero ? -1 : 1;
             const distance = (i: number) => {
-              if (paved(i)) return 0;
+              if (paved(i)) {
+                const saved = unpavedCorners.get(r)?.get(i);
+                if (saved !== undefined && (saved >> 16) === out.kind && ((saved >> 8) & 255) === r[k+1]) {
+                  return ((saved & 255) - this.zero) * enc.distance;
+                }
+                const depth = r[i + 1] * enc.halfWidth - Math.abs(r[i] - this.zero) * enc.distance;
+                return sign * Math.max(0, out.halfWidth - depth);
+              }
               const corner = (r[i + 2] & 31) === out.kind ? i : k;
               return (r[corner] - this.zero) * enc.distance;
             };
