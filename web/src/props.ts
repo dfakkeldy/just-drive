@@ -416,6 +416,7 @@ export class Props {
   /** Remember the rules at impact, even if the player later toggles the switch. */
   smashEnabled?: () => boolean;
   onCarKnock?: (index:number) => boolean;
+  explosivePosts?: () => boolean;
   onPostHit?: (x:number,z:number,speed:number)=>void;
   /** The player's body touched a box: 0 rock, 1 lean, 2 dent, 3 down. Only grades it has not had yet, and rocks. */
   onBump: ((index: number, grade: MailboxDamage, speed: number) => void) | null = null;
@@ -477,7 +478,7 @@ export class Props {
         if (Math.abs(px * rx + pz * rz) <= spec.envelope.sweepHalfWidth && Math.abs(px * rz - pz * rx) <= spec.envelope.sweepHalfLength) { touched = true; break; }
       }
       if (!touched) continue;
-      const damage = mailboxDamage(speed), was = m.damage, fresh = m.contact <= 0;
+      const damage = speed > .5 && this.explosivePosts?.() ? 3 : mailboxDamage(speed), was = m.damage, fresh = m.contact <= 0;
       if (damage === 3) {
         this.knockMailbox(i, vx, vz, false, this.smashEnabled?.() === true);
         this.onPostHit?.(p.x,p.z,speed);

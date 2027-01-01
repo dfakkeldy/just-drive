@@ -95,7 +95,11 @@ export class CrashSites {
     for (let i=sides.length-1; i>=0; i--) {
       const wall=sides[i], point=contact(car,wall);
       if (!point) continue;
-      const speed=breach(car,point.nx,point.nz,house.cuts.length>0);
+      let speed=breach(car,point.nx,point.nz,house.cuts.length>0);
+      if(!speed && house.target && car.crashDrive?.invincible){
+        const closing=-(car.vx*point.nx+car.vz*point.nz);
+        if(closing>.5)speed=closing;
+      }
       if (!speed) {
         const force=pushOut(car,[wall],true);
         if (force>3) this.hit(point,force,false);

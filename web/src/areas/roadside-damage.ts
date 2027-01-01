@@ -154,7 +154,9 @@ export class RoadsideDamage {
       const tree=o.kind==='tree' && v.spec.locomotion!=='horse';
       if(tree)o.strain=(o.strain??0)+approach;
       // A trunk gives way to speed, or to an engine that keeps leaning on it. A post needs a real hit.
-      if(tree ? Math.max(speed,o.strain!)<o.resistance*.5 : speed<o.resistance*1.3){pushOut(v,[o],true);continue;}
+      const breaks=tree ? Math.max(speed,o.strain!)>=o.resistance*.5 : speed>=o.resistance*1.3;
+      const explosive=this.drive.invincible && v.spec.locomotion!=='horse' && speed>=.5;
+      if(!breaks && !explosive){pushOut(v,[o],true);continue;}
       let dx=v.vx/speed,dz=v.vz/speed;
       if(tree){
         // Away from the corner that struck it, so a stand opens to both sides of the car.

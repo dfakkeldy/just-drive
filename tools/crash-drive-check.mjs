@@ -198,6 +198,78 @@ for (let type=0;type<6;type++) {
   assert.deepEqual(batch.instanceMatrix.array,saved);
   assert.equal(scene.getObjectByName('Struck parked vehicle'),undefined);
 }
+// Every model keeps spinning after its old slot returns to the pool.
+for(const low of [false,true])for(const reducedMotion of [false,true]){
+  const scene=new THREE.Scene(),events=[];
+  const v={...player,car:{body:new THREE.Group()},reducedMotion};
+  const d=v.crashDrive=new CrashDrive(v,scene,low,false,false,(x,z,ref)=>ref===undefined?0:3-z*.04);
+  v.onSolidImpact=speed=>d.noteImpact(speed);
+  d.invincible=true;
+  d.onDestruction=e=>events.push(e);
+  const effects=d.effects, base=scene.children.length;
+  const traffic={solid:{x:0,z:0,heading:0},mesh:new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial())};
+  for(const [model,half,halfWidth] of [['car',2.25,.9],['pickup',2.85,1],['truck',4,1.16]]){
+    for(const [angle,x,speed] of [[0,0,0],[0,.3,9],[.21,-.6,4],[Math.PI,0,21]]) {
+      Object.assign(traffic,{model,speed,y:3,active:true});
+      Object.assign(traffic.solid,{x:0,half,halfWidth,heading:angle});
+      traffic.mesh.visible=true;
+      Object.assign(v,{x,y:3,z:half+nose-.15,heading:0,vx:0,vz:-200/3.6,speed:200/3.6});
+      const before=events.length;
+      d.resolve(v,traffic);d.resolve(v,traffic);
+      assert.ok(!traffic.active && !traffic.mesh.visible && v.speed>50 && !d.damage,model+' '+angle);
+      assert.equal(events.length,before+1);
+      assert.equal(effects.spins.length,1);
+      const node=effects.spins[0].car.node, yaw=node.rotation.y;
+      assert.ok(node.parent===scene && node.position.y>=3);
+      d.recycle(traffic);traffic.active=traffic.mesh.visible=true;traffic.solid.x=300;
+      for(let i=0;i<72;i++){
+        d.step(1/120);
+        if(i%12===0)d.draw(true);
+        if(i===36){
+          assert.ok(node.parent && !effects.mesh.count && Math.abs(node.rotation.y-yaw)>(reducedMotion ? .5 : 2));
+          assert.ok(Math.abs(node.rotation.z)>0 && node.position.y>2.5);
+        }
+      }
+      d.draw(true);
+      assert.ok(!node.parent && !effects.spins.length && effects.bursts.length===1 && effects.mesh.visible);
+      const b=effects.bursts[0];
+      assert.ok(Math.abs(b.x*Math.cos(angle)+b.z*Math.sin(angle))>=10.99);
+      assert.ok(traffic.active && traffic.solid.x===300 && !d.damage && !d.damagedTraffic);
+      d.reset();assert.ok(!effects.mesh.visible && scene.children.length===base);
+    }
+  }
+  const bike=new THREE.Group(),slope=(x,z)=>3-z*.5;
+  bike.position.y=3.35;
+  const hill=new CrashDrive(v,new THREE.Scene(),low,false,false,slope);
+  hill.invincible=true;
+  Object.assign(v,{x:0,y:3,z:2+nose-.1,heading:0,vx:0,vz:-55,speed:55});
+  const rider={x:0,y:3,z:0,vx:0,vz:0,heading:0,spec:{halfLength:2,halfWidth:.5,height:1.5}};
+  assert.ok(hill.strikeDriver(rider,bike,()=>{}));
+  for(let i=0;i<70;i++){
+    hill.effects.step(1/120);
+    assert.ok(Math.abs(bike.position.y-slope(0,bike.position.z)-.35)<1e-6);
+  }
+  assert.equal(hill.effects.bursts.length,1);
+  for(let i=0;i<300;i++)d.destroyedAt('hydrant',{x:i,z:0},23);
+  d.draw(true);
+  assert.equal(effects.mesh.count,(low?6:14)*(reducedMotion?10:low?20:40));
+  d.step(.9);d.draw(true);
+  assert.ok(effects.mesh.count>0,'water outlasts the fire');
+  d.step(.7);d.draw(true);
+  assert.equal(effects.mesh.count,0);
+  const lot=new ParkedVehicles([{x:0,z:0,heading:0,type:1,colour:0x778899}],()=>0);
+  lot.seat();
+  const solid=lot.solids[0];
+  Object.assign(v,{x:0,y:0,z:solid.half+nose-.08,heading:0,vx:0,vz:-25,speed:25});
+  d.invincible=false;pushOut(v,[solid]);
+  const old=d.damage;
+  assert.ok(old>0 && d.parked.count===1);
+  d.invincible=true;
+  v.z=solid.half+nose-.08;v.vz=-50;v.speed=50;
+  d.step(1/120);
+  assert.ok(!d.parked.count && effects.spins.length===1 && d.damage===old);
+  d.reset();assert.ok(!lot.displaced.size && scene.children.length===base && !effects.spins.length);
+}
 const road={id:1,name:'road',kind:2,halfWidth:3,bridge:false,pts:[[0,0],[400,0]]};
 const cliff=(x,z)=>100-Math.max(0,z-4)*.8;
 const land={dataRevision:1,cartRoads:false,low:false,exag:1,seaLevel:0,

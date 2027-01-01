@@ -70,15 +70,15 @@ export function smashSetting(initial: boolean, help: string | undefined, change:
   const description=help ?? 'Break through walls and plough down trees and roadside objects. Reset repairs your vehicle.';
   const show=gameSwitch('smashScenery','smash','Smash scenery',initial,change);
   show?.(false,description);
-  return show && ((online:boolean)=>show(online,online ? 'Smashing is paused while you are in a shared room.' : description));
+  return show && ((online:boolean,shielded:boolean)=>show(online || shielded,online ? 'Smashing is paused while you are in a shared room.' :
+    shielded ? 'Invincible includes smashing. Your choice here applies when you turn it off.' : description));
 }
 
-export type Shield = 'ready'|'smashOff'|'online'|'ranked';
+export type Shield = 'ready'|'online'|'ranked';
 export function invincibleSetting(initial: boolean, change: (on:boolean) => void) {
   const show=gameSwitch('invincible','invincible','Invincible',initial,change);
   return show && ((state:Shield)=>show(state!=='ready',{
-    ready:'No new damage to your vehicle while you smash. Hits still slow you down. Old damage stays until you reset.',
-    smashOff:'Turn on Smash scenery to use this.',
+    ready:'Smash through scenery and send cars spinning into explosions. No new damage. Old damage stays until you reset.',
     online:'Invincible is paused while you are in a shared room.',
     ranked:'Invincible is off in the timed sprint.',
   }[state]));

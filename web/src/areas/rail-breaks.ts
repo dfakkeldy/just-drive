@@ -54,7 +54,7 @@ export class RailBreaks {
     // A fast graze still rides the steel. Use only the speed across the beam.
     const dx=Math.cos(s.heading),dz=Math.sin(s.heading);
     const speed=dx*v.vx+dz*v.vz;
-    if(Math.abs(speed)<15)return false;
+    if(Math.abs(speed)<(this.drive.invincible ? 1 : 15))return false;
     const p=contact(v,s);
     if(!p || v.vx*p.nx+v.vz*p.nz>=0)return false;
     const {road,slot,beam}=piece, y=(beam.ya+beam.yb)/2;

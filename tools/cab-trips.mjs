@@ -1,12 +1,13 @@
 // Run with node tools/run-node-check.mjs tools/cab-trips.mjs
 import assert from 'node:assert/strict';
-import { readMap, landDir, car, openLand, network } from './cab-world.mjs';
+import { mapEntries, readMap, landDir, car, openLand, network } from './cab-world.mjs';
 import { cabAreas, remoteMap, destinations, mapPlaces } from '../web/src/cab/maps.ts';
 import { CabDriver } from '../web/src/cab/driver.ts';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
 import { sampleEdge, FORWARD_TURN_COS } from '../web/src/tour-rules.ts';
 import { approach, arrival, findTrip, gateKey, nextLeg, readTransfer } from '../web/src/cab/trip.ts';
-import { curbsNear, planRoute } from '../web/src/cab/route.ts';
+import { limitAt } from '../web/src/speed-profile.ts';
+import { curbsNear, locate, planRoute } from '../web/src/cab/route.ts';
 import { mergeShoreAfterCrossings, evaluateCrossing } from '../web/src/area-crossings-rules.ts';
 import { judiqueHighway } from '../web/src/judique-highway.ts';
 import { mabouRoadOverrides } from '../web/src/november-bridges.ts';
@@ -16,7 +17,7 @@ for (const {id} of cabAreas) {
   const land = readMap(id, landDir(id)), {manifest, data} = land;
   if (id === 'judique') judiqueHighway(data.roads, manifest.village, true)?.applyToRoads(data.roads);
   if (id === 'mabou') data.roads = mabouRoadOverrides(data.roads, true, id);
-  const map = remoteMap(id, manifest, data), {edges} = map.net.graph;
+  const map = remoteMap(id, manifest, data, mapEntries(land)), {edges} = map.net.graph;
   maps.set(id, map);
   loaded.set(id, { ...map, net: network(openLand(land).roads, land.bounds) });
   const road = edges.filter(e => !e.wrongWay && !e.bridge && e.length > 150 && e.kind === (id === 'glencoe' ? 3 : 1))
@@ -74,6 +75,9 @@ const gates = mergeShoreAfterCrossings();
     const start = sampleEdge(src.net.graph.edges[end.edge], Math.max(0, end.s - 80), 1, {});
     const first = planRoute(src.net, start, exit, half);
     const seam = Math.hypot(gate.gateE - gate.arriveE, gate.gateN - gate.arriveN);
+    const pos = locate(net, at.x, at.z, at.heading);
+    const limit = limitAt(net.profiles[pos.edge], pos.s);
+    assert.deepEqual([limit.source, limit.kmh, limit.way], ['osm', 90, from === 'judique' ? 224398279 : 1185000546]);
     for (const want of [pin, place]) {
       const remote = planRoute(map.net, at, want, half);
       const live = planRoute(net, at, want, half);
@@ -83,14 +87,17 @@ const gates = mergeShoreAfterCrossings();
       const path = await findTrip(src, start, { ...want, area, label: place.name }, half, load);
       assert.deepEqual(path.gates, [gateKey(gate)]);
       assert.ok(Math.abs(path.metres - first.metres - seam - live.metres) < .01);
-      assert.ok(Math.abs(path.seconds - first.seconds - seam / 15 - live.seconds) < .01);
+      assert.ok(Math.abs(path.seconds - first.seconds - seam * 3.6 / limit.kmh - live.seconds) < .01);
       assert.equal(path.stop.street, street);
       assert.ok(path.stop.distance < 13);
       console.log(from, want.reach ?? 'pin', remote.metres, remote.seconds, remote.curb.distance);
     }
     if (from === 'judique') {
       const route = planRoute(net, at, place, half);
-      assert.ok(route.legs.some(l => net.graph.edges[l.edge].houseCount > 0), 'include Highway 19 houses');
+      // The long southbound section sets its speed from the mapped way.
+      assert.ok(route.legs.some(l => l.to - l.from > 4000 && net.graph.edges[l.edge].roadName === 'Highway 19' &&
+        limitAt(net.profiles[l.edge], l.from).way === 165783936));
+      assert.ok(Math.abs(route.seconds - 438.95) < .1, 'signed Judique approach time');
       continue;
     }
     const { edges } = net.graph;
@@ -272,6 +279,22 @@ for (const [area, main, access, street, e, n, heading, toE, toN] of [
     const lane = d.route.legs.map(l=>net.graph.edges[l.edge]).filter(e=>e.kind===4);
     assert.ok(lane.length && lane.every(e=>e.roadName===access && !net.links[e.id].some(l=>l.round)));
     assert.ok(net.graph.edges[d.trip.curb.edge].kind <= 3);
+    // Recount metres independently, including the approach up to each sign.
+    let eta = d.route.startRound ? 12 : 0, prior;
+    for (const leg of d.route.legs) {
+      const edge = net.graph.edges[leg.edge], steps = net.profiles[leg.edge];
+      const entry = prior ? net.entryAt.get(edge.id) ?? 0 : 0;
+      if (prior) eta += net.links[prior.id].find(l => l.to === edge.id).cost;
+      assert.ok(!leg.round);
+      const cap = edge.kind === 4 ? 4 : edge.washboard ? 7 : Infinity;
+      if (entry) eta += entry / Math.min(cap, net.profiles[prior.id].at(-1).kmh / 3.6);
+      for (const [i, step] of steps.entries()) {
+        const metres = Math.min(leg.to, steps[i+1]?.at ?? leg.to) - Math.max(leg.from, entry, step.at);
+        if (metres > 0) eta += metres / Math.min(cap, step.kmh / 3.6);
+      }
+      prior = edge;
+    }
+    assert.ok(Math.abs(eta - d.route.seconds) < .001, JSON.stringify({access, eta, seconds:d.route.seconds}));
     for (let step=0;step<300*60 && d.state==='driving';step++) {
       if (!(step%60)) await world.load(v.x,v.z);
       const pedals = d.drive(1/60,v,{bodies:[],signal:Infinity,held:false,signalled:()=>false});

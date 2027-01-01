@@ -7,18 +7,16 @@
 import { addressPicker } from './addresses';
 import { civicStop, type CivicIndex } from '../civics';
 import type { Input, Vehicle } from '../vehicle';
-import type { Roads } from '../roads';
-import type { Bounds } from '../playable-bounds';
 import type * as THREE from 'three';
 import type { Place } from '../places';
 import { AREA_CROSSINGS_SHORE_AFTER, PORTHOOD_SHORE_AFTER_MID_Y, type AreaCrossing, type CrossingHandoff } from '../area-crossings-rules';
-import { cabAreas, destinations, mapLoader, mapPlaces, onDeck } from './maps';
+import { cabAreas, destinations, mapLoader, mapPlaces } from './maps';
 import { findTrip, gateKey, nextLeg, readTransfer, validStop, type CabMode, type Itinerary, type Path, type Transfer, type TripMap, type TripStop } from './trip';
 import { signalGap, type SignalHook } from '../traffic-signal-rules';
 import type { Solid } from '../parked';
 import { CRAZY_SPEED } from './crazy';
 import { CabDriver, REFUSAL, type RoadBody, type TripAnswer } from './driver';
-import { cabNetwork, type CabNetwork, type StopRequest } from './route';
+import { type CabNetwork, type StopRequest } from './route';
 import type { CabRig } from './model';
 import { drawScreen } from './screen';
 import { CabUI, type Destination } from './ui';
@@ -29,9 +27,8 @@ export interface CabWorld {
   civics(id: string): Promise<CivicIndex[]>;
   readonly area: string; readonly mid: readonly number[];
   readonly connected?: { arrival: CrossingHandoff | null; fit: Parameters<typeof mapLoader>[1] };
-  readonly vehicle: Vehicle; readonly rig: CabRig; readonly roads: Roads;
-  readonly bounds: Bounds | null; readonly extension: Bounds | null; readonly village: readonly [number, number];
-  readonly houses: readonly { id: number; x: number; z: number; kind: 'house' | 'barn' | 'shed' | 'large' }[];
+  readonly vehicle: Vehicle; readonly rig: CabRig;
+  readonly network: CabNetwork; readonly village: readonly [number, number];
   places(): readonly Place[];
   readonly signals: (SignalHook & { readonly stops: readonly { readonly x: number; readonly z: number }[] }) | null;
   /** The highway traffic. */
@@ -94,7 +91,6 @@ export class CabRide {
   /** The reason of the last refusal, for the screen. */
   message = '';
   private messageTime = 0;
-  private net: CabNetwork | undefined;
   private list: Destination[] | null = null;
   private readonly bodies: RoadBody[] = [];
   private readonly around: { bodies: RoadBody[]; signal: number; held: false | 'animal' | 'screen'; signalled(x: number, z: number): boolean };
@@ -114,10 +110,9 @@ export class CabRide {
   private retry: Transfer | null = null;
   constructor(private readonly world: CabWorld) {
     const { vehicle, signals } = world;
-    // The graph takes about half a second. Build it now, behind the title card, and not at the first question.
     this.driver = new CabDriver(this.network, vehicle.spec);
     this.map = { area: world.area, village: world.village, mid: world.mid, net: this.network };
-    this.load = mapLoader(this.map, world.connected?.fit ?? (() => {}));
+    this.load = mapLoader(this.map, world.connected?.fit ?? (() => undefined));
     this.around = { bodies: this.bodies, signal: Infinity, held: false,
       signalled: (x, z) => !!signals?.stops.some(s => Math.hypot(s.x - x, s.z - z) < 32) };
     this.placed = world.placements(); this.assist = vehicle.assist;
@@ -203,10 +198,7 @@ export class CabRide {
     if (arrival?.cab) this.restore(arrival);
     window.addEventListener('pageshow', this.returnToPage);
   }
-  get network(): CabNetwork {
-    // A span is known from the map before its deck is built.
-    return this.net ??= cabNetwork(this.world.roads.roads, this.world.bounds, this.world.extension, this.world.houses, onDeck(this.world.roads.bridgeRuns()));
-  }
+  get network(): CabNetwork { return this.world.network; }
   // History can revive the old map, including its pre-navigation driving line.
   private readonly returnToPage = (event: PageTransitionEvent) => {
     if (event.persisted && !this.working) {

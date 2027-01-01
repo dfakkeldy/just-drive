@@ -25,6 +25,7 @@ export interface ParkedSlot {
   colour: number;
   hide(hidden:boolean):void;
 }
+export const parkedModels=new WeakMap<Solid,Parked>();
 export const bakedCarVertices=new WeakMap<Parked,number>();
 export const parkedSlots=new WeakMap<Solid,ParkedSlot>();
 
@@ -168,7 +169,9 @@ export function parkedShape(m: Mesher, type: ParkedType, frame: THREE.Matrix4 | 
 
 /** The solid a parked vehicle stands in. */
 export function parkedSolid(p: Parked): Solid {
-  return { x: p.x, z: p.z, half: PARKED_SIZE[p.type][0] / 2, halfWidth: PARKED_SIZE[p.type][1] / 2, heading: p.heading };
+  const solid={ x: p.x, z: p.z, half: PARKED_SIZE[p.type][0] / 2, halfWidth: PARKED_SIZE[p.type][1] / 2, heading: p.heading };
+  parkedModels.set(solid,p);
+  return solid;
 }
 
 /** The height under a point near parked vehicle `p`, or null while that ground has not loaded. */

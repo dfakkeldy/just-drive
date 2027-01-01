@@ -508,6 +508,8 @@ export class JudiqueVillageSite {
       [items.lotLamp,'lamp'],[items.garageSign,'sign'],...items.garageLamps.map(():[object,string]=>[items.garageLamps,'pump']),
       ...items.evPosts.map((p):[object,string]=>[p,'post']),[items.welcomeSign,'sign'],[items.churchSign,'sign'],
     ]);
+    this.solids.push(at(...items.hydrant,.2));
+    this.damage.get(items.hydrant,'hydrant').bind(this.solids.slice(-1));
     // The mailbox bank's pad clears trees (and the invented driveway) like a building does, with a metre to stand in.
     const bank = at(items.mailboxes[0], items.mailboxes[1], MAILBOX_CABINETS * 0.44 + 0.21, 0.6, 350 * Math.PI / 180);
     const bankReach = Math.abs(bank.half * Math.cos(bank.heading)) + Math.abs(bank.halfWidth * Math.sin(bank.heading)) + 1;
