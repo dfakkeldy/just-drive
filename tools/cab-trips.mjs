@@ -365,7 +365,7 @@ for (const [label, e, n, heading, toE, toN, street] of [
 }
 
 // A turnaround can leave a curb within the site's reach but too far
-// from the driveway. Refuse before offering an impossible preview.
+// from the driveway. Use the legal curb before offering a preview.
 {
   const street = 'Mabou Harbour Road';
   const map = {area:'mabou',mid:[618000,5104000,620000,5106000],village:[618800.52,5105101.83],
@@ -373,10 +373,12 @@ for (const [label, e, n, heading, toE, toN, street] of [
   const field = menuStop(destinations(map,mapPlaces(map)).find(d=>d.entrance),map.area);
   const at = {x:18,z:-1.6,heading:-Math.PI/2,speed:0};
   const run = (x,fields)=>previewRide(map,{...at,x},half,async ()=>map,fields,[],'regular',()=>true);
-  assert.equal((await run(18,[field])).failure,'not-connected');
-  const ride = await run(80,[field]), again = await run(80,ride.stops);
-  assert.ok(ride.legs[0].curb.distance <= field.reach);
-  assert.deepEqual(again.legs[0].curb,ride.legs[0].curb);
+  for (const x of [18,80]) {
+    const ride = await run(x,[field]), again = await run(x,ride.stops);
+    const {curb} = ride.legs[0];
+    assert.ok(curb.distance <= field.reach && Math.hypot(curb.x,curb.z) <= 18);
+    assert.deepEqual(again.legs[0].curb,curb);
+  }
 }
 
 // No gate leads straight back to Judique. Drive out of the arrival spur on
