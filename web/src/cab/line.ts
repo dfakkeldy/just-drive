@@ -1,3 +1,4 @@
+import { fitReeves } from './lanes';
 /**
  * The line that the self-driving cab follows: one point for each metre of road, in the right lane, with the speed for it.
  * A route (route.ts) becomes one line for each stretch between two turns round. No DOM and no three.js.
@@ -11,6 +12,8 @@ export interface LinePoint {
   speed: number;
   /** The edge below, and metres right of its centre line. */
   readonly edge: number; readonly half: number; side: number;
+  /** Signed step to a second through lane, where the divider is dashed. */
+  readonly across?: number;
 }
 /** A junction where the cab gives way. `stop`: it comes to rest first (a stop sign, or the end of a side street). */
 export interface GiveWay { readonly at: number; readonly x: number; readonly z: number; readonly stop: boolean; readonly left: boolean; readonly node: number }
@@ -77,7 +80,9 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
           p = { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, heading: p.heading };
         }
       }
-      pts.push({ ...p, speed: net.speed[e.id], edge: e.id, half: e.halfWidth, side: 0 });
+      const lane = e.throughLane?.(s), parallel = e.parallelLane?.(s);
+      const across = parallel !== undefined && lane !== undefined && Math.abs(parallel - lane) >= 3 ? parallel - lane : undefined;
+      pts.push({ ...p, across, speed: net.speed[e.id], edge: e.id, half: e.halfWidth, side: 0 });
     }
     if (k) {
       const before = edges[legs[k - 1].edge], turn = wrap(e.startHeading - before.endHeading);
@@ -89,6 +94,7 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
       }
     }
   }
+  fitReeves(pts, net.graph);
   pts = ease(pts);
   const end = pts[pts.length - 1], aim = heading(pts, pts.length - 1);
   const along = measure(pts), stop = along[along.length - 1];
@@ -113,7 +119,7 @@ function priority(net: CabNetwork, from: TourEdge, to: TourEdge, turn: number): 
   return left || through ? { stop: false, left } : null;
 }
 
-const heading = (pts: readonly LinePoint[], i: number): number => {
+export const heading = (pts: readonly LinePoint[], i: number): number => {
   const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
   return Math.hypot(b.x - a.x, b.z - a.z) < 1e-6 ? a.heading : Math.atan2(b.x - a.x, a.z - b.z);
 };

@@ -4,6 +4,7 @@
  *
  * The calls for a taxi job are `request`, `stop`, `resume`, `cancel`, `state` and `onResult` (see cab/README.md).
  */
+import { Overtake } from './passing';
 import { canPass, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
 import { CURB_REACH, curbAt, curbsNear, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
 
@@ -91,6 +92,7 @@ export class CabDriver {
   private next = 1;
   private rest = 0;
   private held = 0;
+  private pass?: Overtake;
   private stalled = 0;
   /** Backing up: metres still to go, and seconds left for it. */
   private reverse = 0;
@@ -201,6 +203,7 @@ export class CabDriver {
     else this.take(0, at);
   }
   private take(index: number, at: CabMotion): void {
+    this.pass = undefined;
     this.index = index; this.line = this.lines[index]; this.gaveWay.clear(); this.waited = 0; this.lost = 0;
     this.along = joinLine(this.line, at.x, at.z);
   }
@@ -312,7 +315,16 @@ export class CabDriver {
       } else if (!way.stop && gap > v * v / 7 + 1.5) { brakeTo(gap - 3, 6.5);
       } else if (gap < 2 || !way.stop) { this.gaveWay.add(way.at); this.waited = 0; }
     }
-    const block = this.nearestBody(around.bodies, i);
+    let block = this.nearestBody(around.bodies, i);
+    if (!this.pass && block && this.state === 'driving' && p.across) {
+      this.pass = Overtake.begin(line, this.net.graph.edges[p.edge], i, this.along, at, block.body, block.gap, block.speed, around);
+      if (this.pass) block = this.nearestBody(around.bodies, i);
+    }
+    if (this.pass && this.state === 'driving') {
+      const cap = this.pass.update(this.along, at, around);
+      if (cap === null) this.pass = undefined;
+      else { target = Math.min(target, cap); why ||= 'Passing traffic'; }
+    }
     // A queue at a light, or a car that only now stops, keeps the short gap. The cab never backs up just for the long one.
     // A stop behind somebody at the curb is planned: go right up to it.
     const keep = block && remain < block.gap ? 1.5 : block && Math.abs(block.speed) < .4 && !Number.isFinite(around.signal) && block.gap > KEEP_BACK - 1 ? KEEP_BACK : KEEP;

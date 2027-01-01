@@ -7,6 +7,7 @@ import { car, flatLand, landDir, network, openLand, readMap } from './cab-world.
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
 import { CabDriver, PASS_AFTER, REST_TIME } from '../web/src/cab/driver.ts';
 import { cabNetwork, cabRoads, curbsNear, planRoute } from '../web/src/cab/route.ts';
+import { projectOnEdge, sampleEdge } from '../web/src/tour-rules.ts';
 import { driveLines } from '../web/src/cab/line.ts';
 import { signalGap, signalStopDistance, SIGNAL_JUNCTIONS } from '../web/src/traffic-signal-rules.ts';
 import { areaPlaces } from '../web/src/places-areas.ts';
@@ -62,6 +63,48 @@ async function madeUp() {
   assert.equal(readVehicle(q('vehicle=cab'), true, saved('bike')).id, 'car', 'it drives in the car’s place');
   // The room server and the replays know a fixed list of rides. The cab is not one of them, so it changes neither.
   assert.ok(!RIDE_KINDS.includes('cab') && !GARAGE.some(e => e.id === 'cab'));
+}
+
+// Same geometry in both directions. A 30 m lead at 8 m/s used to
+// hold the cab at 28.8 km/h for the entire minute.
+for (const dir of [1, -1]) for (const test of ['clear','leader','boxed','behind','oncoming','drop','junction','single','pocket','queue','merge']) {
+  const way = dir * Math.PI / 2, lane = 1.8 * dir, other = 5.4 * dir;
+  const road = street(1, 'Main', [[-1600,0],[1600,0]], {
+    kind: 1, halfWidth: test === 'single' ? 3.6 : 7.55,
+    throughLanes: [[0,1.8,1.8],[3200,1.8,1.8]],
+    ...(test === 'pocket' ? { turnLanes: [[0,5.4,5.4],[3200,5.4,5.4]] } : {}),
+    ...(test === 'drop' ? { taper: [7.55,3.6] } : {}),
+  });
+  const roads = test === 'junction' ? [road, street(2,'Side',[[130*dir,-100],[130*dir,100]])] : [road];
+  const {world,v,driver} = start(roads,0,lane,way);
+  assert.ok(driver.request(v,{x:1450*dir,z:lane,side:'same'},test).ok);
+  let high = 0, changes = 0, outside = false, clearance = Infinity, endSpeed = 0, samples = 0;
+  const traffic = t => {
+    const x = (30 + t*8)*dir, bodies = test === 'clear' ? [] : [body(x,lane,way,8)];
+    if (test === 'boxed') bodies.push(body(v.x,other,way,v.speed));
+    if (test === 'behind') bodies.push(body(v.x-dir*42,other,way,26));
+    if (test === 'oncoming') bodies.push(body(v.x+dir*120,other,-way,16));
+    if (test === 'queue') bodies.push(body(x+dir*55,lane,way,8));
+    if (test === 'merge' && t > 8 && t < 16) bodies.push(body(v.x,lane,way,v.speed));
+    return { ...quiet(), bodies };
+  };
+  const duration = ['leader','clear'].includes(test) ? 60 : test === 'junction' ? 10 : 24;
+  await ride(world, driver, v, traffic, { limit: duration, each(t) {
+    const side = v.z*dir, offset = Math.abs(Math.sin(v.heading-way));
+    assert.ok(side - W - offset*2.1 > .18, test + ': stays right of yellow');
+    if (test !== 'clear' && Math.abs(v.x*dir - (30+t*8)) < 4.5) clearance = Math.min(clearance, side-1.8-W-.9-offset*2.1);
+    high = Math.max(high,side);
+    if (outside !== (side > 3.6)) { changes++; outside = !outside; }
+    if (test === 'merge' && t > 13 && t < 16) assert.ok(side > 4.9, 'stays out while the return is occupied');
+    if (t > duration-6) { endSpeed += v.speed*3.6; samples++; }
+  }});
+  const pass = test === 'leader' || test === 'merge';
+  assert.equal(changes,pass?2:0,test+' lane changes');
+  assert.ok(pass ? high > 5 && clearance > .75 && clearance < 3 : high < 2.1, test+' '+JSON.stringify({high,clearance}));
+  if (duration === 60) {
+    assert.ok(endSpeed/samples > 64);
+    console.log('four lanes',dir,test,(endSpeed/samples).toFixed(1),'km/h',changes,'lane changes');
+  }
 }
 
 // ---- The graph ----
@@ -371,6 +414,27 @@ console.log('PASS made-up streets: graph, curbs, trips, signals, traffic, blocke
 // ---- The real maps ----
 async function real() {
 const arg = (name, other) => { const i = process.argv.indexOf(name); return i < 0 ? other : Number(process.argv[i + 1]); };
+const other = landDir('mabou');
+if (other) {
+  const map = readMap('mabou', other), world = openLand(map), net = network(world.roads,map.bounds);
+  const e = net.graph.edges.find(e=>e.roadName==='Highway 19' && e.length>500 && e.halfWidth<4);
+  assert.ok(e);
+  const pose = m => sampleEdge(e,m,1.7,{}), p = pose(20);
+  await world.load(p.x,p.z);
+  const v = car(world,CAB_SPEC,p.x,p.z,p.heading), d = new CabDriver(net,CAB_SPEC);
+  assert.ok(d.request(v,{...pose(420),side:'same'},'Highway 19').ok);
+  let gap = Infinity;
+  await ride(world,d,v,t=>{
+    const l = pose(50+8*t);
+    return {...quiet(),bodies:[body(l.x,l.z,l.heading,8)]};
+  },{limit:25,outside:(w,x,z)=>w.roads.nearest(x,z,12).dist-e.halfWidth,each(t){
+    const hit = projectOnEdge(e,v.x,v.z,{});
+    gap = Math.min(gap,50+8*t-hit.s-4.35);
+    assert.ok(hit.side>1 && hit.side<2.5);
+  }});
+  assert.ok(gap>1.5 && v.speed>6 && v.speed<10);
+  console.log('PASS Mabou Highway 19, single lane, minimum bumper gap',gap);
+} else console.log('SKIP Mabou land absent');
 const dir = landDir('pointtupper');
 if (!dir) console.log('SKIP the real roads and land: data/baked/areas/pointtupper is not here');
 else {
@@ -404,6 +468,79 @@ else {
     w.roads.forEachNearbySegment(x, z, 2, (r, i) => { if (r.kind < 4) out = Math.min(out, toSegment(x, z, r.pts[i], r.pts[i + 1]) - r.halfWidth); });
     return out;
   };
+  const edge = (name, length, heading) => {
+    const e = edges.find(e => e.roadName === name && Math.abs(e.length-length)<1 && Math.cos(e.startHeading-heading)>.98);
+    assert.ok(e, name+' '+length);
+    return e;
+  };
+  const north = edge('Reeves Street',543,2.58), bridge = edge('Reeves Street',456,2.4);
+  for (const e of [north,edges[north.twin],bridge,edges[bridge.twin]]) {
+    const pose = m => sampleEdge(e,m,e.throughLane(m),{}), p = pose(12);
+    await world.load(p.x,p.z);
+    const v = car(world,CAB_SPEC,p.x,p.z,p.heading), d = new CabDriver(net,CAB_SPEC);
+    assert.ok(d.request(v,{...pose(e.length-15),side:'same'},'Reeves').ok);
+    let passed = 0, waited = 0, sum = 0, count = 0, gap = Infinity, yellow = Infinity, wheel = Infinity;
+    await ride(world,d,v,t => {
+      const l = pose(42+8*t);
+      return {...quiet(),bodies:[body(l.x,l.z,l.heading,8)]};
+    }, {limit:22, outside, each(t) {
+      const here = projectOnEdge(e,v.x,v.z,{}), lead = 42+8*t-here.s;
+      if (lead < -5) passed ||= t;
+      if (d.doing === 'Following traffic') waited += DT;
+      if (t >= 16) { sum += v.speed*3.6; count++; }
+      const sin = Math.sin(v.heading), cos = Math.cos(v.heading);
+      // StreetField paints yellow halfway between the surveyed pavement edges.
+      for (const [len,w] of [[2.1,.93],[1.28,.79]]) for (const f of [-len,len]) {
+        const x = v.x + f*sin - w*cos, z = v.z - f*cos - w*sin;
+        const field = map.town.streetFinish.surface(x,z,0,8);
+        const clearance = (e.id < e.twin ? 1 : -1)*field.signedDist - .185;
+        if (len === 2.1) yellow = Math.min(yellow,clearance);
+        else wheel = Math.min(wheel,clearance);
+      }
+      if (Math.abs(lead)<4.5) gap = Math.min(gap,here.side-e.throughLane(here.s)-W-.9);
+    }});
+    const result = {road:e.roadId,heading:e.startHeading,passed,waited,gap,kmh:sum/count,yellow,wheel};
+    console.log('Reeves pass',JSON.stringify(result));
+    assert.ok(passed && passed < 15 && waited < 4 && gap > .9 && yellow > 0 && wheel > 0 && sum/count > 52);
+  }
+
+  const townEnd = edge('Reeves Street',319,2.02), industrial = edge('Industrial Park Road',144,.72);
+  for (const right of [true,false]) {
+    const a = right ? townEnd : industrial, b = edges[(right ? industrial : townEnd).twin];
+    const p = sampleEdge(a,12,a.throughLane(12),{}), q = sampleEdge(b,b.length-15,5,{});
+    await world.load(p.x,p.z);
+    const v = car(world,CAB_SPEC,p.x,p.z,p.heading), d = new CabDriver(net,CAB_SPEC);
+    assert.ok(d.request(v,{...q,side:'same'},'Industrial').ok);
+    assert.ok(d.route.legs.every(l=>!edges[l.edge].wrongWay));
+    const o = at(629035.91,5052262.14), s = Math.sin(42*Math.PI/180), c = Math.cos(42*Math.PI/180);
+    let bodyGap = Infinity, wheelGap = Infinity, radius = Infinity, slow = 0, fast = 0, last = v.heading;
+    // Paint in the junction survey frame. Measure the corners as well
+    // as both axles and infer the turning radius from the driven yaw.
+    const marks = right ? [[-7.29,-38],[-7.14,-25],[-7.31,-15.2]] :
+      [[2.815,-60.077],[2.16,-45],[1.48,-32],[-.02,-18]];
+    const run = await ride(world,d,v,quiet(),{outside,each() {
+      const turn = Math.abs(Math.sin(last-v.heading)); last = v.heading;
+      const x = (v.x-o.x)*s-(v.z-o.z)*c, z = (v.x-o.x)*c+(v.z-o.z)*s;
+      if (Math.hypot(x,z)>65) return;
+      if (turn>1e-6 && v.speed>1) radius = Math.min(radius,v.speed*DT/turn);
+      if (v.speed<.5) slow+=DT;
+      if (turn>.002) fast = Math.max(fast,v.speed*3.6);
+      const h = v.heading-42*Math.PI/180, fx = Math.cos(h), fz = Math.sin(h);
+      for (const [len,w] of [[2.1,.93],[1.28,.79]]) for (const f of [-len,len]) for (const r of [-w,w]) {
+        const u = x+f*fx-r*fz, t = z+f*fz+r*fx;
+        let gap = Infinity;
+        for (let i=1;i<marks.length;i++) gap = Math.min(gap,toSegment(u,t,marks[i-1],marks[i])-.07);
+        if (right && t > -110 && t < -37) gap = Math.min(gap,-7.29-u,u+11.1);
+        if (!right && t > -60 && t < -25) gap = Math.min(gap,6.91-u);
+        if (len === 2.1) bodyGap = Math.min(bodyGap,gap);
+        else wheelGap = Math.min(wheelGap,gap);
+      }
+    }});
+    console.log('Reeves turn',JSON.stringify({right,bodyGap,wheelGap,radius,slow,fast,seconds:run.seconds}));
+    assert.ok(bodyGap > .3 && wheelGap > .4 && radius > (right?18:11) && slow < 1 && fast > 12);
+    assert.equal(arrived(d).recoveries,0);
+  }
+
   // Starts four metres from the end of real dead ends, facing the end: turn round, and no wheel past the end.
   const ends = town.filter(e => net.links[e.id].some(l => l.round) && e.length < 400).slice(0, 12);
   assert.ok(ends.length >= 8, 'real dead ends');

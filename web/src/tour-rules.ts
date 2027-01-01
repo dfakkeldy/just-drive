@@ -34,6 +34,8 @@ export function readTour(params: URLSearchParams): TourConfig | null {
 }
 
 export interface TourRoad {
+  readonly parallelLanes?: ThroughLanes;
+  readonly startDirection?: -1 | 0 | 1;
   readonly tourRoute?: false | { pts: readonly (readonly [number, number])[]; throughLanes?: ThroughLanes };
   readonly throughLanes?: ThroughLanes;
   readonly turnLanes?: ThroughLanes;
@@ -48,6 +50,8 @@ export interface TourGraphOptions {
 }
 export interface TourNode { readonly id: number; readonly x: number; readonly z: number; readonly outEdges: number[]; }
 export interface TourEdge {
+  readonly parallelLane?: (s: number) => number | undefined;
+  readonly wrongWay?: boolean;
   readonly throughLane?: (s: number) => number | undefined;
   /** The road continues beyond this graph cut, inside a turn pocket. */
   readonly pocketSplit?: boolean;
@@ -216,6 +220,8 @@ export function buildTourGraph(
       const anchored=anchor>=0 && Math.abs(p.start+(atStart ? s0 : s1)-anchor)<.01;
       const mk = (id: number, twin: number, from: number, to: number, pts: [number, number][], cum: number[], hs: -1 | 0 | 1, rev: boolean): TourEdge => ({
         id, twin, from, to, roadId: p.road.id, roadName: p.road.name, kind: p.road.kind, halfWidth: p.road.halfWidth,
+        wrongWay: p.road.startDirection !== undefined && p.road.startDirection !== (rev ? -1 : 1),
+        parallelLane: p.road.parallelLanes ? s=>laneAt(p.road.parallelLanes!,p.start+(rev ? s1-s : s0+s),rev) : undefined,
         entrance: (rev ? leave : enter)?.roads, exit: (rev ? enter : leave)?.roads,
         pocketSplit: split(rev ? s0 : s1,rev),
         approachLane: approach(rev ? enter : leave,rev),

@@ -1,0 +1,85 @@
+import { projectOnEdge, type TourEdge } from '../tour-rules';
+import type { CabMotion, RoadBody, Surroundings } from './driver';
+import { heading, type DriveLine, type LinePoint } from './line';
+
+const RAMP = 45;
+const smooth = (m: number) => { const t = Math.max(0, Math.min(1, m / RAMP)); return t * t * (3 - 2 * t); };
+
+/** One lane change and its return. Keep the original line until the
+ * merge is clear. A moving leader may be much further on by then. */
+export class Overtake {
+  private home: LinePoint[];
+  private returning = Infinity;
+  private constructor(private line: DriveLine, private edge: TourEdge, private first: number,
+    last: number, private start: number, private end: number) {
+    this.home = line.pts.slice(first, last + 1);
+    this.shift();
+  }
+
+  static begin(line: DriveLine, edge: TourEdge, first: number, m: number, v: CabMotion,
+    leader: RoadBody, gap: number, speed: number, around: Surroundings) {
+    const p = line.pts[first];
+    if (!p.across || gap > 40 || gap < 3 || speed < 1 || v.speed < 6 ||
+        speed > p.speed - 4 || Math.cos(leader.heading - p.heading) < .94 ||
+        gap < (v.speed - speed) * 3 + 2 || around.signal < 220) return;
+    // Reserve both ramps, room to gain a full car length and a buffer
+    // before any junction (including priority roads), lane drop or curb.
+    const need = 2 * RAMP + (gap + 22) * p.speed / (p.speed - speed) + 28;
+    let last = first;
+    while (last + 1 < line.pts.length && line.along[last + 1] < Math.min(m + 360, line.end - 40)) {
+      const q = line.pts[last + 1];
+      if (q.edge !== p.edge || !q.across || q.speed < speed + 3 || q.across * p.across <= 0) break;
+      last++;
+    }
+    const end = line.along[last] - 18;
+    if (end - m < need || !clear(edge, v, around.bodies, true, leader, need)) return;
+    return new Overtake(line, edge, first, last, m, end);
+  }
+
+  /** Limit speed on the ramps. If the old lane is occupied, wait short
+   * of its taper with room left for the complete return. */
+  update(m: number, v: CabMotion, around: Surroundings): number | null {
+    if (m >= this.returning + RAMP) return null;
+    if (this.returning === Infinity && m >= this.start + RAMP &&
+        clear(this.edge, v, around.bodies, false, null, RAMP + 20)) {
+      this.returning = m;
+      this.shift();
+    }
+    if (this.returning === Infinity) return Math.min(m < this.start + RAMP ? 12 : Infinity,
+      Math.sqrt(3.4 * Math.max(0, this.end - RAMP - m)));
+    return 13;
+  }
+
+  private shift() {
+    const { pts, along } = this.line;
+    for (let k = 0; k < this.home.length; k++) {
+      const i = this.first + k, p = this.home[k], m = along[i];
+      const by = p.across! * smooth(m - this.start) * (1 - smooth(m - this.returning));
+      pts[i] = { ...p, x: p.x + Math.cos(p.heading) * by, z: p.z + Math.sin(p.heading) * by, side: p.side + by };
+    }
+    for (let i = this.first; i < this.first + this.home.length; i++) pts[i].heading = heading(pts, i);
+  }
+}
+
+// Project both lanes on the same road, including cars behind the start
+// of this trip. Look through the bend instead of using a tangent ray.
+function clear(edge: TourEdge, v: CabMotion, bodies: readonly RoadBody[], out: boolean, leader: RoadBody | null, reach: number) {
+  const hit = { s: 0, dist: 0, side: 0, x: 0, z: 0, heading: 0 };
+  const here = projectOnEdge(edge, v.x, v.z, hit).s;
+  for (const b of bodies) {
+    if (b === leader || Math.hypot(b.x - v.x, b.z - v.z) > reach + 120) continue;
+    const p = projectOnEdge(edge, b.x, b.z, hit), sin = Math.sin(p.heading), cos = Math.cos(p.heading);
+    const gap = p.s - here + (b.x - p.x) * sin - (b.z - p.z) * cos;
+    const speed = b.vx * sin - b.vz * cos, across = b.vx * cos + b.vz * sin;
+    const lane = (out ? edge.parallelLane : edge.throughLane)?.(p.s)
+      ?? (out ? edge.parallelLane : edge.throughLane)?.(here)!;
+    const side = p.side - lane, width = 1.45 + b.halfWidth + b.halfLength * Math.abs(Math.sin(b.heading - p.heading));
+    const ahead = out ? reach : RAMP + 14;
+    if (gap < -12 - b.halfLength - Math.max(0, speed - v.speed) * 5 ||
+        gap > ahead + b.halfLength + Math.max(0, -speed) * 5) continue;
+    if (Math.abs(side) <= width || side * across < 0 && Math.abs(side) < width + Math.abs(across) * 4) return false;
+    // Do not pull out to pass a queue.
+    if (out && gap > 0 && gap < reach && Math.abs(p.side - edge.throughLane!(p.s)!) < width) return false;
+  }
+  return true;
+}
