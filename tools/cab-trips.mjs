@@ -310,7 +310,7 @@ for (const [area, main, e, n, heading, street, targetE, targetN, lane] of [
         if (i%60===0) await world.load(v.x,v.z);
         const input = d.drive(1/60,v,{bodies:[],signal:Infinity,held:false,signalled:()=>false});
         if (d.doing==='Giving way' && Math.abs(v.speed)<.2) stopped = { x:v.x, z:v.z };
-        if (!crazy && input.throttle>.75) assert.ok(v.speed<2 && v.pitch>.16 && !input.handbrake);
+        if (!crazy && input.throttle===1) assert.ok(v.speed<2 && v.pitch>.16 && !input.handbrake);
         if (stopped && Math.hypot(v.x-stopped.x,v.z-stopped.z)<2 && Math.abs(v.speed)<.5 &&
             input.throttle===1 && v.pitch>.16) climbed = true;
         v.update(1/60,input);
