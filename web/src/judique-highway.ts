@@ -1,8 +1,8 @@
 // Modern highways in Judique. Distances follow the game road in metres.
 // The aerial road markings locate the extra lanes. The approach tapers keep the
 // surveyed bridge decks and both crossings into West Bay at their original width.
-import { judiqueTurns } from './judique-turns';
 import { OBSERVED_GUARDRAILS, type ObservedGuardrail } from './observed-guardrails';
+import { judiqueTurns } from './judique-turns';
 import { railPoint, roadLength } from './guardrail-rules';
 import { StreetField, edgesAt, type Profile, type Section } from './hawkesbury-road-field';
 import { paintShapes, type PaintShape } from './road-paint-rules';
@@ -26,6 +26,22 @@ export const judiqueGuardrails: readonly ObservedGuardrail[] = [
 export function paintLocalBridges(roads: Road[]) {
   stripe(104, 106, 105, 'Shore Road', [617648.13, 5084616.93], [617663.19, 5084614.24]);
   stripe(14, 16, 15, 'Chisholm-MacLean Road', [619488.41, 5074548.94], [619481.34, 5074554.82]);
+
+  // Keep the hazard boards on the bridge posts. Free-standing signs at
+  // the toe of the approach disappear below the deck on the uphill side.
+  const i = roads.findIndex(r => r.id === 26);
+  const brook = roads[i];
+  if (brook?.bridge && brook.kind === 2 && brook.halfWidth === 3 && brook.name === 'Glendale Mountain Road'
+      && !brook.plankRail && !brook.deckSection && !brook.correction && !brook.pavement && !brook.ponyTruss
+      && brook.pts.length === 5 && distance(brook.pts[0], [628882.4, 5074852.46]) < .05
+      && distance(brook.pts[4], [628876.12, 5074866.21]) < .05
+      && roads.some(r => r.id === 24 && joins(r, -1, 0)) && roads.some(r => r.id === 25 && joins(r, 0, 4))) {
+    roads[i] = { ...brook, plankRail: true };
+  }
+  function joins(r: Road, end: number, post: number) {
+    return r.name === brook.name && r.kind === 2 && r.halfWidth === 3 && !r.bridge && !r.correction
+      && !r.pavement && !r.taper && r.pts.length > 1 && distance(r.pts.at(end)!, brook.pts[post]) < .05;
+  }
 
   const boards: ObservedRoadSign[] = [];
   // Highway 19 already has a double centre. Carry the white edges over
@@ -129,11 +145,18 @@ function apron(points: Point[], profile: Profile, village: readonly [number, num
   const site: Site = {
     box: side.box, maxTexel: 2, roadPaint: true, roadField: false,
     height: (_x, _z, ground) => ground,
-    surface(x, z) {
+    surface(x, z, _ground, level) {
       const spur = side.surface(x, z);
       if (!spur) return null;
       const main = highway.surface(x, z);
-      return main && main.dist <= main.half ? null : spur;
+      if (!main || main.dist > main.half) return spur;
+      // On Riverside the original narrow road peeks through the last
+      // highway sample. Keep the highway width across this overlap so
+      // the tyre sampler can blend its distance into the wider apron.
+      if (level !== undefined && !profile.trackBed && main.dist >= main.half-.4 && spur.dist < spur.half-.5) {
+        return { ...main, curb:undefined };
+      }
+      return null;
     },
   };
   return { site, side };
@@ -153,7 +176,7 @@ function mountainEntrance(road: Road | undefined, village: readonly [number, num
 }
 
 // The stop bar spans only the exit half. The flared pavement narrows
-// before the next side road, Dans Lane, which keeps its original surface.
+// before the separate gravel entrance at Dans Lane.
 function riversideEntrance(road: Road | undefined, village: readonly [number, number], highway: StreetField, low: boolean) {
   if (!road || road.name !== 'Riverside Road' || road.kind !== 2 || road.bridge || road.washboard
     || road.halfWidth !== 3 || road.correction || road.pavement || road.taper || road.pts.length < 12
@@ -473,7 +496,7 @@ export function judiqueHighway(roads: readonly Road[], village: readonly [number
   const riverside = verges.some(v => v.run.turn)
     ? riversideEntrance(roads.find(r => r.id === 102), village, field, low) : undefined;
   if (riverside) paint.push(...riverside.shapes);
-  const turns = judiqueTurns(roads, village, poleRoads.get(34));
+  const turns = judiqueTurns(roads, village, poleRoads.get(34), low);
   return {
     field, paint, turns, entrance: entrance?.site, riverside: riverside?.site,
     excludesTree(e: number, n: number) {

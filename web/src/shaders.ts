@@ -1062,6 +1062,19 @@ void main() {
       float creek = vWorld.x - 634.0 - 0.31 * min(vWorld.z + 3170.0, 0.0) + 0.29 * max(vWorld.z + 3170.0, 0.0);
       if (vWorld.z < -3176.0 || abs(creek) > 9.0) cls = 8.0;
     }
+    // Cameron's Pond. Along and across the old rail bed, as in Terrain.coverAt.
+    if (vWorld.z > -2430.0 && vWorld.z < -1980.0 && vWorld.x > 140.0 && vWorld.x < 425.0) {
+      vec2 delta = vWorld.xz - vec2(343.435, -2243.319);
+      float along = dot(delta, vec2(.458, -.889)), across = dot(delta, vec2(.889, .458));
+      if (along > 5.0 && along < 137.0 && across < 5.0 && across > -7.0 - .84 * max(along - 54.0, 0.0)) {
+        cls = along > 60.0 && across > -min(22.0, 6.0 + .4 * (along - 60.0)) ? 3.0 : 8.0;
+      }
+      if (along > -262.0 && along < -3.0 + min(39.0, .42 * max(0.0, -across - 25.0)) && across < 5.0) {
+        float width = 21.0 + .12 * (along + 262.0) + .64 * max(0.0, along + 110.0) + 1.85 * max(0.0, along + 77.0);
+        if (across > -min(133.0, width) && length(vec2(across + 111.0, 2.2 * (along + 41.0))) > 14.0
+            && length(vec2(across + 102.0, along - 10.0)) > 5.0) cls = 8.0;
+      }
+    }
   }
 #endif
 /* MODERN_ROAD_PAINT_END */
@@ -1085,6 +1098,12 @@ void main() {
   if (cls == 8.0 && cov.b * 255.0 < 4.5) {
     albedo = mix(vec3(0.083, 0.09, 0.026), vec3(0.221, 0.176, 0.057), 0.45 * mid + 0.35 * big + 0.2 * fine);
     albedo *= 0.83 + 0.34 * fine;
+  }
+  // The cut and the meadows at the Flyer have grass down to the creek.
+  if (p.y > -2430.0 && p.y < -1970.0 && p.x > 133.0 && p.x < 420.0 && cls != 4.0 && cls != 3.0) {
+    float marsh = 1.0 - smoothstep(.75, 1.72, vGround - seaLevel);
+    vec3 rushes = mix(vec3(.095,.115,.036), vec3(.186,.191,.061), .45 * mid + .35 * big + .20 * fine);
+    albedo = mix(albedo, rushes * (.77 + .44 * fine), marsh);
   }
 #endif
 /* MODERN_ROAD_PAINT_END */
@@ -1240,6 +1259,17 @@ void main() {
 #endif
 /* MODERN_ROAD_PAINT_BEGIN */
 #ifdef JUDIQUE_ROADS
+  // At a graded T, the through road ends at the interpolated zero
+  // of the shoulder distance. Only the four samples of a marked cell
+  // carry that distance. Keep the driving field and the outer verge.
+  if (!oneRoad && (rkind == 2.0 || rkind == 3.0) && rk.a < 0.76) {
+    vec4 lip = vec4(qa.a, qb.a, qc.a, qd.a);
+    if (all(greaterThan(lip, vec4(0.24))) && all(lessThan(lip, vec4(0.76)))) {
+      float edge = mix(mix(lip.x, lip.y, rw.x), mix(lip.z, lip.w, rw.x), rw.y);
+      rkind = edge > 128.0 / 255.0 ? 3.0 : 2.0;
+      rflags = rkind == 3.0 ? 3.0 : 130.0;
+    }
+  }
   // The Flyer Trail parking entrances meet a straight length of Highway 19.
   // Draw the edge at its surveyed offset through both openings. Choosing
   // asphalt or gravel at the nearest sample would step sideways a metre.
@@ -1369,6 +1399,15 @@ void main() {
       float red = mix(1.0 - lane, lane, south) * (.56 + .42 * grit);
       surface *= mix(vec3(1.14, 1.10, .98), vec3(1.56, .85, .70), west * red);
       gravel *= vec3(.75, .71, .61);
+    }
+    // Pink crusher dust and narrow grass margins on the Flyer beside the pond.
+    if (rkind == 5.0 && p.x > 115.0 && p.x < 492.0 && p.y > -2500.0 && p.y < -1810.0) {
+      float strength = smoothstep(-2500.0, -2450.0, p.y) * (1.0 - smoothstep(-1860.0, -1810.0, p.y));
+      surface *= mix(vec3(1.0), vec3(.83,.685,.65) * (.88 + .21 * speck), strength);
+      float lip = smoothstep(1.04, 1.53, rdist + .2 * (fine - .5)) * strength;
+      vec3 edgeGrass = mix(albedo, vec3(.15, .168, .052) * (.7 + .58 * speck), .61);
+      surface = mix(surface, edgeGrass, lip);
+      gravel = mix(gravel, albedo, strength);
     }
     // Packed tan stone on the gravel roads. A logging track has a broken, stony centre between its ruts.
     if (rkind == 3.0 || rkind == 4.0) {
@@ -1556,6 +1595,15 @@ void main() {
 #endif
   // A road or trail on a causeway is flat too, and the map's water polygon often runs under it: the road wins.
   bool water = (cls > 3.5 && cls < 4.5 && canopy < 1.5 && slope < 0.07 && onRoad < 0.5) || vGround < seaLevel + 0.02;
+/* MODERN_ROAD_PAINT_BEGIN */
+#ifdef JUDIQUE_ROADS
+  // A steep return in the middle of the mapped inlet creates a long strip
+  // of bare sand across Cameron's Pond. Keep the low channel continuous
+  // on both settings, respecting the corrected bank and the trail surface.
+  if (cls == 4.0 && p.x > 170.0 && p.x < 415.0 && p.y > -2385.0 && p.y < -2005.0
+      && vGround < seaLevel + .63 && onRoad < .5 && canopy < 1.5) water = true;
+#endif
+/* MODERN_ROAD_PAINT_END */
 #ifdef QUARRY
   if(inQuarry)water = vGround < seaLevel + 0.02;
 #endif

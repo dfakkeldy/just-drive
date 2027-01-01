@@ -1,8 +1,9 @@
 // The east and west roads at Centennial meet Highway 19 several metres apart.
 // Keep the narrow sections and all IDs. The same short paths set the driving
 // lines, the edges of the approaches and the clearings in the trees.
+import { roadLength } from './guardrail-rules';
 import type { Road } from './roads';
-import type { PaintShape } from './road-paint-rules';
+import { paintShapes, type PaintShape } from './road-paint-rules';
 import type { ObservedRoadSign } from './road-signs';
 import type { Site } from './terrain';
 
@@ -178,10 +179,377 @@ function shoreOpenings(roads: readonly Road[], village: readonly [number, number
   return out;
 }
 
+// Eastbound, the double yellow continues past the first drive in the woods.
+// The change to loose stone falls between that drive and the next clearing.
+// Keep the gravel route, its track junction and its full chainage for the tour.
+function pavementEnd(roads: readonly Road[], village: readonly [number, number], low: boolean) {
+  const west = roads.find(r => r.id === 97), east = roads.find(r => r.id === 98);
+  const lane = roads.find(r => r.id === 866);
+  const join: Point = [618703.64, 5081322.48];
+  if (!west || !east || west.kind !== 2 || east.kind !== 3 || west.halfWidth !== 3 || east.halfWidth !== 2.6 ||
+      west.name !== 'River Denys Road' || east.name !== west.name || west.pts.length !== 407 || east.pts.length !== 2611 ||
+      !lane || lane.name || lane.kind !== 4 || lane.halfWidth !== 1.5 || lane.pts.length !== 69 ||
+      [west,east,lane].some(r => r.bridge || r.correction || r.washboard || r.pavement || r.taper || r.openRange) ||
+      dist(west.pts[0],[617136.41,5081411.14]) > .05 ||
+      dist(lane.pts[0],[618711.21,5081320.74]) > .05 || dist(lane.pts[6],[618715.69,5081297.24]) > .05 ||
+      dist(west.pts.at(-1)!,join) > .05 || dist(east.pts[0],join) > .05 ||
+      dist(east.pts[8],[618735.01,5081316.23]) > .05) return;
+  // Match the end station on the west piece in observed-road-paint.
+  const overlap = roadLength(west) - 1618;
+  if (Math.abs(overlap - 5.48) > .1) return;
+  const pts = [...west.pts.slice(-4,-1), ...east.pts.slice(0,9)];
+  const mouth = lane.pts.slice(0,7);
+  for (const line of [pts,mouth]) {
+    if (!line.slice(1).every((q,i) => Math.abs(dist(q,line[i])-4) < .12)) return;
+  }
+  // The stone opening on the south side narrows toward the woods.
+  // Its west lip continues down the lane beyond the first two wheel marks.
+  const entrance = path(mouth, [[7.2,5.6],[6.2,4.95],[2.9,4],[2,3.69],[1.83,2.94],[1.61,2.1],[1.5]]);
+  const centre = path(pts), base = centre(...join).station;
+  const name = 'River Denys pavement end';
+  const stripes = paintShapes([{ area: 'judique', name, start: pts[0], surveyEnd: pts.at(-1)!, arrows: [],
+    lines: [{ colour: 'yellow', form: 'double', worn: true, pts: [[base-overlap,0], [base+18,0]] }] }],
+    [{ ...west, pts, name }], 'judique', low);
+  if (!stripes.length) return;
+  const x0 = join[0]-village[0], z0 = village[1]-join[1];
+  const site: Site = {
+    box: [x0-9,z0-8,x0+33,z0+28], maxTexel: 2, roadPaint: true, roadField: false,
+    height: (_x,_z,ground) => ground,
+    surface(x,z) {
+      const p = centre(village[0]+x,village[1]-z);
+      const m = p.station-base;
+      if (m < -3 || m > 26) return null;
+      const half = 3 - .4 * Math.max(0,Math.min(1,(m-17)/7));
+      if (p.side > 1.6) {
+        const q = entrance(village[0]+x,village[1]-z), gap = q.distance-q.half;
+        if (q.station > 0 && q.station < 23.9 && gap <= 1.6) {
+          // A single distance across the join keeps the tyres on the
+          // driving surface when the sampler changes to the narrower lane.
+          const d = Math.min(p.distance, Math.max(0, lane.halfWidth+gap));
+          if (p.distance > half) return { kind:4, half:lane.halfWidth, dist:d, replaceRoad:true };
+          return { kind:2, half, dist:d, replaceRoad:true };
+        }
+      }
+      if (p.distance > 3.04) return null;
+      return { kind: m < 22 ? 2 : 3, half, dist:p.distance, replaceRoad:true };
+    },
+  };
+  return { site, stripes };
+}
+
+// The first bend in Austins Lane meets River Denys Road east of the
+// original track. The gravel narrows to wheel marks just before the spur.
+// Keep the classification and endpoints at the far end of the lane.
+function austinsLane(roads: readonly Road[], village: readonly [number,number]) {
+  const road = roads.find(r => r.id === 4), river = roads.find(r => r.id === 98);
+  const spur = roads.find(r => r.id === 467);
+  if (!road || !river || road.name !== 'Austins Lane' || road.kind !== 4 || road.halfWidth !== 1.5 ||
+      road.pts.length !== 116 || Math.abs(roadLength(road)-459.78) > .12 ||
+      river.name !== 'River Denys Road' || river.kind !== 3 || river.halfWidth !== 2.6 || river.pts.length !== 2611 ||
+      !spur || spur.name || spur.kind !== 4 || spur.halfWidth !== 1.5 || spur.pts.length !== 48 ||
+      dist(spur.pts[0],[620097.71,5081243.84]) > .05 || dist(spur.pts[2],[620103.15,5081249.64]) > .05 ||
+      [road,river,spur].some(r => r.bridge || r.correction || r.washboard || r.pavement || r.taper || r.openRange ||
+        r.guardrailRuns || r.tourRoute !== undefined) ||
+      dist(road.pts[0],[620084.71,5080817.54]) > .05 || dist(road.pts[10],[620088.54,5080856.91]) > .05 ||
+      dist(road.pts[81],[620066.37,5081139.5]) > .05 || dist(road.pts[108],[620098.14,5081239.32]) > .05 ||
+      dist(river.pts[378],[620088.75,5080817.09]) > .05) return;
+  const line: Point[] = [
+    [3092.1,816.82], [3092.58,820.8], [3092.83,824.8], [3092.8,828.8], [3092.55,832.8],
+    [3092.1,836.8], [3091.42,840.9], [3090.66,844.95], [3089.91,848.98], [3089.14,852.95],
+  ];
+  const pts = [...line.map(([a,b]): Point => [617000+a,5080000+b]), ...road.pts.slice(10)];
+  const run = pts.slice(0,114), nearby = river.pts.slice(368,389);
+  for (const points of [run,nearby,road.pts.slice(0,11),spur.pts.slice(0,3)]) {
+    if (!points.slice(1).every((p,i) => Math.abs(dist(p,points[i])-4) < .39)) return;
+  }
+  const main = path(nearby), old = path(road.pts.slice(0,11));
+  if (main(...pts[0]).distance > .1 || main(...road.pts[0]).distance > .3) return;
+  const widths: Width[] = [[12,12],[9.15,9.35],[6.5,6.94],[5.6,6],[4.86,5],[4.15,4.7],
+    [3.48,3.85],[3.12,3.43],[2.86,3.07],[2.74,2.9]];
+  // The gravel forks at the last yard. Use one nominal half-width
+  // on the two-metre grid there. Only the edge distance interpolates.
+  const fork = path(spur.pts.slice(0,3));
+  const upper: Width[] = [[2.31,3.06],[2.24,3.1],[2.12,2.94],[2,2.68],[1.8,2.39],
+    [1.67,2.13],[1.55,1.92],[1.5,1.76],[1.5,1.62],[1.5]];
+  const route = path(run,run.map((_,i) => widths[i] ?? upper[i-104] ?? [i < 82 ? 2.64 : 2.31]));
+  const x0 = 617000-village[0], z0 = village[1]-5080000;
+  const site: Site = {
+    box:[x0+3056,z0-1260,x0+3110,z0-813], roadPaint:true, roadField:false, maxTexel:2,
+    height: (_x,_z,ground) => ground,
+    surface(x,z) {
+      const e = village[0]+x, n = village[1]-z;
+      const start = n < 5080862;
+      if (start && main(e,n).side >= -river.halfWidth) return null;
+      const last = run.at(-1)!, prev = run.at(-2)!;
+      if ((e-last[0])*(last[0]-prev[0])+(n-last[1])*(last[1]-prev[1]) > 0) return null;
+      const p = route(e,n), gap = p.distance-p.half;
+      if (gap > 2) {
+        // Clear the abandoned edge of the old approach, up to the gravel shoulder.
+        return start && old(e,n).distance < 3.4 ? { kind:0, dist:0, half:0, replaceRoad:true } : null;
+      }
+      const half = p.station > 404 ? road.halfWidth : river.halfWidth;
+      const edge = Math.max(0,half+gap);
+      if (p.station > 430) return { kind:4, half, dist:Math.min(edge,fork(e,n).distance), replaceRoad:true };
+      return { kind:3, half, dist:edge, replaceRoad:true };
+    },
+  };
+  return { site, road, pts };
+}
+
+// The paint ends as the gravel starts. Both wheels must sample the same
+// taper through the seam. The small turnout beyond is a pocket in the trees.
+function gussieEnd(roads: readonly Road[], village: readonly [number, number]): Site | undefined {
+  const south=roads.find(r=>r.id===29), north=roads.find(r=>r.id===30), join:Point=[619224.13,5084914.66];
+  if (!south || !north || south.kind!==2 || south.halfWidth!==3 || north.kind!==3 || north.halfWidth!==2.6 ||
+      [south,north].some(r=>r.name!=='Gussieville Road' || r.bridge || r.correction || r.pavement ||
+        r.washboard || r.taper || r.openRange || r.pts.length<14) ||
+      dist(south.pts.at(-1)!,join)>.05 || dist(north.pts[0],join)>.05 ||
+      dist(south.pts.at(-4)!,[619218.39,5084901.88])>.05 || dist(north.pts[13],[619245.65,5084961.97])>.05) return;
+  const line=path([...south.pts.slice(-4), ...north.pts.slice(1,14)]);
+  const x0=join[0]-village[0], z0=village[1]-join[1];
+  return {
+    box:[x0-12,z0-54,x0+30,z0+16], height:(_x,_z,y)=>y, maxTexel:2, roadPaint:true, roadField:false,
+    surface(x,z) {
+      const p=line(village[0]+x,village[1]-z), m=p.station-14;
+      if (m < -10 || m>47) return null;
+      const half=3-.4*Math.max(0,Math.min(1,(m+2)/8));
+      let gap=p.distance-half;
+      if (p.side < 0 && m>21 && m<43) {
+        const shoulder=Math.max(0,Math.min(1,(m-21)/9,(43-m)/11));
+        gap-=shoulder*shoulder*6.1;
+      }
+      if (gap>1.85) return null;
+      return {kind:m>0?3:2, half, dist:Math.max(0,half+gap), replaceRoad:true, wornAsphalt:m<=0};
+    },
+  };
+}
+
+// A gravel road spreads into a fan before meeting the paved edge. The
+// side distance, unlike the end cap on the last road segment, allows the
+// tyres to turn across the entire apron. Width pairs face away from the T.
+function gravelJunctions(roads: readonly Road[], village: readonly [number, number]) {
+  const sites: Site[] = [];
+  function junction(id: number, name: string | null, start: Point, end: Point, index: number, pin: Point, widths: Width[]) {
+    const rear = id === 30, lane = id === 564;
+    const side = roads.find(r => r.id === id), main = roads.find(r => r.id === (rear ? 91 : 102));
+    if (!side || !main || side.name !== name || side.kind !== (lane ? 4 : 3) || side.halfWidth !== (lane ? 1.5 : 2.6) ||
+        main.name !== (rear ? 'Rear Intervale Road' : 'Riverside Road') || main.kind !== 2 || main.halfWidth !== 3 ||
+        [main,side].some(r => r.bridge || r.washboard || r.pavement || r.correction || r.openRange || r.taper) ||
+        !main.pts[index] || dist(main.pts[index],pin) > .05 || side.pts.length < widths.length) return;
+    const arm = rear ? side.pts.slice(-widths.length).reverse() : side.pts.slice(0,widths.length);
+    const near = main.pts.slice(index-11,index+12);
+    if (near.length !== 23 || dist(arm[0],start) > .05 || dist(arm.at(-1)!,end) > .05 ||
+        near.slice(1).some((p,i)=>Math.abs(dist(p,near[i])-4)>.26) ||
+        arm.slice(1).some((p,i)=>Math.abs(dist(p,arm[i])-(rear && !i ? 6 : 4))>.13)) return;
+    const through = path(near), branch = path(arm,widths);
+    const dir = Math.sign(through(...end).side), lip = through(...start).station;
+    if (through(...start).distance > .68 || Math.abs(through(...end).side) < 15) return;
+    const xs = arm.map(p=>p[0]-village[0]), zs = arm.map(p=>village[1]-p[1]);
+    const pad = 2 + Math.max(...widths.map(([l,r])=>Math.max(l,r??l)));
+    // A narrow strip of seal runs along the far shoulder after the
+    // three north-side openings, where a long vehicle finishes its turn.
+    const shoulder = lane ? .46 : id === 77 ? .75 : id === 18 ? .53 : 0;
+    if (shoulder) {
+      const p = near[20];
+      xs.push(p[0]-village[0]);
+      zs.push(village[1]-p[1]);
+    }
+    const prev = arm.at(-2)!;
+    sites.push({
+      box:[Math.min(...xs)-pad, Math.min(...zs)-pad, Math.max(...xs)+pad, Math.max(...zs)+pad],
+      height:(_x,_z,y)=>y, roadPaint:true, roadField:false, maxTexel:2,
+      surface(x,z) {
+        const e = village[0]+x, n = village[1]-z;
+        if ((e-end[0])*(end[0]-prev[0])+(n-end[1])*(end[1]-prev[1]) > 0) return null;
+        const trunk = through(e,n), across = trunk.side*dir;
+        if (shoulder && across < -1 && across > -5.2) {
+          const s = trunk.station-lip;
+          const extra = shoulder*Math.min(1,(s-3)/8,(30-s)/7);
+          if (extra > 0) return {kind:2, half:3, dist:-across-extra, replaceRoad:true, wornAsphalt:true};
+        }
+        if (across < .68) return null;
+        const p = branch(e,n), gap = p.distance-p.half;
+        if (gap > 1.75) return null;
+        const gravel = across > main.halfWidth;
+        // The uphill drive is a track in the network. Keep that route
+        // and taper the graded entrance down to the two ruts in the trees.
+        const track = lane && p.station > 43;
+        const half = !gravel ? main.halfWidth : lane && !track ? 2.6 : side.halfWidth;
+        const edge = Math.min(gap, across-main.halfWidth);
+        // Encode the edge in the drawing channel, 16 steps per metre.
+        // All untouched road tiles are RGB. They give an opaque alpha.
+        const coverage = across < 7 ? (128 + 16*(across-main.halfWidth))/255 : undefined;
+        return {kind:track?4:gravel?3:2, half, dist:Math.max(0,half+edge), coverage, replaceRoad:true, wornAsphalt:!gravel};
+      },
+    });
+  }
+  junction(18, 'Dans Lane', [630412.11,5071304.84], [630419.01,5071331.39], 13, [630411.39,5071304.66],
+    [[12.5,12.2],[7.7,8.1],[4.58,5.21],[3.56,4.02],[3.1,3.51],[2.89,3.17],[2.7,2.84],[2.6]]);
+  junction(85, 'Moidart Road', [630720.71,5071222.54], [630725.72,5071195.31], 93, [630719.98,5071222.68],
+    [[11.4,9.42],[8.11,6.24],[5.52,4.65],[4.29,3.87],[3.64,3.52],[3.27,3.12],[2.84,2.81],[2.6]]);
+  junction(77, 'Maple Brook Road', [630834.41,5071188.74], [630856.59,5071205.58], 123, [630834.81,5071188.35],
+    [[10.2,11.8],[6.63,9.32],[4.91,5.45],[3.92,4.03],[3.56,3.55],[3.14,3.25],[2.86,2.86],[2.6]]);
+  junction(564, null, [631138.51,5070971.44], [631182.06,5070995.09], 217, [631139,5070971.35],
+    [[10.9,9.74],[7.1,6.25],[4.93,4.43],[3.96,3.69],[3.54,3.22],[3.11,2.97],[2.94,2.82],
+      [2.79],[2.74],[2.65],[2.58],[2.31],[1.94],[1.5]]);
+  junction(30, 'Gussieville Road', [618697.11,5086110.74], [618717.62,5086088.86], 213, [618697.2,5086111.35],
+    [[11.9,10.8],[8.32,5.81],[3.72,4.17],[3.02,3.63],[2.85,3.42],[2.7,3.1],[2.61,2.84],[2.6]]);
+  return sites;
+}
+
+// The paved arm runs round the bend onto Gussieville Road. The smaller
+// east arm of Hillsdale runs straight on, with a short gravel fan at the stop.
+function hillsdaleFork(roads: readonly Road[], village: readonly [number, number]): Site | undefined {
+  const west=roads.find(r=>r.id===49), north=roads.find(r=>r.id===29), east=roads.find(r=>r.id===51);
+  const join:Point=[619264.71,5083846.34];
+  if (!west || !north || !east || west.name !== 'Hillsdale Road' || east.name !== west.name ||
+      north.name !== 'Gussieville Road' || east.kind !== 3 || east.halfWidth !== 2.6 ||
+      [west,north].some(r=>r.kind!==2 || r.halfWidth!==3) ||
+      [west,north,east].some(r=>r.bridge || r.pavement || r.washboard || r.correction || r.taper || r.openRange || r.pts.length<10) ||
+      dist(west.pts.at(-1)!,join)>.05 || dist(north.pts[0],join)>.05 || dist(east.pts[0],join)>.05 ||
+      dist(west.pts.at(-8)!,[619234.9,5083849.63])>.05 || dist(north.pts[8],[619284.94,5083871.11])>.05 ||
+      dist(east.pts[8],[619296.52,5083843.42])>.05) return;
+  const through=[...west.pts.slice(-8),...north.pts.slice(1,9)];
+  const line=path(through, [[3],[3],[3],[3.09],[3.24],[3.69],[4.29],[4.85],[4.68,5.13],[4.16,5.5],
+    [3.83,5.27],[3.5,4.44],[3.21,3.66],[3.04,3.16],[3],[3]]);
+  const branch=path(east.pts.slice(0,9), [[5,4],[5.65,4.12],[6.22,4.09],[5.67,3.82],
+    [4.87,3.44],[3.66,3.1],[3.1,2.86],[2.6],[2.6]]);
+  const x0=join[0]-village[0],z0=village[1]-join[1];
+  return {
+    box:[x0-35,z0-34,x0+38,z0+14], height:(_x,_z,y)=>y, maxTexel:2, roadPaint:true, roadField:false,
+    surface(x,z) {
+      const e=village[0]+x,n=village[1]-z;
+      const main=line(e,n), fork=branch(e,n);
+      if (main.station<2 || main.station>60 || fork.station>30) return null;
+      const gap=Math.min(main.distance-main.half, fork.station>0 ? fork.distance-fork.half : Infinity);
+      if (gap>1.76) return null;
+      const gravel=fork.station>12 && main.distance>main.half;
+      const half=3-.4*Math.min(1,Math.max(0,(fork.station-11)/15))*Math.min(1,Math.max(0,(main.distance-4)/6));
+      return {kind:gravel?3:2, half, dist:Math.max(0,half+gap), replaceRoad:true, wornAsphalt:!gravel};
+    },
+  };
+}
+
+// At the top of the paved climb the wide gravel turnout narrows into
+// the downhill lane. Keep the centre of the main road continuous at the join.
+function mountainTurnout(roads: readonly Road[], village: readonly [number, number]): Site | undefined {
+  const lower = roads.find(r => r.id === 25), upper = roads.find(r => r.id === 27);
+  const lane = roads.find(r => r.id === 563), join: Point = [628591.69, 5075212.1];
+  if (!lower || !upper || !lane || lower.name !== 'Glendale Mountain Road' || upper.name !== lower.name || lane.name ||
+      lower.kind !== 2 || lower.halfWidth !== 3 || lower.pts.length !== 118 ||
+      upper.kind !== 3 || upper.halfWidth !== 2.6 || upper.pts.length !== 205 ||
+      lane.kind !== 4 || lane.halfWidth !== 1.5 || lane.pts.length !== 203 ||
+      [lower, upper, lane].some(r => r.bridge || r.washboard || r.taper || r.pavement || r.openRange || r.correction) ||
+      dist(lower.pts.at(-1)!, join) > .05 || dist(upper.pts[0], join) > .05 ||
+      dist(lower.pts.at(-12)!, [628621.71, 5075177.26]) > .05 || dist(upper.pts[6], [628574.68, 5075229.01]) > .05 ||
+      dist(lane.pts.at(-1)!, [628599.81, 5075203.14]) > .05 || dist(lane.pts.at(-8)!, [628605.9, 5075231.91]) > .05) return;
+  const climb = [...lower.pts.slice(-12), ...upper.pts.slice(1,7)];
+  const spur = lane.pts.slice(-8).reverse();
+  const widths: Width[] = [[3], [3], [3,3.2], [3,4.33], [3,6.42], [3,8.31], [3,9.58],
+    [3,10.11], [3,10.27], [3,9.16], [3,7.39], [3,4.49], [3,3.58], [2.93,3.03],
+    [2.78,2.84], [2.65], [2.6], [2.6]];
+  const main = path(climb, widths);
+  const branch = path(spur, [[5.7], [5.24], [4.09], [3.03], [2.41], [2.02], [1.68], [1.5]]);
+  const x0 = join[0]-village[0], z0 = village[1]-join[1];
+  return {
+    box: [x0-22,z0-21,x0+42,z0+39], maxTexel: 2, roadPaint: true, roadField: false,
+    height: (_x,_z,ground) => ground,
+    surface(x,z) {
+      const e = village[0]+x, n = village[1]-z, p = main(e,n), q = branch(e,n);
+      if (p.station <= 4 || p.station >= 66) return null;
+      const edge = p.distance-p.half, side = q.distance-q.half;
+      const gap = p.side>1 && q.station>0 && q.station<29.7 ? Math.min(edge,side) : edge;
+      if (gap>1.95) return null;
+      const asphalt = p.station < 46 && p.side <= 3;
+      const kind = asphalt ? 2 : q.station>20 && side<edge ? 4 : 3;
+      // The wheel sampler blends distance but takes the nearest width.
+      // Taper the encoded width as well as the visible edge to avoid an
+      // abrupt change at the first rut. Keep the same physical margin.
+      const taper = (m: number) => Math.max(0, Math.min(m, 1));
+      const width = 3 - .4 * taper((p.station-44)/6);
+      const half = side < edge ? width + (1.5-width) * taper((q.station-12)/11) : width;
+      return { kind, half, dist:Math.max(0,half+gap), replaceRoad:true, wornAsphalt:asphalt };
+    },
+  };
+}
+
+// Short openings off Glendale Mountain and River Denys. A side track
+// can have a graded gravel mouth even when it narrows to ruts uphill.
+// Widths are measured to either side as you turn away from the main road.
+function inlandEntrances(roads: readonly Road[], village: readonly [number,number]) {
+  const sites: Site[] = [];
+  function opening(id: number, start: Point, end: Point, main: number, j: number, check: Point, widths: Width[]) {
+    const route = roads.find(r => r.id === main), side = roads.find(r => r.id === id);
+    const mac = id === 63;
+    if (!route || !side || side.kind !== (mac ? 3 : 4) || side.halfWidth !== (mac ? 2.6 : 1.5) ||
+        side.name !== (mac ? 'MacEachern Road' : null) || route.name !== (mac ? 'Glendale Mountain Road' : 'River Denys Road') ||
+        route.kind !== (mac ? 2 : main === 98 ? 3 : 4) || route.halfWidth !== (mac ? 3 : main === 98 ? 2.6 : 1.5) ||
+        [route,side].some(r => r.bridge || r.washboard || r.correction || r.pavement || r.taper || r.openRange) ||
+        !route.pts[j] || dist(route.pts[j],check) > .05 || !side.pts[14] ||
+        dist(side.pts[0],start) > .05 || dist(side.pts[14],end) > .05) return;
+    const line = side.pts.slice(0,15), near = route.pts.slice(j-11,j+12);
+    if (near.length !== 23) return;
+    for (const points of [line,near]) {
+      if (!points.slice(1).every((p,i)=>Math.abs(dist(p,points[i])-4) < .28)) return;
+    }
+    // The narrow track swings right at the church fork. The inside
+    // wheel line runs along the edge of a much wider, flat gravel fan.
+    const fan: Width[] = [[1.5],[1.9,1.73],[2.5,2.05],[3.35,2.31],[4.31,2.36],
+      [4.78,2.49],[5.21,2.49],[5.21,2.43],[5.16,2.39],[4.81,2.36],[4.27,2.22],
+      [3.9,2.11],[3.27,1.92],[2.75,1.8],[2.22,1.68],[1.5]];
+    const through = path(near,main === 99 ? near.map((_,i)=>fan[i-4] ?? [1.5]) : undefined);
+    if (through(...start).distance > (main === 99 ? 2.32 : .76) || through(...line[3]).side > -9) return;
+    // Bring the first edge of the signed fork back to the main track.
+    if (main === 99) line[0] = [630739.94,5080659.07];
+    const run = line.slice(0,widths.length);
+    const entrance = path(run,widths), last = run.at(-1)!, prev = run.at(-2)!;
+    const bounds = main === 99 ? [...run,...near.slice(4,20)] : run;
+    const xs = bounds.map(p=>p[0]-village[0]), zs = bounds.map(p=>village[1]-p[1]);
+    const pad = Math.max(...widths.map(([l,r])=>Math.max(l,r??l)))+2;
+    sites.push({
+      box:[Math.min(...xs)-pad,Math.min(...zs)-pad,Math.max(...xs)+pad,Math.max(...zs)+pad],
+      height:(_x,_z,ground)=>ground, roadPaint:true, roadField:false, maxTexel:2,
+      surface(x,z) {
+        const e = village[0]+x, n = village[1]-z;
+        if ((e-last[0])*(last[0]-prev[0])+(n-last[1])*(last[1]-prev[1]) > 0) return null;
+        const trunk = through(e,n), across = -trunk.side;
+        if (main !== 99 && across < .75) return null;
+        const p = entrance(e,n), gap = p.distance-p.half;
+        const d = Math.max(0,side.halfWidth+gap);
+        if (main === 99 && trunk.half > route.halfWidth && trunk.distance <= trunk.half+1.4) {
+          const edge = Math.max(0,route.halfWidth+trunk.distance-trunk.half);
+          // Keep the main track continuous. Only the branch gets stone.
+          if (across <= route.halfWidth || gap>0) {
+            return { kind:4, half:route.halfWidth, dist:across > 0 ? Math.min(d,edge) : edge, replaceRoad:true };
+          }
+        }
+        if (across < .75 || gap > 1.9) return null;
+        if (across <= route.halfWidth) {
+          // At the lip retain the through grade and blend the distance to the lane.
+          return { kind:route.kind, half:route.halfWidth, dist:Math.min(d,across), replaceRoad:true, wornAsphalt:mac };
+        }
+        const kind = mac ? p.station < 37 ? 2 : 3 : p.station > (run.length-2)*4 ? 4 : 3;
+        return { kind, half:side.halfWidth, dist:d, replaceRoad:true, wornAsphalt:kind===2 };
+      },
+    });
+  }
+  opening(63,[629497.81,5073979.84],[629446.17,5073957.96],24,16,[629498.62,5073978.48],
+    [[11,10],[9.6,7.6],[7.5,4.8],[5.88,3.53],[4.6,3.2],[3.5,3],[2.97],[2.84],[2.84],[2.8],[2.77],[2.66],[2.6]]);
+  opening(454,[621504.81,5080709.24],[621483.7,5080759.39],98,788,[621504.26,5080708.66],
+    [[7.8,7.8],[5.6,5.9],[3.6,3.75],[2.64],[2.1],[1.72],[1.5]]);
+  opening(965,[624625.31,5079311.74],[624612.16,5079366.2],98,1685,[624624.71,5079311.59],
+    [[14,14],[10.3,9.66],[7.3,6.75],[4.5,4.75],[3.7],[3.46],[3.18],[3.14],[3.13],[3.06],[2.98],[2.93],[2.62],[2.11],[1.5]]);
+  opening(141,[626561.21,5079914.24],[626546.98,5079968.36],98,2214,[626562.61,5079914.42],
+    [[15,15],[12.6,12],[9.92,9.7],[7.68,7.18],[5.84,6.22],[5.62],[5.1],[4.9],[4.73],[4.7],[4.65],[4.51],[3.7],[2.61],[1.5]]);
+  opening(189,[630738.51,5080660.84],[630697.09,5080698.49],99,931,[630740.01,5080659.13],
+    [[11,11],[8.8,8.14],[6.5,5.3],[4.12,4.25],[3.65],[3.41],[3.2],[3.1],[2.83],[2.38],[1.94],[1.5]]);
+  return sites;
+}
+
 // The Flyer swings seaward beside the marsh, over 15 m from the straight
 // railway line. The bend follows the Nova Scotia Orthophoto Database.
 // Do not change either end or reconnect to anything across the marsh.
-function flyerBend(roads: readonly Road[], village: readonly [number, number]) {
+export function flyerBend(roads: readonly Road[], village: readonly [number, number]) {
   const road = roads.find(r => r.id === 1000);
   if (!road || road.kind !== 5 || road.name !== 'Judique Flyer Trail' || road.bridge || road.halfWidth !== 1.6 ||
       road.washboard || road.pavement || road.taper || road.correction || road.openRange || road.guardrailRuns || road.tourRoute !== undefined || road.pts.length !== 67 ||
@@ -218,7 +586,7 @@ function flyerBend(roads: readonly Road[], village: readonly [number, number]) {
   return { road, pts, site };
 }
 
-export function judiqueTurns(roads: readonly Road[], village: readonly [number,number], highway105?: Road) {
+export function judiqueTurns(roads: readonly Road[], village: readonly [number,number], highway105?: Road, low = false) {
   const sites: Site[] = [], changes: { road: Road; pts: Point[]; spec: Turn }[] = [];
   function prepare<T extends Turn | Flare>(spec: T, highway: number) {
     const reroute = 'path' in spec;
@@ -313,11 +681,23 @@ export function judiqueTurns(roads: readonly Road[], village: readonly [number,n
     else stops.push(sign);
   }
   sites.push(...shoreOpenings(roads, village));
+  const limit = pavementEnd(roads, village, low);
+  if (limit) sites.push(limit.site);
+  sites.push(...inlandEntrances(roads, village));
+  const gravelEnd=gussieEnd(roads, village);
+  if (gravelEnd) sites.push(gravelEnd);
+  sites.push(...gravelJunctions(roads, village));
+  const hill = hillsdaleFork(roads, village);
+  if (hill) sites.push(hill);
+  const turnout = mountainTurnout(roads, village);
+  if (turnout) sites.push(turnout);
+  const austins = austinsLane(roads, village);
+  if (austins) sites.push(austins.site);
   const flyer = flyerBend(roads, village);
   if (flyer) sites.push(flyer.site);
   // Use the same paint, height samples and widths as the short bars
   // coming from the centre lines. One strip runs right across Shore Road.
-  const paint: PaintShape[] = [];
+  const paint: PaintShape[] = limit?.stripes ?? [];
   for (const [index, [a, b, width]] of bars.entries()) {
     const length = dist(a,b), count = Math.ceil(length / 1.5);
     const dx = b[0] - a[0], dy = b[1] - a[1], step = width / (2 * length);
@@ -340,7 +720,9 @@ export function judiqueTurns(roads: readonly Road[], village: readonly [number,n
       }).concat(stops);
     },
     update(lines: Road[]) {
-      for (const {road,pts} of flyer ? [...changes, flyer] : changes) {
+      for (const turn of [...changes, austins, flyer]) {
+        if (!turn) continue;
+        const {road,pts} = turn;
         const i = lines.findIndex(r => r.id === road.id && r.pts === road.pts);
         if (i >= 0) lines[i] = { ...lines[i],pts };
       }
@@ -356,6 +738,15 @@ export function judiqueTurns(roads: readonly Road[], village: readonly [number,n
       return false;
     },
     move(poles: Pole[]) {
+      if (austins) {
+        // Both original posts stood inside the corrected entrance.
+        const shift = (id: number, n: number, from: Point, to: Point) => {
+          const i = poles.findIndex(p => p.road === id && p.n === n && dist([p.x,p.y], from) < .06);
+          if (i >= 0) poles[i] = { ...poles[i], x:to[0], y:to[1] };
+        };
+        shift(98,24,[620094.182,5080822.46],[620081.7,5080826]);
+        shift(4,0,[620093.055,5080836.593],[620083,5080845.3]);
+      }
       for (const {spec} of changes) {
         if (!spec.pole) continue;
         const i=poles.findIndex(p=>p.road===spec.id && p.n===0);

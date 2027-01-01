@@ -672,9 +672,19 @@ async function builds(count) {
     ['    const canopy = new Float32Array(S * S);\n',
 `    // Cracks on Shore Road use the pavement shader even in a tile with no baked wear flags.
     const shore = this.judiqueRoads && t.x0 < 780 && t.z0 < -3095 && t.z0 + t.size > -5406.9;
+    // Only worn stretches intersecting this tile can set the bit. The
+    // newer asphalt beside the field on Rear Intervale remains smooth.
+    const worn = this.judiqueRoads ? wornSections.filter(([x0,z0,x1,z1])=>
+      t.x0 < x1 && t.x0 + t.size > x0 && t.z0 < z1 && t.z0 + t.size > z0) : null;
 `,'    let lo = Infinity, hi = -Infinity, roadPavement = false;\n'],
     ['      if (road && road[k * 4 + 2] > 0) {\n',
-`        roadPavement ||= shore && (road[k * 4 + 2] & 15) === 2;
+`        if (worn?.length && road[k * 4 + 2] === 2) {
+          const x = t.x0 + (k % S) * mpp, z = t.z0 + Math.floor(k / S) * mpp;
+          for (const [x0,z0,x1,z1] of worn) {
+            if (x > x0 && x < x1 && z > z0 && z < z1) road[k * 4 + 2] |= 128;
+          }
+        }
+        roadPavement ||= shore && (road[k * 4 + 2] & 15) === 2;
 `,'        roadPavement ||= (road[k * 4 + 2] & 192)'],
     ['...(airportMarkings ? { AIRPORT: 1 } : ', 'this.judiqueRoads ? { JUDIQUE_ROADS: 1 } : ',
      '{}), ...(roadPavement && !this.cartRoads ? { ROAD_PAVEMENT: 1 } : {})'],

@@ -38,8 +38,10 @@ export type WarningSymbol =
   | 'turn-right'
   | 'winding'
   | 'reverse-curve'
+  | 'reverse-left'
   | 'hill'
   | 'bump'
+  | 'uneven-road'
   | 'right-lane-ends'
   | 'narrow-road'
   | 'narrow-bridge'
@@ -74,6 +76,8 @@ export interface ObservedRoadSign {
   readonly road: string;
   /** An exact survey can identify a service lane without giving it a name. */
   readonly unnamedRoad?: number;
+  /** Near a fork the same name can continue on a different arm. */
+  readonly roadPart?: number;
   readonly at: readonly [number, number];
   readonly bearing: number;
   readonly side: -1 | 1;
@@ -93,8 +97,10 @@ export interface ObservedRoadSign {
   /** Use the surveyed panel position and bearing instead of the road shoulder. */
   readonly exact?: true;
   readonly size?: readonly [number, number];
+  /** Narrow directional blade with one centre post, even when wider than a standard street sign. */
+  readonly singlePost?: true;
   readonly bottom?: number;
-  readonly colour?: 'blue' | 'white' | 'yellow' | 'red';
+  readonly colour?: 'blue' | 'white' | 'yellow' | 'red' | 'orange';
   readonly symbol?: WarningSymbol;
   /** The arrow on the opposite face of a bend points the other way. */
   readonly reverseChevron?: true;
@@ -153,7 +159,7 @@ export function signDimensions(entry: ObservedRoadSign): { width: number; height
   const defaults = defaultDimensions(entry);
   const [width, height] = entry.size ?? [defaults.width, defaults.height];
   // At the mill turn the narrow top board and wider lower one share a post.
-  const twoPost = millTurn(entry) ? false : defaults.twoPost || (entry.size !== undefined && width >= 1.35);
+  const twoPost = millTurn(entry) || entry.singlePost ? false : defaults.twoPost || (entry.size !== undefined && width >= 1.35);
   const bottomY=entry.bottom ?? defaults.bottomY;
   const dims={width,height,bottomY,twoPost};
   if(campusBoard(entry)){
@@ -235,6 +241,7 @@ export function matchObservedSign(
   village: readonly [number, number],
 ): PlacedRoadSign | null {
   if (road.bridge || (!entry.exact && road.kind > 3) || road.pts.length < 2) return null;
+  if (entry.roadPart !== undefined && (!entry.exact || road.id !== entry.roadPart)) return null;
   if (entry.unnamedRoad!==undefined) {
     if (!entry.exact || entry.road!=='' || road.name!==null || road.id!==entry.unnamedRoad) return null;
   } else if (road.name !== entry.road) return null;
@@ -358,6 +365,10 @@ function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
     return {...sign,width,height,bottomY:sign.bottomY-height-.022,
       entry:{road:sign.entry.road,at:sign.entry.at,bearing:sign.entry.bearing,side:sign.entry.side,
         kind:'regulatory',size:[width,height],text:sign.entry.plaque,colour:'red'}};
+  }
+  if (sign.entry.symbol === 'reverse-left' && sign.entry.plaque === '45 km/h') {
+    return {...sign, width:.46, height:.51, bottomY:sign.bottomY-.55,
+      entry:{...sign.entry, kind:'regulatory', size:[.46,.51], text:sign.entry.plaque, symbol:undefined, plaque:undefined}};
   }
   if(millTurn(sign.entry)){
     const width=1.59,height=.39;
@@ -630,7 +641,13 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
       break;
     }
     case 'winding':
-    case 'reverse-curve': {
+    case 'reverse-curve':
+    case 'reverse-left': {
+      if (symbol === 'reverse-left') {
+        ctx.save();
+        ctx.translate(2*cx, 0);
+        ctx.scale(-1, 1);
+      }
       ctx.lineWidth = r * 0.15;
       ctx.beginPath();
       ctx.moveTo(cx - r * 0.18, cy + r * 0.44);
@@ -644,6 +661,7 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
         [cx + r * 0.34, cy - r * 0.22],
       ]);
       ctx.fill();
+      if (symbol === 'reverse-left') ctx.restore();
       break;
     }
     case 'right-lane-ends':
@@ -713,6 +731,13 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
         if (symbol !== 'side-road-left') { ctx.moveTo(cx, cy); ctx.lineTo(cx + r * 0.36, cy); }
       }
       ctx.stroke();
+      break;
+    }
+    case 'uneven-road': {
+      drawPolygon(ctx, [[cx-r*.6, cy+r*.09], [cx-r*.43, cy+r*.09], [cx-r*.24, cy-r*.13],
+        [cx-r*.1, cy-r*.13], [cx+r*.04, cy], [cx+r*.2, cy-r*.2], [cx+r*.31, cy-r*.2],
+        [cx+r*.49, cy+r*.09], [cx+r*.6, cy+r*.09], [cx+r*.6, cy+r*.19], [cx-r*.6, cy+r*.19]]);
+      ctx.fill();
       break;
     }
     case 'bump': {
@@ -979,6 +1004,29 @@ function paintPanel(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, pad:
       break;
     }
     case 'highway-guide': {
+      // The board across Highway 105 pairs the route number and
+      // direction above each name, on either side of a white rule.
+      if (entry.exact && entry.road === 'Riverside Road' && text.startsWith('105 ')) {
+        panel('#189c72', white);
+        const rows = text.split('\n');
+        ctx.fillRect(2, h/2 - .54, 96, 1.08);
+        for (const i of [0,1]) {
+          const y = i*h/2 + 4;
+          ctx.lineWidth = .8;
+          ctx.strokeStyle = white;
+          for (const x of [41,72]) ctx.strokeRect(x,y+3,17,10);
+          label('105',y+8.1,6.8,49.5,15);
+          label(rows[i*3].slice(4),y+8.1,5.9,80.5,15);
+          ctx.strokeRect(14,y,13,16);
+          ctx.beginPath();
+          ctx.moveTo(20.5,y+2);
+          for (const [u,v] of [[22,6],[25,5],[24,8],[26,9],[22,12],[20.9,12],[20.9,14],
+              [20.1,14],[20.1,12],[19,12],[15,9],[17,8],[16,5],[19,6]]) ctx.lineTo(u,y+v);
+          ctx.fill();
+          label(rows[i*3+1],y+22,8.7,50,92);
+        }
+        break;
+      }
       // The two guide boards across Highway 19 have small white route
       // panels. The destinations and arrows differ on each approach.
       if (entry.exact && (entry.road === 'Shore Road' || entry.road === 'Hillsdale Road') &&
@@ -1108,7 +1156,8 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
     case 'warning': {
       const r = w * 0.49;
       drawPolygon(ctx, [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]]);
-      ctx.fillStyle = entry.symbol==='playground' && entry.colour!=='yellow' ? '#e2ed41' : '#eab308';
+      ctx.fillStyle = entry.colour === 'orange' ? '#f57430'
+        : entry.symbol === 'playground' && entry.colour !== 'yellow' ? '#e2ed41' : '#eab308';
       ctx.fill();
       drawPolygon(ctx, [[cx, cy - r * 0.90], [cx + r * 0.90, cy], [cx, cy + r * 0.90], [cx - r * 0.90, cy]]);
       ctx.strokeStyle = '#141515';
@@ -1177,6 +1226,13 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
         ctx.fillStyle='#f6f6ec';
         ctx.font='bold 80px Arial, sans-serif';
         ctx.fillText(entry.text,cx,cy+1,w-20);
+        break;
+      }
+      if (entry.colour === 'yellow' && entry.text === '45 km/h') {
+        ctx.font = 'bold 96px Arial, sans-serif';
+        ctx.fillText('45', cx, h*.4, w-26);
+        ctx.font = 'bold 32px Arial, sans-serif';
+        ctx.fillText('km/h', cx, h*.8, w-28);
         break;
       }
       if(entry.text==='CROSSING' || entry.text==='100 m') {
@@ -1352,7 +1408,8 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       }
       drawRoundRect(ctx, pad, pad, w, h, 7);
       const ink = entry.colour === 'white' || entry.colour === 'yellow' ? '#141515' : '#f5f6f2';
-      ctx.fillStyle = entry.colour === 'white' ? '#f5f6f2' : entry.colour === 'yellow' ? '#eab308' : entry.colour === 'red' ? '#b71e20' : '#0d6840';
+      ctx.fillStyle = entry.colour === 'white' ? '#f5f6f2' : entry.colour === 'yellow' ? '#eab308' : entry.colour === 'red' ? '#b71e20'
+        : entry.road === 'Judique Flyer Trail' && entry.colour === 'blue' ? '#195787' : '#0d6840';
       ctx.fill();
       drawRoundRect(ctx, pad + 5, pad + 5, w - 10, h - 10, 5);
       ctx.strokeStyle = ink;
@@ -1377,7 +1434,7 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       }
       // The Judique distance and turn boards are wide. The square atlas
       // stretches to fit the board, so size the letters by row height here.
-      if (entry.exact && entry.kind === 'guide' && (entry.road === 'Highway 19' || entry.road === 'Highway 105')) {
+      if (entry.exact && entry.kind === 'guide' && (entry.road === 'Highway 19' || entry.road === 'Highway 105' || entry.singlePost)) {
         const step = (h - 18) / lines.length;
         ctx.font = 'bold ' + Math.round(step * .79) + 'px Arial, sans-serif';
         lines.forEach((line, i) => ctx.fillText(line, cx, cy + (i - (lines.length - 1) / 2) * step, w - 22));
@@ -1687,7 +1744,9 @@ export class RoadSigns {
         else timber(0,topY+.025,frame.beam*2,.062,.09);
         timber(0,sign.bottomY-.026,sign.width,.068,.09);
       }
-      const postXs = shared || frame ? [] : sign.twoPost ? [-sign.width * 0.34, sign.width * 0.34] : [0];
+      const across105 = sign.entry.kind === 'highway-guide' && sign.entry.road === 'Riverside Road';
+      const postXs = shared || frame ? [] : across105 ? [-sign.width*.41, 0, sign.width*.41]
+        : sign.twoPost ? [-sign.width*.34, sign.width*.34] : [0];
       for (const px of postXs) {
         pushBox(sign.x, 0, sign.z, sign.yaw, px, postMidY, -POST_D * 0.5 - BACK_THICK, POST_W, postH, POST_D, 0.42, 0.44, 0.45);
       }

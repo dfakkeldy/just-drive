@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
-import {APRONS,JudiqueVillageSite, CORNER_SLACK, VILLAGE_PLACES, VILLAGE_ITEMS, CHURCH_WALL, toMap, yardPoints} from '../web/src/judique-village-site.ts';
+import {APRONS,JudiqueVillageSite, CORNER_SLACK, VILLAGE_PLACES, VILLAGE_ITEMS, CHURCH_WALL, toMap, yardAnchor, yardPoints} from '../web/src/judique-village-site.ts';
 import {HOUSES, YARDS, approachTrees, mapPoint, outerYards, yardNames, yardDrives} from '../web/src/judique-village-yards.ts';
 import {JUDIQUE_STORE_NAME} from '../web/src/judique-counter-rules.ts';
 import {JudiqueVillage, JUDIQUE_STORE_SIGN_TEXT, buildPlace, drawStoreSign} from '../web/src/judique-village.ts';
@@ -66,8 +66,69 @@ for(const p of moved){
 assert.ok(!adjusted.serviceDrops.some(atTurn));
 for(const poles of [moved,...pins.map(p=>[p]),...pins.map(p=>pins.map(q=>q===p?{...q,x:q.x+1}:q))])
  assert.deepEqual(site.adjustProps({poles}).poles,poles,'move the corner lamp and highway pole together or leave both');
-const otherLine=p=>p.road!==5 && p.road!==39;
+const mountainLine={
+ 24:{6:[629428.75,5074211.27], 7:[629399.61,5074257.92], 8:[629360.28,5074321.88], 9:[629315.83,5074379.02], 10:[629258.84,5074429.23], 13:[629107.01,5074560.41], 14:[629057.99,5074617.17], 15:[629008.32,5074674.69], 16:[628958.69,5074732.55]},
+ 25:{1:[628847.81,5074937.56], 2:[628828.14,5074999.59], 3:[628797.73,5075053.76], 4:[628739.98,5075094.84]},
+};
+const upperPoles=rawProps.poles.filter(p=>p.road===24||p.road===25);
+const worked=adjusted.poles.filter(p=>p.road===24||p.road===25);
+for(const line of [upperPoles.filter(p=>p.road!==25),worked,upperPoles.map(p=>p.road===24&&p.n===10?{...p,x:p.x+1}:p)]){
+ assert.deepEqual(site.adjustProps({poles:line}).poles,line,'move both mountain lines only on a matching survey');
+}
+assert.deepEqual(worked.filter(p=>p.light).map(p=>[p.road,p.n]),[[24,7],[24,13],[25,1]]);
+assert.deepEqual(worked.filter(p=>p.transformer).map(p=>[p.road,p.n]),[[24,0],[24,7],[24,9],[24,13],[24,16],[25,1],[25,7]]);
+assert.deepEqual(worked.filter(p=>p.extension).map(p=>[p.road,p.n,p.extension]),
+ [[24,8,.52],[24,9,.52],[24,14,1.72],[24,16,1.68],[25,2,1.14],[25,3,1.17],[25,4,.99],[25,5,1.11]]);
+for(const id of [24,25]){
+ const run=worked.filter(p=>p.road===id);
+ for(const [i,p] of run.entries()) {
+  assert.equal(p.n,i);
+  if(i)assert.ok(distance([p.x,p.y],[run[i-1].x,run[i-1].y])<=80,'keep the connection over the turn');
+ }
+}
+const gussieMoves={1:[619313.16,5083903.23],9:[619281.64,5084424.99],14:[619197.34,5084726.68]};
+const spurPoles=adjusted.poles.filter(p=>p.road===29);
+assert.equal(spurPoles.length,18);
+for (const [i,p] of spurPoles.entries()){
+ assert.equal(p.n,i);
+ if(i)assert.ok(distance([p.x,p.y],[spurPoles[i-1].x,spurPoles[i-1].y])<80,'whole line across Hillsdale');
+}
+assert.ok(spurPoles[9].light && spurPoles[14].transformer && !spurPoles[13].transformer && spurPoles[13].extension===.69);
+const oldSpur=rawProps.poles.filter(p=>p.road===29);
+for(const poles of [oldSpur.slice(1), oldSpur.map(p=>p.n===14?{...p,x:p.x+1}:p),spurPoles])
+ assert.deepEqual(site.adjustProps({poles}).poles,poles,'preserve a different pole run at the fork');
+const oldIntervale=rawProps.poles.filter(p=>p.road===91);
+const intervalePoles=adjusted.poles.filter(p=>p.road===91);
+assert.equal(intervalePoles.length,33);
+for(const [n,p]of intervalePoles.entries()){
+ assert.equal(p.n,n);
+ if(n)assert.ok(distance([p.x,p.y],[intervalePoles[n-1].x,intervalePoles[n-1].y])<62,'retain each span on Rear Intervale');
+}
+assert.deepEqual([0,2,19,23,25,32].map(n=>[intervalePoles[n].x,intervalePoles[n].y]),[[617979.4, 5085744.83], [618047.73, 5085815.97], [618688.72, 5086100.26], [618809.9, 5086207.14], [618858.5, 5086295.09], [618799, 5086516]]);
+assert.deepEqual(intervalePoles.filter(p=>p.transformer).map(p=>p.n),[0,2,14,23,32]);
+assert.deepEqual(intervalePoles.filter(p=>p.extension).map(p=>[p.n,p.extension]),[[2,.94],[24,.71],[25,.71]]);
+for(const poles of [oldIntervale.slice(1),oldIntervale.map(p=>p.n===9?{...p,x:p.x+1}:p),intervalePoles])
+ assert.deepEqual(site.adjustProps({poles}).poles,poles,'respect an updated or incomplete Intervale line');
+assert.deepEqual(site.adjustProps({poles:oldIntervale,serviceDrops:[{road:91,n:20}]}).poles,oldIntervale,
+ 'do not move a new service away from its pole');
+const oldRiverside=rawProps.poles.filter(p=>p.road===102);
+const riversidePoles=adjusted.poles.filter(p=>p.road===102);
+assert.equal(riversidePoles.length,24);
+assert.deepEqual(riversidePoles[0],{...oldRiverside[0],light:true});
+assert.deepEqual(riversidePoles.slice(-2),oldRiverside.slice(-2),'keep both posts on the far side of the transfer');
+assert.deepEqual([1,7,16,21].map(n=>[riversidePoles[n].x,riversidePoles[n].y]),
+ [[630402.33, 5071295.6], [630731.38, 5071212.06], [631124.35, 5070976.49], [631275.63, 5070693.53]]);
+for (let i=1;i<riversidePoles.length;i++){
+ const a=riversidePoles[i-1], b=riversidePoles[i];
+ assert.ok(Math.hypot(b.x-a.x,b.y-a.y)<80,'connect the line past the field and willow');
+ assert.equal(b.transformer,oldRiverside[i].transformer);
+}
+for(const poles of [oldRiverside.slice(1),oldRiverside.map(p=>p.n===16?{...p,x:p.x+1}:p),riversidePoles])
+ assert.deepEqual(site.adjustProps({poles}).poles,poles,'preserve another Riverside survey');
+const otherLine=p=>p.road!==5 && p.road!==39 && p.road!==91 && p.road!==102;
 assert.deepEqual(adjusted.poles.filter(otherLine).map(p=>[p.road,p.n,p.x,p.y]),[...rawProps.poles.filter(otherLine).map(p=>
+ p.road===29&&gussieMoves[p.n]?[29,p.n,...gussieMoves[p.n]]:
+ mountainLine[p.road]?.[p.n]?[p.road,p.n,...mountainLine[p.road][p.n]]:
  p.road===40&&p.n===70?[40,70,618071.3,5074125.4]:
  p.road===14&&p.n===0?[14,0,618110.8,5074154.8]:
  p.road===104&&shoreAt(p.n)?[104,p.n,...shoreAt(p.n)]:
@@ -103,11 +164,11 @@ assert.ok(!adjusted.serviceDrops.some(d=>hasPole(pole,d)),'no service depends on
 const neighbours=adjusted.poles.filter(p=>p.road===pole.road&&Math.abs(p.n-pole.n)===1);
 assert.equal(neighbours.length,2);
 assert.ok(Math.hypot(neighbours[0].x-neighbours[1].x,neighbours[0].y-neighbours[1].y)<80,'Props can join the span over the garage');
-assert.deepEqual(adjusted.poles.filter((p,i)=>p!==rawProps.poles[i]&&otherLine(p)&&!atTurn(p)&&p.road!==104).map(p=>[p.light,p.transformer]),
+assert.deepEqual(adjusted.poles.filter((p,i)=>p!==rawProps.poles[i]&&otherLine(p)&&!atTurn(p)&&p.road!==104&&p.road!==29&&!mountainLine[p.road]).map(p=>[p.light,p.transformer]),
  [[false,false],[true,false],[false,true],[true,true],[false,false],[true,true],[true,false],[true,false],[false,true],[false,false],[false,true],
   [false,false],[false,true],[false,false],[false,false]]);
 const aimed=adjusted.serviceDrops.filter((d,i)=>d!==rawProps.serviceDrops[i]);
-assert.deepEqual(aimed.map(d=>d.building).sort((a,b)=>a-b),[1,2,8,10,65,74,92,236,249,251,267,277,283,291,294,299,303,306,318,327,328,351,439,536,646,787,887,905,909,922,925,934,941,943,945,947,948,951,952,958,962,972,982,988,1016,1035,1091]);
+assert.deepEqual(aimed.map(d=>d.building).sort((a,b)=>a-b),[1,2,8,10,19,65,74,92,184,219,236,249,251,259,267,277,283,291,294,299,303,306,318,327,328,351,426,428,439,536,646,787,797,884,887,905,906,909,922,925,934,941,943,945,947,948,951,952,958,962,972,982,988,1016,1020,1035,1091]);
 assert.deepEqual(adjusted.serviceDrops.map(d=>[d.building,d.road,d.n]),rawProps.serviceDrops.map(d=>
  [d.building,d.road,d.building===306?1.5:d.building===922?3.5:d.n]),'only the two obstructed spans change pole');
 const lead = aimed.find(d=>d.building===74);
@@ -127,7 +188,7 @@ const renumbered=baked.map(b=>({...b,id:b.id+5000,...(b.buildingId===undefined?{
 assert.deepEqual(site.buildings(renumbered).map(b=>[b.x,b.y]),site.buildings(baked).map(b=>[b.x,b.y]));
 // The additional sites remain properties. Only their generic drawing leaves the scene.
 const display=site.buildings(baked,true);
-assert.deepEqual(baked.filter(b=>!display.includes(b)).map(b=>b.id).sort((a,b)=>a-b),[1,2,11,20,30,40,92,134,139,236,249,251,252,267,268,272,277,283,289,291,294,299,303,306,318,327,328,338,351,439,531,536,540,646,787,788,875,887,904,905,909,925,934,935,938,941,943,945,947,948,951,952,962,972,982,984,988,996,1001,1016,1035,1091,1120]);
+assert.deepEqual(baked.filter(b=>!display.includes(b)).map(b=>b.id).sort((a,b)=>a-b),[1,2,11,19,20,30,40,92,134,139,184,219,236,249,251,252,259,267,268,272,277,283,289,291,294,299,303,306,318,327,328,338,351,426,428,439,531,536,540,646,729,743,755,786,787,788,797,875,883,884,887,894,904,905,906,909,925,934,935,938,941,943,945,947,948,951,952,962,972,982,984,988,996,1001,1016,1020,1035,1078,1091,1120]);
 assert.deepEqual(site.buildings(renumbered,true).map(b=>[b.x,b.y]),display.map(b=>[b.x,b.y]));
 for(const [name,p] of Object.entries(VILLAGE_PLACES)){
  const near=baked.filter(b=>Math.hypot(b.x-p.replaces[0],b.y-p.replaces[1])<=6);
@@ -214,10 +275,19 @@ for (const [e,n] of [[mobile.e,mobile.n],mapPoint(765.1,1528.3),mapPoint(767.2,1
   assert.ok(Math.hypot(corner.x-body.x,corner.z-body.z)>.1,'retain every projecting corner');
  }
 }
+for(const p of riversidePoles.slice(1))
+ assert.ok(roadGap(p.x,p.y)>1.5,'keep poles off Riverside and every track at '+p.n);
 const court=YARDS.eastLawns.items.filter(p=>p.kind==='boards');
 const lights=YARDS.eastLawns.items.filter(p=>p.kind==='floodlight');
 assert.equal(court.length,4);
 assert.equal(lights.length,4);
+assert.deepEqual(yardAnchor('mapleRise'),mapPoint(13902,-8784));
+const pasture=YARDS.mapleRise.items.filter(p=>p.kind==='pasture');
+assert.equal(pasture.length,9);
+for(const [i,p] of pasture.entries()) {
+ if(i)assert.ok(distance(toMap(pasture[i-1],pasture[i-1].half,0),toMap(p,-p.half,0))<.01);
+ for(let j=-p.half;j<=p.half;j+=.5)assert.ok(roadGap(...mapPoint(...toMap(p,j,0)))>4,'fence beyond the ditch');
+}
 const corners=yardPoints('eastLawns');
 for(const [i,side] of court.entries()){
  const next=court[(i+1)%court.length],end=toMap(side,side.half,0);
@@ -258,9 +328,15 @@ for(const name of outerYards){
   assert.ok(site.outerBounds.some(([x0,z0,x1,z1])=>x>=x0&&x<=x1&&z>=z0&&z<=z1),name+' can block vehicles');
  }
 }
+assert.ok(YARDS.westDrive.buildings.includes('pondShed'));
+assert.ok(!HOUSES.pondShed.replaces);
+assert.equal(YARDS.westDrive.items.filter(p=>p.kind==='gardenNet' || p.kind==='screen').length,2);
 const marsh=YARDS.flyerMarsh;
 assert.deepEqual(marsh.buildings,['marshShelter','marshKiosk']);
 assert.ok(marsh.items.some(p=>p.kind==='mast') && marsh.items.some(p=>p.kind==='cairn'));
+assert.equal(marsh.items.filter(p=>p.kind==='lectern').length,4);
+assert.equal(marsh.items.filter(p=>p.kind==='bench').length,4);
+assert.equal(marsh.items.filter(p=>p.kind==='stone').length,2);
 assert.equal(marsh.items.filter(p=>p.kind==='splitRail').length,3);
 for (const item of marsh.items) {
  for(let i=-item.half;i<=item.half;i+=.1)
@@ -287,9 +363,9 @@ for(const p of lookout.items.filter(item=>item.kind==='splitRail')){
  for(let i=-p.half;i<=p.half;i+=.25)assert.ok(roadGap(...mapPoint(...toMap(p,i,0)))>3.7,'rails stay well clear of both routes');
 }
 for(const name of yardNames){
- const anchor=HOUSES[YARDS[name].buildings[0]];
+ const anchor=yardAnchor(name);
  for(const [e,n] of yardPoints(name)){
-  assert.ok(Math.hypot(e-anchor.e,n-anchor.n)<175,name+' loads before the vehicle reaches the far end on low');
+  assert.ok(distance([e,n],anchor)<175,name+' loads before the vehicle reaches the far end on low');
   const {x,z}=site.world(e,n);
   if(Math.hypot(x-site.centre.x,z-site.centre.z)<site.reach-15)continue;
   assert.ok(site.outerBounds.some(([x0,z0,x1,z1])=>x>=x0&&x<=x1&&z>=z0&&z<=z1),name+' can block vehicles on the outer roads');
@@ -368,10 +444,46 @@ for(const low of [false,true]){
  const shapes=paintShapes(paint,roads,'judique',low);
  assert.equal(RoadPaint.forArea(roads,'judique',manifest.village,low,'1884'),null);
  assert.equal(shapes.length,paintShapes(paint,[...roads].reverse(),'judique',low).length);
- assert.equal(new Set(shapes.map(s=>s.street)).size,7);
+ assert.equal(new Set(shapes.map(s=>s.street)).size,10);
+ const gussie=shapes.filter(s=>s.street==='Gussieville Road');
+ assert.ok(gussie.length>540 && gussie.every(s=>s.station>=13 && s.station<1113 && s.colour==='yellow' && s.worn));
+ assert.equal(gussie.filter(s=>s.station===gussie[0].station).length,2,'double line past the hill');
+ assert.equal(paintShapes(paint,roads.filter(r=>r.id===30),'judique',low).length,0);
+ const mountain=shapes.filter(s=>s.street==='Glendale Mountain Road');
+ const first=mountain.filter(s=>Math.abs(s.baseEnd-1164.87)<.02);
+ const last=mountain.filter(s=>Math.abs(s.baseEnd-469.52)<.02);
+ assert.equal(first.length+last.length,mountain.length);
+ assert.equal(first.length,low?389:673);
+ assert.equal(last.length,low?152:269);
+ assert.ok(mountain.every(s=>s.colour==='yellow'&&s.worn));
+ assert.ok(first.every(s=>s.station>=10 && (s.station<=51.5 || s.station>=69) && s.station<1164));
+ assert.ok(last.every(s=>s.station>=1.5 && s.station<468));
+ assert.equal(paintShapes(paint,roads.filter(r=>r.id===26||r.id===27),'judique',low).length,0,
+  'no stripe over the short deck or on gravel beyond the last turnout');
+ const riverside=shapes.filter(s=>s.street==='Riverside Road');
+ assert.ok(riverside.length>550&&riverside.every(s=>s.worn&&s.colour==='yellow'&&s.station>11.8&&s.station<1188),
+   'centre line from the highway bar to the transfer');
+ assert.equal(riverside.filter(s=>s.station===riverside[0].station).length,2);
+ assert.equal(paintShapes(paint,roads.filter(r=>[18,77,85,564].includes(r.id)),'judique',low).length,0);
  const rear=shapes.filter(s=>s.street==='Rear Intervale Road');
- assert.ok(rear.length>14 && rear.every(s=>s.colour==='yellow' && s.worn && s.station>=5.25 && s.station<=39));
+ assert.ok(rear.length>900 && rear.every(s=>s.colour==='yellow' && s.worn && s.station>=5.25 && s.station<1958));
  assert.equal(rear.filter(s=>s.station===rear[0].station).length,2);
+ const rearLine=roads.find(r=>r.id===91);
+ for(const [near,left] of [[600,true],[1000,false]]) {
+  const n=side=>rear.filter(r=>{
+   if(Math.abs(r.station-near)>32)return false;
+   const [x,y]=r.points[0],q=rearLine.pts;
+   let d=Infinity,sign=0;
+   for(let i=1;i<q.length;i++){
+    const [a,b]=q[i-1],[e,f]=q[i];
+    const delta=distance([x,y],nearestPoint([x,y],q[i-1],q[i]));
+    if(delta<d){d=delta;sign=(e-a)*(y-b)-(f-b)*(x-a);}
+   }
+   return (sign>0)===side;
+  }).length;
+  assert.ok(n(left)>4 && n(left)<n(!left),'passing side of the paired lines at '+near);
+ }
+ assert.equal(paintShapes(paint,[{...rearLine,pts:rearLine.pts.slice(0,-1)}],'judique',low).length,0);
  const hill=shapes.filter(s=>s.street==='Chisholm-MacLean Road');
  const east=hill.filter(s=>Math.abs(s.baseEnd-1026.41)<.02);
  const west=hill.filter(s=>Math.abs(s.baseEnd-1697.98)<.02);
@@ -444,6 +556,29 @@ try{
   assert.equal(await classAt(...mapPoint(e,n)),2,'gravel up the side of the Hillsdale lawn');
  for(const [e,n] of [[1673,3651],[1665,3639],[1673,3619]])
   assert.equal(await classAt(...mapPoint(e,n)),0,'mown ground around the shrubs');
+ for(const [e,n] of [[2295,4287],[2283,4313],[2292,4342],[2299,4413],[2287,4439],[2263,4501],[2207,4837]])
+  assert.equal(await classAt(...mapPoint(e,n)),2,'Gussieville gravel arm at '+[e,n]);
+ for(const [e,n] of [[2217,4594],[2228,4587],[2177,4711],[2163,4718]])
+  assert.equal(await classAt(...mapPoint(e,n)),1,'Gussieville paved arm at '+[e,n]);
+ for(const [e,n] of [[13412,-8685],[13415,-8677],[13721,-8788],[13840,-8806],[13849,-8799]])
+  assert.equal(await classAt(...mapPoint(e,n)),0,'no parking lot over a Riverside gravel arm');
+ for(const [e,n] of [[1702,6105],[1705,6100],[1711,6095],[2280,3844],[2285,3843]])
+  assert.equal(await classAt(...mapPoint(e,n)),0,'remove old patches of asphalt over the Gussieville forks');
+ for(const [e,n] of [[1047,5787],[1057,5775]])
+  assert.equal(await classAt(...mapPoint(e,n)),1,'paving at the blue hip');
+ for(const [e,n] of [[1538,6059],[1546,6087],[1585,6079],[1800,6223],[1685,6117],[1731,6117]])
+  assert.equal(await classAt(...mapPoint(e,n)),2,'gravel on the loop and outer openings');
+ for(const [e,n] of [[1557,6077],[1677,6116],[1795,6212]])
+  assert.equal(await classAt(...mapPoint(e,n)),0,'retain the grass or ditch');
+ for(const p of [...intervalePoles,...rawProps.mailboxes.filter(p=>p.x>=618001&&p.x<619000&&p.y>5085760)])
+  assert.equal(await classAt(p.x,p.y),0,'keep mailbox and pole out of the opening');
+ for(const p of spurPoles)assert.equal(await classAt(p.x,p.y),0,'pole kept out of the drive on Gussieville');
+ // Keep each mountain driveway to one side of its delivery point.
+ for(const [e,n] of [[12465,-6047],[12184,-5488],[12140,-5449],[12071,-5369],[11967,-5249]])
+  assert.equal(await classAt(...mapPoint(e,n)),2,'gravel at the mountain entrance '+[e,n]);
+ const mountainBoxes=rawProps.mailboxes.filter(p=>p.x>628960&&p.x<629185&&p.y>5074495&&p.y<5074750);
+ assert.equal(mountainBoxes.length,4);
+ for(const p of mountainBoxes)assert.equal(await classAt(p.x,p.y),0,'keep the delivery point clear of the gravel');
  // Test all asphalt samples across the surveyed mill entrance, including both corners.
  for(let e=618515;e<=618541;e+=2)for(let n=5074215;n<=5074237;n+=2){
   assert.equal(await classAt(e,n),0,'the lot does not paint over the gravel at '+[e,n]);
@@ -770,6 +905,18 @@ try {
    } else if(name==='westGables'||name==='westDrive'||name==='dormerLawn'){
     console.log(name,'triangles',count/3);
     assert.ok(count/3<=(low?395:670),'one mesh for each west lawn');
+   } else if(['forkLawn','mapleLawn','pineDrive','stallDrive','lastGable'].includes(name)){
+    console.log(name,'triangles',count/3);
+    assert.ok(count/3<=(low?375:590),'one mesh for each mountain clearing');
+   } else if(name==='moidartLawn'||name==='mapleRise'){
+    console.log(name,'triangles',count/3);
+    assert.ok(count/3<=(low?375:590),'one house and pasture mesh per branch');
+   } else if(['intervaleSpruce','intervaleLoop','intervaleStone'].includes(name)){
+    console.log(name,'triangles',count/3);
+    assert.ok(count/3<=(low?370:570),'one mesh for each opening on Rear Intervale');
+   } else if(['twoGables','brickHill','chimneyLawn','cedarDrive','lastHip'].includes(name)){
+    console.log(name,'triangles',count/3);
+    assert.ok(count/3<=(low?375:590),'one mesh for each Gussieville group');
    } else if(name==='flyerMarsh'){
     console.log('Marsh turnout triangles',count/3);
     assert.ok(count/3 <= (low?630:1210),'one mesh at the marsh');

@@ -1,6 +1,7 @@
 // The narrow edge of the wood, below the crowns in the land survey.
 // Stations follow the mapped direction. Gaps leave fields, drives, bridges and the quarry mouths open.
 import { highway19Signs, inlandSigns, shoreSigns } from './judique-guides';
+import { flyerBend } from './judique-turns';
 import { railPoint, roadLength } from './guardrail-rules';
 import type { Road } from './roads';
 import type { PlantedTree } from './trees';
@@ -21,8 +22,41 @@ interface Section {
   // Service line by station and side. Keep the crown behind the crossarms.
   poles?: [from: number, to: number, side: number, offset: number][];
 }
-const river = 'River Denys Road';
+const river = 'River Denys Road', flyer = 'Judique Flyer Trail';
 const sections: Section[] = [
+  {
+    id: 24, name: 'Glendale Mountain Road', kind: 2, first: [629541.71, 5073936.74], length: 1164.87,
+    dense: true, poles: [[0,1165,-1,6.2], [1011,1052,1,7.5]],
+    edges: [
+      [21, 43, '-', 'fir'], [64, 79, '-', 'mixed'], [80, 137, 'fir', 'mixed'], [137, 188, 'birch', 'mixed'],
+      [188, 240, 'scrub', 'birch'], [240, 351, 'birch', 'scrub'], [351, 383, 'scrub', 'mixed'],
+      [383, 405, 'mixed', '-'], [405, 446, 'scrub', 'birch'], [446, 468, '-', 'mixed'],
+      [468, 511, 'mixed', 'scrub'], [511, 547, 'mixed', '-'], [547, 592, 'fir', 'birch'],
+      [592, 628, 'fir', '-'], [628, 670, 'mixed', 'fir'], [670, 718, 'fir', '-'],
+      [719, 745, 'mixed', 'spruceRow'], [745, 829, 'fir', '-'], [830, 849, 'fir', 'mixed'],
+      [849, 859, 'birch', '-'], [876, 899, 'mixed', '-'], [899, 970, 'fir', 'mixed'],
+      [970, 1008, 'mixed', 'fir'], [1008, 1046, 'scrub', '-'], [1046, 1118, 'mixed', 'fir'],
+      [1118, 1164, 'birch', 'mixed'],
+    ],
+  },
+  {
+    // Across the brook the high bank stays wooded, with low brush on the valley side.
+    id: 25, name: 'Glendale Mountain Road', kind: 2, first: [628876.12, 5074866.21], length: 469.52,
+    dense: true, poles: [[0,470,-1,6.2], [19,238,1,6.2]],
+    edges: [
+      [1, 20, 'birch', 'low'], [20, 54, 'scrub', 'low'], [54, 77, '-', 'scrub'],
+      [77, 107, 'mixed', 'scrub'], [107, 127, 'birch', '-'], [127, 174, 'fir', 'scrub'],
+      [174, 245, 'mixed', 'low'], [245, 267, 'fir', 'scrub'], [267, 283, 'fir', '-'],
+      [283, 314, 'mixed', 'low'],
+      [314, 368, 'fir', 'scrub'], [368, 397, 'mixed', 'birch'], [397, 425, 'mixed', 'low'],
+      [425, 469, 'fir', '-'],
+    ],
+  },
+  {
+    id: 27, name: 'Glendale Mountain Road', kind: 3, first: [628591.69, 5075212.1], length: 812.13,
+    poles: [[0,135,1,6.2]], dense: true,
+    edges: [[1, 14, 'mixed', '-'], [14, 43, 'fir', 'birch'], [43, 72, 'mixed', 'mixed']],
+  },
   {
     id: 40, name: 'Highway 19', first: [618582.09, 5070564], kind: 1, length: 4041.99,
     poles: [[0, 917, 1, 6.9], [918, 1008, 1, 9], [1009, 4042, 1, 6.9], [83, 929, -1, 9], [3840, 3908, -1, 7.4]],
@@ -343,6 +377,82 @@ const sections: Section[] = [
       [99, 152, 'birch', 'mixed'], [152, 172, '-', 'low']],
   },
   {
+    id: 102, name: 'Riverside Road', first: [630360.31, 5071295.84], kind: 2, length: 1327.22,
+    dense: true, poles: [[0, 1180, -1, 6.2], [0, 113, 1, 8.6], [113, 1180, 1, 8.76]],
+    // Keep the valley visible beyond the pasture. The taller tree line
+    // turns in by the stream and opens again for the willow and drive.
+    edges: [
+      [25, 50, '-', 'low'], [77, 105, 'scrub', '-'], [105, 139, 'low', '-'],
+      [139, 195, 'scrub', 'fir'], [195, 221, 'mixed', 'mixed'], [221, 283, 'scrub', 'scrub'],
+      [284, 326, 'mixed', 'low'], [326, 360, 'scrub', 'low'], [361, 371, 'birch', '-'],
+      [372, 389, 'scrub', '-'], [391, 429, 'birch', 'fir'], [429, 454, 'mixed', 'mixed'],
+      [454, 479, 'scrub', 'low'], [480, 505, '-', 'low'], [506, 528, 'mixed', 'low'],
+      [529, 581, 'low', 'low'], [581, 669, 'scrub', 'low'], [669, 692, 'mixed', 'low'],
+      [693, 758, 'fir', 'mixed'], [758, 786, 'birch', 'scrub'], [786, 849, 'fir', 'mixed'],
+      [850, 881, '-', 'scrub'], [881, 915, 'low', 'fir'], [915, 941, '-', 'scrub'],
+      [941, 1014, 'mixed', 'birch'], [1014, 1109, 'scrub', 'mixed'], [1109, 1135, '-', 'mixed'],
+      [1136, 1159, 'low', 'scrub'], [1160, 1178, 'mixed', 'scrub'],
+    ],
+  },
+  {
+    id: 85, name: 'Moidart Road', first: [630720.71, 5071222.54], kind: 3, length: 318.99,
+    poles: [[0, 124, 1, 5.8]], edges: [[17, 46, 'mixed', '-'], [46, 78, 'fir', '-'], [78, 105, 'low', '-']],
+  },
+  {
+    id: 77, name: 'Maple Brook Road', first: [630834.41, 5071188.74], kind: 3, length: 2458.36,
+    poles: [[0, 240, 1, 5.8]], edges: [[14, 36, 'low', 'scrub'], [36, 137, 'low', 'low'], [137, 196, '-', 'scrub']],
+  },
+  {
+    id: 91, name: 'Rear Intervale Road', first: [617938.01, 5085740.44], kind: 2, length: 2033.01,
+    dense: true, poles: [[0, 1980, 1, 6.2], [62, 197, -1, 6.45], [926, 1102, -1, 7.5]],
+    // Leave both mouths of the loop and the gravel openings in the woods.
+    // A long field opens on the left above the brook, then closes at the descent.
+    edges: [
+      [15, 52, 'birch', 'fir'], [52, 70, 'mixed', '-'], [79, 107, 'mixed', 'fir'],
+      [107, 129, 'fir', '-'], [129, 162, 'scrub', '-'], [163, 178, 'mixed', '-'],
+      [179, 186, 'mixed', 'fir'], [186, 202, '-', 'mixed'], [202, 257, 'birch', 'mixed'],
+      [257, 348, 'mixed', 'fir'], [349, 369, '-', 'mixed'], [370, 455, 'mixed', 'fir'],
+      [455, 532, 'birch', 'mixed'], [532, 666, 'mixed', 'fir'], [666, 685, '-', 'fir'],
+      [685, 722, 'fir', 'mixed'], [722, 741, '-', 'fir'], [742, 835, 'mixed', 'fir'],
+      [850, 864, 'mixed', '-'], [865, 875, 'fir', 'mixed'],
+      [875, 889, 'birch', '-'], [889, 936, 'birch', 'fir'], [936, 948, 'low', 'mixed'],
+      [949, 989, 'mixed', 'mixed'], [989, 1018, '-', 'mixed'], [1019, 1090, 'fir', 'mixed'],
+      [1090, 1108, '-', 'mixed'], [1108, 1124, 'scrub', 'fir'], [1124, 1250, '-', 'mixed'], [1250, 1369, '-', 'fir'],
+      [1369, 1413, 'mixed', 'birch'], [1413, 1453, 'birch', 'mixed'], [1453, 1481, '-', 'fir'],
+      [1482, 1541, 'birch', 'fir'], [1541, 1590, 'scrub', 'mixed'], [1590, 1653, 'birch', 'mixed'],
+      [1653, 1724, 'mixed', 'birch'], [1724, 1810, 'birch', 'mixed'], [1811, 1878, 'birch', 'birch'],
+      [1879, 1954, 'mixed', 'birch'],
+    ],
+  },
+  {
+    id: 29, name: 'Gussieville Road', first: [619264.71, 5083846.34], kind: 2, length: 1113.86,
+    poles: [[0, 43, -1, 6.2], [31, 1114, 1, 6.2]], dense: true,
+    // Preserve the open downhill fields on the left, including the long view over the sea.
+    edges: [
+      [13, 30, 'mixed', '-'], [31, 64, 'mixed', 'birch'], [64, 118, 'fir', 'mixed'],
+      [118, 142, 'fir', '-'], [142, 155, 'mixed', 'scrub'], [155, 181, 'fir', '-'],
+      [181, 236, 'fir', 'birch'], [237, 338, 'mixed', 'mixed'], [338, 383, 'mixed', 'scrub'],
+      [383, 418, 'scrub', 'low'], [418, 435, 'low', 'scrub'], [435, 465, '-', 'birch'],
+      [465, 511, '-', 'mixed'], [514, 533, 'fir', 'mixed'], [533, 548, 'scrub', 'fir'],
+      [548, 576, 'low', '-'], [703, 734, '-', 'mixed'], [734, 757, 'low', 'birch'],
+      [757, 779, 'low', '-'], [800, 832, 'scrub', 'birch'], [832, 845, 'fir', 'scrub'],
+      [845, 862, '-', 'scrub'], [887, 902, '-', 'mixed'], [922, 960, 'mixed', 'fir'],
+      [960, 1020, 'fir', 'mixed'], [1020, 1044, 'low', '-'], [1044, 1068, 'mixed', '-'],
+      [1068, 1114, 'mixed', 'fir'],
+    ],
+  },
+  {
+    id: 30, name: 'Gussieville Road', first: [619224.13, 5084914.66], kind: 3, length: 1467.52,
+    poles: [[0, 108, -1, 6.2], [1378, 1468, -1, 5.8]], dense: true,
+    edges: [[1, 19, 'fir', 'birch'], [19, 41, '-', 'birch'], [41, 91, 'fir', 'birch'],
+      [1383, 1446, 'mixed', 'birch']],
+  },
+  {
+    id: 51, name: 'Hillsdale Road', first: [619264.71, 5083846.34], kind: 3, length: 3469.98,
+    poles: [[0, 89, 1, 6.2]],
+    edges: [[24, 46, 'mixed', '-'], [46, 69, 'fir', 'low']],
+  },
+  {
     id: 49, name: 'Hillsdale Road', dense: true, first: [617395.91, 5083247.14], kind: 2, length: 2224.41,
     poles: [[44, 126, 1, 6.2], [123, 2190, -1, 6.2]],
     // The roadside growth opens out at the loop drive and the two fields.
@@ -401,6 +511,14 @@ const sections: Section[] = [
     poles: [[0, 230, -1, 6.2]],
   },
   {
+    id: 4, name: 'Austins Lane', first: [620084.71,5080817.54], length: 459.78, kind: 4,
+    // The power clearing ends at a line of firs. The upper part of
+    // the lane has only the baked canopy, beyond the individual tree tiles.
+    edges: [[26,49,'-','fir'], [49,138,'mixed','fir'], [138,194,'fir','mixed'], [194,205,'-','mixed'],
+      [205,240,'mixed','birch']],
+    poles: [[0,55,1,8.4], [55,300,1,5], [0,91,-1,6]],
+  },
+  {
     id: 97, name: river, first: [617136.41, 5081411.14], kind: 2, length: 1623.48,
     edges: [
       // The planted yards end at the red porch. Keep the two accesses to the clearing.
@@ -414,11 +532,11 @@ const sections: Section[] = [
   {
     id: 98, name: river, kind: 3, first: [618703.64, 5081322.48], length: 10422.96,
     edges: [
-      [6, 118, 'birch', 'mixed'], [150, 212, 'birch', 'scrub'], [247, 586, 'birch', 'mixed'],
+      [6, 118, 'birch', 'mixed'], [150, 237, 'birch', 'scrub'], [237, 276, '-', 'mixed'], [276, 586, 'birch', 'mixed'],
       [613, 923, 'mixed', 'mixed'], [939, 1060, 'mixed', 'fir'], [1073, 1175, 'birch', 'low'],
-      [1185, 1453, 'mixed', 'fir'], [1460, 1547, 'low', 'mixed'], [1558, 1708, 'fir', 'mixed'],
-      [1745, 1846, 'low', 'mixed'], [1876, 1963, 'birch', 'scrub'], [1973, 2104, 'birch', 'mixed'],
-      [2104, 2544, 'mixed', 'mixed'], [2544, 2721, 'birch', 'birch'], [2721, 2761, 'birch', 'low'],
+      [1185, 1453, 'mixed', 'fir'], [1468, 1494, 'low', 'mixed'], [1494, 1531, '-', 'mixed'], [1531, 1547, 'scrub', 'mixed'], [1558, 1708, 'fir', 'mixed'],
+      [1745, 1846, 'low', 'mixed'], [1876, 1963, 'birch', 'scrub'], [1973, 2076, 'birch', 'mixed'],
+      [2076, 2122, 'low', 'mixed'], [2122, 2544, 'mixed', 'mixed'], [2544, 2721, 'birch', 'birch'], [2721, 2761, 'birch', 'low'],
       [2795, 2844, 'birch', '-'], [2844, 2955, 'mixed', 'low'], [2966, 3216, 'birch', 'scrub'],
       // The road becomes a muddy two-track. High woods give way to regrowth below the cut.
       [3216, 3635, 'birch', 'mixed'], [3635, 4076, 'mixed', 'mixed'], [4076, 4452, 'fir', 'birch'],
@@ -429,13 +547,14 @@ const sections: Section[] = [
       [7424, 7502, 'fir', 'mixed'], [7502, 7822, 'mixed', 'low'], [7822, 8063, 'birch', 'fir'],
       [8063, 8290, 'mixed', 'low'], [8317, 8588, 'mixed', 'fir'], [8588, 8785, 'scrub', 'low'],
       [8785, 8807, 'fir', 'low'], [8848, 9005, 'low', 'low'], [9010, 9070, 'scrub', 'low'],
-      [9227, 9262, 'low', 'fir'], [9282, 9420, 'scrub', 'fir'], [9420, 9874, 'fir', 'fir'],
+      [9070, 9261, 'low', 'low'], [9283, 9320, 'low', 'fir'], [9320, 9420, 'scrub', 'fir'], [9420, 9874, 'fir', 'fir'],
       [9874, 10065, 'mixed', 'fir'], [10065, 10166, 'scrub', 'mixed'], [10166, 10400, 'mixed', 'fir'],
     ],
     poles: [[0, 624, 1, 5.8], [636, 1540, -1, 5.8], [1094, 1149, 1, 5.8],
       [1540, 2029, 1, 5.8], [2300, 2592, 1, 5.8], [2721, 2780, -1, 5.8], [2790, 2845, 1, 5.8]],
     // Newer open ground on the south bank and around the old logging entrance.
-    cut: [[7520, 7775, 'right', 27], [8085, 8255, 'right', 23], [8847, 9221, 'both', 42]],
+    cut: [[7520, 7775, 'right', 27], [8085, 8255, 'right', 23], [249, 260, 'left', 28],
+      [8847, 9260, 'both', 39], [9260, 9308, 'left', 27]],
   },
   {
     id: 99, name: river, kind: 4, first: [628049.31, 5080285.24], length: 4283.62,
@@ -443,13 +562,31 @@ const sections: Section[] = [
       [12, 177, 'mixed', 'fir'], [177, 394, 'mixed', 'scrub'], [394, 607, 'mixed', 'mixed'],
       [631, 842, 'fir', 'scrub'], [858, 1049, 'birch', 'mixed'], [1049, 1352, 'mixed', 'fir'],
       [1352, 1536, 'mixed', 'scrub'], [1573, 1797, 'fir', 'mixed'], [1813, 1894, 'low', 'low'],
-      [1934, 2206, 'low', 'mixed'], [2236, 2303, 'scrub', 'low'], [2303, 2420, 'mixed', 'scrub'],
+      [1934, 2221, 'low', 'mixed'], [2236, 2303, 'scrub', 'low'], [2303, 2420, 'mixed', 'scrub'],
       [2420, 2560, 'scrub', 'mixed'], [2560, 2690, 'birch', 'scrub'], [2690, 2987, 'birch', 'birch'],
       [2987, 3174, 'birch', 'low'], [3174, 3330, 'birch', 'birch'], [3330, 3422, 'mixed', 'fir'],
       [3422, 3493, 'scrub', 'scrub'], [3493, 3550, 'birch', 'mixed'], [3585, 3685, 'birch', 'mixed'],
       [3720, 3775, 'mixed', 'scrub'], [3780, 3874, 'fir', '-'], [3890, 4229, 'fir', 'mixed'],
     ],
-    cut: [[1814, 1905, 'both', 33], [1916, 2185, 'left', 37], [3014, 3152, 'right', 19]],
+    cut: [[1814, 1905, 'both', 33], [1916, 2205, 'left', 38], [3014, 3164, 'right', 22]],
+  },
+  {
+    id: 995, name: flyer, kind: 5, first: [617355.38,5083425.08], length: 1220.16, dense: true,
+    edges: [[6,21,'low','mixed'], [21,49,'mixed','fir'], [49,98,'scrub','mixed'], [98,155,'mixed','birch']],
+  },
+  {
+    id: 998, name: flyer, kind: 5, first: [617479.01,5083665.74], length: 922.04, dense: true,
+    // Low growth beside the causeway. Keep the entire lawn open until the trail boards.
+    edges: [[9,40,'low','-'], [43,52,'low','low'], [120,147,'birch','mixed'], [147,208,'mixed','mixed']],
+  },
+  {
+    id: 1000, name: flyer, kind: 5, first: [617477.83,5083662.55], length: 270.82, dense: true,
+    // A marsh to the west, a conifer break and a garden on the inside of the loop.
+    edges: [
+      [6,40,'low','low'], [41,48,'scrub','low'], [48,78,'mixed','low'], [79,91,'fir','low'],
+      [91,124,'-','low'], [124,151,'mixed','birch'], [151,188,'mixed','fir'],
+      [188,198,'scrub','fir'], [198,212,'scrub','mixed'], [212,249,'fir','fir'], [249,261,'mixed','scrub'],
+    ],
   },
 ];
 
@@ -509,6 +646,7 @@ function keepClear(plants: PlantedTree[], roads: readonly Road[], village: Point
 // Chainage of the channel on each side of a bridge, sampled 10, 14, 18 and 22 m from the centre line.
 // The bends are different at each abutment. Leave the bed and the stone at the feet of the rails open.
 const banks: [id: number, start: Point, length: number, west: number[], east: number[]][] = [
+  [26, [628882.4, 5074852.46], 15.12, [16, 20, 23, 25], [5, 2, 0, -2]],
   [46, [618174.52, 5074274.25], 24.58, [13, 15, 16, 17], [6, 4, 3, 1]],
   [47, [617557.9, 5078459.96], 15.09, [13, 13, 14, 14], [4, 0, -6, -10]],
   [48, [617104.62, 5079695.36], 21.58, [13, 13, 13, 13], [9, 10, 8, 4]],
@@ -518,8 +656,10 @@ const banks: [id: number, start: Point, length: number, west: number[], east: nu
 
 function lineBanks(plants: PlantedTree[], roads: readonly Road[], village: Point) {
   for (const [id, start, length, west, east] of banks) {
-    const r = roads.find(p => p.id === id && p.name === 'Highway 19' && p.kind === 1 && p.bridge &&
-      p.halfWidth === 3.6 && p.pts.length > 1);
+    const hill = id === 26;
+    const r = roads.find(p => p.id === id && p.bridge && p.pts.length > 1 &&
+      (hill ? p.name === 'Glendale Mountain Road' && p.kind === 2 && p.halfWidth === 3 :
+        p.name === 'Highway 19' && p.kind === 1 && p.halfWidth === 3.6));
     if (!r || Math.hypot(r.pts[0][0] - start[0], r.pts[0][1] - start[1]) > .1 ||
         Math.abs(roadLength(r) - length) > .1) continue;
     const [e,n] = r.pts.at(-1)!, u = (e-start[0])/length, v = (n-start[1])/length;
@@ -534,7 +674,7 @@ function lineBanks(plants: PlantedTree[], roads: readonly Road[], village: Point
         plants.push({ ...point(m,d), height: 3.3 + random()*1.7, radius: 2.53,
           kind: 4, seed, yard:true, colour: 0x567440 });
         if (j === 0 || (id === 44 && side < 0) || (id === 48 && side > 0 && shore > 0)) continue;
-        const spruce = random() < .57;
+        const spruce = random() < (hill ? .18 : .57);
         plants.push({ ...point(m+shore*3.8, d+side*1.34), height: 9.2 + random()*4.1, radius: spruce ? 2.34 : 3.2,
           kind: spruce ? 0 : 2, seed, yard:true, colour: spruce ? 0x44644e : 0x7e974e });
       }
@@ -544,11 +684,15 @@ function lineBanks(plants: PlantedTree[], roads: readonly Road[], village: Point
 
 export function judiqueVerges(roads: readonly Road[], village: Point, lots: number[][], water: Streams | null = null) {
   const plants: PlantedTree[] = [], clear: Box[] = [];
+  // At the marsh the old line crosses the inside of the curve. Check both
+  // paths for clearance, but measure the tree offsets from the restored bend.
+  const bend = flyerBend(roads, village);
+  const curve = bend && { ...bend.road, pts: bend.pts };
   for (const section of sections) {
-    const road = roads.find(r => r.id === section.id);
+    const road = section.id === 1000 ? curve : roads.find(r => r.id === section.id);
     if (!road || road.name !== section.name || road.kind !== section.kind || !road.pts.length || road.bridge
       || Math.hypot(road.pts[0][0] - section.first[0], road.pts[0][1] - section.first[1]) > .1
-      || Math.abs(roadLength(road) - section.length) > .2) continue;
+      || (road.name === flyer && road.halfWidth !== 1.6) || Math.abs(roadLength(road) - section.length) > .2) continue;
     // railPoint uses a downward Z axis. These points are still eastings and northings.
     const at = (m: number, right: number) => {
       const point = railPoint(road, m, -right);
@@ -559,6 +703,33 @@ export function judiqueVerges(roads: readonly Road[], village: Point, lots: numb
         const { x, z } = at(m, side === 'both' ? 0 : (side === 'left' ? -1 : 1) * depth * .62);
         const r = side === 'both' ? depth * .8 : depth * .41;
         clear.push([x - r, z - r, x + r, z + r]);
+      }
+    }
+    // On the recent cuts the bare treeline is well back from the road.
+    // Short alders and groups of young fir still break the open ground.
+    if (section.name === river) for (const [start, end, side, depth] of section.cut ?? []) {
+      if (end - start < 50) continue;
+      const random = seeded(section.id*100000+start);
+      for (const sign of [-1,1]) {
+        if (side !== 'both' && (side === 'left') !== (sign === -1)) continue;
+        for (let m=start+3; m<end; m+=5+random()*5) {
+          const d = 8.5 + random()*(depth*.78-8.5);
+          for (let i=0; i<3; i++) {
+            const fir = i === 2 && random() < .42, seed = Math.floor(random()*256);
+            const height = fir ? 2.2 + random()*2.7 : 1.05 + random()*1.35;
+            plants.push({ ...at(m+i*1.85, sign*(d+random()*4)), height,
+              radius:height*(fir ? .26 : .88), kind:fir ? 0 : 4, seed, yard:true,
+              colour: fir ? 0x4d694c : seed%2 ? 0x8c8948 : 0x676e37 });
+          }
+        }
+      }
+    }
+    if (road === curve) {
+      // The windbreak runs across the field to the road, not along the path.
+      const random = seeded(3612);
+      for (let d = 11; d <= 41; d += 3.35) {
+        plants.push({ ...at(45 + random() * .85, -d), height: 6.4 + random() * 2.6,
+          radius: 1.59, kind: 0, seed: Math.floor(random() * 256), yard: true, colour: 0x526748 });
       }
     }
     for (const [start, end, left, right] of section.edges) {
@@ -573,6 +744,15 @@ export function judiqueVerges(roads: readonly Road[], village: Point, lots: numb
             const height = 8.5 + random() * 4.3;
             plants.push({ ...at(m, side * (offset + random() * 1.3)), height, radius: height * .225,
               kind: 0, seed: Math.floor(random() * 256), yard: true, colour: 0x49674e });
+          }
+          continue;
+        }
+        if (road.name === flyer && cover === 'low') {
+          // Short brush stays on the crown of the causeway, out of the salt pools.
+          for (let m = start + 1; m < end; m += 1.8 + random() * 4.3) {
+            const seed = Math.floor(random() * 256);
+            plants.push({ ...at(m, side * (4.29 + random() * .72)), height: .59 + random() * .97,
+              radius: .94 + random() * .4, kind: 4, seed, yard: true, colour: [0x59733e, 0x70853e, 0x808d43][seed % 3] });
           }
           continue;
         }
@@ -599,5 +779,5 @@ export function judiqueVerges(roads: readonly Road[], village: Point, lots: numb
     }
   }
   lineBanks(plants, roads, village);
-  return { planting: keepClear(plants, roads, village, lots, water), clear };
+  return { planting: keepClear(plants, curve ? [...roads, curve] : roads, village, lots, water), clear };
 }

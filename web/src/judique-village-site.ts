@@ -16,6 +16,59 @@ function matchesRun(poles: SitePole[] | undefined, road: number, pins: readonly 
     run.some(p => p.n === index && Math.hypot(p.x - e, p.y - n) < 0.1));
 }
 
+// The line follows the right-hand ditch as you leave Highway 105. The
+// first transformer belongs to that junction. Keep the two poles beyond
+// the transfer, and all drop numbers, in their original positions.
+const RIVERSIDE_PINS = [
+  [630370.656, 5071304.508], [630399.517, 5071310.098], [630424.658, 5071310.457],
+  [630508.376, 5071289.322], [630570.984, 5071271.836], [630633.612, 5071254.309],
+  [630711.083, 5071232.037], [630734.067, 5071224.433], [630758.003, 5071216.362],
+  [630824.814, 5071198.35], [630842.964, 5071178.241], [630881.674, 5071173.684],
+  [630936.903, 5071137.988], [630989.61, 5071099.965], [631042.327, 5071061.923],
+  [631095.236, 5071023.997], [631141.886, 5070977.367], [631184.998, 5070927.703],
+  [631215.663, 5070869.037], [631241.398, 5070809.424], [631267.141, 5070749.687],
+  [631292.471, 5070689.901], [631318.801, 5070630.422], [631347.69, 5070573.409],
+] as const;
+const RIVERSIDE_LINE = [
+  [630402.33, 5071295.6], [630433.95, 5071294.83], [630499.94, 5071277.73],
+  [630562.46, 5071259.92], [630627.25, 5071242.92], [630690.59, 5071224.38],
+  [630731.38, 5071212.06], [630783.53, 5071196.1], [630820.29, 5071184.44],
+  [630842.95, 5071178.25], [630883, 5071157.6], [630932.68, 5071125.29],
+  [630982.15, 5071089.62], [631029.86, 5071054.91], [631078.41, 5071019.52],
+  [631124.35, 5070976.49], [631169.65, 5070925.22], [631200.47, 5070870.19],
+  [631225.98, 5070810.37], [631250.27, 5070754.47], [631275.63, 5070693.53],
+] as const;
+
+// On Rear Intervale the line crosses behind the spruce lawn, returns
+// over the lane, then heads across the last field. The wooded bends along
+// the brook have no line. Keep each original service key and source index.
+const INTERVALE_PINS = [
+  [617950.797, 5085736.047], [618016.463, 5085772.594], [618065.716, 5085815.01],
+  [618115.43, 5085854.129], [618175.514, 5085877.126], [618236.485, 5085899.934],
+  [618296.288, 5085926.155], [618355.594, 5085952.724], [618414.917, 5085979.206],
+  [618474.436, 5086005.33], [618533.955, 5086031.454], [618593.377, 5086057.833],
+  [618652.778, 5086084.241], [618688.672, 5086100.24], [618710.481, 5086111.89],
+  [618763.353, 5086154.866], [618806.574, 5086203.4], [618849.81, 5086251.949],
+  [618893.029, 5086300.486], [618936.245, 5086349.126], [618978.575, 5086398.511],
+  [619021.22, 5086447.524], [619063.847, 5086496.679], [619109.418, 5086541.038],
+  [619162.76, 5086577.199], [619217.454, 5086612.124], [619272.601, 5086646.491],
+  [619328.174, 5086680.029], [619383.905, 5086713.346], [619442.224, 5086738.395],
+  [619503.839, 5086763.995], [619540.009, 5086821.29], [619553.457, 5086870.629],
+] as const;
+const INTERVALE_LINE = [
+  [617979.4, 5085744.83, 38], [618009.92, 5085783.26, 44], [618047.73, 5085815.97, 49],
+  [618077.94, 5085842.11, 61], [618113.69, 5085853.26, 70], [618154.9, 5085869.44, 69],
+  [618201.74, 5085886.92, 69], [618242.14, 5085902.18, 68], [618278.94, 5085918.38, 66],
+  [618314.54, 5085934.33, 66], [618351.04, 5085950.68, 66], [618387.54, 5085967.04, 66],
+  [618424.99, 5085983.62, 66], [618468.94, 5086002.91, 66], [618506.48, 5086019.4, 66],
+  [618545.86, 5086036.71, 66], [618580.59, 5086052.15, 66], [618615.32, 5086067.59, 66],
+  [618653.7, 5086084.65, 66], [618688.72, 5086100.26, 64], [618710.49, 5086111.9, 57],
+  [618749.67, 5086139.84, 48], [618779.98, 5086173.53, 42], [618809.9, 5086207.14, 42],
+  [618841.83, 5086242.99, 29], [618858.5, 5086295.09, 23], [618878, 5086330, 21],
+  [618887, 5086369, 6], [618887, 5086410, 359], [618886, 5086453, 348],
+  [618871, 5086486, 314], [618835, 5086503, 293], [618799, 5086516, 290],
+] as const;
+
 // The main line follows the field on the west, then crosses to the east
 // by the garage. Include both sides of that crossing in the survey check.
 const SOUTH_PINS = [
@@ -74,6 +127,26 @@ const KELTIC_PINS = [
 const KELTIC_SPANS = [
   [1.5, 617031.9, 5081482.6], [3.5, 617040.2, 5081360.85],
   [3.75, 617043.5, 5081339.9], [4.5, 617047.9, 5081287],
+] as const;
+
+// The lamps at the side roads and the line which crosses into the valley above the brook.
+// Keep a single continuous run on each side of the bridge. The last column adds height
+// to the two leads over the road and the four spans across the slope.
+const MOUNTAIN_POLES = [
+  [24, 6, 629412.859, 5074236.71, 629428.75, 5074211.27, 0],
+  [24, 7, 629378.435, 5074291.897, 629399.61, 5074257.92, 0],
+  [24, 8, 629344.152, 5074346.234, 629360.28, 5074321.88, 0.52],
+  [24, 9, 629300.946, 5074393.76, 629315.83, 5074379.02, 0.52],
+  [24, 10, 629251.681, 5074434.673, 629258.84, 5074429.23, 0],
+  [24, 13, 629104.398, 5074563.432, 629107.01, 5074560.41, 0],
+  [24, 14, 629061.914, 5074612.629, 629057.99, 5074617.17, 1.72],
+  [24, 15, 629019.435, 5074661.812, 629008.32, 5074674.69, 0],
+  [24, 16, 628976.945, 5074711.015, 628958.69, 5074732.55, 1.68],
+  [25, 1, 628846.47, 5074946.455, 628847.81, 5074937.56, 0],
+  [25, 2, 628825.182, 5075005.762, 628828.14, 5074999.59, 1.14],
+  [25, 3, 628782.522, 5075049.459, 628797.73, 5075053.76, 1.17],
+  [25, 4, 628725.462, 5075078.666, 628739.98, 5075094.84, 0.99],
+  [25, 5, 628668.761, 5075113.476, 628668.761, 5075113.476, 1.11],
 ] as const;
 
 // From the highway to the harbour the wires follow the wooded side of Baxters Cove Road.
@@ -221,12 +294,21 @@ export function toMap(p: Frame, x: number, z: number): [number, number] {
   return [p.e + x * s + z * c, p.n + x * c - z * s];
 }
 
+// The fence is below Maple Brook Road and the house is on the hill.
+// Load them from the field between them so both ends come in on time.
+export function yardAnchor(name: YardName): [number,number] {
+  if (name === 'mapleRise') return mapPoint(13902,-8784);
+  const p = HOUSES[YARDS[name].buildings[0]];
+  return [p.e,p.n];
+}
+
 /** Include the corners of each wing and the bases of trees and equipment in the land check. */
 export function yardPoints(name: YardName): [number, number][] {
   const yard = YARDS[name];
   const points = [...yard.planting, ...yard.items].map(p => mapPoint(p.e, p.n));
+  if (name === 'mapleRise') points.push(yardAnchor(name));
   for (const p of yard.items) {
-    if (p.kind === 'boards' || p.kind === 'splitRail') for (const x of [-p.half, p.half]) points.push(mapPoint(...toMap(p, x, 0)));
+    if (p.kind === 'boards' || p.kind === 'splitRail' || p.kind === 'pasture' || p.kind === 'screen' || p.kind === 'gardenNet') for (const x of [-p.half, p.half]) points.push(mapPoint(...toMap(p, x, 0)));
   }
   for (const key of yard.buildings) {
     const p = HOUSES[key];
@@ -263,6 +345,13 @@ import { strips } from './site-solids';
 
 // Local drives and lot edges in map metres. Keep the public road surfaces clear.
 const lotPaint: LotPaint[] = [
+  // Old short patches of hard paving cover the graded stone. Clear the
+  // lot layer before adding drives, leaving the road and tyre surface intact.
+  { surface: 0, ring: [[618696, 5086092], [618714, 5086092], [618714, 5086112], [618696, 5086112]] },
+  { surface: 0, ring: [[619268, 5083840], [619288, 5083840], [619288, 5083850], [619268, 5083850]] },
+  { surface: 0, ring: [[630406, 5071308], [630418, 5071308], [630418, 5071328], [630406, 5071328]] },
+  { surface: 0, ring: [[630716, 5071198], [630726, 5071198], [630726, 5071218], [630716, 5071218]] },
+  { surface: 0, ring: [[630834, 5071190], [630854, 5071190], [630854, 5071206], [630834, 5071206]] },
   ...yardDrives,
   // A small asphalt patch in the lot survey hides the gravel at Old Chisholm Mill.
   // Leave the stone and its wheel tracks to the road surface.
@@ -333,7 +422,14 @@ export class JudiqueVillageSite {
     }
     for (const yard of Object.values(YARDS)) {
       for (const p of yard.items) {
-        if (p.kind !== 'culvert') this.solids.push(at(...mapPoint(p.e, p.n), p.half, p.width, p.az * Math.PI / 180));
+        if (p.kind === 'culvert') continue;
+        // One contact per wire span. A single long rectangle can push
+        // opposite ends of a car back onto the fence.
+        const spans = p.kind === 'pasture' ? 3 : 1, half = p.half / spans;
+        for (let i = 0; i < spans; i++) {
+          const point = toMap(p, (2*i + 1 - spans)*half, 0);
+          this.solids.push(at(...mapPoint(...point), half, p.width, p.az * Math.PI / 180));
+        }
       }
       for (const [west, south, east, north] of yard.clear) {
         const a = this.world(...mapPoint(west, north)), b = this.world(...mapPoint(east, south));
@@ -401,6 +497,20 @@ export class JudiqueVillageSite {
     const junction = [[40, 70, 618073.959, 5074132.499], [14, 0, 618090.481, 5074138.473]].every(
       ([road, n, e, y]) => data.poles?.some(p => p.road === road && p.n === n && Math.hypot(p.x - e, p.y - y) < .1));
     const keltic = matchesRun(data.poles, 61, KELTIC_PINS);
+    // The first span on the bend is too long to carry the line across
+    // Hillsdale. Keep the lamp between drives and lift the crossing to the white house.
+    const riverside = matchesRun(data.poles, 102, RIVERSIDE_PINS) &&
+      !data.serviceDrops?.some(d => d.road === 102 && d.n !== 1);
+    const intervale = matchesRun(data.poles, 91, INTERVALE_PINS) &&
+      !data.serviceDrops?.some(d => d.road === 91 && d.n !== 0 && d.n !== 2);
+    const gussie = data.poles?.filter(p => p.road === 29).length === 18 &&
+      [[0,619261.904,5083852.63],[1,619318.571,5083913.417],[2,619335.181,5083978.363],
+        [9,619278.635,5084429.148],[13,619200.908,5084673.939],[14,619196.586,5084738.637]]
+        .every(([n,x,y]) => data.poles?.some(p => p.road === 29 && p.n === n && Math.hypot(p.x-x,p.y-y) < .08));
+    const mountain = data.poles?.filter(p => p.road === 24).length === 20
+      && data.poles.filter(p => p.road === 25).length === 8
+      && MOUNTAIN_POLES.every(([road,n,x,y]) =>
+        data.poles?.some(p => p.road === road && p.n === n && Math.hypot(p.x-x,p.y-y) < .08));
     const cove = matchesRun(data.poles, 5, COVE_PINS);
     const marsh = data.poles?.filter(p => p.road === 104);
     const shore = marsh?.length === 61 && [SHORE_LEADS, MARSH_POLES].every((pins, run) =>
@@ -408,6 +518,34 @@ export class JudiqueVillageSite {
     const south = matchesRun(data.poles?.filter(p => p.n !== undefined && p.n < SOUTH_PINS.length), 39, SOUTH_PINS);
     // Keep the order of the source poles so any sidewalk moves still refer to the same indices.
     const poles = data.poles?.map(p => {
+      if (riverside && p.road === 102 && p.n !== undefined) {
+        if (p.n === 0) return { ...p, light: true };
+        const point = RIVERSIDE_LINE[p.n-1];
+        if (point) {
+          const [x,y] = point;
+          return { ...p, x, y, extension: p.n === 1 ? .28 : p.n === 21 ? 1.66 : 0 };
+        }
+      }
+      if (intervale && p.road === 91 && p.n !== undefined) {
+        const [x,y,heading] = INTERVALE_LINE[p.n];
+        const extension = p.n === 2 ? .94 : p.n === 24 || p.n === 25 ? .71 : 0;
+        return { ...p, x, y, heading, extension, transformer: [0,2,14,23,32].includes(p.n) };
+      }
+      if (gussie && p.road === 29) {
+        if (p.n === 1) return { ...p, x: 619313.16, y: 5083903.23 };
+        if (p.n === 9) return { ...p, x: 619281.64, y: 5084424.99, light: true };
+        if (p.n === 13) return { ...p, extension: .69, transformer: false };
+        if (p.n === 14) return { ...p, x: 619197.34, y: 5084726.68, transformer: true };
+      }
+      if (mountain && (p.road === 24 || p.road === 25)) {
+        const move = MOUNTAIN_POLES.find(([road,n]) => p.road === road && p.n === n);
+        if (move) {
+          const [road, n, , , x, y, extension] = move;
+          const light = road === 24 ? n === 7 || n === 13 : n === 1;
+          const transformer = road === 24 ? n === 7 || n === 9 || n === 13 || n === 16 : n === 1;
+          return { ...p, x, y, extension, light, transformer };
+        }
+      }
       if (junction && p.road === 40 && p.n === 70) return { ...p, x: 618071.3, y: 5074125.4, extension: .35 };
       if (junction && p.road === 14 && p.n === 0) {
         return { ...p, x: 618110.8, y: 5074154.8, light: true, heading: 218, wireHeading: 90 };

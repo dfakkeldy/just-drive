@@ -93,8 +93,8 @@ for (const url of urls) {
         assert.ok(result.cinemas.every(site=>site.area===result.area&&site.solids>0), JSON.stringify(result.cinemas));
         assert.equal(result.otherSites, 0, 'no mail-route site outside Mabou');
         assert.equal(result.bridgeSites, Number(result.bridgeExpected), 'one contact provider when mapped bridge spans exist');
-        if (result.area==='judique') assert.equal(result.novemberSites, 8 + 16 + 4 + 1 + 3,
-          'eight local surfaces, sixteen turns, four track joins, the Flyer bend, Highway 105 and its two approaches');
+        if (result.area==='judique') assert.equal(result.novemberSites, 8 + 16 + 4 + 11 + 1 + 2 + 1 + 1 + 3,
+          'eight local surfaces, sixteen turns, four track joins, eleven inland forks, the mountain turnout, the River Denys and Gussieville pavement ends, Austins Lane, the Flyer bend, Highway 105 and its two approaches');
         const ownSites = ({pointtupper:(query.get('airport')==='0'?0:1)+(query.get('prince')==='0'?0:1),judique:3,porthood:(query.get('maryville')==='0'?0:1)+(query.get('depot')==='0'?0:1),westbay:query.get('quarry')==='0'?0:1})[result.area]??0;
         assert.equal(result.sites, ownSites + ownCinemas.length + result.novemberSites + result.roughSites + result.bridgeSites, JSON.stringify({sites:result.sites,home:result.homeSite,church:result.churchSite,drLane:result.drLaneSite,prince:result.princeSite,quarry:result.quarrySite,roughSites:result.roughSites,bridges:result.bridgeSites}));
         if(result.area==='judique')assert.ok(result.homeSite&&result.churchSite&&result.drLaneSite,'Judique loads its home, church and D.R.\'s Lane sites');

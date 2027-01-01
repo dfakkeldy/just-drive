@@ -12,7 +12,7 @@ import { addFlag, type Flag } from './flags';
 import type { Terrain } from './terrain';
 import { pushOut, type Pushable } from './parked';
 import type { HandBuiltPlace } from './place';
-import { APRONS, CHURCH_WALL, DRAW_ONLY, LODGE_POSTS, MAILBOX_CABINETS, VILLAGE_ITEMS, VILLAGE_PLACES, northApproach, placePoints, yardPoints, type JudiqueVillageSite, type PlaceName, type VillagePlace } from './judique-village-site';
+import { APRONS, CHURCH_WALL, DRAW_ONLY, LODGE_POSTS, MAILBOX_CABINETS, VILLAGE_ITEMS, VILLAGE_PLACES, northApproach, placePoints, yardAnchor, yardPoints, type JudiqueVillageSite, type PlaceName, type VillagePlace } from './judique-village-site';
 import { Kit as SiteKit, Face, canvas, grey, mergeKit, seeded, v } from './site-kit';
 import { fieldHouse, fireHall, metalHall } from './judique-village-river';
 import { buildYards } from './judique-village-houses';
@@ -1098,7 +1098,7 @@ export class JudiqueVillage implements HandBuiltPlace {
       return { name, x: c.x, z: c.z, probes: placePoints(name).map(([e, n]) => site.world(e, n)) };
     });
     for (const name of yardNames) {
-      const p = HOUSES[YARDS[name].buildings[0]], c = site.world(p.e, p.n);
+      const c = site.world(...yardAnchor(name));
       this.pending.push({ name, ...c, probes: yardPoints(name).map(([e, n]) => site.world(e, n)) });
     }
     // The materials and their patterns exist from the start, and one empty mesh each is in every picture, so three.js
