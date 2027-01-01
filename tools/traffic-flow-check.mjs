@@ -148,12 +148,45 @@ console.log('PASS regional intersections, merge priority, stopped queue, sharp j
   const t=make([vertical]), p={x:1.65,z:0,heading:0,speed:12};
   start(t,t.paths[0],570);
   t.saveCrossing('first',[0,0],p);
-  const next=make([vertical]);
+  const next=make([vertical],false,[{roadId:1,cx:0,cz:-76,entry:{kind:'stop',bearing:0}}]);
   next.resumeCrossing('first',[0,900],p);
   assert.equal(next.cars.filter(c=>c.active).length,1);
   assert.ok(Math.abs(next.cars[0].solid.z+70)<1);
   assert.equal(store.size,0);
+  let stopped=false;
+  for (let i=0;i<360;i++) {
+    next.step(step,p);
+    if (next.cars[0].along<=574 && next.cars[0].speed<.1) stopped=true;
+    if (!stopped) assert.ok(next.cars[0].along<=574);
+  }
+  assert.ok(stopped,'transfer brakes for new stop');
   next.reset();
   assert.ok(!next.cars.some(c=>c.active));
   console.log('PASS same-road seam transfer and reset');
+}
+
+for (const speed of [0,.2]) {
+  const t=make([street(1,[[0,600],[0,-600]],1),street(2,[[-400,0],[0,0]])]);
+  const c=start(t,t.paths[2],300), exit=t.flow.routes.get(c.path).exits[0];
+  const player={speed};
+  for (let i=0;i<20*120;i++) {
+    exit.path.at(exit.at+(speed ? 8.3 : 10.5)+speed*i*step,1.65,player);
+    t.step(step,player);
+    assert.ok(Math.hypot(c.solid.x-player.x,c.solid.z-player.z)>5,'blocked landing');
+  }
+  for (let i=0;i<1200;i++) t.step(step,bystander);
+  assert.equal(c.path,exit.path,'turn after the queue clears');
+}
+
+{
+  const t=make([street(1,[[0,600],[0,0]]),street(2,[[0,0],[0,-600]],1)],false,
+    [{roadId:1,cx:0,cz:3,entry:{kind:'stop',bearing:0}}]);
+  const c=start(t,t.paths[2],500);
+  let stopped=false;
+  for (let i=0;i<30*120;i++) {
+    t.step(step,bystander);
+    if (!c.merging && c.path===t.paths[2] && c.speed<.1 && c.along<591) stopped=true;
+    if (c.merging) assert.ok(stopped,'stop before late bar');
+  }
+  assert.ok(stopped && c.path===t.paths[0]);
 }

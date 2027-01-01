@@ -376,32 +376,32 @@ export class AmbientTraffic {
           this.flow.arrival(item,player);
         const c=this.cars.find(o=>!o.active);
         if (!match || !c) continue;
-        const {path,along}=match;
-        path.at(along,LANE,this.pose);
-        const {x,z}=this.pose, d=Math.hypot(x-player.x,z-player.z);
-        if (d<18 || d>500 || this.keepOut?.(x,z) || this.crowded(x,z)) continue;
-        this.fleet!.dress(c,model,paint);
-        Object.assign(c,{path,along,placedAt:along,active:true,speed,pace:.95});
-        Object.assign(c.solid,this.pose);
-        this.place(c);
+        this.spawn(c,{...match,speed,model,paint,exitIndex:0},player,null);
       }
     } catch { /* A missing or unreadable handoff starts a fresh stream. */ }
   }
-  private spawn(c: Car, trip: TrafficTrip, player: Vehicle, camera: THREE.Camera) {
+  private spawn(c: Car, trip: TrafficTrip, player: Vehicle, camera: THREE.Camera | null) {
     const {path,along,model,paint,speed}=trip, p=this.pose;
     path.at(along,LANE,p);
     const d=Math.hypot(p.x-player.x,p.z-player.z);
-    if (d<105 || d>610 || this.keepOut?.(p.x,p.z) || this.facesPass(path,along)) return;
+    if (camera ? d<105 || d>610 : d<18 || d>500) return;
+    if (this.keepOut?.(p.x,p.z) || this.facesPass(path,along)) return;
     for (const o of this.cars) if (o.active && o.path!==this.partner.get(path) &&
         Math.hypot(o.solid.x-p.x,o.solid.z-p.z)<(o.path===path ? 24 : 10)) return;
     for (const list of [this.others,this.extraOthers]) for (const o of list)
       if (Math.hypot(o.x-p.x,o.z-p.z)<35) return;
-    const far=Math.hypot(p.x-camera.position.x,p.z-camera.position.z)>DRAW+10;
-    const y=far ? player.y ?? 0 : this.ground(p.x,p.z,this.onDeck(path,along));
-    if (y===null || !far && this.inView(p.x,y,p.z)) return;
+    // Only the crossing curtain can restore a vehicle inside the view.
+    const far=camera && Math.hypot(p.x-camera.position.x,p.z-camera.position.z)>DRAW+10;
+    const y=far || !camera ? player.y ?? 0 : this.ground(p.x,p.z,this.onDeck(path,along));
+    if (y===null || camera && !far && this.inView(p.x,y,p.z)) return;
     this.crashes?.recycle(c);
     this.fleet!.dress(c,model,paint);
-    let initial=this.flow!.entrySpeed(trip);
+    const limit=this.flow!.speed(path,along);
+    let initial=Math.min(limit,this.flow!.entrySpeed(trip));
+    if (!camera) {
+      const gap=(player.x-p.x)*Math.sin(p.heading)-(player.z-p.z)*Math.cos(p.heading);
+      if (gap>0) initial=Math.min(initial,Math.sqrt(6*Math.max(0,gap-12)));
+    }
     for (const o of this.cars) if (o.active && o.path===path) {
       const gap=o.along-along;
       if (gap>0) initial=Math.min(initial,Math.sqrt(Math.max(0,o.speed**2+6*(gap-12))));
@@ -415,7 +415,7 @@ export class AmbientTraffic {
     }
     const line=this.signals?.stopDistance(p.x,p.z,fx,fz) ?? Infinity;
     initial=Math.min(initial,Math.sqrt(6*Math.max(0,line-c.solid.half-1)));
-    Object.assign(c,{path,along,speed:initial,pace:speed/this.flow!.speed(path,along),y,placedAt:along,
+    Object.assign(c,{path,along,speed:initial,pace:camera ? speed/limit : .95,y,placedAt:along,
       active:true,exitIndex:trip.exitIndex,side:LANE,held:0,passing:false,waited:0,passAt:-1,stopAt:-1,stopped:0,merging:false});
     Object.assign(c.solid,p);
     c.mesh.visible=false;

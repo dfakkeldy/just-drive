@@ -280,13 +280,16 @@ export class TrafficFlow {
     const room=Math.min(stop-trip.along-5,r.length-trip.along-16);
     return Math.min(trip.speed,Math.sqrt(6*Math.max(0,room)));
   }
-  approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:{x:number;z:number;speed:number;heading:number},
+  approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:{x:number;z:number;speed:number;heading:number;spec?:{halfLength:number}},
            others:readonly TrafficOther[],extra:readonly TrafficOther[]) {
     const r=this.routes.get(c.path)!, left=r.length-c.along;
     const exit=r.exits[c.exitIndex];
     if (c.merging) return Math.min(target,6);
     const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);
-    const stop=sign!==undefined && sign<r.length-14 ? sign : exit && Math.abs(exit.turn)>.55 ? r.length-9 : sign;
+    // Once on a connector, the source road no longer controls the
+    // driver. Observe any bar in those last nine metres before turning.
+    const stop=exit && (sign!==undefined || Math.abs(exit.turn)>.55)
+      ? Math.min(sign ?? Infinity,r.length-9) : sign;
     if (stop!==undefined && stop-c.along<120 && stop>c.stopAt) {
       const gap=stop-c.along-c.solid.half;
       if (gap<.6 && c.speed<.5) c.stopped+=dt;
@@ -299,15 +302,19 @@ export class TrafficFlow {
     // Yield to traffic reaching the merge during the next few seconds.
     // A vehicle already inside the turn finishes to clear the junction.
     if (left<40) {
-      const conflict=(x:number,z:number,h:number,v:number)=>{
+      // The connector lands nine metres beyond the node. Reserve its
+      // full length and enough space to stop behind a waiting vehicle.
+      exit.path.at(exit.at+9,1.65,this.to);
+      const conflict=(x:number,z:number,h:number,v:number,half:number)=>{
         const dx=exit.x-x,dz=exit.z-z,d=Math.hypot(dx,dz);
-        return d<10 || d<14+Math.abs(v)*5 && (dx*Math.sin(h)-dz*Math.cos(h))*Math.sign(v)>.82*d;
+        if (d<10 || Math.hypot(this.to.x-x,this.to.z-z)<c.solid.half+half+6) return true;
+        return d<14+Math.abs(v)*5 && (dx*Math.sin(h)-dz*Math.cos(h))*Math.sign(v)>.82*d;
       };
-      let blocked=conflict(player.x,player.z,player.heading,player.speed);
-      for (const o of others) if (conflict(o.x,o.z,o.heading,o.speed)) blocked=true;
-      for (const o of extra) if (conflict(o.x,o.z,o.heading,o.speed)) blocked=true;
+      let blocked=conflict(player.x,player.z,player.heading,player.speed,player.spec?.halfLength ?? 3);
+      for (const o of others) if (conflict(o.x,o.z,o.heading,o.speed,o.spec.halfLength)) blocked=true;
+      for (const o of extra) if (conflict(o.x,o.z,o.heading,o.speed,o.spec.halfLength)) blocked=true;
       for (const o of cars) if (o.active && o.path!==c.path &&
-          conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed)) { blocked=true; break; }
+          conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed,o.solid.half)) { blocked=true; break; }
       if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-12)));
       else if (left<=9) c.merging=true;
     }
