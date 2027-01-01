@@ -1,3 +1,5 @@
+import { areaName, drawCivic, MapSearch, previewAddress } from './map-address';
+import type { Civic, CivicIndex } from './civics';
 import { joinBounds } from './playable-bounds';
 import type { AerialMap } from './aerial-map';
 import type { MapArea } from './map-camera';
@@ -23,12 +25,22 @@ body.tcOn #bigMapButton{position:static;min-width:56px;min-height:56px;box-sizin
 #mapStage{position:relative;min-height:0;overflow:hidden}#bigMapCanvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}#bigMapCanvas:active{cursor:grabbing}
 #mapIndex,#mapCard{position:absolute;right:12px;top:12px;box-sizing:border-box;width:min(330px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:#10242bf5;border:1px solid #93aaa0;border-radius:9px;padding:16px;box-shadow:0 6px 24px #07151b66;overscroll-behavior:contain}
 #mapIndex h3,#mapCard h3{margin:0 0 10px;font-size:20px}#mapIndex button{display:block;width:100%;text-align:left;margin:6px 0}#mapIndex button[data-hike]{border-left:4px solid ${TRAIL_COLOUR}}
+#mapIndex label{display:block;font-weight:600;margin-bottom:6px}
+#mapAddress{box-sizing:border-box;width:100%;font:16px system-ui;min-height:44px;padding:8px;border:1px solid #93aaa0;border-radius:8px;background:#f7faf7;color:#10242b}
+#mapMatches{margin:6px 0 14px;color:#ffdcaf}#mapMatches button{color:#fff}#mapMatches small{display:block;color:#c5e5df;font-size:13px}
+#mapCard canvas{display:block;width:100%;height:auto;border-radius:6px;margin-top:8px}
+#mapCard[data-civic] h3{margin-bottom:4px}#mapCard[data-civic] .mapFacts{margin:0 0 10px}
+#mapCard[data-civic] button{margin:2px 4px 2px 0}
+#bigMap #mapCard[data-civic] #mapRide{background:#d6efdf;color:#153a38}
+@media(max-width:720px){#mapPlacesToggle span{display:none}#mapCard[data-local]{top:auto;bottom:40px;left:50%;transform:translateX(-50%);max-height:42%}}
 #mapCard p{margin:10px 0}#mapCard .mapFacts{color:#d5e5b9}#mapCard .mapCaution{font-size:12px;color:#c9d6d3}#mapCard button{margin-right:6px}#mapStatus{font-size:13px;color:#ffdcaf}
 #mapLegend{display:flex;gap:6px 20px;flex-wrap:wrap;align-items:center;padding:8px 16px;background:#10242b;border-top:1px solid #668085;font-size:12px}#mapLegend p{margin:0;flex-basis:100%;color:#b9ccc8}.mapSample{display:inline-block;width:22px;border-top:3px solid;vertical-align:middle;margin-right:5px}.mapTrail{border-top:3px dashed ${TRAIL_COLOUR}}
 @media(max-width:600px){#bigMap header{padding:6px;gap:4px}#bigMap h2{display:none}#bigMap header button{padding:8px;flex:1;font-size:12px;min-height:48px}#mapLegend{font-size:10px;padding:6px 10px;gap:4px 12px}#mapCard,#mapIndex{padding:12px}#mapCard h3{font-size:18px}}
 @media(max-height:450px){#bigMap header{padding:4px 10px}#bigMap h2{font-size:16px}#mapLegend{font-size:10px;padding:4px 10px;gap:3px 12px}#mapLegend p{flex-basis:auto;flex:1;min-width:220px}#mapCard{font-size:12px;padding:12px}#mapCard p{margin:6px 0}}
 `;
 interface MapActions extends PlacesActions {
+  area: string;
+  addresses(): Promise<CivicIndex[]>;
   jump(x: number, z: number, heading: number): boolean;
 }
 interface Traveller { x: number; z: number; heading: number }
@@ -47,6 +59,8 @@ export class BigMap {
   private readonly stage: HTMLElement;
   private readonly card: HTMLElement;
   private readonly index: HTMLElement;
+  private readonly search: MapSearch;
+  private pin?: Civic;
   private restore: HTMLElement | null = null;
   private inert: { node: HTMLElement; was: boolean }[] = [];
   private center: Point;
@@ -68,7 +82,9 @@ export class BigMap {
   private readonly neighbourLines = new Map<string, readonly NeighbourRoadPolyline[]>();
   private neighbourPaths = new Map<string, Path2D[]>();
   /** The self-driving cab's own button on each card: go there on the streets. `go` gives the reason when it cannot. */
-  ride: { text: string; go(x: number, z: number, name: string, reach: number | undefined, current: () => boolean, area?: string): Promise<string | null> } | null = null;
+  ride: { text: string;
+    address(p: Civic): Promise<string | (() => void)>;
+    go(x: number, z: number, name: string, reach: number | undefined, current: () => boolean, area?: string): Promise<string | null> } | null = null;
   readonly aerial?: AerialMap;
   readonly places: Place[] = [];
   readonly lines;
@@ -94,10 +110,11 @@ export class BigMap {
     // A keyboard press (detail 0) returns focus here on close; a click or tap leaves no control focused, so Space stays the brake.
     this.button.addEventListener('click', ev => this.open(ev.detail === 0 ? this.button : null));
     this.root.id = 'bigMap'; this.root.hidden = true; this.root.setAttribute('role', 'dialog'); this.root.setAttribute('aria-modal', 'true'); this.root.setAttribute('aria-labelledby', 'bigMapHeading');
-    this.root.innerHTML = `<header><h2 id="bigMapHeading">Explore the land</h2><button id="mapWhole">Whole area</button><button id="mapPlacesToggle" aria-expanded="false">Places</button><button id="mapZoomIn" aria-label="Zoom in">+</button><button id="mapZoomOut" aria-label="Zoom out">−</button><button id="mapClose">Close · Esc</button></header><div id="mapStage"><aside id="mapIndex" aria-label="Places and hikes" hidden></aside><article id="mapCard" aria-live="polite" hidden></article></div><footer id="mapLegend"><span><i class="mapSample" style="color:#e9b65c"></i>Highway</span><span><i class="mapSample" style="color:#e8e8e2"></i>Paved</span><span><i class="mapSample" style="color:#b9a98c"></i>Gravel</span><span><i class="mapSample" style="color:#7d7667"></i>Track</span><span><i class="mapSample" style="color:#9fb48a"></i>Rail trail</span><span><i class="mapSample mapTrail"></i>Hikes</span><span>● Places · ▲ You are here</span><p>${TRAIL_CAUTION}</p></footer>`;
+    this.root.innerHTML = `<header><h2 id="bigMapHeading">Explore the land</h2><button id="mapWhole">Whole area</button><button id="mapPlacesToggle" aria-expanded="false" aria-label="Search addresses, places and hikes">Search<span> &amp; places</span></button><button id="mapZoomIn" aria-label="Zoom in">+</button><button id="mapZoomOut" aria-label="Zoom out">−</button><button id="mapClose">Close · Esc</button></header><div id="mapStage"><aside id="mapIndex" aria-label="Addresses, places and hikes" hidden></aside><article id="mapCard" aria-live="polite" hidden></article></div><footer id="mapLegend"><span><i class="mapSample" style="color:#e9b65c"></i>Highway</span><span><i class="mapSample" style="color:#e8e8e2"></i>Paved</span><span><i class="mapSample" style="color:#b9a98c"></i>Gravel</span><span><i class="mapSample" style="color:#7d7667"></i>Track</span><span><i class="mapSample" style="color:#9fb48a"></i>Rail trail</span><span><i class="mapSample mapTrail"></i>Hikes</span><span>● Places · ▲ You are here</span><p>${TRAIL_CAUTION}</p></footer>`;
     this.stage = this.root.querySelector('#mapStage')!; this.card = this.root.querySelector('#mapCard')!; this.index = this.root.querySelector('#mapIndex')!;
-    this.canvas.id = 'bigMapCanvas'; this.canvas.setAttribute('aria-label', 'North-up map. Drag to pan, wheel or pinch to zoom. Use Places to choose a place or hike with the keyboard.');
+    this.canvas.id = 'bigMapCanvas'; this.canvas.setAttribute('aria-label', 'North-up map. Drag to pan, wheel or pinch to zoom. Use Search to choose an address, place or hike with the keyboard.');
     this.stage.prepend(this.canvas); document.body.append(this.button, this.root);
+    this.search = new MapSearch(this.index, actions.addresses, p => this.addressCard(p));
     this.index.append(Object.assign(document.createElement('h3'), { textContent: 'Places' }));
     if (!places.length) this.index.append(Object.assign(document.createElement('p'), { textContent: 'No places or hikes are listed for this area yet.' }));
     for (const place of places) this.addPlace(place);
@@ -116,11 +133,14 @@ export class BigMap {
     }
     this.root.querySelector('#mapWhole')!.addEventListener('click', () => {
       if (this.aerial?.active) this.switchMap(false);
-      else this.fit();
+      else { this.clearAddress(); this.fit(); }
     });
     this.root.querySelector('#mapZoomIn')!.addEventListener('click', () => this.zoom(1.5));
     this.root.querySelector('#mapZoomOut')!.addEventListener('click', () => this.zoom(1 / 1.5));
-    this.root.querySelector('#mapPlacesToggle')!.addEventListener('click', () => { this.card.hidden = true; this.toggleIndex(this.index.hidden); });
+    this.root.querySelector('#mapPlacesToggle')!.addEventListener('click', () => {
+      this.clearAddress(); this.card.hidden = true; this.toggleIndex(this.index.hidden);
+      if (!this.index.hidden) { this.index.scrollTop = 0; this.search.field.focus(); this.search.field.select(); }
+    });
     this.input(); this.attachPhone();
     addEventListener('resize', () => { if (this.busy && !this.aerial?.active) this.fit(); });
     // The existing class texture is already loaded by Terrain. Read it only when the map is first opened.
@@ -134,9 +154,10 @@ export class BigMap {
         if (ev.code === 'Escape') { ev.preventDefault(); this.close(); }
         else if (this.card.hidden && this.index.hidden && !ev.metaKey && !ev.ctrlKey && this.aerial?.key(ev.code)) ev.preventDefault();
         else if (ev.code === 'Tab') {
-          ev.preventDefault(); const buttons = this.buttons(), at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+          ev.preventDefault(); const buttons = this.buttons(), at = buttons.indexOf(document.activeElement as HTMLElement);
           buttons[(at + (ev.shiftKey ? buttons.length - 1 : 1)) % buttons.length]?.focus();
-        } else if (ev.code === 'Enter' || ev.code === 'Space') {
+        } else if (this.search.key(ev)) return;
+        else if (ev.code === 'Enter' || ev.code === 'Space') {
           ev.preventDefault(); if (!ev.repeat && document.activeElement instanceof HTMLButtonElement && this.root.contains(document.activeElement)) document.activeElement.click();
         }
       } else if (ev.code === 'KeyM' && !ev.repeat && !typing(ev) && actions.canOpen()) { ev.preventDefault(); ev.stopPropagation(); this.open(); }
@@ -173,7 +194,7 @@ export class BigMap {
     this.cached = null;
     if (this.busy) this.redraw();
   }
-  private buttons(): HTMLButtonElement[] { return [...this.root.querySelectorAll('button')].filter(b => b.getClientRects().length > 0); }
+  private buttons(): HTMLElement[] { return [...this.root.querySelectorAll<HTMLElement>('button:not(:disabled),input')].filter(b => b.getClientRects().length > 0); }
   /** False when Places is on the screen: a phone then opens the map from the Places card, so the phone's top row
    *  keeps the controls it has without the map (a 320 px phone has no room for another 56 px button). */
   phoneTop = true;
@@ -199,6 +220,7 @@ export class BigMap {
     this.switchMap(!!this.aerial);
   }
   private switchMap(aerial: boolean): void {
+    this.clearAddress();
     this.card.hidden = true; this.toggleIndex(false);
     this.pointers.clear();
     this.aerial?.show(aerial);
@@ -225,6 +247,7 @@ export class BigMap {
   }
   close(): void {
     if (!this.busy) return;
+    this.clearAddress(); this.search.reset();
     this.suppressed.clear(); for (const code of this.heldKeys) this.suppressed.add(code);
     this.aerial?.show(false);
     this.root.hidden = true; this.pointers.clear(); this.canvas.style.cursor = '';
@@ -257,6 +280,7 @@ export class BigMap {
     const r = this.stage.getBoundingClientRect(); this.w = r.width; this.h = r.height; this.dpr = Math.min(devicePixelRatio || 1, 3);
     this.canvas.width = Math.round(this.w * this.dpr); this.canvas.height = Math.round(this.h * this.dpr);
     this.fitScale = Math.min((this.w - 48) / (this.box[2] - this.box[0]), (this.h - 48) / (this.box[3] - this.box[1]));
+    if (this.pin) return this.framePin(this.pin);
     this.view((this.box[0] + this.box[2]) / 2, (this.box[1] + this.box[3]) / 2, 1);
   }
   /** Also used by the picture/check tools. Coordinates are EPSG:2961; zoom 1 fits the whole box. */
@@ -319,7 +343,63 @@ export class BigMap {
     for (const event of ['pointercancel', 'lostpointercapture']) this.canvas.addEventListener(event, ev => { this.pointers.delete((ev as PointerEvent).pointerId); this.moved = true; });
   }
   private toggleIndex(show: boolean): void { this.index.hidden = !show; this.root.querySelector('#mapPlacesToggle')!.setAttribute('aria-expanded', String(show)); }
+  private clearAddress() {
+    if (!this.card.dataset.civic) return;
+    delete this.card.dataset.civic; delete this.card.dataset.local;
+    this.card.hidden = true; this.card.replaceChildren();
+    this.pin = undefined; this.redraw();
+  }
+  private framePin(p: Civic) {
+    const zoom = 24;
+    const offset = this.w <= 720 ? .21 * this.h / (zoom * this.fitScale) : 0;
+    this.view(p.east, p.north - offset, zoom);
+  }
+  private addressCard(p: Civic) {
+    const local = p.area === this.actions.area && p.east >= this.box[0] && p.east <= this.box[2] &&
+      p.north >= this.box[1] && p.north <= this.box[3];
+    if (local && this.aerial?.active) this.switchMap(false);
+    this.toggleIndex(false);
+    const card = this.card;
+    card.hidden = false; delete card.dataset.place;
+    card.dataset.civic = p.id;
+    const [e, n] = this.terrain.manifest.village;
+    const km = Math.hypot(p.east - e - this.traveller.x, p.north - n + this.traveller.z) / 1000;
+    const back = Object.assign(document.createElement('button'), { textContent: 'Clear pin' });
+    back.onclick = () => { this.clearAddress(); this.root.querySelector<HTMLElement>('#mapPlacesToggle')!.focus(); };
+    card.replaceChildren(Object.assign(document.createElement('h3'), { textContent: p.label }),
+      Object.assign(document.createElement('div'), { className: 'mapFacts', textContent: p.community +
+        (local ? '' : ' · Preview on ' + areaName(p.area)) + ' · ' + km.toFixed(1) + ' km away' }), back);
+    if (local) {
+      card.dataset.local = 'true'; this.pin = p; this.framePin(p);
+    } else void previewAddress(card, p);
+    back.focus();
+    const ride = this.ride;
+    if (!ride) return;
+    const status = Object.assign(document.createElement('div'), { id: 'mapStatus', role: 'status' });
+    const b = Object.assign(document.createElement('button'), { id: 'mapRide', textContent: ride.text });
+    back.before(b); back.after(status);
+    const check = async () => {
+      if (b.ariaBusy === 'true') return;
+      b.ariaBusy = 'true'; b.textContent = 'Checking roads…'; status.textContent = '';
+      const answer = await ride.address(p).catch(() => null);
+      if (!this.busy || this.ride !== ride || !card.contains(b)) return;
+      b.ariaBusy = 'false';
+      if (answer === null) {
+        status.textContent = 'Could not check the road connection.';
+        b.textContent = 'Check again'; b.onclick = check;
+      } else if (typeof answer === 'string') {
+        status.textContent = answer;
+        if (document.activeElement === b) back.focus();
+        b.remove();
+      } else {
+        b.textContent = ride.text;
+        b.onclick = () => { this.close(); answer(); };
+      }
+    };
+    void check();
+  }
   showCard(place: Place, chosen?: Hike): void {
+    this.clearAddress();
     this.toggleIndex(false); this.card.hidden = false; this.card.replaceChildren();
     this.card.dataset.place = place.id;
     const hikes = chosen ? [chosen] : this.hikes.filter(h => h.trailhead === place.id);
@@ -379,6 +459,7 @@ export class BigMap {
     this.card.append(b);
   }
   private roadCard(hit: RoadHit | null, pin: { x: number; z: number }): void {
+    this.clearAddress();
     this.toggleIndex(false); this.card.hidden = false; this.card.replaceChildren();
     delete this.card.dataset.place;
     const heading = document.createElement('h3');
@@ -482,6 +563,10 @@ export class BigMap {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.clearRect(0, 0, this.w, this.h);
     g.drawImage(this.layer, 0, 0, this.layer.width, this.layer.height, -this.w / 2 + (cache.center[0] - this.center[0]) * this.scale, -this.h / 2 - (cache.center[1] - this.center[1]) * this.scale, this.w * 2, this.h * 2);
     this.labels = []; this.hitMarks = [];
+    if (this.pin) {
+      const [x, y] = this.screen([this.pin.east, this.pin.north]);
+      this.labels.push({ x: x - 13, y: y - 13, w: 26, h: 26 });
+    }
     const nw = this.screen([this.box[0], this.box[3]]);
     g.save(); g.strokeStyle = '#c3d3c399'; g.lineWidth = 1; g.setLineDash([6, 5]);
     if (this.outline) {
@@ -540,6 +625,7 @@ export class BigMap {
     }
     g.save(); g.translate(x, y); g.rotate(this.traveller.heading); g.fillStyle = '#fff'; g.strokeStyle = '#163b4c'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(0, -12); g.lineTo(8, 9); g.lineTo(0, 5); g.lineTo(-8, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
+    if (this.pin) drawCivic(g, ...this.screen([this.pin.east, this.pin.north]));
     g.fillStyle = '#10242be8'; g.fillRect(8, 8, 35, 26); g.fillRect(8, this.h - 32, 160, 26);
     g.fillStyle = '#fff'; g.font = '700 13px system-ui,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('↑ N', 14, 21);
     const target = 100 / this.scale, unit = 10 ** Math.floor(Math.log10(target)), metres = [1, 2, 5].map(n => n * unit).filter(n => n <= target).at(-1) ?? unit;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { CivicHud, CivicIndex, civicStop, loadCivics, searchCivics } from '../web/src/civics.ts';
+import { CivicHud, CivicIndex, civicStop, exactAddress, loadCivics, searchCivics } from '../web/src/civics.ts';
 import { latLonToUtm20 } from '../web/src/start-here.ts';
 import { cabNetwork, curbsNear, planRoute } from '../web/src/cab/route.ts';
 import { sampleEdge } from '../web/src/tour-rules.ts';
@@ -56,6 +56,20 @@ const extended = new CivicIndex({ area: 'test', village: [0, 0], groups: [], add
 ] });
 const shared = searchCivics([extended, extended], '20 Bay Ln, Cove');
 assert.equal(shared.length, 13);
+for (const suffix of [', NS', ' N.S.', ', Nova Scotia', ',NS,Canada', ' n.s. Canada', ', Nova Scotia, Canada']) {
+  assert.deepEqual(searchCivics([extended, extended], '20 Bay Ln, Cove' + suffix), shared);
+  assert.deepEqual(search("41-A O'Neil St" + suffix), [p, other]);
+  const query = "41-A O'Neil St, East Cove" + suffix;
+  assert.deepEqual(search(query), [p]);
+  assert.ok(exactAddress(query, p) && !exactAddress(query, other));
+  assert.deepEqual(addressResults(query, [p], []).unavailable, [p]);
+}
+for (const suffix of [', North Cove, NS', ', East Cove, NB', ', East Cove, Ontario, Canada',
+  ', East Cove, NS B1B 2B2', ', East Cove, Nova', ', East Cove, Canada', ', East CoveNS']) {
+  const query = "41-A O'Neil St" + suffix;
+  assert.deepEqual(search(query), []);
+  assert.ok(!exactAddress(query, p));
+}
 assert.equal(searchCivics([extended], '20 Bay').length, 12);
 assert.equal(extended.nearest(1, p.street, 10, 0), undefined);
 const street = (id, name, pts) => ({ id, name, pts, kind: 2, halfWidth: 3.5, bridge: false });
@@ -104,6 +118,8 @@ const root = 'web/src/civics/';
 const packs = readdirSync(root).sort().map(file => JSON.parse(readFileSync(root + file)));
 const all = packs.map(data => new CivicIndex(data)), ids = new Set();
 assert.equal(all.length, 7);
+for (const tail of ['Port Hood, NS', 'Port Hawkesbury, ON', 'Port Hawkesbury, NB, Canada'])
+  assert.deepEqual(searchCivics(all, '105 Prince St, ' + tail), []);
 for (const map of all) {
   const points = [...map.matches('', [])];
   assert.ok(points.length);
@@ -111,7 +127,10 @@ for (const map of all) {
     ids.add(pt.id);
     const results = searchCivics(all, pt.label + ', ' + pt.community, pt.area);
     assert.ok(results.includes(pt), pt.id + ' missing from ' + pt.area);
-    assert.ok(searchCivics(all, pt.label + ', ' + pt.community).some(q => q.id === pt.id));
+    const query = pt.label + ', ' + pt.community;
+    const matches = searchCivics(all, query);
+    assert.ok(matches.some(q => q.id === pt.id));
+    assert.deepEqual(searchCivics(all, query + ', NS'), matches);
   }
   console.log(map.area, points.length);
   if (!process.argv.includes('--real') || !landDir(map.area)) continue;

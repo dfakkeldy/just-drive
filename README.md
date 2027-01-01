@@ -90,6 +90,15 @@ other players in a room. Mail shifts, Crash Drive, the Highway 19 race and 1884 
 this one: acceleration, slowing down, cornering and a drive on a winding road. Add `--real` for two Mabou
 roads on the baked land.
 
+## Find an address
+
+Open **Map** with **M** or from **Places**. Choose **Search** and enter a street number and name.
+Add the community to narrow the results. Pick a match to see a red pin at the address.
+Addresses outside the area have their own road preview. **Clear pin** leaves the car where it is.
+
+In the self-driving cab, choose **Ride here in the cab**. For a longer approach, check the stop
+and distance before you confirm. The pin marks the address even when the cab has to stop farther away.
+
 ## The self-driving cab
 
 Choose **Self-driving cab** in the ride picker, on every modern map of Just Drive, or open
@@ -106,6 +115,10 @@ The big map has the same choice: open a place or a road there and press **Ride h
 The regular cab drives to the curb by itself. It keeps its lane, stops for red lights, gives way, follows
 traffic and turns round at a dead end. It stops at the nearest curb, and it says so when it cannot get
 to a place. Press **V** for the view from the front seat.
+
+For a pickup or several stops, open **Where to?** → **Plan a ride**. Leave **From** at your current
+position or choose a pickup. Use **+ Add stop** and the arrows to put stops in order. Choose **To**,
+check the route and stopping points, then press **Start ride**.
 
 For a faster ride, pick **Crazy Cab · 200 km/h** in **Where to?** before choosing a destination.
 It takes every bend at full speed and stops at the curb. **Stop** holds it in place.

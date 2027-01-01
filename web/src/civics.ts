@@ -112,9 +112,13 @@ export async function loadCivics(loaders: Record<string, () => Promise<CivicPack
   return indexes.filter((index): index is CivicIndex => !!index);
 }
 
+// Only a trailing Nova Scotia qualifier can be omitted. Keep the community and all other terms.
+const civicQuery = (query: string) => query.trim().replace(
+  /(?:,\s*|\s+)(?:NS|N\.S\.?|Nova\s+Scotia)(?:(?:,\s*|\s+)Canada)?$/i, '');
+
 /** A partial street or community is a suggestion, not evidence of a particular address. */
 export function exactAddress(query: string, point: Civic): boolean {
-  const key = words(query).join(' ').replace(/^(\d+) ([a-z]) /, (match, n, suffix) =>
+  const key = words(civicQuery(query)).join(' ').replace(/^(\d+) ([a-z]) /, (match, n, suffix) =>
     point.number.toLowerCase() === n + suffix ? n + suffix + ' ' : match);
   const street = words(point.label).join(' ');
   return key === street || key === street + ' ' + words(point.community).join(' ');
@@ -122,7 +126,7 @@ export function exactAddress(query: string, point: Civic): boolean {
 
 /** Omit area for the planner. The same point may lie in two overlapping playable maps. */
 export function searchCivics(indexes: readonly CivicIndex[], query: string, area?: string, accept?: (p: Civic) => boolean): Civic[] {
-  const text = query.trim().slice(0, 100).toUpperCase();
+  const raw = query.trim().slice(0, 100), text = civicQuery(raw).toUpperCase();
   const leading = text.match(/^#?(\d+)(?:[ -]?([A-Z])(?=[\s,]|$)|-(\d+)\b)?(?=\W|$)/);
   const number = leading ? leading[1] + (leading[2] ?? (leading[3] ? '-' + leading[3] : '')) : '';
   const terms = words(text.slice(leading?.[0].length ?? 0));
@@ -138,7 +142,7 @@ export function searchCivics(indexes: readonly CivicIndex[], query: string, area
       // A single full address can refer to more than twelve different points.
       // Cap suggestions only. Filter each map copy before deduplicating.
       if (found.has(p.id) || exact.has(p.id)) continue;
-      const full = number && terms.length && exactAddress(text, p);
+      const full = number && terms.length && exactAddress(raw, p);
       if ((!full && found.size >= LIMIT) || (accept && !accept(p))) continue;
       if (full) exact.set(p.id, p);
       else found.set(p.id, p);
