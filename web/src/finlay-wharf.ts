@@ -92,6 +92,20 @@ const LAMPS = [[618757.6, 5110111, 290], [618744, 5110076.5, 290], [618776, 5110
 // East, north, bearing of the long side, traps along it, traps high.
 const TRAPS = [[618843, 5110143.9, 117, 5, 4], [618841, 5110163, 69, 7, 4], [618824, 5110181.3, 69, 8, 4], [618808, 5110174.6, 69, 4, 4]] as const;
 
+/** One rough block: an uneven foot, an uneven shoulder and a tilted top. */
+function stone(m: Mesher, size: number, colour: RGB, sides: number, random: () => number): void {
+  const ring = (radius: number, y: number, rough: number) => Array.from({ length: sides }, (_, i) => {
+    const a = -(i + random() * .6) * Math.PI * 2 / sides, r = size * radius * (1 - rough / 2 + random() * rough);
+    return [Math.cos(a) * r, size * (y + (random() - .5) * rough), Math.sin(a) * r];
+  });
+  const foot = ring(1.05, -.95, .2), shoulder = ring(.74, .55, .5);
+  for (let i = 0; i < sides; i++) {
+    const j = (i + 1) % sides;
+    m.quad([foot[i], foot[j], shoulder[j], shoulder[i]], colour);
+    if (i > 1) m.tri(shoulder[0][0], shoulder[0][1], shoulder[0][2], shoulder[i - 1][0], shoulder[i - 1][1], shoulder[i - 1][2], shoulder[i][0], shoulder[i][1], shoulder[i][2], colour);
+  }
+}
+
 export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: number, exag: number, low: boolean): void {
   const lift = (height: number) => sea + (height - sea) * exag, top = slabTop(sea, exag);
   for (const { ae, an, length, az, ux, un, past } of LEGS) {
@@ -141,11 +155,11 @@ export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: numb
     const [ae, an, ag] = CREST[i - 1], [be, bn, bg] = CREST[i], length = Math.hypot(be - ae, bn - an);
     const count = Math.round(length / (low ? 2.2 : row ? 2.3 : 1.6)), ue = (bn - an) / length, un = -(be - ae) / length;
     for (let j = 0; j < count; j++) {
-      const t = (j + random() * .5) / count, off = -(row * 1.35 + random() * .6), size = .62 + random() * .36;
+      const t = (j + random() * .5) / count, off = -(row * 1.35 + random() * .6), size = .95 + random() * .45;
       const grey = .12 + random() * .13;
       place(ae + (be - ae) * t + ue * off, an + (bn - an) * t + un * off, lift(ag + (bg - ag) * t - row * .75), random() * 360);
       m.noSnow();
-      m.cyl(0, .3, 0, size * 1.12, size * 1.5, [grey * 1.12, grey, grey * .93], 'y', low ? 4 : 5, size * (.55 + random() * .25), undefined, true);
+      stone(m, size, [grey * 1.12, grey, grey * .93], low ? 4 : 5, random);
     }
   }
 }
