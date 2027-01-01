@@ -1,5 +1,6 @@
 import { Destructible } from './areas/destructible';
 import * as THREE from 'three';
+import { mabouPattern } from './mabou-pattern';
 import {
   PARKED_COLOURS, ParkedVehicles, pushOut,
   type Parked, type Pushable, type Solid,
@@ -332,6 +333,7 @@ export class BrookVillage implements HandBuiltPlace {
     this.signMaterial = builtAtlas
       ? new THREE.MeshLambertMaterial({ vertexColors: true, map: builtAtlas.atlas.texture, side: THREE.DoubleSide })
       : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    if (!low && builtAtlas) mabouPattern(this.signMaterial, 'rgb');
 
     const rnd = seeded(691570);
     this.parkedList = BROOK_PARKED_SPOTS.map((sp) => {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mabouPattern } from './mabou-pattern';
 import { Mesher, SignAtlas, letters, type RGB } from './yard-kit';
 import { BERTH, BOARD } from './fishing-site';
 import { addWharfProps } from './mabou-wharf-props';
@@ -102,6 +103,7 @@ export interface FishingArt {
 export function buildFishing(top:number,sea:number,low:boolean,ground:readonly number[]):FishingArt {
   const atlas=new SignAtlas(1024,512);atlas.add(8,8,(g,w,h)=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);});
   const material=new THREE.MeshLambertMaterial({vertexColors:true,map:atlas.texture,side:THREE.DoubleSide});
+  if (!low) mabouPattern(material, 'rgb');
   if(low)material.clippingPlanes=[new THREE.Plane(new THREE.Vector3(0,1,0),-sea)];
   const m=new Mesher(),b=new Mesher(),p=new Mesher(),l=new Mesher();
   // The gravel approach is part of the terrain, not another sheet or slab. Only the pier cap is concrete.

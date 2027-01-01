@@ -23,11 +23,14 @@ for (const [name, e, n, heading, value, low] of [
       const s = signs.placed.find(b => b.entry.kind === 'speed' &&
         Math.hypot(b.entry.at[0]-${e}, b.entry.at[1]-${n}) < 3);
       if (!s) return null;
+      const gpu = texture => m.renderer.properties.get(texture).__webglTexture;
+      const atlas = gpu(signs.material.map);
+      const shared = !!atlas && atlas === gpu(signs.material.lightMap);
       const v = m.camera.position.clone().set(s.x, m.terrain.heightAt(s.x,s.z) + s.bottomY + s.height/2, s.z);
       const facing = (m.camera.position.x-s.x)*Math.sin(s.yaw) + (m.camera.position.z-s.z)*Math.cos(s.yaw);
       const top = v.clone(); top.y += s.height/2;
       const height = v.clone().project(m.camera).y - top.project(m.camera).y;
-      return { height:Math.abs(height), aspect:s.width/s.height, low:m.low, text:s.entry.text, generated:signs.network.generated.includes(s), facing,
+      return { shared, height:Math.abs(height), aspect:s.width/s.height, low:m.low, text:s.entry.text, generated:signs.network.generated.includes(s), facing,
         position:v.project(m.camera).toArray(), meshes:signs.group.children.length, error:m.renderer.getContext().getError() };
     })()`);
     console.log(name, state);
@@ -35,6 +38,7 @@ for (const [name, e, n, heading, value, low] of [
     await p.shot(file);
     assert.ok(state && +state.text === value && state.low === low && state.generated === name.startsWith('reeves'));
     assert.ok(state.error === 0 && state.meshes > 0 && state.facing > 10 && state.position.every(v => Math.abs(v) < 1));
+    assert.ok(state.shared, 'the sign art and reflection must use one GPU texture');
     // Read the finished frame, including night shading, fog and LOW resolution.
     const contrast = await p.read(`(async () => {
       const img = new Image(); img.src = 'data:image/png;base64,${readFileSync(file).toString('base64')}';
@@ -49,5 +53,42 @@ for (const [name, e, n, heading, value, low] of [
     })()`);
     console.log(name, contrast);
     assert.ok(contrast.face >= 130 && contrast.face - contrast.ink >= 85, name + ' numerals must stand out');
+    // Hit this post, stream its cell out and back, then reset the real damage system.
+    if (name === 'reeves') {
+      const impact = await p.read(`(async () => {
+        const m = mmm, signs = m.roadSigns, drive = m.vehicle.crashDrive, v = drive.vehicle;
+        const s = signs.network.generated.find(b => Math.hypot(b.entry.at[0]-${e}, b.entry.at[1]-${n}) < 3);
+        const cell = signs.cells.find(c => c.signs.includes(s));
+        const positions = () => {
+          const {start, end} = cell.records.find(r => r.sign === s);
+          return cell.mesh.geometry.attributes.position.array.slice(start*3, end*3);
+        };
+        const standing = positions(), heading = -s.yaw, dx = Math.sin(heading), dz = -Math.cos(heading);
+        const nose = Math.max(...v.spec.envelope.circles) + v.spec.envelope.radius;
+        Object.assign(v, {x:s.x-dx*(nose+.02), z:s.z-dz*(nose+.02), y:m.terrain.heightAt(s.x,s.z),
+          heading, speed:25, vx:25*dx, vz:25*dz});
+        drive.step(1/120);
+        v.vx = v.vz = v.speed = 0;
+        for (let i=0; i<160; i++) drive.step(1/120);
+        drive.draw(true);
+        const fell = signs.fallen.has(s) && positions().some((x,i) => Math.abs(x-standing[i]) > .5);
+        const gpu = texture => m.renderer.properties.get(texture).__webglTexture;
+        const gl = m.renderer.getContext(), original = gpu(signs.material.map);
+        const before = m.renderer.info.memory.textures;
+        signs.update({x:1e6,z:1e6});
+        const released = !cell.mesh && !signs.material && !signs.atlas &&
+          !gl.isTexture(original) && m.renderer.info.memory.textures === before - 1;
+        signs.update(m.camera.position);
+        const persisted = positions().some((x,i) => Math.abs(x-standing[i]) > .5);
+        drive.reset();
+        const restored = positions().every((x,i) => Math.abs(x-standing[i]) < 1e-5);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const rebuilt = gpu(signs.material.map);
+        const shared = !!rebuilt && gl.isTexture(rebuilt) && rebuilt === gpu(signs.material.lightMap);
+        return {fell, released, persisted, restored, shared};
+      })()`);
+      console.log('Speed sign impact', impact);
+      assert.deepEqual(impact, {fell:true, released:true, persisted:true, restored:true, shared:true});
+    }
   } finally { await p.close(); }
 }
