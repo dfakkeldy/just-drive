@@ -125,6 +125,9 @@ near(loss[true],loss[false],.001,'Invincible changes the damage, never the blow'
 // Nose against a trunk from rest: it holds, then gives way to the engine. A car that only rolls up to it stops.
 {
   const at=()=>world({trees:stand({only:[[nose+.05,0,14]]})});
+  const shield=world({invincible:true,trees:stand({only:[[nose+.05,0,14]]})});
+  shield.run(3);
+  assert.ok(shield.drive.smashed===1 && shield.drive.damage===0 && shield.v.x>.2,'Invincible can push a trunk from rest');
   const push=at();
   push.run(.6);assert.equal(push.drive.smashed,0,'a 14 m tree does not fall at a touch');
   assert.ok(push.v.x<.2,'it holds the car');
@@ -180,7 +183,7 @@ near(loss[true],loss[false],.001,'Invincible changes the damage, never the blow'
   w.drive.invincible=true;assert.ok(w.drive.wrecked,'Invincible never mends a wreck');
   w.drive.reset();assert.ok(w.drive.damage===0 && w.drive.invincible,'reset repairs, and keeps the choice');
 }
-// The choice starts off. It needs Smash scenery, and stands aside for rooms and the timed sprint.
+// The choice starts off. It includes Smash scenery, and stands aside for rooms and the timed sprint.
 {
   const q=s=>new URLSearchParams(s),saved=v=>()=>({getItem:()=>v});
   assert.equal(invinciblePreference(q(''),saved(null)),false);
@@ -189,7 +192,7 @@ near(loss[true],loss[false],.001,'Invincible changes the damage, never the blow'
   assert.equal(invinciblePreference(q('invincible=1'),saved(null)),true);
   assert.equal(invinciblePreference(q(''),()=>{throw Error('storage denied');}),false);
   for(const [query,room,ranked,want] of [['smash=1&invincible=1',false,false,true],['smash=1',false,false,false],
-    ['smash=0&invincible=1',false,false,false],['smash=1&invincible=1',true,false,false],['smash=1&invincible=1',false,true,false]]) {
+    ['smash=0&invincible=1',false,false,true],['smash=0&invincible=1',false,true,false],['smash=1&invincible=1',true,false,false],['smash=1&invincible=1',false,true,false]]) {
     const w=world({smash:false}),session=new SmashSession(w.drive,w.v,null,q(query),undefined,false,room,ranked);
     assert.equal(!!w.v.crashDrive?.invincible,want,query+(room?' in a room':'')+(ranked?' in the sprint':''));
     if(!want)continue;

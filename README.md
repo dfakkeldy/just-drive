@@ -168,11 +168,15 @@ sooner. A wooded hill is slower. From a stop, lean on a trunk and it gives way
 after a second or two. With Smash scenery off, woods still slow you to a
 5 km/h crawl.
 
-**Invincible** is a second switch, under Smash scenery. It starts off. While it
-is on, your vehicle takes no new damage and a mail shift adds no new repairs.
-Hits still slow you down and still break things, and mail complaints still
-count. A bad landing can still throw a dirt-bike rider. It repairs nothing: old
-damage stays until you reset. The screen shows **INVINCIBLE** while it works.
+**Invincible** starts off. Turn it on to blow up scenery and send parked
+and moving cars spinning off the road before they explode. Hit a hydrant
+for a jet of water. Invincible includes smashing. Turn it off to go back
+to your usual **Smash scenery** choice.
+
+Your vehicle takes no new damage while Invincible is on. A mail shift adds
+no new repairs. Hits still slow you down and mail complaints still count.
+A bad landing can still throw a dirt-bike rider. Old damage stays until you
+reset. The screen shows **INVINCIBLE** while it works.
 The browser remembers the choice. Use `?invincible=1` or `?invincible=0` for a
 particular visit. Shared rooms and the timed Highway 19 sprint switch it off. A
 church parcel run with Invincible on, or with more than three seconds of

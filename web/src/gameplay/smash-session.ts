@@ -9,7 +9,7 @@ export class SmashSession {
   private wanted: boolean;
   private online?: boolean;
   private active=false;
-  private roomNote?: (online:boolean)=>void;
+  private roomNote?: (online:boolean,shielded:boolean)=>void;
   private shielded: boolean;
   private shieldNote?: (state:Shield)=>void;
   onReset?: ()=>void;
@@ -24,14 +24,13 @@ export class SmashSession {
   sync(online:boolean) {
     if(this.online===online)return;
     this.online=online;
-    this.roomNote?.(online);
     this.apply();
   }
   private apply() {
-    const on=this.wanted && !this.online;
-    // It only stops new damage. Switching it never repairs the car or touches the scenery.
-    this.drive.invincible=on && this.shielded && !this.ranked;
-    this.shieldNote?.(this.online ? 'online' : this.ranked ? 'ranked' : this.wanted ? 'ready' : 'smashOff');
+    this.drive.invincible=this.shielded && !this.online && !this.ranked;
+    const on=(this.wanted || this.drive.invincible) && !this.online;
+    this.roomNote?.(!!this.online,this.drive.invincible);
+    this.shieldNote?.(this.online ? 'online' : this.ranked ? 'ranked' : 'ready');
     if(this.active===on)return;
     if(!on)this.reset();
     this.active=on;

@@ -1946,16 +1946,21 @@ if (ambientTraffic && !highway19) {
   ambientTraffic.regional(AREA.id, () => weather.hour, roadSigns?.placed, signed?.network);
   resets[resetSlot.traffic] = () => ambientTraffic.reset();
 }
+// A deck counts only within reach of the body's own height (#156), so a car under an overpass reads the lower road.
+const bodyGround = (x: number, z: number, referenceY?: number): number | null => { const g = terrain.heightAt(x, z, referenceY), deck = roads.deckHeight(x, z); return g === null ? null : deckCounts(deck, referenceY, terrain.cartRoads) ? Math.max(deck, g) : g; };
 let smashing: import('./gameplay/smash-session').SmashSession | null = null;
 if (smashEligible) {
   const [{ CrashDrive }, { SmashSession }, { CrashSites }, { RoadsideDamage }, { RailBreaks }] = await smashChunk!.take().catch(partFailed);
-  const drive = new CrashDrive(vehicle,scene,LOW,!noHud,crashMode,(x,z)=>terrain.heightAt(x,z));
+  const drive = new CrashDrive(vehicle,scene,LOW,!noHud,crashMode,(x,z,y)=>y===undefined ? terrain.heightAt(x,z) : bodyGround(x,z,y));
   if(buildings)novemberBuildings?.attach(buildings.mesh);
   const roadside = new RoadsideDamage(terrain,trees,props,roadSigns,lights,drive);
   roadside.onPost = (x, z, down) => night?.setPost(x, z, down);
   drive.roadside = roadside;
   if (roads.guardrails) roads.guardrails.breaks = drive.rails = new RailBreaks(drive);
-  if (props) props.onPostHit = (x,z,speed) => vehicle.crashDrive?.yardImpact(x,z,speed);
+  if (props) {
+    props.onPostHit = (x,z,speed) => vehicle.crashDrive?.yardImpact(x,z,speed);
+    props.explosivePosts = () => !!vehicle.crashDrive?.invincible;
+  }
   const sites = buildingSolids && crashSpans && buildings && drawnOrdinaryBuildings
     ? new CrashSites(buildings,filterGoneBuildings(drawnOrdinaryBuildings,solidGoneIds),
       manifest.village,crashSpans,buildingSolids,()=>vehicle,drive.hit,AREA.buildingSolids,hawkesbury?.facings,
@@ -3175,12 +3180,10 @@ function chase(dt: number, lead?: number) {
 }
 
 // Instant replay (replay.ts): records the driven ride in every mode; the replay itself runs inside the paused frame.
-// A deck counts only within reach of the body's own height (#156), so a replay under an overpass reads the lower road.
-const replayGround = (x: number, z: number, referenceY?: number): number | null => { const g = terrain.heightAt(x, z, referenceY), deck = roads.deckHeight(x, z); return g === null ? null : deckCounts(deck, referenceY, terrain.cartRoads) ? Math.max(deck, g) : g; };
 let replayResume = false, replayOpener: HTMLElement | null = null;
 const replay = new Replay({
-  canvas, camera, ground: replayGround, wheelRadius: () => vehicleSpec.wheelRadius,
-  floor: (x, z) => { const s = terrain.surfaceAt(x, z); return s ? Math.max(s.ground + s.canopy * 0.5 + 1.3, roads.deckHeight(x, z) ?? -Infinity) : replayGround(x, z); },
+  canvas, camera, ground: bodyGround, wheelRadius: () => vehicleSpec.wheelRadius,
+  floor: (x, z) => { const s = terrain.surfaceAt(x, z); return s ? Math.max(s.ground + s.canopy * 0.5 + 1.3, roads.deckHeight(x, z) ?? -Infinity) : bodyGround(x, z); },
   // The towed trailer cannot follow the recording; a trailer parked with the truck while another ride drives stays.
   hide: () => [...(towing?.attached && (!fleet || fleet.driven.id === 'truck') ? [towing.trailer.root] : []), ...(cab?.fares?.scene.still() ?? [])],
   brand: SITE.brand === 'just' ? 'just' : 'mail', phone: touchDevice,
@@ -3923,6 +3926,7 @@ if (!bare) {
   ride.setHoofVolume(startVolume);
   if (engineSound || horse) engineVolumeSetting(horse ? 'Hoof sound' : 'Engine sound', startVolume, v => { if (engineSound) engineSound.setVolume(v); else saveEngineVolume(v); ride.setHoofVolume(v); });
 }
+if (smashing && engineSound) smashing.drive.effects.sound = power => engineSound.blast(power);
 if (import.meta.env.DEV) expose({ engineSound });   // for tools/engine-sound-browser.mjs
 if (droneVehicle && mode === 'drive') launchDrone();
 

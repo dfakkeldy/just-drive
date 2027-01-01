@@ -120,7 +120,7 @@ export class YardProps {
       // A jump clears it; a hit at its height does not.
       if ((vehicle.y ?? l.y) - l.y > SIZE[k].height + .3) continue;
       if (!touches(car, l.p, k)) continue;
-      if (!horse && breaks(k, speed)) {
+      if (!horse && (breaks(k, speed) || vehicle.crashDrive?.invincible && speed > .5)) {
         this.breakProp(l, speed, vehicle.vx, vehicle.vz, false);
         const f = SLOW[k]; vehicle.vx *= f; vehicle.vz *= f; vehicle.speed *= f;
         this.onImpact?.(speed);
