@@ -7,6 +7,7 @@
 import type { Input, Vehicle } from '../vehicle';
 import type { Roads } from '../roads';
 import type { Bounds } from '../playable-bounds';
+import type * as THREE from 'three';
 import type { Place } from '../places';
 import { placePosition } from '../places';
 import { signalGap, type SignalHook } from '../traffic-signal-rules';
@@ -39,6 +40,17 @@ export interface CabWorld {
   pause(paused: boolean): void;
   openMap?(): void;
   readonly touch: boolean;
+  /** Port Hawkesbury, where the cab can work a shift (fares/). Null on the other maps. */
+  readonly town: {
+    readonly scene: THREE.Scene; readonly low: boolean;
+    /** The hour of the game's clock, 0 to 24. */
+    hour(): number;
+    place(x: number, z: number, heading: number): boolean;
+    ground(x: number, z: number): number | null;
+    open(x: number, z: number): boolean;
+    readonly dark: number;
+    prepare(thing: THREE.Object3D): void;
+  } | null;
 }
 
 /** A push of this much on a pedal, the wheel or the brake takes the car from the cab. */
@@ -59,6 +71,10 @@ export class CabRide {
   private clock = 0;
   private seen = '';
   private assist: number;
+  /** The cab shift, from its first start (fares/). */
+  fares: import('./fares').Fares | null = null;
+  private drove = false;
+  private asked = 0;
   constructor(private readonly world: CabWorld) {
     const { vehicle, signals } = world;
     // The graph takes about half a second. Build it now, behind the title card, and not at the first question.
@@ -70,6 +86,7 @@ export class CabRide {
       touch: world.touch, canOpen: () => world.canOpen(), pause: p => world.pause(p),
       destinations: () => this.destinations(), here: () => vehicle, ride: d => this.go(d.x, d.z, d.name, d.reach),
       stop: () => this.driver.stop(vehicle), resume: () => this.resume(), cancel: () => this.driver.cancel(vehicle), openMap: world.openMap,
+      ...(world.town ? { shift: { start: (auto: boolean) => { void this.work(auto); }, press: (id: Parameters<NonNullable<CabRide['fares']>['press']>[0]) => this.press(id), main: () => this.working && (this.fares!.main(), true), refuse: () => world.refuse() } } : {}),
     });
   }
   get network(): CabNetwork {
@@ -82,11 +99,28 @@ export class CabRide {
     return this.net ??= cabNetwork(this.world.roads.roads, this.world.bounds, this.world.extension, this.world.houses, onSpan);
   }
   /** The player changed to another vehicle on the road: the cab is gone, with its trip and its panel. */
-  dispose(): void { this.driver.cancel(this.world.vehicle); this.world.vehicle.canDrift = true; this.ui.dispose(); }
+  dispose(): void { this.asked++; this.fares?.dispose(); this.fares = null; this.driver.cancel(this.world.vehicle); this.world.vehicle.canDrift = true; this.ui.dispose(); }
+  /** A cab shift is on. */
+  get working(): boolean { return !!this.fares?.job.on; }
+  /** Start a cab shift: `auto` lets the cab work by itself. */
+  async work(auto: boolean): Promise<boolean> {
+    const { town } = this.world, ask = ++this.asked;
+    if (!town || this.world.refuse()) return false;
+    try { const part = await import('./fares'); if (ask !== this.asked) return false; this.fares ??= part.createFares(this, { ...this.world, town }, Math.floor(Math.random() * 2 ** 31)); }
+    catch (error) { console.warn('The cab shift did not load.', error); this.say('The cab shift did not load. Try again.'); return false; }
+    const on = this.fares.start(auto);
+    if (!on) this.say('The cab cannot reach the town from here.');
+    return on;
+  }
+  private press(id: Parameters<NonNullable<CabRide['fares']>['press']>[0]): void { this.fares?.press(id); if (this.fares?.job.phase === 'over') this.finish(); }
+  private finish(): void { const f = this.fares!; f.job.close(); this.clock = 0; this.ui.summary(f.summary()); }
+  /** The camera at a stop, while the cab works by itself. False: the ordinary camera. */
+  aim(camera: THREE.PerspectiveCamera, dt: number): boolean { return !!this.fares?.scene.aim(camera, dt); }
   /** Ask the cab to drive to the curb by a world point. */
   go(x: number, z: number, label: string, reach?: number): TripAnswer {
     const no = this.world.refuse();
     const answer: TripAnswer = no ? { ok: false, reason: 'not-ready', text: no }
+      : this.working ? { ok: false, reason: 'not-ready', text: 'The cab is on shift. End the shift first.' }
       : this.driver.request(this.world.vehicle, { x, z, ...(reach ? { reach } : {}) }, label);
     this.say(answer.ok ? '' : answer.text);
     return answer;
@@ -104,7 +138,15 @@ export class CabRide {
     const { vehicle: v } = this.world, d = this.driver;
     const placed = this.world.placements();
     if (placed !== this.placed) { this.placed = placed; if (d.state !== 'idle') d.moved(v); }
-    if (d.engaged && (Math.abs(own.throttle) > TAKE || Math.abs(own.steer) > TAKE || own.handbrake)) {
+    this.drove = true;
+    const job = this.fares?.job;
+    if (job?.on && this.world.refuse()) { this.fares!.end(); this.finish(); }
+    // Nobody drives while a door is open. The driver still holds its brake, and hears a jump.
+    if (job?.on && job.locked) { if (dt > 0) d.drive(dt, v, this.around); return { throttle: 0, steer: 0, handbrake: true }; }
+    if (job?.hold && !(Math.abs(own.throttle) > TAKE || Math.abs(own.steer) > TAKE || own.handbrake)) { if (dt > 0) d.drive(dt, v, this.around); return { throttle: v.speed > .5 ? -.4 : 0, steer: 0, handbrake: Math.abs(v.speed) < .6 }; }
+    const push = Math.abs(own.throttle) > TAKE || Math.abs(own.steer) > TAKE || own.handbrake;
+    if (push && job?.on && job.auto) job.takeWheel();
+    if (d.engaged && push) {
       // A parked cab simply belongs to the player again. On the way, the trip waits.
       d.takeOver();
     }
@@ -130,18 +172,20 @@ export class CabRide {
 
   /** After the drive: the light line, the shelf screen and the panel. */
   update(dt: number, visible: boolean): void {
-    const d = this.driver, v = this.world.vehicle;
+    const d = this.driver, v = this.world.vehicle, { fares } = this;
+    if (fares) { fares.update(dt, this.drove); if (fares.job.phase === 'over') this.finish(); }
+    this.drove = false;
     if (this.messageTime > 0 && (this.messageTime -= dt) <= 0) this.message = '';
     // Four times a second, and at once when the state changes.
     this.clock -= dt;
-    const now = `${d.state}|${this.message}|${visible}`;
+    const now = `${d.state}|${this.message}|${visible}|${fares?.stamp ?? ''}`;
     if (this.clock > 0 && now === this.seen) return;
     this.clock = .25; this.seen = now;
-    const turn = this.turn();
-    this.world.rig.setLight(d.state === 'arrived' || d.state === 'stopped' ? 'rest' : d.engaged ? 'self' : 'player');
-    this.ui.update({ state: d.state, label: d.trip?.label ?? d.result?.label ?? '', doing: d.doing, left: d.left, message: this.message, result: d.result, refuse: this.world.refuse(), turn }, visible);
-    const title = d.trip?.label ?? (d.state === 'arrived' ? d.result?.label ?? '' : 'Where to?');
-    const note = d.state === 'arrived' ? 'You have arrived' : d.trip ? d.doing || turn || 'On the way' : this.world.touch ? 'Press WHERE TO' : 'Press J to choose';
+    const turn = this.turn(), shift = fares?.view() ?? null;
+    this.world.rig.setLight(shift ? shift.light : d.state === 'arrived' || d.state === 'stopped' ? 'rest' : d.engaged ? 'self' : 'player');
+    this.ui.update({ state: d.state, label: d.trip?.label ?? d.result?.label ?? '', doing: d.doing, left: d.left, message: this.message, result: d.result, refuse: this.world.refuse(), turn }, visible, shift);
+    const title = shift ? shift.title : d.trip?.label ?? (d.state === 'arrived' ? d.result?.label ?? '' : 'Where to?');
+    const note = shift ? shift.note : d.state === 'arrived' ? 'You have arrived' : d.trip ? d.doing || turn || 'On the way' : this.world.touch ? 'Press WHERE TO' : 'Press J to choose';
     const view = { title, note, left: d.left, speed: Math.abs(v.speed) * 3.6, self: d.engaged, route: this.ahead(), x: v.x, z: v.z, heading: v.heading };
     const key = `${title}|${note}|${Math.round(view.left / 10)}|${Math.round(view.speed)}|${view.self}|${view.route.length ? Math.round(v.x) + ',' + Math.round(v.z) + ',' + v.heading.toFixed(1) : ''}`;
     if (key !== this.shown) { this.shown = key; drawScreen(this.world.rig.screen, view); }

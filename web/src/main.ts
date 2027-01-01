@@ -230,6 +230,7 @@ import { CHURCH_START, ChurchSite } from './church-site';
 import { roughRoads, setPuddleField } from './rough-roads';
 import { Puddles, splashLevel } from './puddles';
 import { MountainHint, checkSwapRoom, defaultSideBySideId, isSideBySideId, safeSwapRide } from './mountain-hint';
+import { askedCabShift, cabShiftArea, cabShiftPlaces, goToCabShift, isCabShift } from './cab-shift';
 import { bootChurchParcelParams, churchParcelAddress, churchParcelPlace, churchParcelTripId, startKindForTrip } from './church-parcel-rules';
 import type { ChurchParcelMission } from './church-parcel';
 import { BULL_PAINT, bootBullPaintParams, bullPaintAvailable, isBullPaintTrip } from './bull-paint-rules';
@@ -2280,6 +2281,8 @@ function refreshMap(): void {
   }
   // A place that already has its own mark does not get a second one for its door.
   for (const door of interiors.doors.values()) if (door.radius > 0 && !mapMarks.some(mark => mark.label === door.name)) mapMarks.push({ x: door.position.x, z: door.position.z, label: door.name, rank: 3, radius: door.radius });
+  const fareStop = cab?.fares?.mapSpot;
+  if (fareStop) mapMarks.push({ x: fareStop.x, z: fareStop.z, label: fareStop.label, rank: 0, colour: '#ffb14d' });
   if (santa?.mapSpot) mapMarks.push({ x: santa.mapSpot.x, z: santa.mapSpot.z, label: 'Santa', rank: 1, colour: '#e03535' });
 }
 let cachedSight: Occluders | null | undefined;
@@ -3575,7 +3578,9 @@ let shiftReady = false;
 let beaconMat = car.beacon?.material as THREE.MeshStandardMaterial | undefined;
 // The title card holds the game still until the player starts. Test links (any placement or demo parameter)
 // skip it; ?title=1 shows it in a test. Live area crossings also resume driving without reopening the card.
-let started = noHud || !!activeCrossingArrival || (!plainVisit && !params.has('room') && params.get('title') !== '1');
+// A cab shift that the last page asked for starts at once (cab-shift.ts).
+const cabShiftAsked = cabPart && cabRig ? askedCabShift() : null;
+let started = noHud || !!activeCrossingArrival || !!cabShiftAsked || (!plainVisit && !params.has('room') && params.get('title') !== '1');
 if (activeCrossingArrival) waitingToDrive = false;
 let hasStarted = started;
 let firstShiftStart = true;
@@ -3719,7 +3724,7 @@ function jumpToPlace(x: number, z: number, heading: number): boolean {
   return placed;
 }
 const dragPlaces = dragModule ? [dragModule.airportDragPlace(AREA.id as 'pointtupper' | 'cansocauseway')] : [];
-const missionPlaces = churchParcel ? [churchParcelPlace()] : [];
+const missionPlaces = [...(churchParcel ? [churchParcelPlace()] : []), ...(cabShiftArea(AREA.id, ERA.modern) && !droneVehicle ? cabShiftPlaces() : [])];
 const placeList = history?.places ?? [...(AREA.id === 'westbay' ? westBayPlaces() : AREA.id === 'mabou' ? placesFor(manifest.village) : [...(homeSite ? homePlaces() : []), ...(churchSite ? churchPlaces() : []), ...areaPlaces(AREA.id)]), ...dragPlaces, ...missionPlaces, ...stuntPlaces];
 if (driveInSite && !history) placeList.push(...driveInPlaces(AREA.id, ERA.modern));
 if (futurePortHastings && !history) {
@@ -3730,7 +3735,7 @@ const placesUI = !mailMode && !bare && (placeList.length || (ERA.modern && !!tal
   canOpen: () => started,
   pause: paused => { started = !paused; clearEndingInput(); },
   jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
-  startMission: id => { if (id === 'church-parcel' && !churchParcel?.startFrom('church-parcel')) location.href = churchParcelAddress('church-parcel', 'explore'); },
+  startMission: id => { if (isCabShift(id)) { if (cab) void cab.work(id === 'cab-watch'); else goToCabShift(id); return; } if (id === 'church-parcel' && !churchParcel?.startFrom('church-parcel')) location.href = churchParcelAddress('church-parcel', 'explore'); },
 }, hikes) : null;
 const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, placeList.filter(p => !p.trip && !p.mission), hikes, hikeBox, {
   canOpen: () => started && !interiors.busy && !pause.blocked && !crossingCurtain?.active && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
@@ -3766,8 +3771,13 @@ if (cabPart && cabRig) {
     canOpen: () => started && !shift.ended && mode === 'drive' && !pause.blocked && !interiors.busy && !placesUI?.busy && !bigMap?.busy && !bullPaint?.busy && !replay.active && !crossingCurtain?.active && !settingsPanel.classList.contains('open'),
     pause: paused => { started = !paused; clearEndingInput(); },
     ...(bigMap ? { openMap: () => bigMap.open(null) } : {}),
+    town: cabShiftArea(AREA.id, ERA.modern) ? { scene, low: LOW, hour: () => Number(weatherClock(weather).slice(0, 2)) + Number(weatherClock(weather).slice(3)) / 60, place: jumpToPlace,
+      ground: (x, z) => { const g = terrain.heightAt(x, z); return g === null ? null : g + (sidewalks?.vegetationAt(x, z) ? .12 : 0); },
+      open: (x, z) => { const s = terrain.surfaceAt(x, z); return !!s && s.canopy < .5 && roofAt(x, z) < s.ground + .5; },
+      dark: nightLook?.level ?? 0, prepare: thing => { const build = () => { renderer.compile(thing, camera, scene); }; if (finish?.on) finish.onWorld(build); else build(); } } : null,
   });
   if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: (x, z, name, reach) => { const answer = cab!.go(x, z, name, reach); return answer.ok ? null : answer.text; } };
+  if (cabShiftAsked && started) void cab.work(cabShiftAsked === 'cab-watch');
   if (import.meta.env.DEV) expose({ cab }, false);
 }
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);
@@ -4787,6 +4797,7 @@ function frame(now: number) {
     if (tour) { tour.syncRadio(radio, tourRadioExplicit); tour.updateCamera(camera, dt, vehicle, car.driverEye, terrain); }
     else if (bullPaint?.busy) bullPaint.aimCamera(camera);
     else if (driveIn?.screenView) driveIn.aimCamera(camera, vehicle);
+    else if (cab?.aim(camera, dt)) camReady = false;
     else chase(dt);
     if (import.meta.env.DEV) frameLap('chase');
   } else {
