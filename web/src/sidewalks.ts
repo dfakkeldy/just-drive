@@ -99,6 +99,8 @@ export class Sidewalks {
   private incoming:{level:number;data:Float64Array;count:number;active?:boolean}[]=[];private incomingAt=0;
   private selections:{level:number;left:number;near:number;size:number;part:number;ids:number[];furniture:number[];at:number;cellAt:number;col:number;row:number;cols:number;rows:number}[]=[];private selectionAt=0;
   private materials:THREE.MeshLambertMaterial[]=[];
+  /** The walks lie beside the road, so the road's night light falls on them too (night.ts). */
+  get groundMaterials():readonly THREE.MeshLambertMaterial[] {return this.materials;}
   private jobs:Job[]=[];private points:Point[]=[];private bridgeRefs:boolean[]=[];private topCount=0;
   private bridgeJobs:number[]=[];
   /** Roads.bridgeRevision when the bridge pieces were last queued: they stand on the modern deck mesh. */

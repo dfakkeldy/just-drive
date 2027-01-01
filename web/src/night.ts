@@ -7,6 +7,8 @@
  *  - The land, the grass and the coast rocks have their own shaders, which know no three.js lights. They get the same
  *    two cones and the lamp pools through one small GLSL function, added to their programs only on a night page (the
  *    same way paved.ts adds its layer). Daytime programs are never changed.
+ *  - A town with many street lamps (street-lights.ts) has their light in one map of the ground instead of the nearest few
+ *    pools, so the whole street ahead is lit on every detail level. Its sidewalks and road paint read the same map.
  *  - The sky dome swaps to a twilight and star material: one draw, as before. At dusk it carries the warm horizon band
  *    and the pink band of night-rules.ts DUSK.
  */
@@ -14,6 +16,7 @@ import * as THREE from 'three';
 import type { Rig } from './vehicle-spec';
 import { lampHead, milkyWay, nearestLamps, townLight, type NightPalette, type Place, type Pole } from './night-rules';
 import { directionFromAngles } from './sun';
+import { LightMap, MAP_TOP, type StreetLight } from './street-lights';
 
 /** A lit lens: the car's lamp lens materials take this emissive; a batched lamp (Rig.headlamp) its colour times the strength. */
 const LENS = { colour: [1, .9, .72] as const, strength: 5 };
@@ -26,6 +29,8 @@ const YARD = { colour: [1.0, .66, .32] as const, power: 110, glow: 1.5, size: 6 
 const LAMP_HEIGHT = 7.82, LAMP_REACH = 700;
 /** How far a lamp's glow is seen: a farm light shows across the valley. */
 const GLOW_REACH = 4000;
+/** The metres over which one of the two moving lights fades out before it goes to another lamp. */
+const HAND_OVER = 12;
 /** A waiting lamp looks for its fine ground every this many renders (each look builds a surface object). */
 const PLACE_EVERY = 8;
 const CODE_CAR_LAMPS = [new THREE.Vector3(-.68, .84, -2.12), new THREE.Vector3(.68, .84, -2.12)];
@@ -65,11 +70,24 @@ vec3 nightLight(vec3 world, vec3 n, float upright) {
 }
 `;
 
+/** The street lamps of a lit town, read from one map of the ground (LightMap). Its bytes hold the square root of the light. */
+const TOWN_LIGHT = /* glsl */ `
+uniform sampler2D nightTownMap;
+uniform vec4 nightTownBox;   // west, north, 1 / width, 1 / height (metres)
+vec3 nightTownLight(vec3 world) {
+  float v = texture2D(nightTownMap, (world.xz - nightTownBox.xy) * nightTownBox.zw).r;
+  return vec3(${STREET.colour.map(v => v.toFixed(2)).join(', ')}) * (v * v * ${MAP_TOP.toFixed(1)});
+}
+`;
+/** The map holds the light on flat ground: a slope takes its share of it, and a blade is lit from the side as well. */
+const TOWN_LINE = '  sum += nightTownLight(world) * mix(max(n.y, 0.0), 1.3, upright * 0.5);\n  return sum;';
+
 /** Shader text: the night function goes before main(), and one line adds its light before the colour is made. */
-function patch(source: string, anchor: string, line: string, pools: number): string {
+function patch(source: string, anchor: string, line: string, pools: number, town = false): string {
   const main = source.indexOf('void main()');
   if (main < 0 || !source.includes(anchor)) throw new Error('night look: a land shader changed; its anchor is gone');
-  const out = source.slice(0, main) + LAND_LAMPS(pools) + source.slice(main);
+  const lamps = town ? TOWN_LIGHT + LAND_LAMPS(pools).replace('  return sum;', TOWN_LINE) : LAND_LAMPS(pools);
+  const out = source.slice(0, main) + lamps + source.slice(main);
   return out.replace(anchor, line + '\n' + anchor);
 }
 export const NIGHT_ANCHORS = {
@@ -82,6 +100,8 @@ export const NIGHT_ANCHORS = {
 export class NightShading {
   readonly pools: number;
   readonly uniforms: Record<string, THREE.IUniform>;
+  private townMap: THREE.DataTexture | null = null;
+  private readonly unlit = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
   constructor(readonly palette: NightPalette, readonly low: boolean) {
     this.pools = low ? 4 : 8;
     this.uniforms = {
@@ -92,9 +112,47 @@ export class NightShading {
       nightPoolColour: { value: Array.from({ length: this.pools }, () => new THREE.Vector3()) },
     };
   }
+  /** Before the terrain is made: this page's land reads a town light map (black until `setTown` fills it). */
+  expectTown(): this {
+    this.townMap = this.unlit;
+    this.unlit.needsUpdate = true;
+    Object.assign(this.uniforms, { nightTownMap: { value: this.townMap }, nightTownBox: { value: new THREE.Vector4(0, 0, 1, 1) } });
+    return this;
+  }
+  get town(): boolean { return !!this.townMap; }
+  setTown(map: LightMap): void {
+    const texture = this.townMap = new THREE.DataTexture(map.data, map.width, map.height, THREE.RedFormat);
+    texture.minFilter = texture.magFilter = THREE.LinearFilter;
+    texture.unpackAlignment = 1;
+    texture.needsUpdate = true;
+    this.uniforms.nightTownMap.value = texture;
+    (this.uniforms.nightTownBox.value as THREE.Vector4).set(map.x, map.z, 1 / (map.width * map.texel), 1 / (map.height * map.texel));
+  }
+  /** The daylight preview of a night page shows no lamp light. */
+  showTown(on: boolean): void { if (this.townMap) this.uniforms.nightTownMap.value = on ? this.townMap : this.unlit; }
+  townChanged(): void { if (this.townMap) this.townMap.needsUpdate = true; }
+  /** Flat things that lie on the lit ground and have a three.js material (sidewalks, road paint) take the town's light too.
+   * The two moving point lights leave them alone: the map already holds those lamps. */
+  applyFlat(material: THREE.MeshLambertMaterial): void {
+    if (!this.town) return;
+    const before = material.onBeforeCompile, key = material.customProgramCacheKey(), { nightTownMap, nightTownBox } = this.uniforms;
+    material.onBeforeCompile = (shader, renderer) => {
+      before.call(material, shader, renderer);
+      for (const [text, part] of [[shader.vertexShader, '#include <project_vertex>'], [shader.fragmentShader, '#include <opaque_fragment>'], [shader.fragmentShader, '#include <lights_fragment_begin>']])
+        if (!text.includes(part)) throw new Error('night look: a built-in shader changed; its anchor is gone');
+      Object.assign(shader.uniforms, { nightTownMap, nightTownBox });
+      shader.vertexShader = 'varying vec3 vNightTown;\n' + shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\n  vNightTown = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      shader.fragmentShader = 'varying vec3 vNightTown;' + TOWN_LIGHT + shader.fragmentShader
+        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('NUM_POINT_LIGHTS > 0', '0 > 0'))
+        .replace('#include <opaque_fragment>', '  outgoingLight += diffuseColor.rgb * nightTownLight(vNightTown);\n#include <opaque_fragment>');
+    };
+    material.customProgramCacheKey = () => 'night-town:' + key;
+    material.needsUpdate = true;
+  }
   private apply(material: THREE.ShaderMaterial, kind: keyof typeof NIGHT_ANCHORS): void {
     const [anchor, line] = NIGHT_ANCHORS[kind];
-    material.fragmentShader = patch(material.fragmentShader, anchor, line, this.pools);
+    material.fragmentShader = patch(material.fragmentShader, anchor, line, this.pools, this.town);
     Object.assign(material.uniforms, this.uniforms);
   }
   applyGround(material: THREE.ShaderMaterial): void { this.apply(material, 'ground'); }
@@ -132,12 +190,17 @@ export interface NightLamp extends Place {
   glowY: number | null;
   /** The tile level that `glowY` came from: a finer tile in memory places the glow again. */
   glowLevel: number;
+  /** The head's height over its own ground. */
+  rise: number;
+  /** Its post is down: no glow and no light. */
+  down?: boolean;
   colour: readonly [number, number, number]; power: number; glow: number; size: number;
 }
 interface NightParts {
   scene: THREE.Scene; sky: THREE.Mesh; sunDir: THREE.Vector3; car: Rig; fog: THREE.IUniform;
   heightAt(x: number, z: number): number | null; level(x: number, z: number): number;
-  streets: readonly Pole[]; yards: readonly Pole[]; village: Place; when: Date; lat: number; lon: number;
+  /** Street lamps: a town's own list of lights, or the poles that the props draw a lamp on. */
+  streets: readonly (Pole | StreetLight)[]; yards: readonly Pole[]; village: Place; when: Date; lat: number; lon: number;
 }
 
 const SKY_VERT = /* glsl */ `
@@ -280,6 +343,13 @@ export class Night {
   private readonly near: number[] = [];
   private readonly nearDistance: number[] = [];
   private readonly ready: NightLamp[] = [];
+  /** In a lit town the street lamps light the ground through the map. They still light the cars and houses beside them. */
+  private readonly map: LightMap | null = null;
+  private readonly mapped: NightLamp[] = [];
+  private readonly besides: NightLamp[] = [];
+  private readonly beside: number[] = [];
+  private readonly besideDistance: number[] = [];
+  private moved = false;
   private readonly extraLamps: NightLamp[] = [];
   private readonly showcaseLamps: NightLamp[] = [];
   private readonly poolCandidates: NightLamp[] = [];
@@ -311,10 +381,14 @@ export class Night {
     }
     // Lamps on poles: the street lamps the props already draw (in towns only), and the invented yard lamps.
     this.lamps = [
-      ...parts.streets.map(p => ({ ...lampHead(p), y: null, glowY: null, glowLevel: -1, colour: STREET.colour, power: STREET.power, glow: STREET.glow, size: STREET.size })),
-      ...parts.yards.map(p => ({ ...lampHead(p), y: null, glowY: null, glowLevel: -1, colour: YARD.colour, power: YARD.power, glow: YARD.glow, size: YARD.size })),
+      ...parts.streets.map(p => 'rise' in p
+        ? { x: p.x, z: p.z, rise: p.rise, y: null, glowY: null, glowLevel: -1, colour: STREET.colour, power: p.power, glow: STREET.glow, size: STREET.size * Math.min(1, Math.sqrt(p.power / STREET.power)) }
+        : { ...lampHead(p), rise: LAMP_HEIGHT, y: null, glowY: null, glowLevel: -1, colour: STREET.colour, power: STREET.power, glow: STREET.glow, size: STREET.size }),
+      ...parts.yards.map(p => ({ ...lampHead(p), rise: LAMP_HEIGHT, y: null, glowY: null, glowLevel: -1, colour: YARD.colour, power: YARD.power, glow: YARD.glow, size: YARD.size })),
     ];
     this.townLamps = parts.streets.length;
+    const lights = parts.streets.filter((p): p is StreetLight => 'rise' in p);
+    if (shading.town && lights.length) shading.setTown(this.map = new LightMap(lights));
     // A yard lamp's arm and head (a street lamp's are already part of its pole).
     if (parts.yards.length) {
       const arm = new THREE.BoxGeometry(.07, .07, 1.5).translate(0, 7.9, .75), head = new THREE.BoxGeometry(.3, .16, .36).translate(0, 7.82, 1.5);
@@ -355,7 +429,7 @@ export class Night {
   addExtraLamps(extra: readonly { x: number; y: number; z: number; colour: readonly [number, number, number]; power: number }[]): void {
     for (const e of extra) {
       if (!Number.isFinite(e.x) || !Number.isFinite(e.y) || !Number.isFinite(e.z) || e.power <= 0) continue;
-      this.extraLamps.push({ x: e.x, z: e.z, y: e.y, glowY: null, glowLevel: 8, colour: e.colour, power: e.power, glow: 0, size: 0 });
+      this.extraLamps.push({ x: e.x, z: e.z, y: e.y, rise: 0, glowY: null, glowLevel: 8, colour: e.colour, power: e.power, glow: 0, size: 0 });
     }
   }
 
@@ -364,7 +438,7 @@ export class Night {
     this.showcaseLamps.length = 0;
     for (const e of extra) {
       if (!Number.isFinite(e.x) || !Number.isFinite(e.y) || !Number.isFinite(e.z) || e.power <= 0) continue;
-      this.showcaseLamps.push({ x: e.x, z: e.z, y: e.y, glowY: null, glowLevel: 8, colour: e.colour, power: e.power, glow: 0, size: 0 });
+      this.showcaseLamps.push({ x: e.x, z: e.z, y: e.y, rise: 0, glowY: null, glowLevel: 8, colour: e.colour, power: e.power, glow: 0, size: 0 });
     }
   }
 
@@ -442,12 +516,28 @@ export class Night {
   private readonly yardTurn = new THREE.Euler();
   private readonly glowSize = new THREE.Vector2();
 
+  /** A post fell, or stands again (roadside-damage.ts): its lamps go dark with it. */
+  setPost(x: number, z: number, down: boolean): void {
+    if (!this.map) return;
+    const lights = this.map.lights.filter(l => Math.abs(l.foot.x - x) < .01 && Math.abs(l.foot.z - z) < .01);
+    if (!lights.length || !this.map.set(lights, !down)) return;
+    for (const l of lights) {
+      const lamp = this.lamps[this.map.lights.indexOf(l)];
+      lamp.down = down;
+      if (down) this.mapped.splice(this.mapped.indexOf(lamp), this.mapped.includes(lamp) ? 1 : 0);
+      else if (lamp.y !== null) this.mapped.push(lamp);
+    }
+    this.shading.townChanged();
+    this.moved = true;
+  }
+
   setDayPreview(day: boolean): void {
     if (this.dayPreview === day) return;
     this.dayPreview = day;
     this.glow.visible = !day;
     if (this.yardHeads) (this.yardHeads.material as THREE.MeshLambertMaterial).emissiveIntensity = day ? 0 : 1.6;
     (this.shading.uniforms.nightLamp.value as THREE.Vector4).w = day ? 0 : this.beams.length;
+    this.shading.showTown(!day);
   }
 
   /** Update dusk bands when live weather cloud cover changes at night. */
@@ -470,7 +560,7 @@ export class Night {
     // Lamp heights wait for the fine ground (as the props do), then stay. A glow takes any loaded ground first.
     const at = camera.position;
     let placed = false;
-    if (++this.placeWait >= PLACE_EVERY && this.ready.length < this.lamps.length) for (let i = (this.placeWait = 0); i < this.lamps.length; i++) {
+    if (++this.placeWait >= PLACE_EVERY && this.ready.length + this.mapped.length < this.lamps.length) for (let i = (this.placeWait = 0); i < this.lamps.length; i++) {
       const lamp = this.lamps[i];
       if (lamp.y !== null) continue;
       const far = Math.hypot(lamp.x - at.x, lamp.z - at.z);
@@ -478,11 +568,11 @@ export class Night {
       const level = this.parts.level(lamp.x, lamp.z);
       if (far < LAMP_REACH && level >= 6) {
         const ground = this.parts.heightAt(lamp.x, lamp.z);
-        if (ground !== null) { lamp.y = lamp.glowY = ground + LAMP_HEIGHT; lamp.glowLevel = level; this.ready.push(lamp); placed = true; }
+        if (ground !== null) { lamp.y = lamp.glowY = ground + lamp.rise; lamp.glowLevel = level; (this.map && i < this.townLamps ? this.mapped : this.ready).push(lamp); placed = true; }
       } else if (level > lamp.glowLevel) {
         // A coarse tile can be tens of metres off on these hills: each finer tile that loads places the glow again.
         const ground = this.parts.heightAt(lamp.x, lamp.z);
-        if (ground !== null) { lamp.glowY = ground + LAMP_HEIGHT; lamp.glowLevel = level; placed = true; }
+        if (ground !== null) { lamp.glowY = ground + lamp.rise; lamp.glowLevel = level; placed = true; }
       }
     }
     const pools = u.nightPool.value as THREE.Vector4[], colours = u.nightPoolColour.value as THREE.Vector3[];
@@ -500,11 +590,21 @@ export class Night {
       if (lamp) { pools[i].set(lamp.x, lamp.y!, lamp.z, lamp.power); colours[i].set(...lamp.colour); }
       else pools[i].w = 0;
     }
+    let beside = this.near, besideDistance = this.nearDistance, besides = poolSource;
+    if (this.map && this.lampLights.length) {
+      besides = this.besides; besides.length = 0;
+      for (let i = 0; i < this.mapped.length; i++) besides.push(this.mapped[i]);
+      for (let i = 0; i < poolSource.length; i++) besides.push(poolSource[i]);
+      beside = this.beside; besideDistance = this.besideDistance;
+      nearestLamps(besides, at.x, at.z, this.lampLights.length + 1, LAMP_REACH, beside, besideDistance);
+    }
+    // A light fades out as the next lamp comes as near: the change from one lamp to another is never a jump.
+    const next = beside.length > this.lampLights.length ? besideDistance[this.lampLights.length] : Infinity;
     for (let i = 0; i < this.lampLights.length; i++) {
-      const light = this.lampLights[i], lamp = !this.dayPreview && i < this.near.length ? poolSource[this.near[i]] : null;
+      const light = this.lampLights[i], lamp = !this.dayPreview && i < beside.length ? besides[beside[i]] : null;
       // three.js divides a diffuse surface's light by π; the land's own term does not.
       // The scene's matrices were updated before this hook, so the moved light updates its own.
-      if (lamp) { light.position.set(lamp.x, lamp.y! - .3, lamp.z); light.updateMatrixWorld(); light.color.setRGB(...lamp.colour); light.intensity = lamp.power * Math.PI; }
+      if (lamp) { light.position.set(lamp.x, lamp.y! - .3, lamp.z); light.updateMatrixWorld(); light.color.setRGB(...lamp.colour); light.intensity = lamp.power * Math.PI * Math.min(1, (next - besideDistance[i]) / HAND_OVER); }
       else light.intensity = 0;
     }
     renderer.getDrawingBufferSize(this.glowSize);
@@ -514,12 +614,13 @@ export class Night {
     const town = townLight(Math.hypot(this.parts.village.x - at.x, this.parts.village.z - at.z), this.townLamps, this.town);
     this.skyUniforms.nightStars.value = this.shading.palette.stars * town.stars;
     (this.skyUniforms.nightTown.value as THREE.Vector4).set(this.parts.village.x - at.x, this.parts.village.z - at.z, town.glow * this.shading.palette.level, 0);
-    if (!placed) return;
+    if (!placed && !this.moved) return;
+    this.moved = false;
     // A lamp found its ground: its glow (and a yard lamp's head) is drawn from now on.
     let glows = 0, yards = 0;
     for (let i = 0; i < this.lamps.length; i++) {
       const lamp = this.lamps[i];
-      if (lamp.glowY === null) continue;
+      if (lamp.glowY === null || lamp.down) continue;
       this.glowColours.setXYZ(glows, lamp.colour[0] * lamp.glow, lamp.colour[1] * lamp.glow, lamp.colour[2] * lamp.glow);
       this.glowSizes.setX(glows, lamp.size);
       this.glowPositions.setXYZ(glows++, lamp.x, lamp.glowY - .12, lamp.z);
