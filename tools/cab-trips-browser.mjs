@@ -1,7 +1,7 @@
 // Two actual navigations each way. The game's own drive loop runs extra
 // physics steps between frames while the terrain is ready.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { open, sleep } from './cdp.mjs';
 const base = new URL(process.argv[3]).origin + '/?q=low&mode=explore&radio=0&vehicle=cab&test=1&hud=1';
 const start = base + '&area=judique&at=619498.69,5086767.87,35';
@@ -55,12 +55,11 @@ async function drive(area, next, mode) {
   assert.fail(JSON.stringify(last));
 }
 try {
-  const file = process.env.CAB_CIVICS ?? 'web/src/civics/glencoe.json';
+  const file = process.env.CAB_CIVICS ?? 'src/civics/glencoe.json';
   // Use the closest road frontage in the public index. No numbers or names in logs.
-  const row = existsSync(file) && JSON.parse(readFileSync(file)).groups.filter(([street])=>street==='Rear Intervale Road')
+  const row = JSON.parse(readFileSync(file)).groups.filter(([street])=>street==='Rear Intervale Road')
     .flatMap(g=>g[2]).sort((a,b)=>a[5]-b[5])[0];
-  const point = row ? row.slice(2) : null;
-  console.log('Public address',!!row);
+  assert.ok(row);
   for (let i=0;i<100 && !await read("mmm.bigMap.neighbourLines.has('porthood')");i++) await sleep(150);
   assert.ok(await read("mmm.bigMap.neighbourLines.has('porthood')"));
   // Click a road shown beyond this map. The pin stays in world metres.
@@ -99,13 +98,18 @@ try {
   // Load a different map from the picker before leaving the first one.
   await read(`mmm.cab.ui.open();cabArea.value='glencoe';cabArea.dispatchEvent(new Event('change'))`);
 
-  assert.ok(await read(`(async()=>{const c=mmm.cab;await c.load('glencoe');await new Promise(r=>setTimeout(r,50));
-    const ok=cabPick.innerText.includes('Rear Intervale Road');c.ui.close();return ok;})()`));
-  const plan = await read(`(async()=>{const c=mmm.cab,m=await c.load('glencoe'),[e,n]=m.village;
-    const [roadId,east,north,fe,fn]=${JSON.stringify(point)}??[24,620965,5087677.4,620965,5087677.4];
-    const civic={area:'glencoe',street:'Rear Intervale Road',roadId,east,north,x:east-e,z:n-north,frontX:fe-e,frontZ:n-fn};
-    const f=Math.min(1,3/(Math.hypot(east-fe,north-fn)||1));
-    const target={area:'glencoe',label:'Road frontage',civic,east,north,x:fe-e+f*(east-fe),z:n-fn-f*(north-fn),reach:18};
+  await read(`(async()=>{const c=mmm.cab; await c.load('glencoe');
+    const field=document.querySelector('#cabPick input');
+    field.value=${JSON.stringify(row[1]+' Rear Intervale Rd')};
+    field.dispatchEvent(new Event('input'));
+  })()`);
+  for (let i=0;i<600 && !await read("!!document.querySelector('#cabPick [data-kind=address]')");i++) await sleep(100);
+  await read("document.querySelector('#cabPick [data-kind=address]').click()");
+  await wait(s=>s.state==='driving' && s.gates?.length===2);
+  const plan = await read(`(async()=>{const c=mmm.cab,target=c.itinerary.stops[0];
+    if(target.area!=='glencoe'||target.civic?.id!==${JSON.stringify('ns:'+row[0]+':'+row[1])}||
+      target.east!==${row[3]}||target.north!==${row[4]})return {error:'wrong civic'};
+    c.driver.cancel(mmm.vehicle);
     const v=mmm.vehicle,d=c.driver,here={x:v.x,z:v.z,area:'judique',label:'First stop'};
     const hold=()=>{for(let i=0;i<75;i++)d.drive(1/60,v,{held:false,signal:Infinity,bodies:[],signalled:()=>false});};
     let a=await c.startTrip([here,target],'crazy');

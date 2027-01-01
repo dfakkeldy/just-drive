@@ -204,3 +204,8 @@ for (const [label, e, n, heading, toE, toN, street] of [
   if(street) assert.ok(access>40);
   console.log(label,{metres,steps,seconds:steps/120,peak,turn,rise,access,slow,curb:d.result.curbError});
 }
+
+if (process.argv.includes('--civics')) {
+  const { checkCivicTrips } = await import('./civic-trips.mjs');
+  await checkCivicTrips(maps, starts, half);
+}

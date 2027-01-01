@@ -35,7 +35,7 @@ export class PhoneMailHud {
       this.dismissed = true; document.body.classList.add('introDone');
     });
   }
-  update(shift: DriveSession, v: Vehicle, driving: boolean): void {
+  update(shift: DriveSession, v: Vehicle, driving: boolean, roadName = v.roadName): void {
     const now = driving && this.mail.throwHelp && this.mail.cue;
     this.button?.classList.toggle('throwNow', now);
     this.button?.classList.toggle('throwSoon', driving && this.mail.throwHelp && !now && !!this.mail.cueReady);
@@ -54,7 +54,7 @@ export class PhoneMailHud {
     document.body.classList.toggle('introDone', this.dismissed || this.elapsed >= 20);
     const endTime = shift.endTime ?? END_TIME;
     const duration = shift.duration ?? (END_TIME - START_TIME);
-    const text = `${speedReadout(v.speed, driving ? v.activeTouchSpeedLimit : 0)} · D${shift.career.day} ${shift.done}/${shift.stops} · ${clock(shift.elapsed, endTime)}${shift.endsAtSix ? ` → ${clock(duration, endTime)}` : ''} · ${v.roadName ?? 'off road'}`;
+    const text = `${speedReadout(v.speed, driving ? v.activeTouchSpeedLimit : 0)} · D${shift.career.day} ${shift.done}/${shift.stops} · ${clock(shift.elapsed, endTime)}${shift.endsAtSix ? ` → ${clock(duration, endTime)}` : ''} · ${roadName ?? 'off road'}`;
     setHud(this.line, text, phoneLineSpans);
     this.line.title = `${shift.run.short} · Day ${shift.career.day} · ${shift.done}/${shift.stops} stops`;
   }

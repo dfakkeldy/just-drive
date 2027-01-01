@@ -132,7 +132,7 @@ if(process.argv.includes('--mutations')) for(const [name,from,to] of [
 }
 
 if(process.argv.includes('--mutations')) for(const [name,from,to] of [
-  ['phone pause gate removed', "phoneMailHud?.update(shift, vehicle, mode === 'drive' && !scenePaused());", "phoneMailHud?.update(shift, vehicle, mode === 'drive' && !shift.ended);"],
+  ['phone pause gate removed', "phoneMailHud?.update(shift, vehicle, mode === 'drive' && !scenePaused(), mode === 'drive' ? hudState.roadName : vehicle.roadName);", "phoneMailHud?.update(shift, vehicle, mode === 'drive' && !shift.ended, mode === 'drive' ? hudState.roadName : vehicle.roadName);"],
   ['legacy HUD pause gate removed', 'hudState.activeTouchSpeedLimit = scenePaused() ? 0 : vehicle.activeTouchSpeedLimit;', 'hudState.activeTouchSpeedLimit = vehicle.activeTouchSpeedLimit;'],
 ]) {
   assert.equal(mainSource.split(from).length,2,'unique '+name+' source site');

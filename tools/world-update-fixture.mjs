@@ -180,7 +180,7 @@ export function expectedDrive({ started = true, hidden = false, fly = false, abs
     ...(!fly ? [call('shadowFocus', 3, 4, 5), call('sunShadows', .05, '@shadowFocus', 0, paused)] : []),
     world('grass', .05, '@camera', 3, 5, .7, '@vehicleSpec'), call('clipping', !absent),
     ...mirrorLines, world('multiplayer', .05, '@camera', dt > 0 && !fly), mirror ? world('farVisibility', '@camera', 1.05) : quiet('farVisibility'), world('mirror', '@camera'), call('render', '@scene', '@camera'), call('water.settle'), call('water.afterRender', '@camera'),
-    call('page.ready', true), call('phoneMailHud', '@shift', '@vehicle', playing && !paused), call('raf', '@function'),
+    call('page.ready', true), call('phoneMailHud', '@shift', '@vehicle', playing && !paused, fly ? '@undefined' : ''), call('raf', '@function'),
   ];
 }
 export function expectedEnding({ absent = false, spied = false } = {}) {
