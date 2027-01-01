@@ -36,6 +36,7 @@ for (const id of ['pointtupper', 'cansocauseway']) {
   assert.ok(edges.some(e=>e.roadName==='Highway 104' && !e.wrongWay && !edges[e.twin].wrongWay));
   for (const e of edges.filter(e => /Ramp|Rotary| NB| SB/.test(e.roadName))) assert.notEqual(e.wrongWay,edges[e.twin].wrongWay);
 }
+const { flatLand } = await import('./cab-world.mjs');
 const gates = mergeShoreAfterCrossings();
 
 // Start with the public Place entry and a plain pin. The loaded road comes
@@ -128,6 +129,29 @@ for (const c of gates) {
   const dx = Math.sin(end.heading), dz = -Math.cos(end.heading);
   const event = evaluateCrossing({prevX:q.x-3*dx,prevZ:q.z-3*dz,x:q.x-2*dx,z:q.z-2*dz,vx:dx*10,vz:dz*10,speed:10,heading:end.heading},src.village,gates.filter(g=>g.from===c.from),'auto');
   assert.equal(event?.crossing,c,gateKey(c));
+
+  // Drive the actual gate geometry on a level surface. A single render
+  // frame covers more than a short overlap between the maps.
+  const v = car(flatLand([], { half: 1e6 }), CAB_SPEC, from.x, from.z, from.heading);
+  const d = new CabDriver(src.net, CAB_SPEC), [e,n] = src.village;
+  assert.ok(d.request(v,q,c.road,true).ok,gateKey(c));
+  v.beforeClamp = (prevX,prevZ,x,z,vx,vz,heading,speed) => {
+    if (d.crossing) return;
+    const hit = evaluateCrossing({prevX,prevZ,x,z,vx,vz,heading,speed},src.village,gates.filter(g=>g.from===c.from),'auto');
+    if (!hit) return;
+    assert.equal(hit.crossing,c);
+    d.cross(v,{x:c.arriveE-e,z:n-c.arriveN,heading:c.arriveHeading*Math.PI/180});
+  };
+  let x=v.x,z=v.z,ticks=0,total=0;
+  for(let frame=0; frame<250 && !d.crossed && d.state==='driving'; frame++){
+    v.update(.2,d.drive(.2,v,{bodies:[],signal:0,held:false,signalled:()=>true}),()=>{
+      const step=Math.hypot(v.x-x,v.z-z);
+      if(!d.crossed) assert.ok(Math.abs(step*120*3.6-200)<1e-6,gateKey(c));
+      total+=step;ticks++;x=v.x;z=v.z;
+    });
+  }
+  assert.ok(d.crossed && Math.hypot(v.x+e-c.arriveE,n-v.z-c.arriveN)<.001,gateKey(c));
+  assert.ok(total>=Math.hypot(v.x-from.x,v.z-from.z)-.001 && Math.abs(total-ticks*200/3.6/120)<.463);
   if (typeof planRoute(src.net,starts.get(c.from),q,half) === 'string') isolatedOut++;
   if (typeof planRoute(dst.net,p,starts.get(c.to),half) === 'string') isolatedIn++;
 }
@@ -245,6 +269,45 @@ for (const [area, main, access, street, e, n, heading, toE, toN] of [
     assert.ok(d.result.curbError<1 && d.result.street===want.street);
     console.log('PASS',area,access,'to',want.street,Math.round(d.result.metres),'m in',Math.round(d.result.seconds),'s');
   }
+}
+
+// Measure the real vehicle after each physics step. Neither the dash nor
+// the trip counter supplies the distance, speed or clock.
+for (const [label, e, n, heading, toE, toN, street] of [
+  ['Reeves to Point Tupper',628086.7,5052826.7,140,627529.5,5051763.5],
+  ['Troy Hill approach',621970.24,5059675.22,142.73,622053.52,5059732.11,'Troy Drive'],
+]) {
+  const land = readMap('pointtupper',landDir('pointtupper')), world = openLand(land);
+  const net = maps.get('pointtupper').net, start = land.at(e,n);
+  await world.load(start.x,start.z);
+  const v = car(world,CAB_SPEC,start.x,start.z,heading*Math.PI/180), d = new CabDriver(net,CAB_SPEC);
+  const want = {...land.at(toE,toN),street};
+  const answer = d.request(v,want,label,true);
+  assert.ok(answer.ok,label);
+  let metres=0,steps=0,slow=0,turn=0,rise=0,access=0,peak=0;
+  let {x,y,z,heading:h}=v;
+  for(let frame=0;frame<1200 && d.state==='driving';frame++){
+    if(frame%6===0) await world.load(v.x,v.z);
+    const input = d.drive(.2,v,{held:false,signal:0,bodies:[],signalled:()=>true});
+    v.update(.2,input,()=>{
+      const run=Math.hypot(v.x-x,v.y-y,v.z-z);
+      if(run>1e-9){
+        const kmh=run*120*3.6;
+        if(kmh<199.99999) { slow++; assert.ok(v.speed===0 && Math.hypot(v.x-answer.trip.curb.x,v.z-answer.trip.curb.z)<.001); }
+        else { assert.ok(kmh<200.00001); steps++; }
+        peak=Math.max(peak,kmh);
+        turn=Math.max(turn,Math.abs(Math.atan2(Math.sin(v.heading-h),Math.cos(v.heading-h))));
+        rise+=Math.abs(v.y-y);
+        if(world.roads.nearest(v.x,v.z,5)?.road.name==='Troy Hill Drive') access++;
+        metres+=run;
+      }
+      ({x,y,z,heading:h}=v);
+    });
+  }
+  assert.equal(d.result?.end,'arrived');
+  assert.ok(steps>100 && slow<=1 && d.result.curbError<.01 && rise>1);
+  if(street) assert.ok(access>40);
+  console.log(label,{metres,steps,seconds:steps/120,peak,turn,rise,access,slow,curb:d.result.curbError});
 }
 
 if (process.argv.includes('--civics')) {

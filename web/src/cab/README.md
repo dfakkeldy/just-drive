@@ -1,12 +1,12 @@
 # The self-driving cab
 
-The cab drives itself to the curb by any point that its streets reach. It gives the vehicle a pedal, a wheel angle and a
-handbrake, like a player. It never places the car.
+The cab drives itself to the curb by any point that its streets reach. The regular driver uses the same pedals, steering and handbrake as the player.
 
 | File | What it does |
 |---|---|
 | `route.ts` | The road graph, the curb by a point, and the quickest route. Pure rules |
 | `line.ts` | The driving line for a route: lanes, corners, speeds, where to give way. Pure rules |
+| `crazy.ts` | The fixed-speed path, passing and map connectors for Crazy Cab |
 | `driver.ts` | The driver and its trips (`CabDriver`). Pure rules |
 | `index.ts` | The cab in the game: what is on the road, who has the wheel, the screen |
 | `ui.ts`, `screen.ts` | The panel, the "Where to?" list, the screen on the shelf |
@@ -20,7 +20,25 @@ Check it with `node tools/run-node-check.mjs tools/cab-check.mjs`. Add `--real` 
 Use `await cab.startTrip(stops, mode)` with a list of `TripStop` values from `trip.ts`.
 Each has an area ID, label and x/z in that map. Optional east/north check the world position.
 A civic target uses the road frontage for steering and the address point for the offset.
-The mode travels with the trip. The driver controls speed.
+Pass `cab.selectedMode` to use the choice in **Where to?**, or pass `'regular'` or `'crazy'` explicitly.
+Omitting the mode starts a regular ride. Check `answer.ok` before replacing a planner preview.
+
+```ts
+const answer = await cab.startTrip([pickup, ...via, dropoff], cab.selectedMode);
+if (!answer.ok) show(answer.text);
+```
+
+`cab.go` and `cab.toPoint` use the picker choice. Each accepted leg carries its own mode.
+Stopping holds Crazy Cab in place. Taking over on the road releases the guide.
+Resume replans from the player’s position. Direct three-argument `driver.request` calls,
+including the fare driver, always use ordinary controls.
+
+Crazy Cab follows the lane samples at 200 km/h. Each 120 Hz step moves up to 0.463 m
+in three dimensions. The last fraction ends on the curb or the next map’s entry point.
+The vehicle still tests contacts on each step. A hit can move another car but cannot shove
+the cab off its path. For a gap with no playable land, a curve joins the two road headings.
+The crossing display tracks the cab along that curve. Steering there hands over on the
+next playable road. Loading a page pauses the simulation.
 
 `cab.itinerary` holds the current stop index, mode, directed gates and planned curb in world metres.
 The next map consumes the ordinary crossing handoff once. It plans its own local leg.
