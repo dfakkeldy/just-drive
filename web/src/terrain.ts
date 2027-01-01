@@ -208,6 +208,8 @@ export interface SiteSurface {
   dist: number; half: number; kind: number; coverage?: number;
   /** A town curb ends the asphalt without a gravel shoulder. Only affects the drawn road. */
   curb?: boolean;
+  /** Half the sample diagonal, in metres, at Judique highway junctions. */
+  trackShoulder?: number;
   wornAsphalt?: boolean;
   /** Linear brightness of the surveyed pavement. Drawing only. */
   asphaltTone?: number;
@@ -306,6 +308,11 @@ export function placeBoxes(sites: readonly Site[]): (readonly [number, number, n
 // The remaining bits store the linear pavement tone in steps of 1/255.
 const streetPaint = new WeakMap<ArrayBufferLike, Uint8Array>();
 
+// A wider junction replaces the texels that the spur uses to
+// interpolate its last metre. Save just those samples for this tile.
+// The key is the road array that Terrain keeps until the tile retires.
+const unpavedCorners = new WeakMap<Uint8ClampedArray, Map<number, number>>();
+
 /** Apply a runtime field sample. Kind 11 only paints; it cannot change a mapped road's driving samples. */
 export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,zero:number,dScale:number,wScale:number):void {
   if(f.coverage!==undefined)road[k+3]=Math.round(Math.max(0,Math.min(1,f.coverage))*255);
@@ -330,6 +337,13 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
       // Leave overpasses and the through road intact. At the edge of a wider
       // street, keep side streets connected right up to the new asphalt.
       if ((flags & 16) || (existing === 1 && f.kind !== 1)) return;
+      // Leave one full cell diagonal beyond the last drivable point
+      // on the spur. Its tyres interpolate all four corners. The extra
+      // .4 m is the same edge allowance the vehicle uses.
+      if (f.trackShoulder && (existing === 3 || existing === 4) && f.dist >= f.half) {
+        const edge = road[k+1]*wScale + .4;
+        if (Math.abs(road[k]-zero)*dScale <= edge + 2*f.trackShoulder) return;
+      }
       if (f.matchBakedOnly || (existing && existing <= 4 && f.dist >= f.half - .4 &&
           Math.abs(road[k] - zero) * dScale < road[k + 1] * wScale)) {
         // Retire only our old road and shoulder. Other widths, flags or signed
@@ -339,6 +353,11 @@ export function paintSiteSurface(road:Uint8ClampedArray,k:number,f:SiteSurface,z
         if (distance === undefined || flags !== original || road[k + 1] !== Math.round(half / wScale) ||
             Math.abs((road[k] - zero) * dScale - distance) > dScale * .501) return;
       }
+    }
+    if (f.trackShoulder && f.kind === 2 && f.dist <= f.half && ((flags & 31) === 3 || (flags & 31) === 4)) {
+      let original = unpavedCorners.get(road);
+      if (!original) unpavedCorners.set(road, original = new Map());
+      original.set(k, ((flags & 31) << 16) | (road[k + 1] << 8) | road[k]);
     }
     // Later street or site samples may replace a curb at a junction.
     const index = (road.byteOffset + k) >> 2;
@@ -393,6 +412,7 @@ export function drawnRoadBytes(road: Uint8Array | Uint8ClampedArray, bridgePaint
 /** The settings main.ts knows before the first tile is built. Each one left out keeps its field's default. */
 export interface TerrainOptions {
   summerLeaves?: boolean;
+  judiqueRoads?: boolean;
   night?: NightShading | null; cartRoads?: boolean; split?: number; low?: boolean; lazyRange?: number; shadows?: boolean;
   /** The ground class file, already being read with the other boot reads (main.ts). Without it, readGroundCover fetches it. */
   ground?: EarlyRead<ArrayBuffer> | null;
@@ -475,6 +495,7 @@ export class Terrain {
   readonly uniforms: Record<string, THREE.IUniform>;
 
   readonly summerLeaves: boolean;
+  private readonly judiqueRoads: boolean;
   private applyWeather(material: THREE.ShaderMaterial): void {
     if(this.summerLeaves)material.fragmentShader=summerGround(summerCanopy(material.fragmentShader));
     if (!this.cartRoads && (this.uniforms.winterCover || this.uniforms.rainWet)) {
@@ -816,6 +837,8 @@ export class Terrain {
     };
     // Game code sets these fields only through TerrainOptions. The node checks (plain .mjs) still write them on a terrain they made.
     this.summerLeaves = !!options.summerLeaves && !options.cartRoads;
+    this.judiqueRoads = !!options.judiqueRoads && !options.cartRoads && manifest.area?.id === 'judique'
+      && Math.hypot(vx - 617134.985, vy - 5081420.851) < .1;
     this.night = options.night ?? this.night; this.cartRoads = options.cartRoads ?? this.cartRoads; this.split = options.split ?? this.split;
     this.low = options.low ?? this.low; this.lazyRange = options.lazyRange ?? this.lazyRange; this.shadows = options.shadows ?? this.shadows;
     this.groundEarly = options.ground ?? null;
@@ -1810,6 +1833,39 @@ export class Terrain {
         out.roadSigned = signed;
         out.halfWidth = t.road[k + 1] * enc.halfWidth;
         out.kind = raw & 15;
+        // At the gravel and track turns off Highway 105 the next
+        // corner can measure from the centre of a much wider road.
+        // A wheel on the spur should see the edge where they meet.
+        if (this.judiqueRoads && whole && ((raw & 31) === 4 || (raw & 31) === 3)
+            && out.roadDist > out.halfWidth && t.level >= 7 && x > 12290 && z > 3450) {
+          const paved = (i: number) => (r[i + 2] & 31) === 2 && r[i + 1] * enc.halfWidth > 3
+            && Math.abs(r[i] - this.zero) * enc.distance <= r[i + 1] * enc.halfWidth;
+          const k10 = k00 + 4, k01 = k00 + S * 4, k11 = k01 + 4;
+          if (paved(k00) || paved(k10) || paved(k01) || paved(k11)) {
+            // A corner barely inside the pavement is still near the
+            // edge of the turn. Preserve its depth, on the spur's side.
+            const sign = r[k] < this.zero ? -1 : 1;
+            const distance = (i: number) => {
+              if (paved(i)) {
+                const saved = unpavedCorners.get(r)?.get(i);
+                if (saved !== undefined && (saved >> 16) === out.kind && ((saved >> 8) & 255) === r[k+1]) {
+                  return ((saved & 255) - this.zero) * enc.distance;
+                }
+                const depth = r[i + 1] * enc.halfWidth - Math.abs(r[i] - this.zero) * enc.distance;
+                return sign * Math.max(0, out.halfWidth - depth);
+              }
+              const corner = (r[i + 2] & 31) === out.kind ? i : k;
+              return (r[corner] - this.zero) * enc.distance;
+            };
+            const north = distance(k00) * (1-u) + distance(k10) * u;
+            const south = distance(k01) * (1-u) + distance(k11) * u;
+            const spur = north * (1-v) + south * v;
+            if (Math.abs(spur) < out.roadDist) {
+              out.roadSigned = spur;
+              out.roadDist = Math.abs(spur);
+            }
+          }
+        }
         out.bridge = (raw & 16) !== 0;
         out.washboard = (raw & 32) !== 0;
         // A gravel driveway, drawn as a gravel road (drawnRoadBytes); in 1884 it is drawn and driven as the track it is.
