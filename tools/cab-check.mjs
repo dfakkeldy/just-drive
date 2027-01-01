@@ -600,11 +600,32 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
   const { world, v, driver } = start([street(1, 'Main', [[0, 0], [500, 0]])], 210, 2.2, Math.PI / 2 - .2);
   assert.ok(driver.request(v, { x: 60, z: -6 }, 'back').ok);
   await ride(world, driver, v, t => ({
-    ...quiet(), bodies: [body(295 - t * 20, -1.65, -Math.PI / 2, 20)],
+    ...quiet(), bodies: [body(277 - t * 12, -1.65, -Math.PI / 2, 12)],
   }), { each(t) {
-    if (t < 4.25) assert.ok(Math.hypot(v.x - 210, v.z - 2.2) < .1, 'wait for the oncoming car');
+    if (t < 5.5) assert.ok(Math.hypot(v.x - 210, v.z - 2.2) < .1, 'wait for the oncoming car');
   } });
   assert.equal(arrived(driver).turnsRound, 1);
+}
+{
+  // A follower starts again as the cab clears its lane. With a car
+  // parked in the return lane instead, the cab needs the full reverse.
+  for (const parked of [false, true]) {
+    const way = Math.PI / 2;
+    const { world, v, driver } = start([street(1, 'Main', [[0, 0], [400, 0]])], 200, 2.1, way);
+    assert.ok(driver.request(v, { x: 60, z: -5.5, side: 'same' }, 'return').ok);
+    const other = parked ? body(198, -2.3, -way) : body(190, 1.65, way);
+    const solid = { ...other, half: other.halfLength };
+    const run = await ride(world, driver, v, () => {
+      if (!parked && (other.vx || v.z < -.75)) {
+        other.vx = Math.min(8, other.vx + 2 * DT);
+        other.x += other.vx * DT;
+        solid.x = other.x;
+      }
+      return { ...quiet(), bodies: [other] };
+    }, { solids: [solid], limit: 80 });
+    assert.equal(run.touched, 0);
+    assert.equal(arrived(driver).turnsRound, 1);
+  }
 }
 {
   // A car behind rules out even the first reverse step at a dead end.
@@ -613,6 +634,16 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
   assert.ok(driver.round?.backUp > 0);
   const input = driver.drive(DT, v, { ...quiet(), bodies: [body(v.x, v.z - 6, v.heading)] });
   assert.ok(input.handbrake && !input.throttle);
+}
+{
+  // Right at a bend, the return lane turns away from the local tangent.
+  const road = street(1, 'Bend', [[0, 0], [400, 0], [412, 99]], { halfWidth: 2.4 });
+  const { world, v, driver } = start([road], 399.5, 1.1, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 339.5, z: -3.4 }, 'back').ok);
+  const post = { x: 398, z: -4.2, heading: 0, half: .1, halfWidth: .1 };
+  const run = await ride(world, driver, v, quiet(), { solids: [post] });
+  assert.equal(run.touched, 0);
+  arrived(driver);
 }
 {
   // The wrong way round on a narrow street: a turn in the width of the road.

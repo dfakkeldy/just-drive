@@ -741,8 +741,11 @@ export class CabDriver {
       const dx = b.x - at.x, dz = b.z - at.z, d = Math.hypot(dx, dz), speed = Math.hypot(b.vx, b.vz);
       // Take a gap before pulling out. A distant approach is no reason
       // to stop broadside once the turn is under way.
-      if (!r.moves && r.pulled < .5 && speed > 1.5 &&
-          d < speed * 5 && dx * b.vx + dz * b.vz < 0 && (d < LOOK || Math.abs(dx * b.vz - dz * b.vx) < TURN_ROOM * speed)) return true;
+      if (!r.moves && r.pulled < .5 && speed > 1.5 && dx * b.vx + dz * b.vz < 0) {
+        // Leave a full turn plus braking room for traffic in the return lane.
+        const braking = b.vx * lx + b.vz * lz < 0 ? speed * speed / (2 * EASY) : 0;
+        if (d < speed * 6.5 + braking && (d < LOOK || Math.abs(dx * b.vz - dz * b.vx) < TURN_ROOM * speed)) return true;
+      }
       const fore = (dx * fx + dz * fz) * go, side = Math.abs(dx * rx + dz * rz);
       return fore > 0 && fore < L + b.halfLength + 1.2 && side < w + b.halfWidth + .6;
     });
@@ -750,16 +753,33 @@ export class CabDriver {
     if (inWay && (!r.moves || r.wait < 4)) {
       if (r.wait > GIVE_UP_AFTER) return this.giveUp(at);
       this.doing = 'Waiting to turn round';
-      r.time -= dt;
+      if (!r.moves) r.time -= dt;
       return this.hold(at);
     }
     r.still = Math.abs(at.speed) < .15 ? r.still + dt : 0;
-    // A queue starts moving as soon as we clear its lane. Finish
-    // forwards as soon as the remaining arc fits in the return lane.
-    // At full lock the sideways travel is radius * (1 - cos(angle)).
-    const side = (at.x - r.x) * ux + (at.z - r.z) * uz;
-    const sweep = wheelbase / Math.tan(this.spec.maxSteer) * (1 - Math.cos(off));
-    const pullAhead = r.back && Math.abs(off) < Math.PI / 2 && sweep - side < r.left - w - .6;
+    // A follower can start up as soon as we cross the centre. Shorten
+    // the first reverse only. A later reverse may need to clear a blockage.
+    let pullAhead = false;
+    if (r.back && r.moves === 1 && Math.abs(off) < Math.PI / 2) {
+      // At full lock the remaining forward arc sweeps radius * (1 - cos(angle))
+      // across the road. Allow half a metre for the wheels to change lock.
+      const side = (at.x - r.x) * ux + (at.z - r.z) * uz;
+      const sweep = wheelbase / Math.tan(this.spec.maxSteer) * (1 - Math.cos(off));
+      const exit = this.line!.pts[this.at(TURN_ROOM)];
+      if (sweep - side < r.left - w - .5 && Math.abs(wrap(exit.heading - r.heading)) < .3) {
+        for (const b of around.bodies) {
+          const dx = b.x - at.x, dz = b.z - at.z;
+          const ahead = -(dx * lx + dz * lz), across = dx * ux + dz * uz;
+          if (ahead <= 0) continue;
+          if (ahead < L + b.halfLength + 3 && Math.abs(across) < w + b.halfWidth + .6) {
+            pullAhead = false;   // The way forward must be clear too.
+            break;
+          }
+          if (ahead < LOOK && side + across > 0 && side + across < r.right + b.halfWidth &&
+              Math.cos(b.heading - r.way) > .7) pullAhead = true;
+        }
+      }
+    }
     if (pullAhead || out > 0 || inWay || r.still > 1.6) {
       // No move at all between two changes: the street is too narrow here. Use a little of the shoulder.
       if (Math.abs(at.speed) < .2) { if (r.still > 1.6 || r.time - r.since < .5) r.slack = Math.min(1.2, r.slack + .2); r.since = r.time; r.back = !r.back; r.moves++; r.still = 0; r.wait = 0; }
