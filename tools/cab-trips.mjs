@@ -165,3 +165,8 @@ for (const [area, main, access, street, e, n, heading, toE, toN] of [
     console.log('PASS',area,access,'to',want.street,Math.round(d.result.metres),'m in',Math.round(d.result.seconds),'s');
   }
 }
+
+if (process.argv.includes('--civics')) {
+  const { checkCivicTrips } = await import('./civic-trips.mjs');
+  await checkCivicTrips(maps, starts, half);
+}
