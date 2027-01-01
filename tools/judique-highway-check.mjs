@@ -1170,6 +1170,13 @@ for (const low of [false,true]) {
       const solve=graph.modern.toeLength.bind(graph.modern);
       graph.modern.toeLength=(s,...args)=>s===span ? length : solve(s,...args);
     }
+    // The deck cache replays the original sequence of terrain samples.
+    // Record the reads between installing the wheel triangles and committing the mesh.
+    const samples=[], land=graph.modern.land.bind(graph.modern);
+    graph.modern.land=(x,z)=>{
+      if (span.triangles && !span.geometry) samples.push([x,z]);
+      return land(x,z);
+    };
     graph.update(new Vector3(13524,5,10180));
     if (length) assert.deepEqual([span.startLength,span.endLength],[length,length]);
     const position=span.geometry.getAttribute('position'), colour=span.geometry.getAttribute('color');
@@ -1190,12 +1197,14 @@ for (const low of [false,true]) {
         return signs.every(v=>v>=0) || signs.every(v=>v<=0);
       });
     }
-    return {span,high,lines:m=>[stripe(m,.115),stripe(m,-.115)]};
+    return {span,high,samples,lines:m=>[stripe(m,.115),stripe(m,-.115)]};
   }
   const before=brook(false), after=brook(true);
   assert.deepEqual(after.span.triangles,before.span.triangles);
   assert.deepEqual(after.span.triangleDeck,before.span.triangleDeck);
   assert.ok(before.high>.7 && after.high<.1,'no raised rail over the asphalt');
+  assert.ok(before.samples.length>60);
+  assert.deepEqual(after.samples,before.samples,'same cached ground reads at the brook');
   assert.deepEqual(before.lines(309),[false,false]);
   for (const m of [300,309,320]) assert.deepEqual(after.lines(m),[true,true],'brook lines at '+m);
   const long=brook(true,0,64);

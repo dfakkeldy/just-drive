@@ -1448,36 +1448,46 @@ export class ModernBridges {
       const s0=along(i),s1=along(i+1);
       if(s0>=0&&s1<=r.length)continue;
       const road=(s0<0?r.start?.road:r.end?.road)??r.road;
-      const doubleYellow=riverside||road.kind===1||(road.kind===2&&(road.pavement==='double-yellow'||bridgeEdge!==undefined));
-      if(!doubleYellow && !plankRail)continue;
-      const a=this.at(r,s0),b=this.at(r,s1),ya=this.top(r,s0,a.x,a.z)+.008,yb=this.top(r,s1,b.x,b.z)+.008;
-      const vertex=(u:number,t:number):[number,number,number]=>{
-        if (t===1) return [b.x+b.nx*u,yb,b.z+b.nz*u];
-        const x=a.x+a.nx*u,z=a.z+a.nz*u;
-        if (t===0) return [x,ya,z];
-        return [x+(b.x+b.nx*u-x)*t,ya+(yb-ya)*t,z+(b.z+b.nz*u-z)*t];
-      };
-      const stripe=(u:number,width:number,color:RGB,from=0,to=1)=>m.quad([
-        vertex(u-width/2,from),vertex(u-width/2,to),vertex(u+width/2,to),vertex(u+width/2,from)
-      ],color);
-      // Use the same yellow for single and double lines. Tide recognises it on both faces.
-      const yellow = (offset:number,width:number,from=0,to=1)=>stripe(offset,width,[.55,.4,.04],from,to);
       if (riverside) {
+        // Use the solved rows directly. Even a small rounding error at
+        // the outer edge can send top() past the mesh and consume an
+        // extra terrain sample from the saved deck.
+        const vertex=(u:number,t:number):[number,number,number]=>{
+          const point=(row:number,s:number,axis:number)=>{
+            const column=(1+u/this.widthAt(r,s))*columns/2, j=Math.floor(column);
+            const k=(row*stride+j)*3+axis;
+            return grid[k]+(grid[k+3]-grid[k])*(column-j);
+          };
+          const value=(axis:number)=>{
+            const a=point(i,s0,axis),b=point(i+1,s1,axis);
+            return a+(b-a)*t;
+          };
+          return [value(0),value(1)+.008,value(2)];
+        };
+        const yellow=(u:number,from=0,to=1)=>m.quad([
+          vertex(u-.06,from),vertex(u-.06,to),vertex(u+.06,to),vertex(u+.06,from)
+        ],[.55,.4,.04]);
         // The solved approaches can extend 96 m. Continue the passing
         // lines in observed-road-paint from the same stations, clipping
         // each one-metre row at the ends of a three-metre dash.
         const entry=s0<0, at=entry ? (r.start?.distance??304.395)+s0 : (r.end?.distance??313.592)+s0-r.length;
         const solid=entry ? -.115 : .115; // The local z axis points south.
-        yellow(solid,.12);
-        if (entry ? at>=268 : at<327) yellow(-solid,.12);
+        yellow(solid);
+        if (entry ? at>=268 : at<327) yellow(-solid);
         else {
           const phase=(at-(entry?100:327))%9;
-          if (phase<3) yellow(-solid,.12,0,Math.min(1,3-phase));
-          else if (phase>8) yellow(-solid,.12,9-phase,1);
-          else if (entry && at+1>268) yellow(-solid,.12,268-at,1);
+          if (phase<3) yellow(-solid,0,Math.min(1,3-phase));
+          else if (phase>8) yellow(-solid,9-phase,1);
+          else if (entry && at+1>268) yellow(-solid,268-at,1);
         }
         continue;
       }
+      const doubleYellow=road.kind===1||(road.kind===2&&(road.pavement==='double-yellow'||bridgeEdge!==undefined));
+      if(!doubleYellow && !plankRail)continue;
+      const a=this.at(r,s0),b=this.at(r,s1),ya=this.top(r,s0,a.x,a.z)+.008,yb=this.top(r,s1,b.x,b.z)+.008;
+      const stripe=(u:number,width:number,color:RGB)=>m.quad([[a.x+a.nx*(u-width/2),ya,a.z+a.nz*(u-width/2)],[b.x+b.nx*(u-width/2),yb,b.z+b.nz*(u-width/2)],[b.x+b.nx*(u+width/2),yb,b.z+b.nz*(u+width/2)],[a.x+a.nx*(u+width/2),ya,a.z+a.nz*(u+width/2)]],color);
+      // Use the same yellow for single and double lines. Tide recognises it on both faces.
+      const yellow = (offset: number, width: number) => stripe(offset,width,[.55,.4,.04]);
       if (plankRail) {
         if (s1 <= -2 || s0 >= r.length+2) yellow(0,.14);
         continue;
