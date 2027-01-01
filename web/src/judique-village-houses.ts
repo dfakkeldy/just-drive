@@ -1,3 +1,4 @@
+import { DamageGroups, ownParts } from './areas/destructible';
 import * as THREE from 'three';
 import { Face, type Kit, v } from './site-kit';
 import { intervaleHouses } from './judique-village-intervale';
@@ -1015,10 +1016,10 @@ function fixture(k: Paint, p: Item, bare: boolean): void {
   }
 }
 
-export function buildYards(k: Paint, name: YardName, bare: boolean): void {
+export function buildYards(k: Paint, name: YardName, bare: boolean, damage = new DamageGroups()): void {
   const yard = YARDS[name];
-  for (const id of yard.buildings) buildHouse(k, id);
+  for (const id of yard.buildings) ownParts(k,damage.get(HOUSES[id]),()=>buildHouse(k,id));
   k.withSnow('none', () => {
-    for (const item of yard.items) fixture(k, item, bare);
+    for (const item of yard.items) ownParts(k,damage.get(item,item.kind),()=>fixture(k,item,bare));
   });
 }

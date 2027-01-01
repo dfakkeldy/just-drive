@@ -101,12 +101,17 @@ address, the list says so and your current ride continues. You can also choose a
 a street, or type two street names to find a corner. In modern driving the road name shows the nearest
 reliable civic number. Coverage varies by road. Mail customers and their addresses stay fictional.
 The big map has the same choice: open a place or a road there and press **Ride here in the cab**.
-The cab then drives to the curb by itself. It keeps its lane, stops for red lights, gives way, follows
+The regular cab drives to the curb by itself. It keeps its lane, stops for red lights, gives way, follows
 traffic and turns round at a dead end. It stops at the nearest curb, and it says so when it cannot get
 to a place. Press **V** for the view from the front seat.
 
-Steer, brake or accelerate to take over at any time. The trip waits, and **Resume** goes on from where
-you are. **Stop** pulls over and keeps the trip. A reset or a jump to a place ends it. The light line
+For a faster ride, pick **Crazy Cab · 200 km/h** in **Where to?** before choosing a destination.
+It takes every bend at full speed and stops at the curb. **Stop** holds it in place.
+Between maps, a progress bar shows the ride across gaps in the scenery.
+If you take over in a gap, you get the wheel on the next road. Cab shifts keep their usual speeds.
+
+Steer, brake or accelerate to take over on the road. The trip waits, and **Resume** goes on from where
+you are. **Stop** in the regular cab pulls over and keeps the trip. A reset or a jump to a place ends it. The light line
 and the lantern are green while the cab drives, amber while you drive and white at a stop.
 
 Choose another area in **Where to?** to ride across maps. The cab follows the road through each border.
@@ -147,12 +152,14 @@ smashing switch as the other cars. Press **V** or tap **View** for the GT's
 left-hand cockpit on any map. In Mabou, a fresh drive starts on Highway 19.
 A link with an explicit position keeps that starting point on reset.
 
-Hit an ordinary building squarely at speed to break through a wall. Each wall
-takes energy. A hit at a corner can open both walls. You can stop inside
-or drive out the other side. Try a fence, a roadside tree, a pole, a sign
-or a parked pickup. Steel roadside rails fold under a hard hit across the
-beam. Bridges, the causeway cable, tanks, special landmarks and job sites
-keep their own collisions.
+In a normal drive, hit a building squarely at about 44 km/h or faster to
+bring it down. Its wings and shopfronts go with it. Drive back through the
+lot at any speed until you reset. The dedicated Crash Drive challenge keeps
+its wall openings, so you can stop inside and break through the far wall.
+
+Try a fence, hydrant, roadside tree, pole, sign or parked pickup. Steel
+roadside rails fold under a hard hit across the beam. Bridges, the causeway
+cable, some landmarks and job sites keep their own collisions.
 
 You can plough through the woods. Keep your foot down and an ordinary car
 holds about 45 to 60 km/h in a thick stand, with no run-up. The mail car is a

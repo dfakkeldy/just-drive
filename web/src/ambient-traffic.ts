@@ -7,10 +7,14 @@ import { SceneRoad } from './road-scene-rules';
 import { signalGap, type SignalHook } from './traffic-signal-rules';
 import type { Road, Roads } from './roads';
 import type { Terrain } from './terrain';
+import { TrafficFlow, type SignedRoads, type TrafficTrip } from './traffic-flow';
+import { TrafficFleet, DRAW, type Model } from './traffic-fleet';
+import type { PlacedRoadSign } from './road-signs';
 import type { Vehicle } from './vehicle';
 
 type Pt = readonly [number, number];
 export type TrafficCar = {
+  slot: number; model: Model; pace: number; exitIndex: number; stopAt: number; stopped: number; merging: boolean;
   mesh: THREE.Mesh; path: SceneRoad; along: number; speed: number; active: boolean; solid: Solid; solids: Solid[];
   /** Metres right of the centre line (LANE in the lane); less while easing past a stopped player. */
   side: number; held: number; passing: boolean; waited: number; passAt: number;
@@ -63,6 +67,10 @@ const BODIES = [PARKED_COLOURS[8], PARKED_COLOURS[9], PARKED_COLOURS[2], PARKED_
  */
 export function highwayChains(roads: readonly Road[]): { pts: Pt[]; pieces: Set<Road>; halfWidth: number }[] {
   const pieces = roads.filter(r => r.kind === 1 && r.halfWidth >= 3 && r.pts.length > 1 && !ONE_WAY.test(r.name ?? ''));
+  return chainsFor(pieces);
+}
+
+function chainsFor(pieces: readonly Road[], regional = false) {
   const used = new Set<Road>(), chains: { pts: Pt[]; pieces: Set<Road>; halfWidth: number }[] = [];
   const near = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]) < JOIN;
   const unit = (a: Pt, b: Pt) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
@@ -71,11 +79,12 @@ export function highwayChains(roads: readonly Road[]): { pts: Pt[]; pieces: Set<
       const end = pts[pts.length - 1], [fx, fz] = unit(pts[pts.length - 2], end);
       let best: { pts: Pt[]; road: Road; cos: number } | null = null, count = 0;
       for (const r of pieces) {
-        if (used.has(r)) continue;
+        if (used.has(r) || r.startDirection) continue;
         const start = near(r.pts[0], end), finish = near(r.pts[r.pts.length - 1], end);
         if (!start && !finish) continue;
         count++;
         const p = start ? r.pts : [...r.pts].reverse(), [gx, gz] = unit(p[0], p[1]), cos = fx * gx + fz * gz;
+        if (regional && cos<.7) continue;
         if (!best || cos > best.cos) best = { pts: p, road: r, cos };
       }
       if (!best || count > 1 && best.cos < .7) return;
@@ -86,7 +95,7 @@ export function highwayChains(roads: readonly Road[]): { pts: Pt[]; pieces: Set<
     if (used.has(r)) continue;
     used.add(r);
     const chain = new Set([r]), pts: Pt[] = [...r.pts];
-    extend(pts, chain); pts.reverse(); extend(pts, chain); pts.reverse();
+    if (!r.startDirection) { extend(pts, chain); pts.reverse(); extend(pts, chain); pts.reverse(); }
     chains.push({ pts, pieces: chain, halfWidth: Math.max(...[...chain].map(p => p.halfWidth)) });
   }
   return chains;
@@ -220,7 +229,7 @@ export interface TrafficOther {
   readonly spec: { readonly halfLength: number };
   readonly queue?: boolean;
 }
-/** Small fixed pool on the highways. Cars keep the right lane, stop at a road's end, and recycle out of sight. */
+/** The Highway 19 study keeps its scripted starts. Normal play uses regional demand. */
 export class AmbientTraffic {
   crashes?: CrashResponse;
   signals: SignalHook | null = null;
@@ -253,16 +262,70 @@ export class AmbientTraffic {
   keepOut: ((x: number, z: number) => boolean) | null = null;
   /** The player's place at the last step, for its speed along the road (any vehicle, any heading). */
   private lastX = NaN; private lastZ = NaN;
-  constructor(private readonly roads: Roads, private readonly terrain: Terrain, low: boolean) {
-    for (const chain of highwayChains(roads.roads)) {
+  flow?: TrafficFlow;
+  private fleet?: TrafficFleet;
+  private elapsed = 0;
+  private first = true;
+  constructor(private readonly roads: Roads, private readonly terrain: Terrain, private readonly low: boolean) {
+    this.build(highwayChains(roads.roads));
+    if (!this.paths.length) return;
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    artTag(material, 'traffic');
+    for (let i = 0; i < (low ? 2 : 4); i++) {
+      const m = new Mesher(), body = new THREE.Color(BODIES[i]);
+      vehicleShape(m, 0, null, [body.r, body.g, body.b]);
+      this.slot(new THREE.Mesh(m.geometry(), material));
+    }
+  }
+  private slot(mesh: THREE.Mesh) {
+    mesh.visible = false;
+    this.group.add(mesh);
+    const solid = { x: 0, z: 0, heading: 0, half: 2.25, halfWidth: .9 };
+    this.cars.push({ mesh, slot:this.cars.length, model:'car', pace:1, exitIndex:0, stopAt:-1, stopped:0, merging:false,
+      path: this.paths[0], along: 0, speed: 0, active: false, solid, solids: [solid],
+      side: LANE, held: 0, passing: false, waited: 0, passAt: -1, y: 0, placedAt: 0 });
+  }
+  regional(area: string, hour: () => number, signs: readonly PlacedRoadSign[] = [], network?: SignedRoads) {
+    const flow=this.flow=new TrafficFlow(area,this.roads.roads,hour);
+    const open=this.roads.roads.filter(r=>r.halfWidth>=2.3 && flow.demand.breaks(r).length);
+    this.paths.length=0;
+    this.partner.clear(); this.junctions.clear(); this.decks.clear();
+    const divided=new Set(open.filter(r=>!flow.demand.at(r,0,1,12).daily || !flow.demand.at(r,0,-1,12).daily));
+    // Split carriageways only link through their legal exits. Never let
+    // a two-way chain run backwards along one half of a divided road.
+    this.build([1,2,3].flatMap(kind=>chainsFor(open.filter(r=>r.kind===kind && !divided.has(r)),true))
+      .concat([...divided].map(r=>({pts:r.pts,pieces:new Set([r]),halfWidth:r.halfWidth}))));
+    if (!this.paths.length) { this.cars.length=0; this.group.clear(); return; }
+    flow.finish(signs,network);
+    const material=new THREE.MeshLambertMaterial({vertexColors:true});
+    artTag(material,'traffic');
+    while (this.cars.length<(this.low ? 20 : 36)) this.slot(new THREE.Mesh(undefined,material));
+    this.group.clear();
+    this.fleet=new TrafficFleet(this.cars,this.low,material);
+    this.group.add(this.fleet);
+  }
+  reset() {
+    this.flow?.reset();
+    this.lastX=this.lastZ=NaN;
+    this.elapsed=0;
+    this.first=true;
+    for (const c of this.cars) {
+      this.crashes?.recycle(c);
+      c.active=c.mesh.visible=false;
+    }
+  }
+  private build(chains: ReturnType<typeof highwayChains>) {
+    const roads=this.roads;
+    for (const chain of chains) {
       const forward = new SceneRoad(chain.pts, 0, 1);
       const length = forward.cumulative[forward.cumulative.length - 1];
-      if (length <= 100) continue;
+      if (length <= (this.flow ? 12 : 100)) continue;
       const reverse = new SceneRoad([...chain.pts].reverse(), 0, 1);
       followLanes(forward,chain.pieces);
       followLanes(reverse,chain.pieces);
       const ahead = junctionsOn(forward, chain.pieces, roads.roads, chain.halfWidth + 4);
       this.paths.push(forward, reverse);
+      this.flow?.add(forward,chain.pieces); this.flow?.add(reverse,chain.pieces);
       this.partner.set(forward, reverse); this.partner.set(reverse, forward);
       this.junctions.set(forward, ahead);
       this.junctions.set(reverse, ahead.map(j => ({ ...j, along: length - j.along })).reverse());
@@ -285,16 +348,88 @@ export class AmbientTraffic {
       if (decks.length) { this.decks.set(forward, decks); this.decks.set(reverse, decks.map(s => length - s).reverse()); }
     }
     this.pieceIds.clear();
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-    artTag(material, 'traffic');
-    for (let i = 0; i < (low ? 2 : 4); i++) {
-      const m = new Mesher(), body = new THREE.Color(BODIES[i]);
-      vehicleShape(m, 0, null, [body.r, body.g, body.b]);
-      const mesh = new THREE.Mesh(m.geometry(), material); mesh.visible = false; this.group.add(mesh);
-      const solid = { x: 0, z: 0, heading: 0, half: 2.25, halfWidth: .9 };
-      this.cars.push({ mesh, path: this.paths[0], along: 0, speed: 0, active: false, solid, solids: [solid],
-        side: LANE, held: 0, passing: false, waited: 0, passAt: -1, y: 0, placedAt: 0 });
+  }
+  // The crossing curtain replaces the whole page. Carry only moving cars
+  // that still have a legal lane in the overlap on the destination map.
+  saveCrossing(area:string,village:readonly number[],player:Vehicle) {
+    if (!this.flow || !this.live) return;
+    const cars=this.cars.filter(c=>c.active && c.speed>0 && !c.merging && !c.passing).map(c=>({
+      e:c.solid.x+village[0], n:village[1]-c.solid.z, heading:c.solid.heading,
+      ...this.flow!.relative(c,player),
+      speed:c.speed, model:c.model, paint:this.fleet!.paintOf(c)
+    }));
+    try { sessionStorage.setItem('drive.traffic',JSON.stringify({area,ts:Date.now(),cars})); } catch { /* private browsing */ }
+  }
+  resumeCrossing(from:string,village:readonly number[],player:Vehicle) {
+    if (!this.flow) return;
+    try {
+      const raw=sessionStorage.getItem('drive.traffic');
+      sessionStorage.removeItem('drive.traffic');
+      if (!raw) return;
+      const {area,ts,cars}=JSON.parse(raw);
+      if (area!==from || Math.abs(Date.now()-ts)>90000 || !Array.isArray(cars)) return;
+      for (const item of cars.slice(0,this.cars.length)) {
+        const {e,n,heading,speed,model,paint}=item;
+        if (![e,n,heading,speed,paint].every(Number.isFinite) || speed<=0 || speed>30 ||
+            !['car','pickup','truck'].includes(model) || !Number.isInteger(paint) || paint<0 || paint>=6) continue;
+        // A gate can skip a stretch that is still present on both maps.
+        // Preserve the order of cars on this road across that gap.
+        const match=this.flow.arrival(item,player) ??
+          this.flow.match(e-village[0],village[1]-n,heading,item.road);
+        const c=this.cars.find(o=>!o.active);
+        if (!match || !c) continue;
+        this.spawn(c,{...match,speed,model,paint,exitIndex:0},player,null);
+      }
+    } catch { /* A missing or unreadable handoff starts a fresh stream. */ }
+  }
+  private spawn(c: Car, trip: TrafficTrip, player: Vehicle, camera: THREE.Camera | null) {
+    const {path,along,model,paint,speed}=trip, p=this.pose;
+    path.at(along,LANE,p);
+    const d=Math.hypot(p.x-player.x,p.z-player.z);
+    if (camera ? d<105 || d>610 : d<18 || d>500) return;
+    if (this.keepOut?.(p.x,p.z) || this.facesPass(path,along)) return;
+    // A visible dead end can hold one arrival. Do not fill the whole
+    // street behind a parked car while the camera stays on it.
+    const route=this.flow!.routes.get(path)!;
+    if (camera && !route.exits.length) {
+      const [endX,endZ]=path.points[path.points.length-1];
+      if (Math.hypot(endX-player.x,endZ-player.z)<650 &&
+          this.cars.some(o=>o.active && o.path===path && o.along>=along && route.length-o.along<650)) return;
     }
+    for (const o of this.cars) if (o.active && o.path!==this.partner.get(path) &&
+        Math.hypot(o.solid.x-p.x,o.solid.z-p.z)<(o.path===path ? 24 : 10)) return;
+    for (const list of [this.others,this.extraOthers]) for (const o of list)
+      if (Math.hypot(o.x-p.x,o.z-p.z)<35) return;
+    // Only the crossing curtain can restore a vehicle inside the view.
+    const far=camera && Math.hypot(p.x-camera.position.x,p.z-camera.position.z)>DRAW+10;
+    const y=far || !camera ? player.y ?? 0 : this.ground(p.x,p.z,this.onDeck(path,along));
+    if (y===null || camera && !far && this.inView(p.x,y,p.z)) return;
+    this.crashes?.recycle(c);
+    this.fleet!.dress(c,model,paint);
+    const limit=this.flow!.speed(path,along);
+    let initial=Math.min(limit,this.flow!.entrySpeed(trip));
+    if (!camera) {
+      const gap=(player.x-p.x)*Math.sin(p.heading)-(player.z-p.z)*Math.cos(p.heading);
+      if (gap>0) initial=Math.min(initial,Math.sqrt(6*Math.max(0,gap-12)));
+    }
+    for (const o of this.cars) if (o.active && o.path===path) {
+      const gap=o.along-along;
+      if (gap>0) initial=Math.min(initial,Math.sqrt(Math.max(0,o.speed**2+6*(gap-12))));
+      else if (-gap<12+o.speed**2/12) return;
+    }
+    const fx=Math.sin(p.heading), fz=-Math.cos(p.heading);
+    for (const list of [this.others,this.extraOthers]) for (const o of list) {
+      const gap=(o.x-p.x)*fx+(o.z-p.z)*fz;
+      if (gap>0 && gap<150 && Math.abs((o.x-p.x)*fz-(o.z-p.z)*fx)<6)
+        initial=Math.min(initial,Math.sqrt(6*Math.max(0,gap-12)));
+    }
+    const line=this.signals?.stopDistance(p.x,p.z,fx,fz) ?? Infinity;
+    initial=Math.min(initial,Math.sqrt(6*Math.max(0,line-c.solid.half-1)));
+    Object.assign(c,{path,along,speed:initial,pace:camera ? speed/limit : .95,y,placedAt:along,
+      active:true,exitIndex:trip.exitIndex,side:LANE,held:0,passing:false,waited:0,passAt:-1,stopAt:-1,stopped:0,merging:false});
+    Object.assign(c.solid,p);
+    c.mesh.visible=false;
+    if (!far) this.place(c);
   }
   private readonly pose = { x: 0, z: 0, heading: 0 };
   private readonly next = { x: 0, z: 0, heading: 0 };
@@ -304,9 +439,39 @@ export class AmbientTraffic {
   }
   /** Once a frame: recycle and spawn out of sight, and stand the cars on the ground. `live` false (a multiplayer room) clears the road. */
   update(camera: THREE.Camera, player: Vehicle, live = true): void {
+    if (this.flow && !live && this.live) this.reset();
     this.live = live;
     if (!live) { for (const c of this.cars) c.active = c.mesh.visible = false; return; }
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.frustum.setFromProjectionMatrix(this.matrix);
+    if (this.flow && this.fleet) {
+      this.fleet.eye=camera.position;
+      this.flow.advance(this.first ? .2 : this.elapsed,player.x,player.z);
+      this.first=false;
+      this.elapsed=0;
+      let tried=false;
+      for (const c of this.cars) {
+        if (c.active) {
+          const d=Math.hypot(c.solid.x-player.x,c.solid.z-player.z);
+          const seen=Math.hypot(c.solid.x-camera.position.x,c.solid.z-camera.position.z)<DRAW+10 &&
+            this.inView(c.solid.x,c.y,c.solid.z,DRIFT_MAX);
+          const r=this.flow.routes.get(c.path)!;
+          if (!seen && (d>650 || d>45 && this.crashes?.settled(c) || !r.exits.length && c.along>r.length-24 && d>60)) {
+            this.crashes?.recycle(c);
+            c.active=c.mesh.visible=false;
+          } else {
+            if (seen || d<NEAR) this.place(c);
+            else c.mesh.visible=false;
+            continue;
+          }
+        }
+        if (!tried) {
+          const trip=this.flow.take();
+          if (trip) this.spawn(c,trip,player,camera);
+          tried=true;
+        }
+      }
+      return;
+    }
     for (const c of this.cars) {
       if (c.active) {
         // The car's own place, at its last known ground height, widened by how far it has driven since it was placed.
@@ -402,33 +567,36 @@ export class AmbientTraffic {
   }
   /** Stand a car on the ground, nose up or down with the slope like a parked car. */
   place(c: Car): void {
-    const { x, z, heading } = c.solid, fx = Math.sin(heading) * 1.4, fz = -Math.cos(heading) * 1.4;
+    const axle=c.model==='truck' ? 2.915 : c.model==='pickup' ? 1.8 : 1.4;
+    const { x, z, heading } = c.solid, fx = Math.sin(heading) * axle, fz = -Math.cos(heading) * axle;
     const deck = this.onDeck(c.path, c.along);
     const y = this.ground(x, z, deck), nose = this.ground(x + fx, z + fz, deck), tail = this.ground(x - fx, z - fz, deck);
     c.mesh.visible = y !== null;
     if (y === null) return;
     c.y = y; c.placedAt = c.along;
     c.mesh.position.set(x, y + .03, z);
-    c.mesh.rotation.set(0, Math.PI / 2 - heading, nose === null || tail === null ? 0 : Math.atan2(nose - tail, 2.8), 'YXZ');
+    c.mesh.rotation.set(0, Math.PI / 2 - heading, nose === null || tail === null ? 0 : Math.atan2(nose - tail, 2*axle), 'YXZ');
   }
   resolve(body: Parameters<typeof pushOut>[0]): void {
     for (const c of this.cars) if (c.active && c.mesh.visible && !this.crashes?.resolve(body,c)) pushOut(body, c.solids);
   }
   step(dt: number, player: Vehicle): void {
     if (!this.live) return;
+    if (this.flow) this.elapsed+=dt;
     const still = Math.abs(player.speed ?? 0) < .5;
     const moveX = Number.isFinite(this.lastX) ? (player.x - this.lastX) / dt : 0, moveZ = Number.isFinite(this.lastZ) ? (player.z - this.lastZ) / dt : 0;
     this.lastX = player.x; this.lastZ = player.z;
     for (const c of this.cars) {
       if (!c.active || this.crashes?.move(c,dt)) continue;
       const fx = Math.sin(c.solid.heading), fz = -Math.cos(c.solid.heading);
-      let target = CRUISE, side = LANE;
+      let target = this.flow ? this.flow.speed(c.path,c.along)*c.pace : CRUISE, side = LANE;
+      const sight=Math.max(32,c.speed*c.speed/6+16);
       // The player ahead: measured across the road from the centre line at the player, so a curve neither hides a
       // player in the lane nor brings in one in the other lane.
       const ahead = (player.x - c.solid.x) * fx + (player.z - c.solid.z) * fz;
       // The player's speed along this car's road (a teleport is not a speed), and how fast the car closes on them.
       const away = Math.max(-40, Math.min(40, moveX * fx + moveZ * fz)), closing = c.speed - away, rolling = away > ROLLING;
-      if (ahead > -8 && ahead < 32) {
+      if (ahead > -8 && ahead < sight) {
         const p = this.probe; c.path.at(c.along + Math.max(0, ahead), 0, p);
         const across = (player.x - p.x) * Math.cos(p.heading) + (player.z - p.z) * Math.sin(p.heading);   // right of the centre line
         // No pass for a player less than EASE - LANE (0.95 m) right of the centre line.
@@ -457,6 +625,29 @@ export class AmbientTraffic {
       } else { c.passing = false; c.held = 0; }
       // Keep a gap behind the next car in the same lane.
       for (const o of this.cars) {
+        if (!o.active || c===o) continue;
+        if (this.flow && o.path!==c.path && o.path!==this.partner.get(c.path)) {
+          const dx=o.solid.x-c.solid.x, dz=o.solid.z-c.solid.z;
+          const gap=dx*fx+dz*fz, across=dz*fx-dx*fz;
+          if (gap>-12 && gap<sight+30 && Math.abs(across)<145) {
+            const angle=o.solid.heading-c.solid.heading;
+            const sin=Math.sin(angle), cos=Math.cos(angle);
+            if (Math.abs(sin)>.38) {
+              // Intersection of the two forward rays. Yield before the
+              // crossing, including when both cars leave stop signs at once.
+              const other=-across/sin, here=gap+other*cos;
+              if (here>0 && here<sight && other>-o.solid.half-2 && other<Math.max(15,5*o.speed)) {
+                const mine=here/Math.max(2,c.speed), theirs=other/Math.max(2,o.speed);
+                const busy=other<o.solid.half+2 || (Math.abs(mine-theirs)<2.8 &&
+                  (theirs<mine-.35 || Math.abs(mine-theirs)<=.35 && o.slot<c.slot));
+                if (busy && (here>c.solid.half+2 || other<o.solid.half+2 && o.slot<c.slot))
+                  target=Math.min(target,Math.sqrt(8*Math.max(0,here-c.solid.half-o.solid.halfWidth-3)));
+              }
+            } else if (cos>0 && gap>0 && gap<sight && Math.abs(across)<CLEAR) {
+              target=Math.min(target,Math.sqrt(8*Math.max(0,gap-c.solid.half-o.solid.half-2)));
+            }
+          }
+        }
         if (this.crashes?.settled(o)) {
           const dx=o.solid.x-c.solid.x, dz=o.solid.z-c.solid.z;
           const gap=dx*fx+dz*fz;
@@ -464,13 +655,18 @@ export class AmbientTraffic {
           continue;
         }
         const gap = o.along - c.along;
-        if (o !== c && o.active && o.path === c.path && gap > 0 && gap < 32) target = Math.min(target, Math.max(0, (gap - 12) * .5));
+        if (o.path===c.path && gap>0 && gap<Math.max(65,sight)) {
+          const room=gap-c.solid.half-o.solid.half-3;
+          target=Math.min(target,Math.max(0,room*.68),Math.sqrt(Math.max(0,o.speed*o.speed+6*room)));
+        }
       }
       for (let g = 0; g < 2; g++) {
         const list = g === 0 ? this.others : this.extraOthers;
         for (const o of list) {
           const dx = o.x - c.solid.x, dz = o.z - c.solid.z, gap = dx * fx + dz * fz, along = Math.cos(o.heading - c.solid.heading);
           // Coming the other way is oncomingClear's business: near ±180° the bend offset would wrap either way.
+          if (this.flow && gap>=32 && gap<sight && along>.5 && Math.abs(bendOffset(dx,dz,c.solid.heading,o.heading))<CLEAR)
+            target=Math.min(target,Math.sqrt(Math.max(0,6*(gap-12))));
           if (gap <= 0 || gap >= 32 || along < -.5) continue;
           // Within 60° but turning onto the highway from a side road (not yet on the car's bend): the straight test too.
           const across = gap < 20 && Math.abs(dx * Math.cos(c.solid.heading) + dz * Math.sin(c.solid.heading)) < .9 + o.spec.halfLength + .3;
@@ -498,12 +694,17 @@ export class AmbientTraffic {
         if (line < Infinity) target = Math.min(target, Math.sqrt(6 * Math.max(0, line - c.solid.half - .75)));
       }
       // Stop before the path end. It recycles there once out of the camera.
-      target = Math.min(target, Math.max(0, (c.path.cumulative[c.path.cumulative.length - 1] - 15 - c.along) * .5));
+      if (this.flow) target=this.flow.approach(c,target,dt,this.cars,player,this.others,this.extraOthers);
+      else target = Math.min(target, Math.max(0, (c.path.cumulative[c.path.cumulative.length - 1] - 15 - c.along) * .5));
       c.speed += Math.max(-8 * dt, Math.min(2 * dt, target - c.speed));
       c.side += Math.max(-SIDE_RATE * dt, Math.min(SIDE_RATE * dt, side - c.side));
-      const next = this.next; c.path.at(c.along + c.speed * dt, c.side, next);
+      const next = this.next;
+      const travel=c.speed*dt;
+      if (this.flow && c.merging) this.flow.turn(c,travel,next);
+      else c.path.at(c.along+travel,c.side,next);
       // Near the player, do not drive onto land that has not loaded. Far away, read no ground (no far tile kept).
       if (Math.hypot(next.x - player.x, next.z - player.z) < NEAR && this.terrain.heightAt(next.x, next.z) === null) continue;
+      if (this.flow && c.merging) this.flow.completeTurn(c,travel);
       c.along += c.speed * dt; c.solid.x = next.x; c.solid.z = next.z; c.solid.heading = next.heading;
     }
   }

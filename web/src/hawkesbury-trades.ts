@@ -76,9 +76,12 @@ export class TradeBuildings {
   private huts:ReturnType<typeof harbourKiosks>=new Map();
   private waterfront:ReturnType<typeof waterBuildings>['styles']=new Map();
   private platforms:WaterObstacle[]=[];
-  waterObstacles(village:readonly [number,number],gone:ReadonlySet<number>):Solid[]{
-    return this.platforms.filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth})=>
-      ({x:east-village[0],z:village[1]-north,heading,half,halfWidth}));
+  waterObstacles(village:readonly [number,number],gone:ReadonlySet<number>,bind?:(id:number,s:Solid)=>void):Solid[]{
+    return this.platforms.filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth,owner})=>{
+      const s={x:east-village[0],z:village[1]-north,heading,half,halfWidth};
+      bind?.(owner,s);
+      return s;
+    });
   }
   private lofts:ReturnType<typeof splitFronts>=[];
   private ryans:ReturnType<typeof ryansFronts>=[];
@@ -95,9 +98,12 @@ export class TradeBuildings {
   }
   private grants:ReturnType<typeof grantsPorches>={steps:[],cover:[],unfenced:new Set()};
   private pairs:ReturnType<typeof courtPairs>={steps:[],cover:[]};
-  stepObstacles(village:readonly [number,number],gone:ReadonlySet<number>):Solid[]{
-    return [...this.hill.steps,...this.pairs.steps,...this.grants.steps].filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth})=>
-      ({x:east-village[0],z:village[1]-north,heading,half,halfWidth}));
+  stepObstacles(village:readonly [number,number],gone:ReadonlySet<number>,bind?:(id:number,s:Solid)=>void):Solid[]{
+    return [...this.hill.steps,...this.pairs.steps,...this.grants.steps].filter(p=>!gone.has(p.owner)).map(({east,north,heading,half,halfWidth,owner})=>{
+      const s={x:east-village[0],z:village[1]-north,heading,half,halfWidth};
+      bind?.(owner,s);
+      return s;
+    });
   }
   // The grocery has its own solid already. Give the adjacent shops
   // normal contact only when all their fitted pieces survived the road cut.
@@ -113,6 +119,9 @@ export class TradeBuildings {
   provincialWalls(list:readonly Building[]) {
     const q=this.shaft;
     return q && list.includes(q.hall) && list.includes(q.shaft) ? [q.hall,q.shaft,q.entry] : [];
+  }
+  provincialHouse(list:readonly Building[]) {
+    return this.provincialWalls(list).length ? this.shaft?.hall : undefined;
   }
   provincialSteps(list:readonly Building[]) {
     return this.shaft && this.provincialWalls(list).length ? this.shaft.steps : [];

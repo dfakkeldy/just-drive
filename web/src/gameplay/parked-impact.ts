@@ -13,15 +13,16 @@ interface Loose {
 /** Keep undisturbed parking in its single instanced draw. Only an actual hit
  * takes a model out of the batch and gives it a body of its own. */
 export class ParkedImpact {
+  private cleared=new Map<Solid,ParkedSlot>();
   private moved=new Map<Solid,Loose>();
   constructor(private scene:THREE.Scene,private ground:(x:number,z:number)=>number|null,
-    private hit:(p:Hit,speed:number,wood:boolean)=>void){}
+    private hit:(p:Hit,speed:number,wood:boolean)=>void,private onMove?:(p:Hit,speed:number)=>void,private trial=false){}
   get count(){return this.moved.size;}
 
   displace(v:Vehicle,s:Solid) {
     const slot=parkedSlots.get(s);
     if (!slot)return false;
-    if (this.moved.has(s))return true;
+    if (this.cleared.has(s) || this.moved.has(s))return true;
     const p=contact(v,s);
     if(!p || v.vx*p.nx+v.vz*p.nz> -4)return false;
     const y=this.ground(s.x,s.z);
@@ -33,7 +34,8 @@ export class ParkedImpact {
     const loose:Loose={slot,mesh,panels:new BodyPanels(mesh,s.halfWidth,s.half,1.6),pose:{...s},
       vx:0,vz:0,spin:0,mass:[1,1.12,1.38,.48,2.2,.18][slot.type]};
     this.moved.set(s,loose);
-    slot.hide(true);this.scene.add(mesh);
+    slot.hidden=true;slot.hide(true);this.scene.add(mesh);
+    this.onMove?.(p,-v.vx*p.nx-v.vz*p.nz);
     this.bump(v,loose,p);
     return true;
   }
@@ -53,7 +55,10 @@ export class ParkedImpact {
     for(const [original,o] of this.moved) {
       const s=o.pose;
       if(Math.abs(v.x-s.x)>260 || Math.abs(v.z-s.z)>260){
-        this.restore(o);this.moved.delete(original);continue;
+        this.release(o);
+        if(this.trial)this.restore(o.slot);
+        else this.cleared.set(original,o.slot);
+        this.moved.delete(original);continue;
       }
       const p=contact(v,s);
       if(p && Math.abs(v.y-o.mesh.position.y)<2)this.bump(v,o,p);
@@ -69,6 +74,11 @@ export class ParkedImpact {
       o.panels.draw();
     }
   }
-  private restore(o:Loose){o.panels.reset();o.slot.hide(false);this.scene.remove(o.mesh);o.mesh.material.dispose();}
-  reset(){for(const o of this.moved.values())this.restore(o);this.moved.clear();}
+  private release(o:Loose){o.panels.reset();this.scene.remove(o.mesh);o.mesh.material.dispose();}
+  private restore(slot:ParkedSlot){slot.hidden=false;slot.hide(false);}
+  reset(){
+    for(const o of this.moved.values()){this.release(o);this.restore(o.slot);}
+    for(const slot of this.cleared.values())this.restore(slot);
+    this.moved.clear();this.cleared.clear();
+  }
 }

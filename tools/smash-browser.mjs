@@ -21,11 +21,16 @@ async function until(test,limit=12000) {
 }
 try {
   assert.ok(await read('mmm.gameMode==="mail" && mmm.vehicle.car.root.name!=="Mabou GT" && !!mmm.vehicle.crashDrive && document.getElementById("smashScenery").checked'));
-  // Hold the real pedal from rest. The stock car spends energy on both walls.
+  // Hold the real pedal from rest. The stock car clears the whole building.
   await key('KeyW',true);
   await until('mmm.vehicle.crashDrive.sites.count===1');
   await page.shot(out+'/mail-in.png');
-  await until('[...mmm.vehicle.crashDrive.sites.broken][0].cuts.length>=2');
+  await until(`(()=>{
+    const d=mmm.vehicle.crashDrive,g=d.sites,p=g.batch.mesh.geometry.attributes.position.array;
+    const gone=[...g.houses.values()].filter(h=>h.target?.down);
+    return gone.length && gone.every(({range:{first,end}})=>
+      p.subarray(first*3,end*3).every((x,i)=>x===p[first*3+i%3]));
+  })()`);
   await key('KeyW',false);
   await sleep(250);
   const breach=await read(`(()=>{
@@ -117,6 +122,9 @@ try {
     // The dev-only vehicle proxy marks teleports. The contact gate takes the
     // real driven body so probes and fleet placement checks never cause damage.
     const m=mmm,d=m.vehicle.crashDrive,v=d.vehicle,r=d.roadside,t=m.terrain;
+    const events=[];
+    d.onDestruction=e=>events.push(e);
+    const reported=kind=>events.filter(e=>e.type===kind && e.impact>0 && [e.x,e.y,e.z].every(Number.isFinite)).length===1;
     const home={x:v.x,z:v.z};
     const distance=p=>Math.hypot(p.x-home.x,p.z-home.z);
     const nose=Math.max(...v.spec.envelope.circles)+v.spec.envelope.radius;
@@ -127,7 +135,7 @@ try {
     };
     const park=m.lotProps.items.filter(i=>i.solid && ["car","suv","pickup"].includes(i.prop.kind)).sort((a,b)=>distance(a)-distance(b))[0];
     aim(park.solid);m.lotProps.resolveSolids(v);d.step(1/120);d.draw(true);
-    const car=d.parked.count===1 && park.away && d.damage>0 && !!m.scene.getObjectByName('Struck parked vehicle');
+    const car=reported("parked") && d.parked.count===1 && park.away && d.damage>0 && !!m.scene.getObjectByName('Struck parked vehicle');
     d.reset();
     const restore=!park.away && !m.scene.getObjectByName('Struck parked vehicle');
     let closest=Infinity,tree;
@@ -143,6 +151,7 @@ try {
     }
     const result={car,restore};
     for(const kind of ['pole','cabinet','tree','sign']){
+      events.length=0;
       const target=kind==='tree'?tree:[...r.cells.values()].flat().filter(o=>o.kind===kind).sort((a,b)=>distance(a)-distance(b))[0];
       r.gather(target.x,target.z);
       const item=r.near.find(o=>o.kind===kind && o.x===target.x && o.z===target.z);
@@ -157,7 +166,7 @@ try {
       v.vx=v.vz=v.speed=0;
       for(let i=0;i<160;i++)d.step(1/120);
       d.draw(true);
-      const hit=r.broken.has(item) && d.smashed>0;
+      const hit=reported(kind) && r.broken.has(item) && d.smashed>0;
       const moved=kind==='tree'?Math.abs(tree.a[tree.j+5])<tree.height*.65:
         kind==='sign'?positions.some((p,i)=>Math.abs(p-standing[i])>.05):m.props.fallen.size>0;
       d.reset();

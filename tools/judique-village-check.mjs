@@ -1044,7 +1044,7 @@ const badCases=[
  ['wrong letter colour',()=>verifyStoreSign({...goodState,textCalls:[{...goodState.textCalls[0],fillStyle:'#000000'}]})],
  ['mirrored sign orientation',()=>verifyStoreSign({...goodState,orientation:{...desktopOrientation,uDir:desktopOrientation.uDir.clone().negate()}})],
  ['sign mesh on another place',()=>verifyStoreSign({...goodState,signMeshesByPlace:{...goodState.signMeshesByPlace,garage:[{}]}})],
- ['source adds fillText on another board',()=>verifyVillageSource(villageSource.replace('function garage(k: Kit): void {','function garage(k: Kit): void {\n  // mock fillText("ICE")'))],
+ ['source adds fillText on another board',()=>verifyVillageSource(villageSource.replace('function garage(k: Kit, site: JudiqueVillageSite): void {','function garage(k: Kit, site: JudiqueVillageSite): void {\n  // mock fillText("ICE")'))],
  ['source puts storeSign on garage',()=>verifyVillageSource(villageSource.replace("k.box(1.91, 1.6, 0.21, 0, g + 3.65, 0, C.navy);","k.box(1.91, 1.6, 0.21, 0, g + 3.65, 0, C.navy, { tex: 'storeSign' });"))],
  ['source adds ICE literal',()=>verifyVillageSource(villageSource+"\nconst bad = 'ICE';\n")],
 ];

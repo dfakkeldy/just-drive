@@ -1,3 +1,5 @@
+import { ownParts } from './areas/destructible';
+import type { JudiqueVillageSite } from './judique-village-site';
 import { addFlag } from './flags';
 import { Face, type Kit } from './site-kit';
 import { VILLAGE_ITEMS, VILLAGE_PLACES } from './judique-village-site';
@@ -12,7 +14,7 @@ function pairedDoors<T extends string>(k: Kit<T>, face: Face, u: number): void {
 }
 
 /** Four tall doors face River Denys Road. The lower wing steps forward twice at its entrance. */
-export function fireHall<T extends string>(k: Kit<T>): void {
+export function fireHall<T extends string>(k: Kit<T>, site: JudiqueVillageSite): void {
   k.at(VILLAGE_PLACES.fireHall, 0.17);
   k.grounded(-4, 16, -9.7, 10.66, 0, skirt);
   k.span(-4, 16, 0, 5.35, -9.7, 10.66, grey);
@@ -55,20 +57,24 @@ export function fireHall<T extends string>(k: Kit<T>): void {
   k.roof({ a0: -13.4, a1: -12.4, c: -9.7, w: 1.7, eave: 2.52, rise: 0.65, over: 0.24, alongX: false, color: roof, tex: null, fascia: white, rake: true });
   pairedDoors(k, entry, 9.7);
   k.withSnow('none', () => {
-    k.point(...VILLAGE_ITEMS.hallFlag, 0);
-    k.cylinder(0.064, 0.04, 6.7, 0, 0, 0, white, 7);
-    addFlag(k, 'canada', 0, 5.58, 0.02, 0.97);
-    const [a, b] = VILLAGE_ITEMS.hallBarrier;
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    k.point(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI);
-    for (const x of [0, length / 2, length]) k.grounded(x - 0.09, x + 0.09, -0.1, 0.1, k.ground(x, 0) + 0.77, 0x6f5946);
-    const slope = k.ground(length, 0);
-    k.box(length, 0.25, 0.14, length / 2, 0.58 + slope / 2, 0, 0x7d8285, { rz: Math.atan2(slope, length) });
+    ownParts(k,site.damage.get(VILLAGE_ITEMS.hallFlag),()=>{
+      k.point(...VILLAGE_ITEMS.hallFlag, 0);
+      k.cylinder(0.064, 0.04, 6.7, 0, 0, 0, white, 7);
+      addFlag(k, 'canada', 0, 5.58, 0.02, 0.97);
+    });
+    ownParts(k,site.damage.get(VILLAGE_ITEMS.hallBarrier),()=>{
+      const [a, b] = VILLAGE_ITEMS.hallBarrier;
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      k.point(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI);
+      for (const x of [0, length / 2, length]) k.grounded(x - 0.09, x + 0.09, -0.1, 0.1, k.ground(x, 0) + 0.77, 0x6f5946);
+      const slope = k.ground(length, 0);
+      k.box(length, 0.25, 0.14, length / 2, 0.58 + slope / 2, 0, 0x7d8285, { rz: Math.atan2(slope, length) });
+    });
   });
 }
 
 /** The long silver building has a flat high roof, a shallow lower lobby and a side loading door. */
-export function metalHall<T extends string>(k: Kit<T>): void {
+export function metalHall<T extends string>(k: Kit<T>, site: JudiqueVillageSite): void {
   k.at(VILLAGE_PLACES.metalHall, 0.18);
   k.grounded(-18.6, 12.3, -8.6, 8.6, 6.85, 0xbfc4c8);
   k.span(-18.7, 12.4, 6.85, 7.04, -8.7, 8.7, 0x747b80);
@@ -92,13 +98,16 @@ export function metalHall<T extends string>(k: Kit<T>): void {
     for (let y = 4.24; y < 6.85; y += 0.31) k.onWall(end, 0, y, 17.2, 0.075, 0, 0.03, 0xa7b0b6);
     for (const s of [-1, 1]) for (let u = 3; u < 9; u += 0.53) k.onWall(front, s * u, 1.81, 0.09, 3.62, 0, 0.03, 0x9aa1a7);
   }
-  k.point(...VILLAGE_ITEMS.hallBin, 81);
-  k.grounded(-1.05, 1.05, -0.61, 0.61, 1.3, 0x606567);
-  k.box(2.24, 0.16, 1.35, 0, 1.34, 0, 0x343937);
+  ownParts(k,site.damage.get(VILLAGE_ITEMS.hallBin),()=>{
+    k.point(...VILLAGE_ITEMS.hallBin, 81);
+    k.grounded(-1.05, 1.05, -0.61, 0.61, 1.3, 0x606567);
+    k.box(2.24, 0.16, 1.35, 0, 1.34, 0, 0x343937);
+  });
+
 }
 
 /** Dark gabled building behind the field. The white goal frames follow two crossbars in the surface model. */
-export function fieldHouse<T extends string>(k: Kit<T>): void {
+export function fieldHouse<T extends string>(k: Kit<T>, site: JudiqueVillageSite): void {
   const wall = 0x69615a, wood = 0xbe925f;
   k.at(VILLAGE_PLACES.fieldHouse, 0.15);
   k.grounded(-11.86, 11.86, -7.57, 7.57, 5.1, wall);
@@ -130,14 +139,16 @@ export function fieldHouse<T extends string>(k: Kit<T>): void {
   }
   k.withSnow('none', () => {
     for (const [i, [e, n]] of VILLAGE_ITEMS.goals.entries()) {
-      k.point(e, n, i ? 262 : 82);
-      const top = 2.44 + (k.ground(-3.66, 0) + k.ground(3.66, 0)) / 2;
-      k.box(7.44, 0.12, 0.12, 0, top, 0, white);
-      for (const x of [-3.66, 3.66]) {
-        k.grounded(x - 0.06, x + 0.06, -0.06, 0.06, top, white);
-        if (!k.low) k.box(0.075, 0.08, 0.92, x, top, -0.46, white);
-      }
-      if (!k.low) k.box(7.37, 0.08, 0.08, 0, top, -0.92, white);
+      ownParts(k,site.damage.get(VILLAGE_ITEMS.goals[i]),()=>{
+        k.point(e, n, i ? 262 : 82);
+        const top = 2.44 + (k.ground(-3.66, 0) + k.ground(3.66, 0)) / 2;
+        k.box(7.44, 0.12, 0.12, 0, top, 0, white);
+        for (const x of [-3.66, 3.66]) {
+          k.grounded(x - 0.06, x + 0.06, -0.06, 0.06, top, white);
+          if (!k.low) k.box(0.075, 0.08, 0.92, x, top, -0.46, white);
+        }
+        if (!k.low) k.box(7.37, 0.08, 0.08, 0, top, -0.92, white);
+      });
     }
   });
 }

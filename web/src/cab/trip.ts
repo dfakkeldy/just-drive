@@ -14,6 +14,8 @@ export interface Itinerary {
   stops: readonly TripStop[];
   index: number;
   mode: CabMode;
+  /** The same Judique gate has two entries on different Port Hood bakes. */
+  portHoodOverlap?: boolean;
   gates: readonly string[];
   remaining: number;
   onward: readonly Pick<Path, 'gates' | 'metres' | 'stop'>[];

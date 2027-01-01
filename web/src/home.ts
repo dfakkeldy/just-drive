@@ -1,3 +1,4 @@
+import { Destructible, YardParts } from './areas/destructible';
 import * as THREE from 'three';
 import type { Building } from './buildings';
 import { BROOK, BROOK_BED, COTTAGE, HOUSE, RIPRAP, SHED, type HomeSite } from './home-site';
@@ -25,6 +26,9 @@ export class Home {
   readonly group = new THREE.Group();
   private local = new THREE.Group();   // the house's own axes: x is u, z is v
   private solids: Solid[] = [];
+  private readonly structure = new Destructible();
+  private readonly yardParts=new YardParts();
+  private readonly sheds = ['building','building','trailer','trailer'].map(type=>new Destructible(type));
   private parked: ParkedVehicles | null = null;
   get parkedSolids(): readonly Solid[] { return this.parked?.solids ?? []; }
   private built = false; private fine = -1;
@@ -92,12 +96,18 @@ export class Home {
     this.solids = [];
     const m = new Mesher(!!this.terrain.uniforms?.winterCover), rnd = seeded(117);
     this.house(m);
-    this.outbuildings(m);
+    const end=m.pos.length/3;
+    this.structure.bind(this.solids);
+    const first=this.solids.length, cuts=this.outbuildings(m);
     m.noSnow();
     this.yard(m, rnd);
     this.riprap(m, rnd);
     this.snags(m, rnd);
-    this.local.add(new THREE.Mesh(m.geometry(), this.material));
+    const geometry=m.geometry();
+    this.yardParts.attach(geometry,this.solids);
+    this.structure.replace(geometry,0,end);
+    this.sheds.forEach((part,i)=>part.bind([this.solids[first+i]]).replace(geometry,cuts[i],cuts[i+1]));
+    this.local.add(new THREE.Mesh(geometry, this.material));
     this.triangles = m.triangles;
     this.brook();
     // A dark SUV on the gravel by the door, and a silver car beside the cottage.
@@ -209,10 +219,13 @@ export class Home {
     this.solid(at.u, at.v, L + 0.1, W + 0.1, at.du, at.dv);
   }
 
-  private outbuildings(m: Mesher): void {
+  private outbuildings(m: Mesher) {
+    const cuts=[m.pos.length/3];
     this.gable(m, COTTAGE, 2.5, 4.4, [0.36, 0.34, 0.31], [0.30, 0.28, 0.27], 'side');
+    cuts.push(m.pos.length/3);
     this.gable(m, SHED, 1.9, 2.6, [0.40, 0.11, 0.09], [0.30, 0.30, 0.31], 'end');
 
+    cuts.push(m.pos.length/3);
     // The old trailer in the west clearing: a cream body under a rust-red roof.
     m.snowBase(null, 'normal');
     const tu = -3.05, tv = -41.05, du = 0.342, dv = 0.94, len = 11.4;
@@ -225,6 +238,7 @@ export class Home {
     m.box(2.1, 1.3, 1.52, 0.8, 1.8, 0.03, [0.55, 0.53, 0.48]);
     this.solid(tu, tv, len / 2 + 0.1, 1.6, du, dv);
 
+    cuts.push(m.pos.length/3);
     // A box trailer left beside the road.
     m.noSnow();
     const cu = 3.6, cv = -77.9, cdu = 0.236, cdv = 0.972;
@@ -233,6 +247,7 @@ export class Home {
     m.box(2.5, 0.5, 0, 1.5, 0.07, 0.07, [0.2, 0.2, 0.2]);
     for (const s of [-1, 1]) m.cyl(-0.3, 0.33, s * 1.05, 0.33, 0.2, [0.04, 0.04, 0.04], 'z', 8);
     this.solid(cu, cv, 1.9, 1.1, cdu, cdv);
+    return [...cuts,m.pos.length/3];
   }
 
   /** A wire fence around a closed line of points: posts and three strands. */
@@ -272,11 +287,13 @@ export class Home {
 
     // The paddock, with its small shelter under a blue and white roof.
     this.fence(m, [[-17.8, -5.7], [-18, 9.5], [-21.6, 12.2], [-31.4, 13.4], [-32.4, -1.9], [-33.2, -7.7], [-27.4, -14.2], [-24, -10.6], [-21.9, -6.7]]);
+    const shelter=m.pos.length/3;
     m.at(-26.5, this.g(-26.5, 6.5), 6.5, 0.25);
     m.box(0, 0.75, 0, 2.3, 1.5, 1.6, [0.62, 0.60, 0.55]);
     m.box(-0.5, 1.56, 0, 1.3, 0.08, 1.9, [0.86, 0.87, 0.86]); m.box(0.7, 1.56, 0, 1.1, 0.08, 1.9, [0.16, 0.36, 0.66]);
     m.box(1.16, 0.5, 0, 0.02, 0.8, 0.6, [0.1, 0.1, 0.1]);
     this.solid(-26.5, 6.5, 1.2, 0.85, 0.97, -0.25);
+    this.yardParts.record(this.solids.length-1,'shelter',shelter,m.pos.length/3);
     m.at(-22.4, this.g(-22.4, -1.9), -1.9, 0.6); m.box(0, 0.5, 0, 1.3, 1.0, 1.3, [0.07, 0.07, 0.08]);
     m.at(-23.6, this.g(-23.6, 0.2), 0.2, 0.1); m.box(0, 0.07, 0, 1.2, 0.14, 1.0, WOOD_PALE);
   }
@@ -301,6 +318,7 @@ export class Home {
       [-47.1, -9.2], [-23, 25.8], [12.2, 25.5], [26.8, 14.5], [-32.9, -40.7], [-38.7, -33.9], [-40.7, -22], [-45.7, 1.5], [-39.2, 16.5], [-22.3, -70], [-16.8, -63.4],
       [-44, -15], [-36, 24], [-12, 27], [20, -60], [-20, -45], [-27, -30], [8, -60]];
     for (const [u, v] of spots) {
+      const tree=m.pos.length/3;
       const h = 6 + rnd() * 5, shade = 0.55 + rnd() * 0.14, k: RGB = [shade, shade * 0.97, shade * 0.92], y = this.g(u, v), lean = (rnd() - 0.5) * 0.12;
       m.at(u, y, v, rnd() * 6.3, lean, lean * 0.6);
       m.cyl(0, h / 2, 0, 0.16, h, k, 'y', 6, 0.04);
@@ -311,6 +329,7 @@ export class Home {
         m.cyl(0, reach / 2, 0, 0.05, reach, k, 'y', 4, 0.015, null);
       }
       this.solid(u, v, 0.2, 0.2);
+      this.yardParts.record(this.solids.length-1,'tree',tree,m.pos.length/3);
     }
   }
 
