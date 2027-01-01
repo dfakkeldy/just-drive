@@ -270,14 +270,14 @@ try {
   const body = TERRAIN_FRAG.match(/float roadCorner\([^)]*\) \{([\s\S]*?)\n\}/)[1]
     .replace(/\b(?:float|vec4) /g, 'let ')
     .replace(/texelFetch\(tRoad, at \+ ivec2\(([^)]+)\), 0\)/g, 'sample($1)');
-  const corner = new Function('q', 'x', 'y', 'at', 'dx', 'dy', 'sample', 'abs', 'max', body);
-  const prelude = TERRAIN_FRAG.slice(TERRAIN_FRAG.indexOf('float flags = floor(qa.b'), TERRAIN_FRAG.indexOf('  // A sample with no road'))
+  const corner = new Function('q', 'x', 'y', 'at', 'dx', 'dy', 'sample', 'abs', 'max', 'floor', 'mod', body);
+  const prelude = TERRAIN_FRAG.slice(TERRAIN_FRAG.indexOf('if (roadZero > 0.0 && texel <= 2.0'), TERRAIN_FRAG.indexOf('  // A sample with no road'))
     .replace(/\b(?:float|vec4) /g, 'let ').replace(/ri \+ ivec2\(/g, 'offset(');
   const runCell = new Function('qa', 'qb', 'qc', 'qd', 'ri', 'roadZero', 'texel', 'floor', 'mod', 'vec4', 'offset', 'roadCorner',
     prelude + '\nreturn [qa, qb, qc, qd];');
   function cell(sample, x, y, mpp = 1, zero = 128) {
     const offset = (i, j) => ({ x: x + i, y: y + j });
-    const fit = (q, a, b, at, dx, dy) => corner(q, a, b, at, dx, dy, (i, j) => sample(at.x + i, at.y + j), Math.abs, Math.max);
+    const fit = (q, a, b, at, dx, dy) => corner(q, a, b, at, dx, dy, (i, j) => sample(at.x + i, at.y + j), Math.abs, Math.max, Math.floor, (a, b) => a % b);
     return runCell(sample(x, y), sample(x + 1, y), sample(x, y + 1), sample(x + 1, y + 1),
       { x, y }, zero / 255, mpp, Math.floor, (a, b) => a % b, (x, y, z, w) => ({ x, y, z, w }), offset, fit);
   }
@@ -316,6 +316,8 @@ try {
   }
   const mixed = (x, y) => x === 9 ? { ...flat(x, y), b: 3 / 255 } : flat(x, y);
   assert.equal(cell(mixed, 10, 10)[0].r, flat(10, 10).r, 'no fit through a junction');
+  const diagonal = (x, y) => x === 11 && y === 11 ? q(72, 3) : flat(x, y);
+  assert.equal(cell(diagonal, 10, 10)[0].r, cell(diagonal, 9, 9)[3].r, 'a different diagonal must not split a corner');
   const evalNearest = (qa, qb, qc, qd, rw) => {
     const s = p => (p.b > 0 ? (p.r - 128 / 255) * 25.5 : 13);
     return { rdist: (Math.abs(s(qa)) * (1 - rw.x) + Math.abs(s(qb)) * rw.x) * (1 - rw.y) + (Math.abs(s(qc)) * (1 - rw.x) + Math.abs(s(qd)) * rw.x) * rw.y, rhalf: (rw.x < 0.5 ? (rw.y < 0.5 ? qa : qc) : (rw.y < 0.5 ? qb : qd)).g * 12.75 };

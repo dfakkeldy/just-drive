@@ -752,10 +752,13 @@ uniform float texel;         // metres per sample of this tile
 // The two neighbours inside the cell are already in hand. Read the two
 // opposite ones. Keep the shared tile border and any break in the plane.
 float roadCorner(vec4 q, vec4 x, vec4 y, ivec2 at, int dx, int dy) {
+  float flags = floor(q.b * 255.0 + 0.5), kind = mod(flags, 16.0);
+  if (mod(flags, 32.0) >= 16.0 || !(kind == 1.0 || kind == 2.0 || kind >= 14.0)) return q.r;
+  if (x.b != q.b || y.b != q.b) return q.r;
   if (at.x == 0 || at.y == 0 || at.x == 256 || at.y == 256) return q.r;
   vec4 u = texelFetch(tRoad, at + ivec2(dx, 0), 0);
   vec4 v = texelFetch(tRoad, at + ivec2(0, dy), 0);
-  if (u.b != q.b || v.b != q.b || x.b != q.b || y.b != q.b) return q.r;
+  if (u.b != q.b || v.b != q.b) return q.r;
   float ex = (x.r + u.r - 2.0 * q.r) * 255.0;
   float ey = (y.r + v.r - 2.0 * q.r) * 255.0;
   // The field rounds to decimetres. Fit only within the rounding interval.
@@ -1152,9 +1155,8 @@ void main() {
   vec4 qc = texelFetch(tRoad, ri + ivec2(0, 1), 0), qd = texelFetch(tRoad, ri + ivec2(1, 1), 0);
 /* MODERN_ROAD_PAINT_BEGIN */
   // The curbed drawing codes are 14 and 15. Leave decks and coarse land alone.
-  float flags = floor(qa.b * 255.0 + 0.5), kind = mod(flags, 16.0);
-  if (roadZero > 0.0 && texel <= 2.0 && mod(flags, 32.0) < 16.0 &&
-      (kind == 1.0 || kind == 2.0 || kind >= 14.0) && qa.b == qb.b && qa.b == qc.b && qa.b == qd.b) {
+  // Decide per corner. A different road at the diagonal must not open a seam.
+  if (roadZero > 0.0 && texel <= 2.0 && (qa.b > 0.0 || qb.b > 0.0 || qc.b > 0.0 || qd.b > 0.0)) {
     vec4 corners = vec4(roadCorner(qa, qb, qc, ri, -1, -1),
                         roadCorner(qb, qa, qd, ri + ivec2(1, 0), 1, -1),
                         roadCorner(qc, qd, qa, ri + ivec2(0, 1), -1, 1),
