@@ -278,6 +278,7 @@ mabou-dashcam-18nov-land	portable	no	Python receipt check over baked terrain JSO
 road-field-flags	apple	no	needs the GDAL Python bindings (osgeo) to import step 25; M4 PASS 2026-11-19
 paved-lot-pictures	unproven	no	initial paving delta Judique/Port Hood/Point Tupper default-on pictures; rented Mac mini M4 Edge 157 Metal on a scratch installed clone; MacBook unmeasured
 pause-browser	unproven	no	rented Mac mini (apple-check-host) PENDING
+fullscreen-browser	unproven	no	MacBook M1 Pro / Edge headless PASS, 2026-12-31, with the public land proxied (no local data/); needs hardware GL; not yet run through yard-shots.sh on a host with baked land
 power-network-browser	unproven	no	apple-check-host Edge only so far; reads installed land (no delta folder)
 judique-village	portable	no	no browser; apple-check-host PASS on the Judique lots delta branch
 judique-village-browser	unproven	no	apple-check-host Edge PASS (desktop 16,232 triangles in 19 meshes, LOW 8,796 in 19, +1 mesh/+2 tris for WAYNE’S store sign); counts are deterministic; not yet run on the MacBook or on Linux

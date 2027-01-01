@@ -168,7 +168,7 @@ export class Multiplayer {
     this.chip.style.top = 'calc(var(--safe-top,env(safe-area-inset-top,0px)) + 6px)';
     const box = this.chip.getBoundingClientRect();
     let top = box.top;
-    const readouts = ['hud', 'gear', 'shiftHud', 'stopHint', 'miniMap', 'radio', 'photoTag', 'pauseButton', 'placesButton', 'bigMapButton', 'endShift', 'gameResults'];
+    const readouts = ['hud', 'gear', 'shiftHud', 'stopHint', 'miniMap', 'radio', 'photoTag', 'pauseButton', 'placesButton', 'bigMapButton', 'fullscreenButton', 'endShift', 'gameResults'];
     // A wide development HUD can reach past the centre. Keep the chip centred, below that HUD.
     for (let pass = 0; pass < readouts.length; pass++) {
       let next = top;

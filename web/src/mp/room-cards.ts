@@ -74,7 +74,7 @@ export function fitRoomCards(): void {
   if (result && !result.hidden) {
     result.style.maxWidth = 'min(320px,70vw)'; result.style.top = 'calc(var(--safe-top,env(safe-area-inset-top,0px)) + 58px)';
     const center = innerWidth / 2;
-    for (const id of ['pauseButton','placesButton','gear','endShift']) {
+    for (const id of ['fullscreenButton','pauseButton','placesButton','gear','endShift']) {
       const b = document.getElementById(id)?.getBoundingClientRect(), r = result.getBoundingClientRect();
       if (!b?.width || !b.height || r.bottom <= b.top || r.top >= b.bottom) continue;
       if (b.left > center + 20) result.style.maxWidth = `${Math.min(r.width, (b.left - center - 10) * 2)}px`;
@@ -86,7 +86,7 @@ export function fitRoomCards(): void {
   home.style.right = ''; home.style.width = '';
   const box = home.getBoundingClientRect();
   const credit = document.getElementById('credit')?.getBoundingClientRect();
-  const topBlocks = ['hud','shiftHud','miniMap','radio','pauseButton','placesButton','bigMapButton','gear','endShift','mpChip','gameResults','droneHints','photoTag'];
+  const topBlocks = ['hud','shiftHud','miniMap','radio','pauseButton','placesButton','bigMapButton','fullscreenButton','gear','endShift','mpChip','gameResults','droneHints','photoTag'];
   const bottomBlocks = ['mailButton','cameraButton','placeArrival','firedHud','mailCard','tripHud','driveInPanel'];
   const visible = (id: string) => {
     const e = document.getElementById(id), b = e && !e.hidden && !e.classList.contains('inPanel') ? e.getBoundingClientRect() : null;
