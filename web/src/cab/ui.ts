@@ -123,7 +123,10 @@ export class CabUI {
     this.variant.setAttribute('aria-label', 'Cab driving mode');
     this.variant.add(new Option('Regular cab', 'regular'));
     this.variant.add(new Option('Crazy Cab · 200 km/h', 'crazy'));
-    this.variant.addEventListener('change', () => { this.choice++; act.dismiss(); this.status.textContent = ''; });
+    this.variant.addEventListener('change', () => {
+      this.choice++; act.dismiss(); this.status.textContent = '';
+      if (this.rows.querySelector('#cabConfirm')) this.fill();
+    });
     this.search.type = 'search'; this.search.maxLength = 100; this.search.placeholder = 'Address, place, street or corner'; this.search.setAttribute('aria-label', this.search.placeholder); this.search.autocomplete = 'off';
     this.area.id = 'cabArea';
     this.area.setAttribute('aria-label', 'Destination area');

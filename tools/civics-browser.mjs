@@ -158,11 +158,16 @@ try {
   };
   await tap('#cabPick button[data-kind=address]');
   await waitFor("!!document.querySelector('#cabConfirm')");
+  await read("cabMode.value='crazy';cabMode.dispatchEvent(new Event('change'))");
+  assert.ok(!await read("!!document.querySelector('#cabConfirm')"));
+  await tap('#cabPick button[data-kind=address]');
+  await waitFor("!!document.querySelector('#cabConfirm')");
   const preview = await read('cabPick.textContent');
   assert.ok(preview.includes('Stop on ' + lane.road) && !await read('!!mmm.cab.driver.trip'));
   await tap('#cabConfirm');
   await waitFor('!!mmm.cab.driver.trip');
   const actual = await read('({ id:mmm.cab.driver.trip.want.civic.id, ...mmm.cab.itinerary.stop })');
+  assert.equal(await read('mmm.cab.itinerary.mode'), 'crazy');
   assert.equal(actual.id, lane.id);
   assert.equal(actual.street, lane.road);
   assert.ok(preview.includes(Math.round(actual.distance) + ' m straight'));
