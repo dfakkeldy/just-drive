@@ -66,7 +66,7 @@ try {
     t.update=()=>{};t.step=()=>{};
     const ahead=t.paths[best.index],back=t.paths[best.index^1],length=ahead.cumulative.at(-1);
     [[ahead,best.along-5],[ahead,best.along+25],[back,length-best.along-15],[back,length-best.along+20]].forEach(([path,along],i)=>{const c=t.cars[i];c.path=path;c.along=along;c.speed=12;c.active=true;path.at(along,1.65,c.solid);t.place(c);});
-    return {spawned,chains,roadGap:distance,cars:t.cars.map(c=>({visible:c.mesh.visible,y:+c.mesh.position.y.toFixed(2),pitch:+c.mesh.rotation.z.toFixed(3)}))};
+    return {spawned,chains,roadGap:distance,cars:t.cars.slice(0,4).map(c=>({visible:c.mesh.visible,y:+c.mesh.position.y.toFixed(2),pitch:+c.mesh.rotation.z.toFixed(3)}))};
   })()`);
   const game = report.game;
   assert.ok(game && !game.error, JSON.stringify(game));
@@ -77,6 +77,43 @@ try {
   await new Promise(r=>setTimeout(r,1500));
   if (evidence) { const shot = await send('Page.captureScreenshot', {format:'png'}); writeFileSync(join(evidence, 'traffic-highway19.png'), Buffer.from(shot.result.data, 'base64')); }
 
+  // Regional traffic uses the same contacts, with one dynamic draw for the fleet.
+  report.regions=[];
+  for (const [i,area] of ['mabou','porthood','judique','glencoe','cansocauseway','pointtupper','westbay'].entries()) {
+    const low=i%2===1;
+    await open('area='+area+'&mode=explore&trafficCheck=1&hour=16&hud=0'+(low?'&q=low&touch=1':''));
+    const run=await read(`(async()=>{
+      const m=mmm,t=m.ambientTraffic;
+      const v=m.vehicle,cam=m.camera;
+      const active=()=>t.cars.filter(c=>c.active);
+      const times=[],max={active:0,visible:0,triangles:0};
+      let moving=false;
+      // Run the production traffic step on this map's loaded tiles. Keep
+      // the game camera and vehicle still while the simulation advances.
+      for(let frame=0;frame<1800;frame++){
+        const start=performance.now();
+        for(let k=0;k<12;k++) t.step(1/120,v);
+        t.update(cam,v);
+        t.group.updateMatrixWorld();
+        times.push(performance.now()-start);
+        const live=active();
+        moving ||= live.some(c=>c.speed>1);
+        max.active=Math.max(max.active,live.length);
+        max.visible=Math.max(max.visible,live.filter(c=>c.mesh.visible).length);
+        max.triangles=Math.max(max.triangles,t.fleet.children[0].geometry.drawRange.count/3);
+      }
+      times.sort((a,b)=>a-b);
+      const gl=m.renderer.getContext();
+      return {area:m.area.id,paths:t.paths.length,slots:t.cars.length,moving,max,p95:times[1710],error:gl.getError()};
+    })()`);
+    console.log('REGIONAL',JSON.stringify(run));
+    assert.equal(run.area,area);
+    assert.ok(run.paths>0 && run.slots===(low?20:36));
+    assert.equal(run.error,0);
+    assert.ok(run.max.triangles<=run.slots*360);
+    report.regions.push(run);
+  }
+  assert.ok(report.regions.some(r=>r.max.active>4 && r.max.triangles>0));
   // 3. The gates in main.ts: each of these pages has no traffic object at all.
   report.gates = {};
   for (const [name, query] of [['1884', 'era=1884&trafficCheck=1&hour=14'], ['traffic=0', 'trafficCheck=1&traffic=0&hour=14'], ['plain dev visit', 'hour=14']]) {
