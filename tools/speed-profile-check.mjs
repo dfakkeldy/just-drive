@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { car, flatLand, landDir, mapSigns, network, openLand, readMap } from './cab-world.mjs';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
+import { driveLines } from '../web/src/cab/line.ts';
 import { CabDriver } from '../web/src/cab/driver.ts';
 import { approachSpeed, cabNetwork, planRoute, roundStation } from '../web/src/cab/route.ts';
 import { RoadsideDamage } from '../web/src/areas/roadside-damage.ts';
@@ -68,6 +69,16 @@ async function synthetic() {
     { ...place(net.graph.edges[1],500,3.6), side:'same' }, CAB_SPEC.halfWidth);
   assert.equal(back.legs[0].to, 2391);
   close(back.seconds, 22 + (41+3)*3.6/50 + (500-12)*3.6/70);
+  for (const speed of [0,2]) {
+    const late = planRoute(signed, place(net.graph.edges[0],2392,1.65),
+      { ...place(net.graph.edges[1],500,3.6), side:'same' }, CAB_SPEC.halfWidth, { speed });
+    const reverse = late.legs.at(-1);
+    assert.equal(late.startRound, !speed);
+    close(late.seconds, 12 + (8-reverse.from + 12-reverse.from)*3.6/50 + (500-12)*3.6/70);
+    const line = driveLines(signed,late,CAB_SPEC).at(-1);
+    close(line.pts[0].speed,50/3.6);
+    close(line.pts[15].speed,70/3.6);
+  }
   // Exercise the same collision registration, tip and reset as a fitted sign.
   const post = posts.generated.find(b => b.entry.text === '100');
   let tipped, hits = 0;
@@ -178,6 +189,19 @@ function land() {
     console.log(id,'directed km', (metres/1000).toFixed(2), 'OSM %', (100*totals.osm/metres).toFixed(1),
       'no OSM km', ((metres-totals.osm)/1000).toFixed(2), 'inferred km', (totals.inferred/1000).toFixed(2),
       'fallback km', (totals.fallback/1000).toFixed(2), 'inside',inside,'turns',entrances,'entry posts',net.entryAt.size,'generated',net.generated.length);
+  }
+  // Sample the source itself, including opposite values on one OSM way.
+  const {net, village:[east,north]} = maps.get('pointtupper');
+  for (const [road,x,y,bearing,kmh,way] of [
+    ['Reeves Street',627679,5053257,109,70,626390420],
+    ['Reeves Street',627949,5053014,324,50,295033946],
+    ['Highway 104',624095,5056087,100,50,626391257],
+    ['Highway 104',624089,5056088,281,70,626391257],
+  ]) {
+    const p = onRoad(net,road,x-east,north-y,bearing*Math.PI/180);
+    assert.ok(p.dist < 2);
+    const step = limitAt(net.profiles[p.edge.id],p.s);
+    assert.deepEqual([step.source,step.kmh,step.way],['osm',kmh,way]);
   }
   const joins = mergeShoreAfterCrossings();
   for (const c of joins) {

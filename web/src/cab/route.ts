@@ -136,10 +136,11 @@ export interface CabNetwork {
   readonly entryAt?: ReadonlyMap<number, number>;
 }
 
-export function approachSpeed(net: CabNetwork, previous: number, edge: number, s: number): number {
+export function approachSpeed(net: CabNetwork, previous: number, edge: number, s: number, from?: number): number {
   if (previous >= 0 && s < (net.entryAt?.get(edge) ?? 0)) {
     const before = net.graph.edges[previous];
-    return limitAt(net.profiles[previous], before.twin === edge ? roundStation(before) : before.length).kmh;
+    const turn = from === undefined ? roundStation(before) : before.length - from;
+    return limitAt(net.profiles[previous], before.twin === edge ? turn : before.length).kmh;
   }
   return limitAt(net.profiles[edge], s).kmh;
 }
@@ -290,9 +291,16 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   // the reverse edge, without charging for the unused tips of both edges.
   const startAt = (edge: number, by: number) => by === edges[edge].twin ? edges[edge].length - roundStation(edges[by]) : 0;
   const begin = (edge: number) => Math.max(entry(edge), startAt(edge, previous(edge)));
+  // When already near the tip, the first turn may start past the usual
+  // turning point. Charge the approach from the actual landing station.
+  const reverseTime = (to: number) => {
+    const post = Math.max(back, entry(twin.id));
+    const approach = Math.max(0, Math.min(post, to) - back);
+    return approach * 3.6 / limitAt(net.profiles[here.id], roundAt).kmh + travelTime(net.profiles[twin.id], post, to);
+  };
   const leave = (e: TourEdge, start: number, cost: number, by: number, links = net.links[e.id]) => {
     const end = links[0]?.round ? roundStation(e) : e.length;
-    const arrival = cost + travelTime(net.profiles[e.id], start, end);
+    const arrival = cost + (by === ROUND ? reverseTime(end) : travelTime(net.profiles[e.id], start, end));
     for (const l of links) {
       const toPost = Math.max(0, entry(l.to) - startAt(l.to, e.id));
       relax(l.to, arrival + l.cost + toPost * 3.6 / limitAt(net.profiles[e.id], end).kmh, by);
@@ -342,7 +350,7 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
       if (!avoid?.has(e.id)) consider(time[e.id] + run, e.id);
       // Further along the street where the cab stands now. It needs room to pull over.
       if (facing && e.id === here.id && curb.s > place.s + pullOver && !avoid?.has(e.id)) consider(travelTime(net.profiles[e.id], place.s, curb.s), START);
-      if (mayRound && e.id === twin.id && curb.s > back + PULL_OVER + ROUND_ROOM) consider(roundTime + rollingTime + travelTime(net.profiles[e.id], back, curb.s), ROUND);
+      if (mayRound && e.id === twin.id && curb.s > back + PULL_OVER + ROUND_ROOM) consider(roundTime + rollingTime + reverseTime(curb.s), ROUND);
     }
     if (best) break;
   }

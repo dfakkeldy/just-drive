@@ -113,7 +113,11 @@ To refresh, select road ways that intersect a playable box or extension and have
 `source`, `source_sha256`, `attribution` and `licence`. Each feature has a numeric way ID,
 `properties.tags` and a LineString in original order. Run
 `node tools/run-node-check.mjs tools/speed-ways.mjs ways.geojson.gz` at the repository root.
-The converter keeps named ways and rounds the projected vertices to metres.
+The 31 December selection had speed tags on 454 of 1,720 ways. The converter kept the 447 named
+ways and skipped seven unnamed lines. It rounds the projected vertices to metres and stores the
+first point followed by metre offsets. Zero in a speed column means no value for that direction.
+For example [way 626391257](https://www.openstreetmap.org/way/626391257) has 70 westbound
+and 50 eastbound. The rotary exit keeps 50 up to the westbound 70 board as a game estimate.
 The matcher checks name, distance and heading in intervals up to 6 m long.
 Run `tools/check-all.sh --only speed-profile speed-profile-land speed-profile-drive speed-signs-browser`.
 The land check counts both directions, including each area's share of overlaps. It reports the distance
