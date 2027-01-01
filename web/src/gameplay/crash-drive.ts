@@ -26,6 +26,8 @@ export class CrashDrive implements CrashResponse {
   private notice=0;
   private message='';
   sites?: {readonly count: number; reset():void; draw():void};
+  /** The player's ride takes no new damage. Hits still cost speed and still break things. */
+  invincible=false;
   roadside?: {step(dt:number,car:Vehicle):void; draw():void; reset():void};
   get wrecked() { return this.damage >= 1; }
   get smashed() { return this.strikes; }
@@ -61,16 +63,26 @@ export class CrashDrive implements CrashResponse {
     v.onSolidImpact(blow);
     this.hit(point,blow,wood);
   };
+  /** A trunk goes over. It takes a share of the speed, and the car bends by what it lost. */
+  fell=(point:Hit, speed:number, share:number, resistance:number)=>{
+    this.strikes++;
+    const v=this.vehicle;
+    v.vx*=1-share; v.vz*=1-share; syncSpeed(v);
+    const blow=Math.min(speed*.65,resistance*1.2);
+    v.onSolidImpact(blow);
+    this.strike(point,blow,speed*share<.2?0:3+speed*share*.3,true);
+  };
   // Older solid sites report only the speed lost. A detailed traffic or house
   // contact in the same step takes precedence over this fallback.
   private impact = 0;
   private detailed = false;
   noteImpact(speed: number) { this.impact=Math.max(this.impact,speed); }
-  hit=(point: Hit, speed: number, through: boolean)=>{
+  hit=(point: Hit, speed: number, through: boolean)=>this.strike(point,speed,through ? Math.min(23,speed*.56) : speed,through);
+  private strike(point:Hit, speed:number, bend:number, through:boolean) {
     this.detailed=true; this.notice=Math.max(4,this.notice);
-    this.player.hit(this.vehicle,point.x,point.z,point.nx,point.nz,through ? Math.min(23,speed*.56) : speed);
+    if(!this.invincible)this.player.hit(this.vehicle,point.x,point.z,point.nx,point.nz,bend);
     this.debris.burst(point,this.vehicle.y,speed,through);
-  };
+  }
   yardImpact(x:number,z:number,speed:number) {
     const v=this.vehicle;
     const d=Math.hypot(v.x-x,v.z-z) || 1;
@@ -153,7 +165,7 @@ export class CrashDrive implements CrashResponse {
   }
   draw(visible: boolean) {
     const count=this.strikes+(this.sites?.count??0);
-    this.panel?.show(visible && (this.trial || this.damage>0 || this.notice>0),this.damage,count,this.message);
+    this.panel?.show(visible && (this.trial || this.invincible || this.damage>0 || this.notice>0),this.damage,count,this.message,this.invincible);
     if(!visible)return;
     this.sites?.draw();
     this.roadside?.draw();

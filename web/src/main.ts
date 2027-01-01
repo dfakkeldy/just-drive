@@ -1900,7 +1900,9 @@ if (smashEligible) {
   const help = shift instanceof Shift
     ? bindSmashPenalties(shift,drive,()=>vehicle,props,roadside,sites)
     : undefined;
-  smashing = new SmashSession(drive,vehicle,ambientTraffic,params,help,!noHud,!!multiplayer?.choice.on);
+  smashing = new SmashSession(drive,vehicle,ambientTraffic,params,help,!noHud,!!multiplayer?.choice.on,!!highway19?.sprint);
+  // Every repair goes through the shift's own bill: impacts, landings, rough ground, mailboxes and yards.
+  shift.damage.spared = () => !!vehicle.crashDrive?.invincible;
 }
 if (ambientTraffic && highway19) highway19.traffic(ambientTraffic);
 if (ambientTraffic) { scene.add(ambientTraffic.group); fleetContacts.add(ambientTraffic); }
@@ -4783,6 +4785,8 @@ function frame(now: number) {
     }
   }
   mountainHint?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy, gamepad.device);
+  // A parcel run with Invincible on, or cut through the woods by smashing, is still a run. It sets no best time.
+  if (vehicle.crashDrive && driving && !scenePaused()) churchParcel?.watchSmash(dt, vehicle.crashDrive.invincible, vehicle.surfaceName === 'brush' && Math.abs(vehicle.speed) > 3);
   churchParcel?.update(dt, vehicle, ride.kind, driving && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy, gamepad.device, mailMode && !!interiors.promptVisible);
   if (bullPaint?.busy && multiplayer?.choice.on) bullPaint.leave();
   bullPaint?.update(dt, vehicle, driving && !vehicle.flipped && !scenePaused() && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !interiors.busy && !multiplayer?.choice.on && !endings.busy && !sunSeeker && !replay.active && !cattleRustling?.bullAway, shift.ended, loaded, gamepad.device);
