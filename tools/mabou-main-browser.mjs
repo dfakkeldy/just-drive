@@ -100,6 +100,16 @@ for(const url of urls){
    assert.ok(state.meshes<=c.meshes,`${level} meshes ${state.meshes}`);
    assert.equal(state.counted,state.triangles);assert.equal(state.keepers,0,'the shader keepers go once real meshes use them');
    assert.ok(state.maps<=(level==='low'?3:6),'paint and five patterns (two on LOW)');assert.equal(state.waiting,false);
+   if(level==='desktop') {
+    const packed=await page.read(`(()=>{
+      const {mabouMain:m, renderer:r}=mmm;
+      const brick=m.mats.get('brick').map, roof=m.mats.get('shingle').map;
+      const gpu=t=>r.properties.get(t).__webglTexture;
+      return {shared:!!gpu(brick) && gpu(brick)===gpu(roof), width:roof.image.width,
+        height:roof.image.height, brick:brick.repeat.toArray(), roof:roof.repeat.toArray()};
+    })()`);
+    assert.deepEqual(packed,{shared:true,width:256,height:256,brick:[1,1],roof:[.5,.5]});
+   }
    if(level==='low'){const desktop=JSON.parse(readFileSync(`${out}/desktop.json`,'utf8'));
     for(const k of Object.keys(state.clusters))assert.ok(state.clusters[k].triangles<desktop.clusters[k].triangles,`${k}: LOW is simpler`);}
    // The replaced boxes leave the drawing (a fake list: one box on each spot, one 7 m away) but stay properties.

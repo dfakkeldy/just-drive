@@ -30,7 +30,7 @@ type Kit = SiteKit<Tex>;
 type V3 = THREE.Vector3;
 const TEXES: (Tex | null)[] = [null, 'siding', 'shingle', 'seam', 'brick', 'stone'];
 /** Phones (LOW) keep only the lap siding and shingle patterns; brick, stone and ribbed metal are drawn as plain paint
- *  in their colours, which saves three textures and up to three draw calls per cluster. */
+ *  in their colours, which saves two textures and up to three draw calls per cluster. */
 const LOW_TEXES: (Tex | null)[] = [null, 'siding', 'shingle'];
 
 // Paint, from the brief (the overcast frames read darker than the paint; these are the paint).
@@ -804,12 +804,56 @@ type Unit = PlaceName | StreetHalf;
 const BUILDERS: Record<PlaceName, (k: Kit, site: MabouMainSite) => void> = { grocery, postOffice, hall, gas, museum, plaza, cafe, pub, redShop, bank };
 const clusterOf = (u: Unit): Cluster => u === 'streetWest' ? 'west' : u === 'streetEast' ? 'east' : (MAIN_PLACES[u] as MainPlace).cluster;
 
-let shared: Map<Tex | null, THREE.MeshLambertMaterial> | null = null;
-function materials(): Map<Tex | null, THREE.MeshLambertMaterial> {
-  if (shared) return shared;
-  const tex = textures(), mats = new Map<Tex | null, THREE.MeshLambertMaterial>();
-  for (const key of TEXES) mats.set(key, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: key ? tex[key] : null }));
-  return shared = mats;
+// The roof and brick patterns are opaque grey. Tile the 128 px roof twice
+// each way in the green channel, so neither pattern needs resampling.
+function packPatterns(tex: Record<Tex, THREE.Texture>) {
+  const wall = tex.brick.image.getContext('2d')!;
+  const pixels = wall.getImageData(0, 0, 256, 256);
+  const roof = tex.shingle.image.getContext('2d')!.getImageData(0, 0, 128, 128);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    pixels.data[(y * 256 + x) * 4 + 1] = roof.data[((y % 128) * 128 + x % 128) * 4 + 1];
+  }
+  wall.putImageData(pixels, 0, 0);
+  tex.shingle = tex.brick.clone();
+  tex.shingle.repeat.set(.5, .5);
+}
+
+type StreetMaterials = Map<Tex | null, THREE.MeshLambertMaterial>;
+const shared = new Map<boolean, StreetMaterials>();
+function materials(cover: THREE.IUniform | undefined, low: boolean) {
+  let base = shared.get(low);
+  if (!base) {
+    const tex = textures();
+    if (!low) packPatterns(tex);
+    base = new Map();
+    for (const key of low ? LOW_TEXES : TEXES) {
+      base.set(key, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: key ? tex[key] : null }));
+    }
+    if (!low) selectPatterns(base);
+    shared.set(low, base);
+  }
+  if (!cover) return base;
+  // Winter clones the materials, so install the pattern hook after the snow hook.
+  const winter = winterMaterials(base, cover, { metal: new Set<Tex | null>(['seam']) });
+  if (!low) selectPatterns(winter);
+  return winter;
+}
+
+function selectPatterns(mats: StreetMaterials) {
+  // Use one textured program across the street. Apply the pattern before
+  // vertex tint and roof snow. LOW uses only the original greyscale maps.
+  for (const [key, material] of mats) {
+    if (!key) continue;
+    const before = material.onBeforeCompile, cacheKey = material.customProgramCacheKey();
+    material.onBeforeCompile = (shader, renderer) => {
+      before.call(material, shader, renderer);
+      shader.uniforms.shinglePattern = { value: key === 'shingle' };
+      shader.fragmentShader = 'uniform bool shinglePattern;\n' + shader.fragmentShader.replace(
+        '#include <map_fragment>', `vec4 pattern = texture2D(map, vMapUv);
+        diffuseColor.rgb *= shinglePattern ? pattern.g : pattern.r;`);
+    };
+    material.customProgramCacheKey = () => cacheKey + '-street-pattern';
+  }
 }
 /** Build one unit: its geometry per surface pattern (not yet merged across units). */
 export function buildUnit(unit: Unit, site: MabouMainSite, groundAt: (x: number, z: number) => number, low: boolean, roads: MapRoad[], winter = false): Map<Tex | null, THREE.BufferGeometry> {
@@ -920,7 +964,7 @@ export class MabouMain implements HandBuiltPlace {
     this.group.name = 'mabou-main';
     const cover = terrain.uniforms?.winterCover;
     this.winter = !!cover;
-    this.mats = winterMaterials(materials(), cover, { metal: new Set<Tex | null>(['seam']) });
+    this.mats = materials(cover, low);
     const [VE, VN] = site.village;
     this.roads = roads.map(r => ({ name: r.name, halfWidth: r.halfWidth, pts: r.pts.map(([x, z]): [number, number] => [x + VE, VN - z]) }));
     sideRoads(this.roads);   // found once at load, not in the frame that builds the sidewalk
@@ -940,7 +984,6 @@ export class MabouMain implements HandBuiltPlace {
     // 900 m of the street (see update), so three.js builds their shaders and uploads the patterns before the first
     // place is built, not in the frame that builds it. Each keeper goes once a real mesh with its material is in the scene.
     for (const [tex, material] of this.mats) {
-      if (low && !LOW_TEXES.includes(tex)) continue;
       const g = new THREE.BufferGeometry();
       for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ...(tex ? [['uv', 2]] : [])] as [string, number][]) g.setAttribute(name, new THREE.Float32BufferAttribute([], size));
       if (cover) g.setAttribute('snowHeight', new THREE.Float32BufferAttribute([], 1));
@@ -965,7 +1008,7 @@ export class MabouMain implements HandBuiltPlace {
       b.group.visible = units.some(u => Math.hypot(view.x - u.x, view.z - u.z) < 1600);
     }
     // The shader keepers are drawn only within 900 m of the street, so far views upload none of its patterns. The cost
-    // moves to the 900 m crossing (six small canvases, at most two Lambert programs), well before the 450 m build reach.
+    // moves to the 900 m crossing (four small canvases, at most two Lambert programs), well before the 450 m build reach.
     const near = [...this.centres.values()].some(u => Math.hypot(view.x - u.x, view.z - u.z) < 900);
     for (const keeper of this.keepers) keeper.visible = near;
     const reach = this.low ? 320 : 450;
