@@ -3141,6 +3141,7 @@ const replay = new Replay({
   hide: () => [...(towing?.attached && (!fleet || fleet.driven.id === 'truck') ? [towing.trailer.root] : []), ...(cab?.fares?.scene.still() ?? [])],
   brand: SITE.brand === 'just' ? 'just' : 'mail', phone: touchDevice,
   closed: () => {
+    cab?.fares?.scene.update(0);   // the passenger and the door, also behind the pause screen
     if (replayResume) pause.resume();
     replayResume = false;
     sunShadows?.update(0, shadowFocus.set(vehicle.x, vehicle.y, vehicle.z), 0, true);
@@ -3773,7 +3774,7 @@ if (cabPart && cabRig) {
     canOpen: () => started && !shift.ended && mode === 'drive' && !pause.blocked && !interiors.busy && !placesUI?.busy && !bigMap?.busy && !bullPaint?.busy && !replay.active && !crossingCurtain?.active && !settingsPanel.classList.contains('open'),
     pause: paused => { started = !paused; clearEndingInput(); },
     ...(bigMap ? { openMap: () => bigMap.open(null) } : {}),
-    town: cabShiftArea(AREA.id, ERA.modern) ? { scene, low: LOW, hour: () => Number(weatherClock(weather).slice(0, 2)) + Number(weatherClock(weather).slice(3)) / 60, place: jumpToPlace,
+    town: cabShiftArea(AREA.id, ERA.modern) ? { scene, low: LOW, load: () => import('./cab/fares'), hour: () => Number(weatherClock(weather).slice(0, 2)) + Number(weatherClock(weather).slice(3)) / 60, place: jumpToPlace,
       ground: (x, z) => { const g = terrain.heightAt(x, z); return g === null ? null : g + (sidewalks?.vegetationAt(x, z) ? .12 : 0); },
       open: (x, z) => { const s = terrain.surfaceAt(x, z); return !!s && s.canopy < .5 && roofAt(x, z) < s.ground + .5; },
       dark: nightLook?.level ?? 0, prepare: thing => { const build = () => { renderer.compile(thing, camera, scene); }; if (finish?.on) finish.onWorld(build); else build(); } } : null,

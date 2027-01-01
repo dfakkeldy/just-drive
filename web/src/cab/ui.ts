@@ -69,11 +69,11 @@ export class CabUI {
     this.panel.id = 'cabPanel'; this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Self-driving cab');
     const text = document.createElement('div'); text.setAttribute('role', 'status'); this.head.hidden = true; this.head.append(this.headText, this.headTotal); text.append(this.head, this.title, this.note);
     const press = (f: () => void) => () => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); f(); };   // Space stays the brake; a card that opens takes the focus
-    this.where = button('cabWhere', act.touch ? 'WHERE TO' : 'Where to? · J', () => this.open()); this.where.className = 'main';
+    this.where = button('cabWhere', act.touch ? 'WHERE TO' : 'Where to? · J', () => { if (performance.now() - this.changed > 300) this.open(); }); this.where.className = 'main';
     this.stopButton = button('cabStop', 'Stop', press(() => act.stop()));
     this.goButton = button('cabResume', 'Resume', press(() => act.resume())); this.goButton.className = 'main';
     this.endButton = button('cabEnd', 'End trip', press(() => act.cancel()));
-    this.shiftButton = button('cabShift', 'Cab shift', () => this.chooseShift()); this.shiftButton.hidden = !act.shift;
+    this.shiftButton = button('cabShift', 'Cab shift', () => { if (performance.now() - this.changed > 300) this.chooseShift(); }); this.shiftButton.hidden = !act.shift;
     this.panel.append(text, this.where, this.shiftButton, this.stopButton, this.goButton, this.endButton);
     // The same three buttons for the whole shift. A tap on one that has only just changed was meant for the old one.
     for (const id of ['fareFirst', 'fareSecond', 'fareThird']) { const b = button(id, '', press(() => { if (b.dataset.act && performance.now() - this.changed > 300) act.shift!.press(b.dataset.act as ShiftButton['id']); })); b.hidden = true; this.slots.push(b); this.panel.append(b); }
@@ -178,7 +178,7 @@ export class CabUI {
       this.slots.forEach((b, i) => { const q = shift.buttons[i], act = q?.id ?? ''; if (b.dataset.act !== act) this.changed = performance.now(); b.hidden = false; b.style.visibility = q ? '' : 'hidden'; b.dataset.act = act; b.className = q?.main ? 'main' : ''; b.textContent = q ? q.text + (q.main && !this.act.touch ? ' · J' : '') : ''; });
       return;
     }
-    if (this.panel.dataset.shift) { delete this.panel.dataset.shift; this.head.hidden = true; this.shown = ' '; for (const b of this.slots) b.hidden = true; }
+    if (this.panel.dataset.shift) { this.changed = performance.now(); delete this.panel.dataset.shift; this.head.hidden = true; this.shown = ' '; for (const b of this.slots) b.hidden = true; }
     const key = visible ? [v.state, v.label, v.doing, v.turn, Math.round(v.left / 10), v.message, v.refuse, v.result?.id].join('|') : '';
     if (key === this.shown) return;
     this.shown = key; this.panel.hidden = !visible;

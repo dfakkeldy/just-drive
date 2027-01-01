@@ -192,7 +192,7 @@ export function buildCab(low: boolean): CabRig {
   const split = [coat, sill, glass, room, line], size = (g: THREE.BufferGeometry) => g.index?.count ?? g.getAttribute('position').count;
   let door: THREE.Group | null = null, wide = 0;
   const setDoor = (open: number) => {
-    if (open === wide) return;
+    if (open === wide && (!door || door.visible === open > 0)) return;   // a replay puts the visible parts back by itself
     wide = open;
     if (!door && open > 0) {
       door = new THREE.Group(); door.name = 'Cab door'; body.add(door);

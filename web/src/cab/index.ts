@@ -43,6 +43,8 @@ export interface CabWorld {
   /** Port Hawkesbury, where the cab can work a shift (fares/). Null on the other maps. */
   readonly town: {
     readonly scene: THREE.Scene; readonly low: boolean;
+    /** The chunk of the shift. main.ts names it, so the offline copy of the game holds it. */
+    load(): Promise<typeof import('./fares')>;
     /** The hour of the game's clock, 0 to 24. */
     hour(): number;
     place(x: number, z: number, heading: number): boolean;
@@ -108,7 +110,7 @@ export class CabRide {
     if (!town || this.world.refuse()) return false;
     // Already at work: the other choice only changes who drives, and keeps the fares and the passenger.
     if (this.working) { if (auto) this.fares!.job.letDrive(); else this.fares!.job.takeWheel(); return true; }
-    try { const part = await import('./fares'); if (ask !== this.asked) return false; this.fares ??= part.createFares(this, { ...this.world, town }, Math.floor(Math.random() * 2 ** 31)); }
+    try { const part = await town.load(); if (ask !== this.asked) return false; this.fares ??= part.createFares(this, { ...this.world, town }, Math.floor(Math.random() * 2 ** 31)); }
     catch (error) { console.warn('The cab shift did not load.', error); this.say('The cab shift did not load. Try again.'); return false; }
     const on = this.fares.start(auto);
     if (!on) this.say('The cab cannot reach the town from here.');

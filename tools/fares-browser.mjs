@@ -50,6 +50,10 @@ if (parts.includes('watch')) {
   // The picture at a stop, the view from the bench, and nothing left over from fare to fare.
   let s = await at(`j=>j.phase==='boarding'&&j.clock>.5`); assert.ok(s.watching && s.people.waiting && s.shown === 'End shift' && await read(`fareThird.textContent==='End shift'&&fareFirst.style.visibility==='hidden'`), JSON.stringify(s)); await shot('boarding');
   const door = await read(`mmm.vehicle.car.root.getObjectByName('Cab door')?.children.length`); assert.equal(door, 5);
+  // A replay with the door open: a shut door and nobody in the picture, and after it closes one door and one passenger again.
+  await work(`j=>j.phase==='boarding'&&j.clock>1.1`);
+  const film = await read(`(()=>{const f=mmm.cab.fares,d=mmm.vehicle.car.root.getObjectByName('Cab door'),skin=()=>mmm.vehicle.car.root.getObjectByName('Cab glass').geometry.drawRange.count,a=[d.visible,skin()];const opened=mmm.replay.open(mmm.vehicle.car),shut=!mmm.cab.fares.scene.person?.root.visible;const during=skin()>9e9;mmm.replay.close();return {opened,shut,a,during,b:[d.visible,skin()],people:f.scene.person?.root.visible}})()`);
+  console.log('replay', JSON.stringify(film)); assert.ok(film.a[0] && film.shut && film.during && film.b[0] && film.b[1] === film.a[1] && film.people, JSON.stringify(film));
   // V leaves the view at the stop, and only then turns it. A replay takes the people out of the picture, and play puts them back.
   s = await at(`j=>j.phase==='riding'&&j.clock>.2`); assert.ok(s.watching); await tap('KeyV', 30); assert.ok(!(await read(state)).watching);
   const still = await read(`(()=>{const f=mmm.cab.fares.scene,list=f.still();return new Promise(ok=>{const gone=!f.person.root.visible,n=list.length;f.update(.01);ok({gone,n,back:f.person.root.visible})})})()`); assert.ok(still.gone && still.back && still.n >= 2, JSON.stringify(still));
