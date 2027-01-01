@@ -7081,11 +7081,19 @@
         626698.9,
         5102754.3
       ],
-      "wall": "#e6e5de",
-      "roof": "#928680",
-      "trim": "#ecece6",
-      "door": "#584a3b",
-      "roofMaterial": "metal"
+      "wall": "#9b9d94",
+      "roof": "#a19f9a",
+      "trim": "#8d8f88",
+      "door": "#3d4240",
+      "roofMaterial": "metal",
+      "boardAndBatten": true,
+      "front": {
+        "end": true,
+        "side": 1
+      },
+      "barnDoors": 2,
+      "eave": 3.6,
+      "ridge": 9.4
     },
     "674": {
       "group": "mabou-harbour-and-mines",
@@ -7216,11 +7224,12 @@
         626680.3,
         5102742.3
       ],
-      "wall": "#e8e8e2",
-      "roof": "#727679",
-      "trim": "#f0efe9",
-      "door": "#702e26",
-      "roofMaterial": "shingle"
+      "wall": "#96988f",
+      "roof": "#b5b9b6",
+      "trim": "#a3a59d",
+      "door": "#8b8d84",
+      "roofMaterial": "shingle",
+      "boardAndBatten": true
     },
     "1632": {
       "group": "blackstone-and-mull-river",
@@ -10841,6 +10850,105 @@
       "dormer": false,
       "storeys": 1,
       "roofShape": "gable"
+    },
+    "61": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Branch",
+      "at": [
+        618827.98,
+        5110169.24
+      ],
+      "kind": "barn",
+      "wall": "#85786b",
+      "roof": "#b4bfc2",
+      "trim": "#dcdcd4",
+      "door": "#7b6e62",
+      "roofMaterial": "metal",
+      "boardAndBatten": true,
+      "front": {
+        "end": true,
+        "side": -1
+      },
+      "barnDoors": 1,
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false
+    },
+    "70": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Branch",
+      "at": [
+        618846.5,
+        5110151.0
+      ],
+      "kind": "shed",
+      "wall": "#b8985a",
+      "roof": "#8f6b5c",
+      "trim": "#b9a98a",
+      "door": "#e2e1da",
+      "roofMaterial": "metal",
+      "boardAndBatten": true,
+      "bareEnd": {
+        "side": -1,
+        "wall": "#98845f"
+      },
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false
+    },
+    "1111": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Mabou Mines Branch",
+      "at": [
+        618776.0,
+        5110170.0
+      ],
+      "kind": "shed",
+      "wall": "#7d7165",
+      "roof": "#b9c0bd",
+      "trim": "#a79f92",
+      "door": "#dfe0d8",
+      "roofMaterial": "metal",
+      "roofShape": "gable",
+      "eave": 2.6,
+      "ridge": 3.6,
+      "boardAndBatten": true,
+      "front": {
+        "end": false,
+        "side": 1
+      },
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false
+    },
+    "54": {
+      "group": "mabou-harbour-and-mines",
+      "road": "Rankinville Road",
+      "at": [
+        626763.42,
+        5102753.35
+      ],
+      "kind": "barn",
+      "wall": "#a33c38",
+      "roof": "#b3b9b4",
+      "trim": "#eceae2",
+      "door": "#8f3531",
+      "roofMaterial": "metal",
+      "metalCladding": true,
+      "silo": true,
+      "siloPosition": {
+        "u": -21.4,
+        "v": 13.5,
+        "diameter": 5.6,
+        "height": 21.5
+      },
+      "entrance": "none",
+      "chimney": false,
+      "dormer": false
     }
   }
 }
