@@ -1,3 +1,4 @@
+import { Destructible } from './areas/destructible';
 import * as THREE from 'three';
 import type { Building } from './buildings';
 import { BROOK, BROOK_BED, COTTAGE, HOUSE, RIPRAP, SHED, type HomeSite } from './home-site';
@@ -25,6 +26,8 @@ export class Home {
   readonly group = new THREE.Group();
   private local = new THREE.Group();   // the house's own axes: x is u, z is v
   private solids: Solid[] = [];
+  private readonly structure = new Destructible();
+  private readonly sheds = ['building','building','trailer','trailer'].map(type=>new Destructible(type));
   private parked: ParkedVehicles | null = null;
   get parkedSolids(): readonly Solid[] { return this.parked?.solids ?? []; }
   private built = false; private fine = -1;
@@ -92,12 +95,17 @@ export class Home {
     this.solids = [];
     const m = new Mesher(!!this.terrain.uniforms?.winterCover), rnd = seeded(117);
     this.house(m);
-    this.outbuildings(m);
+    const end=m.pos.length/3;
+    this.structure.bind(this.solids);
+    const first=this.solids.length, cuts=this.outbuildings(m);
     m.noSnow();
     this.yard(m, rnd);
     this.riprap(m, rnd);
     this.snags(m, rnd);
-    this.local.add(new THREE.Mesh(m.geometry(), this.material));
+    const geometry=m.geometry();
+    this.structure.replace(geometry,0,end);
+    this.sheds.forEach((part,i)=>part.bind([this.solids[first+i]]).replace(geometry,cuts[i],cuts[i+1]));
+    this.local.add(new THREE.Mesh(geometry, this.material));
     this.triangles = m.triangles;
     this.brook();
     // A dark SUV on the gravel by the door, and a silver car beside the cottage.
@@ -209,10 +217,13 @@ export class Home {
     this.solid(at.u, at.v, L + 0.1, W + 0.1, at.du, at.dv);
   }
 
-  private outbuildings(m: Mesher): void {
+  private outbuildings(m: Mesher) {
+    const cuts=[m.pos.length/3];
     this.gable(m, COTTAGE, 2.5, 4.4, [0.36, 0.34, 0.31], [0.30, 0.28, 0.27], 'side');
+    cuts.push(m.pos.length/3);
     this.gable(m, SHED, 1.9, 2.6, [0.40, 0.11, 0.09], [0.30, 0.30, 0.31], 'end');
 
+    cuts.push(m.pos.length/3);
     // The old trailer in the west clearing: a cream body under a rust-red roof.
     m.snowBase(null, 'normal');
     const tu = -3.05, tv = -41.05, du = 0.342, dv = 0.94, len = 11.4;
@@ -225,6 +236,7 @@ export class Home {
     m.box(2.1, 1.3, 1.52, 0.8, 1.8, 0.03, [0.55, 0.53, 0.48]);
     this.solid(tu, tv, len / 2 + 0.1, 1.6, du, dv);
 
+    cuts.push(m.pos.length/3);
     // A box trailer left beside the road.
     m.noSnow();
     const cu = 3.6, cv = -77.9, cdu = 0.236, cdv = 0.972;
@@ -233,6 +245,7 @@ export class Home {
     m.box(2.5, 0.5, 0, 1.5, 0.07, 0.07, [0.2, 0.2, 0.2]);
     for (const s of [-1, 1]) m.cyl(-0.3, 0.33, s * 1.05, 0.33, 0.2, [0.04, 0.04, 0.04], 'z', 8);
     this.solid(cu, cv, 1.9, 1.1, cdu, cdv);
+    return [...cuts,m.pos.length/3];
   }
 
   /** A wire fence around a closed line of points: posts and three strands. */

@@ -1,3 +1,4 @@
+import './destruction-check.mjs';
 import assert from 'node:assert/strict';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Guardrails } from '../web/src/guardrails.ts';

@@ -1,3 +1,4 @@
+import { Destructible } from './areas/destructible';
 import * as THREE from 'three';
 import {
   PARKED_COLOURS, ParkedVehicles, parkedSolid, pushOut,
@@ -468,6 +469,8 @@ export class BrookVillage implements HandBuiltPlace {
     this.addSolid(this.site.store, STORE_CONTAINER.u0, STORE_CONTAINER.u1, STORE_CONTAINER.v0 - 0.4, STORE_CONTAINER.v1);
     this.addSolid(this.site.store, STORE_CURB.u - 0.6, STORE_CURB.u + 0.6, STORE_CURB.v - 1.3, STORE_CURB.v + 1.3);
 
+    new Destructible().bind(this.solids).group(this.storeLocal);
+    const first=this.solids.length;
     // Church nave, cross-gable wings, portico, steps, ramp, flagpole & lawn signboard.
     this.addSolid(this.site.church, CHURCH_NAVE.u0, CHURCH_NAVE.u1, CHURCH_NAVE.v0, CHURCH_NAVE.v1);
     this.addSolid(this.site.church, CHURCH_WINGS.u0, CHURCH_WINGS.u1, CHURCH_WINGS.v0, CHURCH_WINGS.v1);
@@ -476,6 +479,7 @@ export class BrookVillage implements HandBuiltPlace {
     this.addSolid(this.site.church, CHURCH_FLAGPOLE.u - 0.55, CHURCH_FLAGPOLE.u + 0.55, CHURCH_FLAGPOLE.v - 0.55, CHURCH_FLAGPOLE.v + 0.55);
     this.addSolid(this.site.church, CHURCH_SIGNBOARD.u - 0.45, CHURCH_SIGNBOARD.u + 0.45, CHURCH_SIGNBOARD.v - 1.25, CHURCH_SIGNBOARD.v + 1.25);
 
+    new Destructible().bind(this.solids.slice(first)).group(this.churchLocal);
     for (const p of this.parkedList) this.solids.push(parkedSolid(p));
   }
 

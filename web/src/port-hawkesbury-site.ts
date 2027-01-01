@@ -1,3 +1,4 @@
+import { DamageGroups, Destructible } from './areas/destructible';
 import { plazaParking } from './hawkesbury-lotrows';
 import type { PartsDisplay } from './hawkesbury-motorvan';
 import type { Fleet } from './hawkesbury-haulage';
@@ -293,12 +294,18 @@ export function parkedPose(lot: LotSpec, c: Cell): { w: number; u: number; az: n
   return { w: (c.w0 + c.w1) / 2 + back * shift, u: (c.u0 + c.u1) / 2, az: lot.az + (p.nose > 0 ? 0 : 180) };
 }
 /** Solids of a lot's own furniture: every light pole and every corral or shelter (islands and curbs are mountable). */
-export function lotSolids(lot: LotSpec, layout: LotLayout, world: (e: number, n: number) => { x: number; z: number }): Solid[] {
+export function lotSolids(lot: LotSpec, layout: LotLayout, world: (e: number, n: number) => { x: number; z: number }, damage?:DamageGroups): Solid[] {
   const out: Solid[] = [], h = lot.az * Math.PI / 180;
   const radius=lot===PH_LOTS.P5 ? .54 : .35;
-  for (const [w, u] of layout.poles) out.push({ ...world(...lotToMap(lot, w, u)), half: radius, halfWidth: radius, heading: h });
-  for (const c of layout.cells) if (c.kind === 'corral' || c.kind === 'shelter' || c.kind === 'arched')
+  for (const pole of layout.poles) {
+    const s={ ...world(...lotToMap(lot,...pole)), half:radius, halfWidth:radius, heading:h };
+    damage?.get(pole,'lamp').bind([s]);
+    out.push(s);
+  }
+  for (const c of layout.cells) if (c.kind === 'corral' || c.kind === 'shelter' || c.kind === 'arched') {
     out.push({ ...world(...lotToMap(lot, (c.w0 + c.w1) / 2, (c.u0 + c.u1) / 2)), half: (c.w1-c.w0) / 2 - 0.35, halfWidth: c.kind === 'arched' ? 1.3 : 0.85, heading: h });
+    damage?.get(c,c.kind).bind(out.slice(-1));
+  }
   return out.flatMap(strips);
 }
 export interface LotLayout {
@@ -973,7 +980,9 @@ export class PortHawkesburySite {
       for (const house of this.waterfront) {
         for (const rect of house.rects) {
           this.clear.push(this.box(house, rect, 1.2));
-          this.solids.push(...strips(this.rect(house, ...rect)));
+          const walls=strips(this.rect(house,...rect));
+          this.damage.get(house).bind(walls);
+          this.solids.push(...walls);
         }
         const centre = this.world(house.e, house.n);
         this.reach = Math.max(this.reach, Math.hypot(centre.x - this.centre.x, centre.z - this.centre.z) + 32);
@@ -1027,6 +1036,14 @@ export class PortHawkesburySite {
     if (!moved && height === d.height && x === d.x && y === d.y) return d;
     return { ...d, x, y, groundX:b.x, groundY:b.y, height };
   }
+  readonly damage = new DamageGroups();
+  readonly properties = new Map<number,Destructible>();
+  property(b: Building | number) {
+    const id=typeof b==='number' ? b : b.buildingId??b.id;
+    let target=this.properties.get(id);
+    if(!target)this.properties.set(id,target=new Destructible());
+    return target;
+  }
   readonly solids: Solid[] = [];
   readonly centre: { x: number; z: number };
   reach = 1400;
@@ -1034,6 +1051,7 @@ export class PortHawkesburySite {
     this.centre = this.world(629150, 5052600);
     for (const p of Object.values(PH_PLACES) as PhPlace[]) for (const r of p.rects) {
       this.solids.push(this.rect(p, ...r));
+      this.damage.get(p).bind(this.solids.slice(-1));
       this.clear.push(this.box(p, r, 2));
     }
     for (const [name, x0, x1, z0, z1] of PH_PADS) this.clear.push(this.box(PH_PLACES[name], [x0, x1, z0, z1], 1));
@@ -1046,18 +1064,34 @@ export class PortHawkesburySite {
       }
     }
     const at = (p: P2, half: number, halfWidth = half, heading = 0): Solid => ({ ...this.world(p[0], p[1]), half, halfWidth, heading });
-    for (const sign of Object.values(PH_SIGNS) as Sign[]) this.solids.push(at(sign.at, sign.half, sign.halfWidth, sign.az * Math.PI / 180));
-    this.solids.push(at(PH_ITEMS.hardwareHydrant, 0.2), ...PH_ITEMS.garageLamps.map(p => at(p, 0.25)));
+    for (const sign of Object.values(PH_SIGNS) as Sign[]) {
+      this.solids.push(at(sign.at, sign.half, sign.halfWidth, sign.az * Math.PI / 180));
+      this.damage.get(sign,'sign').bind(this.solids.slice(-1));
+    }
+    this.solids.push(at(PH_ITEMS.hardwareHydrant, 0.2));
+    this.damage.get(PH_ITEMS.hardwareHydrant,'hydrant').bind(this.solids.slice(-1));
+    for (const p of PH_ITEMS.garageLamps) {
+      const lamp = at(p, 0.25);
+      this.solids.push(lamp);
+      this.damage.get(p, 'lamp').bind([lamp]);
+    }
     // The hardware store's cart-bay posts, and the gas bars' curbed tree beds.
     for (const x of CART_BAY_POSTS) this.solids.push(this.rect(PH_PLACES.hardware, x - 0.1, x + 0.1, 21.1, 21.3));
-    for (const [name, beds] of Object.entries(GAS_TREES) as [PlaceName, P2[]][]) for (const [x, z] of beds) this.solids.push(this.rect(PH_PLACES[name], x - 1.4, x + 1.4, z - 1.4, z + 1.4));
+    this.damage.get(PH_PLACES.hardware).bind(this.solids.slice(-CART_BAY_POSTS.length));
+    for (const [name, beds] of Object.entries(GAS_TREES) as [PlaceName, P2[]][]) for (const [x, z] of beds) {
+      this.solids.push(this.rect(PH_PLACES[name], x - 1.4, x + 1.4, z - 1.4, z + 1.4));
+      this.damage.get(PH_PLACES[name]).bind(this.solids.slice(-1));
+    }
     // Canopy columns and pump islands at the two gas bars, and the hardware store's garden-centre canopy posts.
     for (const name of ['gasBar', 'eastGas'] as const) {
       const p = PH_PLACES[name];
+      const start=this.solids.length;
       for (const [x, z] of GAS_COLUMNS) this.solids.push(this.rect(p, x - 0.3, x + 0.3, z - 0.3, z + 0.3));
       for (const x of GAS_ISLANDS) this.solids.push(this.rect(p, x - 0.6, x + 0.6, 3, 9));
+      this.damage.get(p).bind(this.solids.slice(start));
     }
     for (const x of CANOPY_POSTS) this.solids.push(this.rect(PH_PLACES.hardware, x - 0.15, x + 0.15, 25.6, 25.9));
+    this.damage.get(PH_PLACES.hardware).bind(this.solids.slice(-CANOPY_POSTS.length));
     this.solids.splice(0, this.solids.length, ...this.solids.flatMap(strips));
   }
   world(e: number, n: number): { x: number; z: number } { return { x: e - this.village[0], z: this.village[1] - n }; }

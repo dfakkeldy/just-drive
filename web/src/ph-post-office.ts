@@ -1,3 +1,4 @@
+import { Destructible } from './areas/destructible';
 /**
  * Port Hawkesbury Post Office on Pitt Street (replacing baked building 149 and its wings 3081 and 3082).
  * Modelled by eye from public aerial imagery, public street-level photography and the provincial 1 m LiDAR DSM/DTM.
@@ -295,6 +296,7 @@ export class PortHawkesburyPostOffice {
   constructor(private readonly village: readonly [number, number], private readonly terrain: Terrain, private readonly low: boolean) {
     this.group.name = 'port-hawkesbury-post-office';
     this.solids = postOfficeSolids(village);
+    new Destructible().bind(this.solids).group(this.group);
     this.clear = postOfficeClear(village);
     const f = PH_POST_OFFICE.frame;
     this.centre = { x: f.e - village[0], z: village[1] - f.n };

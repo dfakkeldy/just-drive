@@ -1,3 +1,4 @@
+import { startParts } from './areas/destructible';
 import { restaurantName, townName } from './hawkesbury-townname';
 import type { Building } from './buildings';
 import type { Solid } from './parked';
@@ -68,7 +69,9 @@ export function frontBoxSolids(site: PortHawkesburySite, walls: Building[]): Sol
     }
     for (const point of solid) {
       const b = boxes.get(point)!;
-      out.push(...strips({ ...site.world(b.x, b.y), heading: b.axisDeg * Math.PI/180, half: b.length/2, halfWidth: b.width/2 }));
+      const contacts=strips({ ...site.world(b.x, b.y), heading: b.axisDeg * Math.PI/180, half: b.length/2, halfWidth: b.width/2 });
+      site.property(b).bind(contacts);
+      out.push(...contacts);
     }
   }
   add('reeves', Object.values(hall), Object.values(hall));
@@ -84,7 +87,11 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
   const solids: Solid[] = [];
   const find = (point: P2) => matchedBox(land.walls, name, point);
   let frame: Frame;
+  let finish: (()=>void) | undefined;
   function wall(b: Building, turn = 0) {
+    finish?.();
+    const owner=site.property(b), first=solids.length, done=startParts(k,owner);
+    finish=()=>{done();owner.bind(solids.slice(first));};
     const end = turn % 180 !== 0, az = b.axisDeg + turn;
     const [e, n] = frameToMap({ e: b.x, n: b.y, az }, 0, (end ? b.length : b.width) / 2);
     frame = { e, n, az };
@@ -768,5 +775,6 @@ export function streetFronts(k: Kit, name: GroupName, site: PortHawkesburySite, 
     }
   }
   if (name === 'plaza') { grocery(); restaurant(); }
+  finish?.();
   return solids;
 }

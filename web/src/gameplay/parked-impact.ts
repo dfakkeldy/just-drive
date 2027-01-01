@@ -15,7 +15,7 @@ interface Loose {
 export class ParkedImpact {
   private moved=new Map<Solid,Loose>();
   constructor(private scene:THREE.Scene,private ground:(x:number,z:number)=>number|null,
-    private hit:(p:Hit,speed:number,wood:boolean)=>void){}
+    private hit:(p:Hit,speed:number,wood:boolean)=>void,private onMove?:(p:Hit,speed:number)=>void){}
   get count(){return this.moved.size;}
 
   displace(v:Vehicle,s:Solid) {
@@ -34,6 +34,7 @@ export class ParkedImpact {
       vx:0,vz:0,spin:0,mass:[1,1.12,1.38,.48,2.2,.18][slot.type]};
     this.moved.set(s,loose);
     slot.hide(true);this.scene.add(mesh);
+    this.onMove?.(p,-v.vx*p.nx-v.vz*p.nz);
     this.bump(v,loose,p);
     return true;
   }

@@ -1,3 +1,4 @@
+import { Destructible } from './destructible';
 import type { Building, BuildingRange, Buildings } from '../buildings';
 import { BuildingSolids, buildingSolid } from '../building-solids';
 import { pushOut, type Solid } from '../parked';
@@ -28,7 +29,7 @@ function recessedWalls(sides:Solid[],front:Solid,{recess}:BuildingRange) {
   return back.concat(sides);
 }
 
-type Structure = {range: BuildingRange; owner:number; solid:Solid; roof:number; faces?:Solid[]; sides?:Solid[]; opening?: WallOpening; facing?: Facing; cuts: WallCut[]};
+type Structure = {target?: Destructible; range: BuildingRange; owner:number; solid:Solid; roof:number; faces?:Solid[]; sides?:Solid[]; opening?: WallOpening; facing?: Facing; cuts: WallCut[]};
 
 /** The grid, the mesh and the mail shift use one record for the same surveyed property. */
 export class CrashSites {
@@ -41,17 +42,35 @@ export class CrashSites {
   onBreach?: (owner:number,x:number,z:number)=>void;
   constructor(private batch: Buildings, list: Building[], village: [number,number], spans: Map<Building,BuildingRange>,
     readonly grid: BuildingSolids, private player: ()=>Vehicle,
-    private hit: (hit: Hit, closing: number, through: boolean) => void, normalSolids: boolean, facings?: ReadonlyMap<number, Facing>) {
+    private hit: (hit: Hit, closing: number, through: boolean) => void, normalSolids: boolean, facings?: ReadonlyMap<number, Facing>,
+    // The separate Crash Drive challenge still cuts openings in walls.
+    whole?: Map<number, Destructible>) {
     let i=0;
     for (const b of list) {
       if (!buildingSolid(b,village)) continue;
       const row=grid.solids[i++], range=spans.get(b);
-      if (range) this.houses.set(row,{range,owner:b.buildingId??b.id,solid:row,roof:b.eave,cuts:[],facing:facings?.get(b.id)});
+      if (!range || (!whole && b.shape==='tank')) continue;
+      const owner=b.buildingId??b.id, facing=facings?.get(b.id);
+      let target=whole?.get(owner);
+      if(whole){
+        if(!target)whole.set(owner,target=new Destructible());
+        target.add(batch.mesh.geometry,range.first,range.end);
+        if(facing)target.add(facing.mesh.geometry,facing.first,facing.end);
+        target.onBreak ??= ()=>{
+          this.owners.add(owner);
+          this.onBreach?.(owner,row.x,row.z);
+        };
+      }
+      this.houses.set(row,{range,owner,solid:row,roof:b.eave,cuts:[],facing,target});
     }
     grid.contact=(body,candidates)=>{
       const v=this.player();
       if (!v.crashDrive || body!==v) {
-        if (normalSolids || v.crashDrive) pushOut(body,candidates,true);
+        if (normalSolids || v.crashDrive) {
+          const standing = v.crashDrive && this.owners.size
+            ? candidates.filter(s=>!this.houses.get(s)?.target?.down) : candidates;
+          pushOut(body,standing,true);
+        }
         return;
       }
       for (const solid of candidates) this.resolve(v,solid);
@@ -70,7 +89,7 @@ export class CrashSites {
       }
       return;
     }
-    if (car.y > house.range.base+house.roof+.4) return;
+    if (house.target?.down || car.y > house.range.base+house.roof+.4) return;
     const faces=house.faces??=walls(s);
     const sides=house.sides??=recessedWalls(faces,faces[0],house.range);
     for (let i=sides.length-1; i>=0; i--) {
@@ -82,6 +101,12 @@ export class CrashSites {
         if (force>3) this.hit(point,force,false);
         continue;
       }
+      if(house.target){
+        car.crashDrive!.collapse(house.target,point,speed);
+        syncSpeed(car); car.onSolidImpact(speed);
+        this.hit(point,speed,true);
+        return;
+      }
       const half=Math.max(car.spec.halfWidth+.75,Math.min(2.45,1.62+speed*.022));
       const height=Math.max(2.25,car.spec.height+.42);
       const remaining=breakWall(faces,house.cuts,wall,point,half,car.y,height);
@@ -90,6 +115,7 @@ export class CrashSites {
       if (!this.owners.has(house.owner)) {
         this.owners.add(house.owner);
         this.onBreach?.(house.owner,s.x,s.z);
+        car.crashDrive?.destroyedAt?.('building',point,speed);
       }
       this.broken.add(house);
       syncSpeed(car); car.onSolidImpact(speed);

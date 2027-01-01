@@ -1,3 +1,4 @@
+import { joined, ownParts } from './areas/destructible';
 import { drawPartsDisplay } from './hawkesbury-motorvan';
 import { drawFleet } from './hawkesbury-haulage';
 import { centreBlocks } from './hawkesbury-building-centre';
@@ -393,7 +394,10 @@ function lot(k: Kit, d: Decals, spec: LotSpec, layout: LotLayout, site: PortHawk
   for (const [w0, u0, w1, u1] of layout.hatch) d.line(M(w0, u0), M(w1, u1), 0.12, paint);
   for (const c of layout.cells) {
     if (c.kind === 'island') island(k, spec, c.w0, c.w1, c.u0, c.u1);
-    else if (c.kind === 'corral' || c.kind === 'shelter' || c.kind === 'arched') corral(k, spec, c, c.kind);
+    else if (c.kind === 'corral' || c.kind === 'shelter' || c.kind === 'arched') {
+      const kind=c.kind;
+      ownParts(k,site.damage.get(c),()=>corral(k,spec,c,kind));
+    }
     else if (c.kind === 'accessible') {
       // The blue symbol: a blue square with a white wheel and seat (LOW: the square only).
       const wm = c.w0 + STALL_D * 0.55, um = (c.u0 + c.u1) / 2, s = 0.65;
@@ -413,7 +417,9 @@ function lot(k: Kit, d: Decals, spec: LotSpec, layout: LotLayout, site: PortHawk
     }
   }
   for (const [w, u, len] of layout.teardrops) teardrop(k, spec, w, u, len);
-  for (const [w, u] of layout.poles) { const [e, n] = M(w, u); lotPole(k, e, n, spec.az, spec.pole.h, spec.pole.heads, !!spec.pole.curved,spec===PH_LOTS.P5); }
+  for (const pole of layout.poles) ownParts(k,site.damage.get(pole),()=>{
+    lotPole(k,...M(...pole),spec.az,spec.pole.h,spec.pole.heads,!!spec.pole.curved,spec===PH_LOTS.P5);
+  });
   for (const [a, b] of layout.curbs) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), az = Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI;
     k.point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, az);
@@ -422,7 +428,7 @@ function lot(k: Kit, d: Decals, spec: LotSpec, layout: LotLayout, site: PortHawk
 }
 
 // ---- dealers and gas bars ------------------------------------------------------------------------------------------
-function dealerA(k: Kit): void {
+function dealerA(k: Kit, site: PortHawkesburySite): void {
   const p = PH_PLACES.dealerA;
   k.at(p, 0.15);
   // The showroom (game 103): double-height glass to Paint St and to the west, white panels, a charcoal fascia.
@@ -446,7 +452,7 @@ function dealerA(k: Kit): void {
   windowBox(k, new Face('z+', -6.9), -2.2, 1.0, 6, 1.4, 3);
   if (!k.low) for (const [x, z] of [[-22, -6], [-15, 6], [18, -8]]) k.span(x - 1, x + 1, H + 0.1, H + 1.1, z - 0.8, z + 0.8, C.unit);
   // The tall white pylon (blank), in a curbed bed with shrubs at the lot corner.
-  k.withSnow('none', () => {
+  ownParts(k,site.damage.get(PH_SIGNS.dealerAPylon),()=>k.withSnow('none', () => {
     const sign = PH_SIGNS.dealerAPylon;
     k.point(sign.at[0], sign.at[1], sign.az);
     const g = k.ground(0, 0);
@@ -454,10 +460,10 @@ function dealerA(k: Kit): void {
     k.span(-0.8, 0.8, g, g + 10, -0.45, 0.45, C.white);
     k.span(-0.7, 0.7, g + 6.6, g + 9.4, -0.47, 0.47, C.emblem);
     for (const [x, z] of [[-1.5, -0.9], [1.5, 0.9], [1.4, -1.0]]) shrub(k, x, z, 0.5);
-  });
+  }));
 }
 
-function dealerB(k: Kit): void {
+function dealerB(k: Kit, site: PortHawkesburySite): void {
   const p = PH_PLACES.dealerB;
   k.at(p, 0.15);
   const H = 5.2, X = -19.5;
@@ -471,13 +477,13 @@ function dealerB(k: Kit): void {
   const south = new Face('z+', 18.5);
   for (const x of [2, 7, 12, 17]) overheadDoor(k, south, x, 3.6, 3.6, true);
   // The dark slab pylon, about 9 m, blank.
-  k.withSnow('none', () => {
+  ownParts(k,site.damage.get(PH_SIGNS.dealerBPylon),()=>k.withSnow('none', () => {
     const sign = PH_SIGNS.dealerBPylon;
     k.point(sign.at[0], sign.at[1], sign.az);
     const g = k.ground(0, 0);
     k.span(-1.2, 1.2, g - 0.3, g + 9, -0.3, 0.3, C.slab);
     k.span(-0.95, 0.95, g + 6.3, g + 8.4, -0.32, 0.32, C.fascia);
-  });
+  }));
 }
 
 /** A gas bar: a flat canopy on four square columns over two pump islands, a neutral fascia; a small flat-roofed kiosk. */
@@ -511,7 +517,7 @@ function gasBar(k: Kit, p: PhPlace, kiosk: [number, number, number, number], tre
 }
 
 // ---- the corner garage (game 1133), brief section 1 ----------------------------------------------------------------
-function garage(k: Kit): void {
+function garage(k: Kit, site: PortHawkesburySite): void {
   const p = PH_PLACES.garage;
   k.at(p, 0.15);
   const L = 9.7, W = 6.1, eave = 4.5, rise = 2.5;
@@ -544,7 +550,8 @@ function garage(k: Kit): void {
   // Small round pot lights under the west eave.
   if (!k.low) for (let x = -8; x <= 8; x += 4) k.cylinder(0.09, 0.09, 0.05, x, eave - 0.3, -W - 0.22, 0xfaf7e8, 8);
   // Wooden utility poles with cobra heads, arms toward Sydney Rd: the lot's south-west corner, and across the road.
-  PH_ITEMS.garageLamps.forEach(([e, n], i) => woodLamp(k, e, n, PH_ITEMS.garageLampArms[i]));
+  PH_ITEMS.garageLamps.forEach((p, i) => ownParts(k, site.damage.get(p, 'lamp'),
+    () => woodLamp(k, p[0], p[1], PH_ITEMS.garageLampArms[i])));
 }
 
 // ---- building a group ------------------------------------------------------------------------------------------------
@@ -573,6 +580,7 @@ const tris = (g: THREE.BufferGeometry | null | undefined) => g ? g.attributes.po
 function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const g = mergeGeometries(parts);
   if (!g) throw new Error('Port Hawkesbury: geometry could not be merged');
+  joined(parts, g);
   g.computeBoundingSphere();
   return g;
 }
@@ -588,7 +596,7 @@ export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: 
     if(ref==='P5')marketWalk(buildings,paved,decals,low);
     if(ref==='P5')plazaMarkings(buildings,paved,low,(points,yellow)=>
       decals.quad(points,yellow ? C.yellow : C.paintWhite,.061));
-    solids.push(...lotSolids(spec, layout, (e, n) => site.world(e, n)));
+    solids.push(...lotSolids(spec, layout, (e, n) => site.world(e, n), site.damage));
     kit.withSnow('none', () => lot(kit, decals, spec, layout, site, parked));
   }
   // The garage apron, until the land paves P1 (a quad whose middle is paved already is left out).
@@ -606,14 +614,14 @@ export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: 
     const q = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => toMap(PH_PLACES[place], x, z));
     decals.quad(q, kind === 'asphalt' ? C.asphalt : C.apron, kind === 'asphalt' ? 0.03 : 0.04, low ? 3 : 1.5);
   }
-  for (const place of PH_GROUPS[name].places) {
-    if (place === 'hardware') { hardware(kit); kit.withSnow('none', () => { pylonBox(kit, PH_SIGNS.hardwarePylon); hydrant(kit, PH_ITEMS.hardwareHydrant); }); }
-    if (place === 'gasBar') { gasBar(kit, PH_PLACES.gasBar, [4, 16, -11, -3.5], GAS_TREES.gasBar); kit.withSnow('none', () => multiPylon(kit, PH_SIGNS.plazaPylon)); }
+  for (const place of PH_GROUPS[name].places) ownParts(kit,site.damage.get(PH_PLACES[place]),()=>{
+    if (place === 'hardware') { hardware(kit); kit.withSnow('none', () => { ownParts(kit,site.damage.get(PH_SIGNS.hardwarePylon),()=>pylonBox(kit, PH_SIGNS.hardwarePylon)); ownParts(kit,site.damage.get(PH_ITEMS.hardwareHydrant),()=>hydrant(kit, PH_ITEMS.hardwareHydrant)); }); }
+    if (place === 'gasBar') { gasBar(kit, PH_PLACES.gasBar, [4, 16, -11, -3.5], GAS_TREES.gasBar); kit.withSnow('none', () => ownParts(kit,site.damage.get(PH_SIGNS.plazaPylon),()=>multiPylon(kit, PH_SIGNS.plazaPylon))); }
     if (place === 'eastGas') gasBar(kit, PH_PLACES.eastGas, [-6, 6, -20, -12], GAS_TREES.eastGas);
-    if (place === 'dealerA') dealerA(kit);
-    if (place === 'dealerB') { dealerB(kit); kit.withSnow('none', () => bigBoxPylon(kit, PH_SIGNS.bigBoxPylon)); }
-    if (place === 'garage') garage(kit);
-  }
+    if (place === 'dealerA') dealerA(kit,site);
+    if (place === 'dealerB') { dealerB(kit,site); kit.withSnow('none', () => ownParts(kit,site.damage.get(PH_SIGNS.bigBoxPylon),()=>bigBoxPylon(kit, PH_SIGNS.bigBoxPylon))); }
+    if (place === 'garage') garage(kit,site);
+  });
   if (fronts) solids.push(...streetFronts(kit, name, site, fronts));
   if (low) {
     // LOW: each pattern becomes its mean tone, multiplied into the vertex colour; the parts join the plain ones.
@@ -640,6 +648,7 @@ export function buildGroup(name: GroupName, site: PortHawkesburySite, groundAt: 
     if (!parts.length) continue;
     const geometry = mergeGeometries(parts);
     if (!geometry) throw new Error(`ph-${name}: geometry could not be merged`);
+    joined(parts, geometry);
     for (const p of parts) p.dispose();
     models.set(tex, geometry);
   }
@@ -734,6 +743,8 @@ export class PortHawkesbury implements HandBuiltPlace {
       this.civicSteps.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
         half:b.length/2,halfWidth:b.width/2});
     }
+    const hall=site.trades.provincialHouse(walls);
+    if(hall)site.property(hall).bind(this.civicSteps);
     const centre=centreBlocks(walls);
     if(centre)for(const b of [centre.main,centre.porch]) {
       this.centreWalls.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
@@ -781,8 +792,10 @@ export class PortHawkesbury implements HandBuiltPlace {
       this.cluster('east');
     }
     if(site.stock)yardFixtures(west,site.stock,terrain.exag,terrain.seaLevel);
-    granvilleHouses(west, site.waterfront.filter(h => h.style !== 'office'), terrain.exag, terrain.seaLevel);
-    granvilleHouses(east, site.waterfront.filter(h => h.style === 'office'), terrain.exag, terrain.seaLevel);
+    for (const house of site.waterfront) {
+      const kit=house.style==='office'?east:west;
+      ownParts(kit,site.damage.get(house),()=>granvilleHouses(kit,[house],terrain.exag,terrain.seaLevel));
+    }
     this.wallTriangles = 0;
     for (const [name,kit] of [['west',west],['east',east]] as const) {
       const panels = kit.parts.get(null);

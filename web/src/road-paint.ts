@@ -1,3 +1,4 @@
+import { fixtureFaces, type Destructible } from './areas/destructible';
 import * as THREE from 'three';
 import data from './observed-road-paint.json';
 import { artTag } from './art-tags';
@@ -55,6 +56,7 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
   const geometry = new THREE.BufferGeometry(), mesh = new THREE.Mesh(geometry, material);
   const positions: number[] = [], colours: number[] = [], indices: number[] = [];
   const spans: Span[] = [];
+  const fixtures = new Map<Destructible, [number,number][]>();
   const part = (shape: PaintShape) => Math.floor(shape.station / 50);
   shapes.sort((a, b) => part(a) - part(b));
   for (const [i, shape] of shapes.entries()) {
@@ -88,10 +90,18 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
       grow(span.box, x, z);
     }
     span.to = positions.length / 3;
+    const first=indices.length;
     for (let i = 2; i < shape.points.length; i++) {
       indices.push(base, base + i - 1, base + i);
       // A chair slat or beam can be seen from both sides.
       if(level)indices.push(base,base+i,base+i-1);
+    }
+    const target=fixtureFaces.get(shape);
+    if(target){
+      const pieces=fixtures.get(target)??[], last=pieces.at(-1);
+      if(last && last[1]===first)last[1]=indices.length;
+      else pieces.push([first,indices.length]);
+      fixtures.set(target,pieces);
     }
   }
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -99,6 +109,15 @@ function makeChunk(shapes: PaintShape[], origin: readonly [number, number], mate
   // Streets are nearly level: one upward normal gives the light of the road around the paint.
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(positions.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
   geometry.setIndex(indices);
+  for(const [target,pieces] of fixtures)for(const [first,end] of pieces){
+    const index=geometry.index!, saved=index.array.slice(first,end);
+    target.toggle(down=>{
+      if(down)index.array.fill(saved[0],first,end);
+      else index.array.set(saved,first);
+      index.addUpdateRange(first,end-first);
+      index.needsUpdate=true;
+    });
+  }
   mesh.receiveShadow = true;
   mesh.visible = false;
   return { mesh, spans };

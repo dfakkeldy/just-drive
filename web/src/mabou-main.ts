@@ -1,3 +1,4 @@
+import { joined, ownParts } from './areas/destructible';
 /**
  * Mabou's main street, modelled by hand from the public-safe dash cam brief (the project brief). Words, numbers and map
  * positions only: no picture pixels, and no names, sign words, civic numbers, logos, postal marks or fuel brands.
@@ -20,7 +21,7 @@ import { pushOut, type Pushable } from './parked';
 import type { HandBuiltPlace } from './place';
 import { Kit as SiteKit, Face, canvas, grey, seeded, v } from './site-kit';
 import {
-  FESTOONS, GAS_ISLANDS, GAS_ISLAND_Z, MAIN_ITEMS, MAIN_PLACES, SIDEWALK, STREET_LAMPS, STREET_SPLIT, placePoints, streetPoints,
+  FESTOONS, GAS_ISLAND_Z, MAIN_ITEMS, MAIN_PLACES, SIDEWALK, STREET_LAMPS, STREET_SPLIT, placePoints, streetPoints,
   type Cluster, type MabouMainSite, type MainPlace, type PlaceName, type StreetHalf,
 } from './mabou-main-site';
 
@@ -180,7 +181,7 @@ function roofX(k: Kit, x0: number, x1: number, z0: number, z1: number, eave: num
 }
 
 // ---- 1. the grocery -----------------------------------------------------------------------------------------------
-function grocery(k: Kit): void {
+function grocery(k: Kit, site: MabouMainSite): void {
   k.at(MAIN_PLACES.grocery, 0.2);
   const L = 15.67, W = 9.955, eave = 3.45, rise = 3.01, wall = C.olive;
   const front = new Face('z+', W), east = new Face('x+', L);
@@ -216,22 +217,26 @@ function grocery(k: Kit): void {
   k.gable(new Face('z+', 12.6 + 0.3), ex, 2.5, 2.75 - 0.3 * 1.1 / 2.2, 1.1 + 0.3 * 1.1 / 2.2, C.porchGreen);
   for (const x of [-7.9, -2.5]) { k.span(x - 0.35, x + 0.35, 0.02, 0.6, 12.1, 12.8, C.planter); shrub(k, x, 12.45, 0.4, 0.6); }
   // The east part of the front: the white two-door ice chest, one small window near the east end.
-  k.grounded(5.0, 7.0, W, W + 0.9, 0, C.concrete);
-  k.span(5.0, 7.0, 0.05, 1.95, W + 0.02, W + 0.88, C.iceWhite);
-  if (!k.low) for (const x of [5.5, 6.5]) k.span(x - 0.42, x + 0.42, 0.25, 1.75, W + 0.88, W + 0.9, 0xd4d7d8);
+  ownParts(k, site.damage.get(MAIN_ITEMS.iceChest), () => {
+    k.grounded(5.0, 7.0, W, W + 0.9, 0, C.concrete);
+    k.span(5.0, 7.0, 0.05, 1.95, W + 0.02, W + 0.88, C.iceWhite);
+    if (!k.low) for (const x of [5.5, 6.5]) k.span(x - 0.42, x + 0.42, 0.25, 1.75, W + 0.88, W + 0.9, 0xd4d7d8);
+  });
   window_(k, front, 13.6, 1.2, 0.9, 0.9, 1, 1);
   // The east end wall: one small window high near the south corner, a heat-pump head high up north of the mailbox bank.
   // Nothing deeper than 3 cm below 2.2 m on its open south part (z 2.89 to 9.955): the bank stands flush there.
   window_(k, east, -8.6, 2.35, 0.6, 0.5, 1, 1);
   heatPump(k, east, -3.45, 2.6);
   // The red drop bin at the foot of the east wing.
-  const g = k.ground(22.65, 1.6);
-  k.span(22.06, 23.24, g, g + 1.8, 1.1, 2.1, C.binRed);
-  if (!k.low) k.span(23.24, 23.26, g + 1.2, g + 1.45, 1.3, 1.9, 0x5a1612);
+  ownParts(k, site.damage.get(MAIN_ITEMS.dropBin), () => {
+    const g = k.ground(22.65, 1.6);
+    k.span(22.06, 23.24, g, g + 1.8, 1.1, 2.1, C.binRed);
+    if (!k.low) k.span(23.24, 23.26, g + 1.2, g + 1.45, 1.3, 1.9, 0x5a1612);
+  });
 }
 
 // ---- 2. the post office building and the memorial lawn ----------------------------------------------------------
-function postOffice(k: Kit): void {
+function postOffice(k: Kit, site: MabouMainSite): void {
   k.at(MAIN_PLACES.postOffice, 0.45);
   const X = 5.2, Zb = -6.94, Zf = 5.2, top = 3.0;
   const east = new Face('x+', X), west = new Face('x-', -X);
@@ -276,25 +281,31 @@ function postOffice(k: Kit): void {
   // The memorial lawn: a grey granite memorial (a tall central stone with lower wings, wreaths at its foot), a flagpole,
   // a small slanted panel on two posts, a concrete path from the sidewalk.
   const po = MAIN_PLACES.postOffice;
-  const [me, mn] = MAIN_ITEMS.memorial;
-  k.point(me, mn, po.az);
-  const g = Math.max(k.ground(-1.8, 0), k.ground(1.8, 0), k.ground(0, 0.6), k.ground(0, -0.6));
-  k.grounded(-1.9, 1.9, -0.6, 0.6, g + 0.3, C.granite);
-  k.span(-0.55, 0.55, g + 0.3, g + 3.0, -0.25, 0.25, C.granite);
-  k.span(-0.62, 0.62, g + 3.0, g + 3.15, -0.3, 0.3, 0x9a9c9e);
-  for (const s of [-1, 1]) k.span(s * 0.55, s * 1.6, g + 0.3, g + 1.55, -0.2, 0.2, C.granite);
-  if (!k.low) for (const x of [-0.9, 0, 0.9]) {
-    k.add(new THREE.TorusGeometry(0.2, 0.06, 6, 14), C.wreath, null, k.matrix(x, g + 0.5, 0.68, { rx: -0.35 }));
-    k.add(new THREE.TorusGeometry(0.2, 0.03, 4, 10, Math.PI / 3), C.poppy, null, k.matrix(x, g + 0.5, 0.74, { rx: -0.35, rz: -Math.PI / 6 }));
-  }
-  const [fe, fn] = MAIN_ITEMS.memorialFlag;
-  k.point(fe, fn, po.az);
-  flagpole(k, 0, 0, 8.5);
-  const [pe, pn] = MAIN_ITEMS.memorialPanel;
-  k.point(pe, pn, po.az);
-  const pg = k.ground(0, 0);
-  for (const s of [-1, 1]) k.box(0.08, 0.95, 0.08, s * 0.55, pg + 0.47, 0, C.iron);
-  k.box(1.4, 0.9, 0.06, 0, pg + 1.05, 0.05, C.panel, { rx: -0.6 });
+  ownParts(k, site.damage.get(MAIN_ITEMS.memorial), () => {
+    const [me, mn] = MAIN_ITEMS.memorial;
+    k.point(me, mn, po.az);
+    const g = Math.max(k.ground(-1.8, 0), k.ground(1.8, 0), k.ground(0, 0.6), k.ground(0, -0.6));
+    k.grounded(-1.9, 1.9, -0.6, 0.6, g + 0.3, C.granite);
+    k.span(-0.55, 0.55, g + 0.3, g + 3.0, -0.25, 0.25, C.granite);
+    k.span(-0.62, 0.62, g + 3.0, g + 3.15, -0.3, 0.3, 0x9a9c9e);
+    for (const s of [-1, 1]) k.span(s * 0.55, s * 1.6, g + 0.3, g + 1.55, -0.2, 0.2, C.granite);
+    if (!k.low) for (const x of [-0.9, 0, 0.9]) {
+      k.add(new THREE.TorusGeometry(0.2, 0.06, 6, 14), C.wreath, null, k.matrix(x, g + 0.5, 0.68, { rx: -0.35 }));
+      k.add(new THREE.TorusGeometry(0.2, 0.03, 4, 10, Math.PI / 3), C.poppy, null, k.matrix(x, g + 0.5, 0.74, { rx: -0.35, rz: -Math.PI / 6 }));
+    }
+  });
+  ownParts(k, site.damage.get(MAIN_ITEMS.memorialFlag), () => {
+    const [fe, fn] = MAIN_ITEMS.memorialFlag;
+    k.point(fe, fn, po.az);
+    flagpole(k, 0, 0, 8.5);
+  });
+  ownParts(k, site.damage.get(MAIN_ITEMS.memorialPanel), () => {
+    const [pe, pn] = MAIN_ITEMS.memorialPanel;
+    k.point(pe, pn, po.az);
+    const pg = k.ground(0, 0);
+    for (const s of [-1, 1]) k.box(0.08, 0.95, 0.08, s * 0.55, pg + 0.47, 0, C.iron);
+    k.box(1.4, 0.9, 0.06, 0, pg + 1.05, 0.05, C.panel, { rx: -0.6 });
+  });
   const [[ae, an], [be, bn]] = MAIN_ITEMS.memorialPath;
   const len = Math.hypot(be - ae, bn - an);
   k.point((ae + be) / 2, (an + bn) / 2, po.az);
@@ -357,7 +368,7 @@ function hall(k: Kit): void {
 }
 
 // ---- 4. the gas station: no canopy -------------------------------------------------------------------------------
-function gas(k: Kit): void {
+function gas(k: Kit, site: MabouMainSite): void {
   const p = MAIN_PLACES.gas;
   k.at(p, 0.15);
   const X = 8.1, Z = 7.7, eave = 3.65, rise = 2.75;
@@ -387,39 +398,47 @@ function gas(k: Kit): void {
   }
   window_(k, westF, 2.0, 1.2, 1.0, 1.0, 1, 1);
   // The pump islands: a raised concrete curb, one plain white-and-blue dispenser, a steel post, short steel bollards.
-  for (const x of GAS_ISLANDS) {
-    const g = k.ground(x, GAS_ISLAND_Z) + 0.18;
-    k.grounded(x - 2.1, x + 2.1, GAS_ISLAND_Z - 0.65, GAS_ISLAND_Z + 0.65, g, C.concrete);
-    k.span(x - 0.45, x + 0.45, g, g + 1.9, GAS_ISLAND_Z - 0.3, GAS_ISLAND_Z + 0.3, C.dispenser);
-    k.span(x - 0.47, x + 0.47, g + 1.45, g + 1.9, GAS_ISLAND_Z - 0.32, GAS_ISLAND_Z + 0.32, C.fasciaBlue);
-    k.span(x - 0.47, x + 0.47, g, g + 0.2, GAS_ISLAND_Z - 0.32, GAS_ISLAND_Z + 0.32, C.fasciaBlue);
-    if (!k.low) {
-      for (const s of [-1, 1]) k.span(x - 0.36, x + 0.36, g + 0.55, g + 1.2, GAS_ISLAND_Z + s * 0.3, GAS_ISLAND_Z + s * 0.32, 0x30363a);
-      k.cylinder(0.05, 0.05, 2.6, x + 0.9, g, GAS_ISLAND_Z, C.steel, 8);
-      for (const s of [-1, 1]) k.cylinder(0.1, 0.1, 0.9, x + s * 1.85, g, GAS_ISLAND_Z, C.steel, 8);
-      k.span(x - 1.5, x - 1.0, g, g + 0.9, GAS_ISLAND_Z - 0.25, GAS_ISLAND_Z + 0.25, C.blueBin);
-    }
+  for (const item of site.pumps) {
+    const {x} = item;
+    ownParts(k, site.damage.get(item), () => {
+      const g = k.ground(x, GAS_ISLAND_Z) + 0.18;
+      k.grounded(x - 2.1, x + 2.1, GAS_ISLAND_Z - 0.65, GAS_ISLAND_Z + 0.65, g, C.concrete);
+      k.span(x - 0.45, x + 0.45, g, g + 1.9, GAS_ISLAND_Z - 0.3, GAS_ISLAND_Z + 0.3, C.dispenser);
+      k.span(x - 0.47, x + 0.47, g + 1.45, g + 1.9, GAS_ISLAND_Z - 0.32, GAS_ISLAND_Z + 0.32, C.fasciaBlue);
+      k.span(x - 0.47, x + 0.47, g, g + 0.2, GAS_ISLAND_Z - 0.32, GAS_ISLAND_Z + 0.32, C.fasciaBlue);
+      if (!k.low) {
+        for (const s of [-1, 1]) k.span(x - 0.36, x + 0.36, g + 0.55, g + 1.2, GAS_ISLAND_Z + s * 0.3, GAS_ISLAND_Z + s * 0.32, 0x30363a);
+        k.cylinder(0.05, 0.05, 2.6, x + 0.9, g, GAS_ISLAND_Z, C.steel, 8);
+        for (const s of [-1, 1]) k.cylinder(0.1, 0.1, 0.9, x + s * 1.85, g, GAS_ISLAND_Z, C.steel, 8);
+        k.span(x - 1.5, x - 1.0, g, g + 0.9, GAS_ISLAND_Z - 0.25, GAS_ISLAND_Z + 0.25, C.blueBin);
+      }
+    });
   }
   // Two tall white lamp posts at the islands, each with two shoebox heads.
-  for (const [le, ln] of MAIN_ITEMS.gasLamps) {
-    k.point(le, ln, p.az);
-    const g = k.ground(0, 0);
-    k.cylinder(0.12, 0.09, 7.5, 0, g, 0, C.lampWhite, 10);
-    k.box(2.2, 0.1, 0.1, 0, g + 7.3, 0, C.lampWhite);
-    for (const s of [-1, 1]) k.box(0.65, 0.18, 0.4, s * 1.15, g + 7.2, 0, C.lampHead);
+  for (const item of MAIN_ITEMS.gasLamps) {
+    const [le, ln] = item;
+    ownParts(k, site.damage.get(item), () => {
+      k.point(le, ln, p.az);
+      const g = k.ground(0, 0);
+      k.cylinder(0.12, 0.09, 7.5, 0, g, 0, C.lampWhite, 10);
+      k.box(2.2, 0.1, 0.1, 0, g + 7.3, 0, C.lampWhite);
+      for (const s of [-1, 1]) k.box(0.65, 0.18, 0.4, s * 1.15, g + 7.2, 0, C.lampHead);
+    });
   }
   // The price pylon at the west edge of the apron: a blue panel with a blank white area and two dark price rows (no
   // digits, no logo), on a grey base; its two faces look both ways along the road.
-  k.point(...MAIN_ITEMS.gasPylon, p.az);
-  const g = k.ground(0, 0);
-  k.grounded(-0.25, 0.25, -0.9, 0.9, g + 0.6, C.plinth);
-  k.span(-0.12, 0.12, g + 0.6, g + 3.0, -0.25, 0.25, C.steel);
-  k.span(-0.2, 0.2, g + 3.0, g + 6.0, -1.0, 1.0, C.fasciaBlue);
-  for (const s of [-1, 1]) {
-    k.span(s * 0.2, s * 0.22, g + 4.8, g + 5.75, -0.75, 0.75, C.white);
-    k.span(s * 0.2, s * 0.22, g + 3.95, g + 4.45, -0.85, 0.85, C.priceRow);
-    k.span(s * 0.2, s * 0.22, g + 3.2, g + 3.7, -0.85, 0.85, C.priceRow);
-  }
+  ownParts(k, site.damage.get(MAIN_ITEMS.gasPylon), () => {
+    k.point(...MAIN_ITEMS.gasPylon, p.az);
+    const g = k.ground(0, 0);
+    k.grounded(-0.25, 0.25, -0.9, 0.9, g + 0.6, C.plinth);
+    k.span(-0.12, 0.12, g + 0.6, g + 3.0, -0.25, 0.25, C.steel);
+    k.span(-0.2, 0.2, g + 3.0, g + 6.0, -1.0, 1.0, C.fasciaBlue);
+    for (const s of [-1, 1]) {
+      k.span(s * 0.2, s * 0.22, g + 4.8, g + 5.75, -0.75, 0.75, C.white);
+      k.span(s * 0.2, s * 0.22, g + 3.95, g + 4.45, -0.85, 0.85, C.priceRow);
+      k.span(s * 0.2, s * 0.22, g + 3.2, g + 3.7, -0.85, 0.85, C.priceRow);
+    }
+  });
 }
 
 // ---- 5a. the museum ------------------------------------------------------------------------------------------------
@@ -456,7 +475,7 @@ function museum(k: Kit): void {
 }
 
 // ---- 5b. the plaza and its map board ------------------------------------------------------------------------------
-function plaza(k: Kit): void {
+function plaza(k: Kit, site: MabouMainSite): void {
   const p = MAIN_PLACES.plaza;
   k.at(p, 0);
   // A paved half-circle of pale pavers at the sidewalk (centre on the sidewalk's back edge, opening to the north).
@@ -483,49 +502,60 @@ function plaza(k: Kit): void {
   k.add(sg, C.pavers);
   // The map board: a wide panel with a curved top in purple-blue and white on two posts (no words, no map), framed at
   // its east end by a tall red-pink scroll like the head of a fiddle.
-  const [be, bn] = MAIN_ITEMS.mapBoard;
-  k.point(be, bn, p.az);
-  const g = Math.min(k.ground(-2.2, 0), k.ground(2.2, 0));
-  const board = (w: number, y0: number, h: number, arch: number) => {
-    const s = new THREE.Shape(); s.moveTo(-w / 2, y0); s.lineTo(w / 2, y0); s.lineTo(w / 2, y0 + h);
-    s.quadraticCurveTo(0, y0 + h + arch * 2, -w / 2, y0 + h); s.closePath(); return s;
-  };
-  const back = new Face('z-', -0.08), fore = new Face('z+', 0.08);
-  for (const f of [fore, back]) {
-    k.shape(board(4.4, g + 0.55, 2.0, 0.45), f, 0, C.white, 14);
-    k.shape(board(4.1, g + 0.7, 1.8, 0.38), f, 0.01, C.boardBlue, 14);
-  }
-  k.span(-2.2, 2.2, g + 0.55, g + 2.55, -0.08, 0.08, C.white);
-  for (const x of [-1.6, 1.0]) k.span(x - 0.08, x + 0.08, g - 0.2, g + 0.55, -0.08, 0.08, C.iron);
-  // The scroll: a tall neck, the pegbox and a spiral of shrinking turns, in red-pink.
-  const sx = 2.5;
-  k.grounded(sx - 0.3, sx + 0.3, -0.3, 0.3, g + 0.2, C.plinth);
-  k.span(sx - 0.17, sx + 0.17, g + 0.2, g + 3.1, -0.14, 0.14, C.scroll);
-  k.span(sx - 0.22, sx + 0.22, g + 3.1, g + 3.7, -0.16, 0.16, C.scroll);
-  const turns = k.low ? 2 : 4;
-  for (let i = 0; i < turns; i++) {
-    const rad = 0.42 * Math.pow(0.68, i), cy = g + 3.95 + (0.42 - rad) * 0.6, cx = sx + (i % 2 ? -1 : 1) * 0.05;
-    k.add(new THREE.TorusGeometry(rad, 0.1 * Math.pow(0.8, i), 6, k.low ? 8 : 14, Math.PI * 1.5), C.scroll, null, k.matrix(cx, cy, 0, { rz: i * Math.PI / 2 }));
-  }
+  ownParts(k, site.damage.get(MAIN_ITEMS.mapBoard), () => {
+    const [be, bn] = MAIN_ITEMS.mapBoard;
+    k.point(be, bn, p.az);
+    const g = Math.min(k.ground(-2.2, 0), k.ground(2.2, 0));
+    const board = (w: number, y0: number, h: number, arch: number) => {
+      const s = new THREE.Shape(); s.moveTo(-w / 2, y0); s.lineTo(w / 2, y0); s.lineTo(w / 2, y0 + h);
+      s.quadraticCurveTo(0, y0 + h + arch * 2, -w / 2, y0 + h); s.closePath(); return s;
+    };
+    const back = new Face('z-', -0.08), fore = new Face('z+', 0.08);
+    for (const f of [fore, back]) {
+      k.shape(board(4.4, g + 0.55, 2.0, 0.45), f, 0, C.white, 14);
+      k.shape(board(4.1, g + 0.7, 1.8, 0.38), f, 0.01, C.boardBlue, 14);
+    }
+    k.span(-2.2, 2.2, g + 0.55, g + 2.55, -0.08, 0.08, C.white);
+    for (const x of [-1.6, 1.0]) k.span(x - 0.08, x + 0.08, g - 0.2, g + 0.55, -0.08, 0.08, C.iron);
+    // The scroll: a tall neck, the pegbox and a spiral of shrinking turns, in red-pink.
+    const sx = 2.5;
+    k.grounded(sx - 0.3, sx + 0.3, -0.3, 0.3, g + 0.2, C.plinth);
+    k.span(sx - 0.17, sx + 0.17, g + 0.2, g + 3.1, -0.14, 0.14, C.scroll);
+    k.span(sx - 0.22, sx + 0.22, g + 3.1, g + 3.7, -0.16, 0.16, C.scroll);
+    const turns = k.low ? 2 : 4;
+    for (let i = 0; i < turns; i++) {
+      const rad = 0.42 * Math.pow(0.68, i), cy = g + 3.95 + (0.42 - rad) * 0.6, cx = sx + (i % 2 ? -1 : 1) * 0.05;
+      k.add(new THREE.TorusGeometry(rad, 0.1 * Math.pow(0.8, i), 6, k.low ? 8 : 14, Math.PI * 1.5), C.scroll, null, k.matrix(cx, cy, 0, { rz: i * Math.PI / 2 }));
+    }
+  });
   // The church directory sign: a tall pointed-arch board on two posts (blank), and the flag, two benches, a lamp post.
-  const [ce, cn] = MAIN_ITEMS.churchSign;
-  k.point(ce, cn, p.az);
-  const cg = k.ground(0, 0), arch = new THREE.Shape();
-  arch.moveTo(-0.55, cg + 0.6); arch.lineTo(0.55, cg + 0.6); arch.lineTo(0.55, cg + 2.2); arch.quadraticCurveTo(0.55, cg + 2.75, 0, cg + 3.0);
-  arch.quadraticCurveTo(-0.55, cg + 2.75, -0.55, cg + 2.2); arch.closePath();
-  for (const f of [new Face('z+', 0.05), new Face('z-', -0.05)]) k.shape(arch, f, 0, C.white, 10);
-  k.span(-0.55, 0.55, cg + 0.6, cg + 2.2, -0.05, 0.05, C.white);
-  for (const x of [-0.4, 0.4]) k.span(x - 0.05, x + 0.05, cg - 0.2, cg + 0.6, -0.05, 0.05, C.iron);
-  k.point(...MAIN_ITEMS.plazaFlag, p.az);
-  flagpole(k, 0, 0, 8.0);
-  for (const [e, n] of MAIN_ITEMS.benches) {
-    k.point(e, n, p.az);
-    const bg = k.ground(0, 0);
-    for (const x of [-0.7, 0.7]) k.span(x - 0.04, x + 0.04, bg, bg + 0.45, -0.25, 0.25, C.iron);
-    k.span(-0.8, 0.8, bg + 0.42, bg + 0.47, -0.25, 0.25, C.bench);
-    k.span(-0.8, 0.8, bg + 0.55, bg + 0.9, -0.28, -0.23, C.bench);
+  ownParts(k, site.damage.get(MAIN_ITEMS.churchSign), () => {
+    const [ce, cn] = MAIN_ITEMS.churchSign;
+    k.point(ce, cn, p.az);
+    const cg = k.ground(0, 0), arch = new THREE.Shape();
+    arch.moveTo(-0.55, cg + 0.6); arch.lineTo(0.55, cg + 0.6); arch.lineTo(0.55, cg + 2.2); arch.quadraticCurveTo(0.55, cg + 2.75, 0, cg + 3.0);
+    arch.quadraticCurveTo(-0.55, cg + 2.75, -0.55, cg + 2.2); arch.closePath();
+    for (const f of [new Face('z+', 0.05), new Face('z-', -0.05)]) k.shape(arch, f, 0, C.white, 10);
+    k.span(-0.55, 0.55, cg + 0.6, cg + 2.2, -0.05, 0.05, C.white);
+    for (const x of [-0.4, 0.4]) k.span(x - 0.05, x + 0.05, cg - 0.2, cg + 0.6, -0.05, 0.05, C.iron);
+  });
+  ownParts(k, site.damage.get(MAIN_ITEMS.plazaFlag), () => {
+    k.point(...MAIN_ITEMS.plazaFlag, p.az);
+    flagpole(k, 0, 0, 8.0);
+  });
+  for (const item of MAIN_ITEMS.benches) {
+    const [e, n] = item;
+    ownParts(k, site.damage.get(item), () => {
+      k.point(e, n, p.az);
+      const bg = k.ground(0, 0);
+      for (const x of [-0.7, 0.7]) k.span(x - 0.04, x + 0.04, bg, bg + 0.45, -0.25, 0.25, C.iron);
+      k.span(-0.8, 0.8, bg + 0.42, bg + 0.47, -0.25, 0.25, C.bench);
+      k.span(-0.8, 0.8, bg + 0.55, bg + 0.9, -0.28, -0.23, C.bench);
+    });
   }
-  lampPost(k, ...MAIN_ITEMS.plazaLamp, p.az);
+  ownParts(k, site.damage.get(MAIN_ITEMS.plazaLamp), () => {
+    lampPost(k, ...MAIN_ITEMS.plazaLamp, p.az);
+  });
 }
 
 // ---- 5c. the café ------------------------------------------------------------------------------------------------
@@ -559,7 +589,7 @@ function cafe(k: Kit): void {
 }
 
 // ---- 6. the pub and the dark red shop -----------------------------------------------------------------------------
-function pub(k: Kit): void {
+function pub(k: Kit, site: MabouMainSite): void {
   k.at(MAIN_PLACES.pub, 0.5);
   const X = 4.2, Zb = -6.6, Zf = 2.7, eave = 4.4, rise = 4.0;
   const front = new Face('z+', Zf), eastF = new Face('x+', X);
@@ -595,23 +625,28 @@ function pub(k: Kit): void {
   // The side yard to the east: a small black-and-red food trailer with a red roof, two picnic tables (simpler on LOW,
   // but drawn: their solids stay).
   const pp = MAIN_PLACES.pub;
-  k.point(...MAIN_ITEMS.foodTrailer, pp.az);
-  const tg = k.ground(0, 0) + 0.45;
-  k.span(-1.5, 1.5, tg, tg + 1.1, -1.0, 1.0, C.trailerBlack);
-  k.span(-1.5, 1.5, tg + 1.1, tg + 2.0, -1.0, 1.0, C.pubRed);
-  k.grounded(-1.4, 1.4, -0.9, 0.9, tg - 0.05, C.black);
-  if (!k.low) {
-    k.span(-0.9, 0.9, tg + 1.15, tg + 1.8, 1.0, 1.03, 0x26292b);
-    k.roof({ a0: -1.6, a1: 1.6, w: 1.1, eave: tg + 2.0, rise: 0.35, over: 0.1, alongX: true, color: C.pubRed, tex: null });
-    for (const s of [-1, 1]) k.cylinder(0.3, 0.3, 0.2, s * 0.6, tg - 0.45, -1.05, C.black, 10, { rx: Math.PI / 2 });
-  }
-  for (const [e, n] of MAIN_ITEMS.picnic) {
-    k.point(e, n, pp.az);
-    const g = k.ground(0, 0);
-    if (k.low) { k.span(-0.9, 0.9, g, g + 0.78, -0.8, 0.8, C.timber); continue; }
-    k.span(-0.9, 0.9, g + 0.72, g + 0.78, -0.4, 0.4, C.timber);
-    for (const s of [-1, 1]) k.span(-0.9, 0.9, g + 0.42, g + 0.47, s * 0.65 - 0.14, s * 0.65 + 0.14, C.timber);
-    for (const x of [-0.7, 0.7]) k.span(x - 0.05, x + 0.05, g, g + 0.72, -0.7, 0.7, C.timber);
+  ownParts(k, site.damage.get(MAIN_ITEMS.foodTrailer), () => {
+    k.point(...MAIN_ITEMS.foodTrailer, pp.az);
+    const tg = k.ground(0, 0) + 0.45;
+    k.span(-1.5, 1.5, tg, tg + 1.1, -1.0, 1.0, C.trailerBlack);
+    k.span(-1.5, 1.5, tg + 1.1, tg + 2.0, -1.0, 1.0, C.pubRed);
+    k.grounded(-1.4, 1.4, -0.9, 0.9, tg - 0.05, C.black);
+    if (!k.low) {
+      k.span(-0.9, 0.9, tg + 1.15, tg + 1.8, 1.0, 1.03, 0x26292b);
+      k.roof({ a0: -1.6, a1: 1.6, w: 1.1, eave: tg + 2.0, rise: 0.35, over: 0.1, alongX: true, color: C.pubRed, tex: null });
+      for (const s of [-1, 1]) k.cylinder(0.3, 0.3, 0.2, s * 0.6, tg - 0.45, -1.05, C.black, 10, { rx: Math.PI / 2 });
+    }
+  });
+  for (const item of MAIN_ITEMS.picnic) {
+    const [e, n] = item;
+    ownParts(k, site.damage.get(item), () => {
+      k.point(e, n, pp.az);
+      const g = k.ground(0, 0);
+      if (k.low) { k.span(-0.9, 0.9, g, g + 0.78, -0.8, 0.8, C.timber); return; }
+      k.span(-0.9, 0.9, g + 0.72, g + 0.78, -0.4, 0.4, C.timber);
+      for (const s of [-1, 1]) k.span(-0.9, 0.9, g + 0.42, g + 0.47, s * 0.65 - 0.14, s * 0.65 + 0.14, C.timber);
+      for (const x of [-0.7, 0.7]) k.span(x - 0.05, x + 0.05, g, g + 0.72, -0.7, 0.7, C.timber);
+    });
   }
 }
 
@@ -635,7 +670,7 @@ function redShop(k: Kit): void {
 }
 
 // ---- 7. the bank branch ------------------------------------------------------------------------------------------
-function bank(k: Kit): void {
+function bank(k: Kit, site: MabouMainSite): void {
   k.at(MAIN_PLACES.bank, 0.3);
   const X = 12.87, Z = 7.59, eave = 3.06, rise = 3.6;
   const front = new Face('z+', Z);
@@ -659,10 +694,12 @@ function bank(k: Kit): void {
   for (const u of [-9.2, -5.6, 5.6, 9.2]) window_(k, front, u, 0.95, 1.0, 1.35, 3, 2);
   for (const z of [-4, 0, 4]) { window_(k, new Face('x+', X), -z, 0.95, 1.0, 1.35, 3, 2); window_(k, new Face('x-', -X), z, 0.95, 1.0, 1.35, 3, 2); }
   // The tall freestanding dark blue sign on two posts on the lawn by the road (blank).
-  k.point(...MAIN_ITEMS.bankSign, 72);
-  const g = Math.min(k.ground(-1.3, 0), k.ground(1.3, 0));
-  for (const x of [-1.25, 1.25]) k.span(x - 0.07, x + 0.07, g - 0.2, g + 2.9, -0.07, 0.07, C.steel);
-  k.span(-1.45, 1.45, g + 1.3, g + 2.8, -0.08, 0.08, C.signBlue);
+  ownParts(k, site.damage.get(MAIN_ITEMS.bankSign), () => {
+    k.point(...MAIN_ITEMS.bankSign, 72);
+    const g = Math.min(k.ground(-1.3, 0), k.ground(1.3, 0));
+    for (const x of [-1.25, 1.25]) k.span(x - 0.07, x + 0.07, g - 0.2, g + 2.9, -0.07, 0.07, C.steel);
+    k.span(-1.45, 1.45, g + 1.3, g + 2.8, -0.08, 0.08, C.signBlue);
+  });
 }
 
 // ---- street furniture --------------------------------------------------------------------------------------------
@@ -752,10 +789,10 @@ function festoon(k: Kit, a: readonly [number, number], b: readonly [number, numb
   for (let i = 0; i < N; i++) rail(k, pts[i], pts[i + 1], C.wire, 0);
   for (let i = 1; i < N; i++) k.box(0.09, 0.12, 0.09, pts[i].x, pts[i].y - 0.1, 0, C.bulb);
 }
-function street(k: Kit, half: StreetHalf, roads: MapRoad[], ribbon = true): void {
+function street(k: Kit, site: MabouMainSite, half: StreetHalf, roads: MapRoad[], ribbon = true): void {
   const mine = (e: number) => (half === 'streetWest') === (e < STREET_SPLIT);
-  for (const [e, n, h] of STREET_LAMPS) if (mine(e)) lampPost(k, e, n, h);
-  for (const [a, b] of FESTOONS) if (mine(a[0])) festoon(k, a, b);
+  for (const p of STREET_LAMPS) if (mine(p[0])) ownParts(k,site.damage.get(p),()=>lampPost(k,...p));
+  for (const pair of FESTOONS) if (mine(pair[0][0])) ownParts(k,site.damage.get(pair),()=>festoon(k,pair[0],pair[1]));
   // The sidewalk layer's slab lies inside this ribbon's band (3.75-5.35 m); one sidewalk, not two.
   if (ribbon) sidewalk(k, half, roads);
 }
@@ -764,7 +801,7 @@ function street(k: Kit, half: StreetHalf, roads: MapRoad[], ribbon = true): void
 /** A road in map coordinates (east, north). */
 export interface MapRoad { name: string | null; halfWidth: number; pts: [number, number][] }
 type Unit = PlaceName | StreetHalf;
-const BUILDERS: Record<PlaceName, (k: Kit) => void> = { grocery, postOffice, hall, gas, museum, plaza, cafe, pub, redShop, bank };
+const BUILDERS: Record<PlaceName, (k: Kit, site: MabouMainSite) => void> = { grocery, postOffice, hall, gas, museum, plaza, cafe, pub, redShop, bank };
 const clusterOf = (u: Unit): Cluster => u === 'streetWest' ? 'west' : u === 'streetEast' ? 'east' : (MAIN_PLACES[u] as MainPlace).cluster;
 
 let shared: Map<Tex | null, THREE.MeshLambertMaterial> | null = null;
@@ -777,8 +814,8 @@ function materials(): Map<Tex | null, THREE.MeshLambertMaterial> {
 /** Build one unit: its geometry per surface pattern (not yet merged across units). */
 export function buildUnit(unit: Unit, site: MabouMainSite, groundAt: (x: number, z: number) => number, low: boolean, roads: MapRoad[], winter = false): Map<Tex | null, THREE.BufferGeometry> {
   const kit = new SiteKit<Tex>(low, site.village, groundAt, winter);
-  if (unit === 'streetWest' || unit === 'streetEast') street(kit, unit, roads, !site.sidewalkLayer);
-  else BUILDERS[unit](kit);
+  if (unit === 'streetWest' || unit === 'streetEast') street(kit, site, unit, roads, !site.sidewalkLayer);
+  else ownParts(kit,site.damage.get(MAIN_PLACES[unit]),()=>BUILDERS[unit](kit,site));
   if (low) for (const tex of TEXES) if (!LOW_TEXES.includes(tex) && kit.parts.has(tex)) {
     const plain = kit.parts.get(null) ?? [];
     for (const g of kit.parts.get(tex)!) { g.deleteAttribute('uv'); plain.push(g); }
@@ -788,6 +825,7 @@ export function buildUnit(unit: Unit, site: MabouMainSite, groundAt: (x: number,
   for (const [tex, parts] of kit.parts) {
     const g = mergeGeometries(parts);
     if (!g) throw new Error(`Mabou main ${unit}: geometry could not be merged`);
+    joined(parts,g);
     for (const p of parts) p.dispose();
     out.set(tex, g);
   }
@@ -969,6 +1007,7 @@ export class MabouMain implements HandBuiltPlace {
         if (!list.length) continue;
         const g = mergeGeometries(list);
         if (!g) throw new Error(`Mabou main ${c}: cluster could not be merged`);
+        joined(list,g);
         merged.set(tex, g);
         for (const l of list) l.dispose();
       }

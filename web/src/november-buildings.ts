@@ -1,3 +1,4 @@
+import { Destructible } from './areas/destructible';
 import * as THREE from 'three';
 import { clearBoxes, type Building, type BuildingStyle } from './buildings';
 import { pushOut, type Solid } from './parked';
@@ -482,6 +483,11 @@ function riverPark(m: Mesher, place: (e: number, n: number, y: number, az?: numb
 
 export class NovemberBuildings {
   readonly drawing: Mesher;
+  private parts: {target:Destructible; first:number; end:number}[]=[];
+  attach(mesh: import('three').Mesh) {
+    const start=mesh.geometry.attributes.position.count-this.drawing.pos.length/3;
+    for(const p of this.parts)p.target.add(mesh.geometry,start+p.first,start+p.end);
+  }
   readonly clear: number[][] = [];
   readonly solids: Solid[] = [];
 
@@ -498,11 +504,13 @@ export class NovemberBuildings {
       x:e-village[0], z:village[1]-n, half:length/2, halfWidth:width/2, heading:THREE.MathUtils.degToRad(az),
     });
     const build = (b: Model, draw: (m: Mesher, b: Model, low: boolean) => void) => {
+      const first=m.pos.length/3;
       place(m,b.x,b.y,sea+(b.ground-sea)*exag,b.axisDeg);
       draw(m,b,low);
       const frame = { e:b.x,n:b.y,az:b.axisDeg };
       const footprint = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,z]) => frameToMap(frame,x*b.length/2,z*b.width/2));
       solid({ ...frame, length:b.length, width:b.width });
+      this.parts.push({target:new Destructible().bind(this.solids.slice(-1)),first,end:m.pos.length/3});
       this.clear.push(...clearBoxes({ ...b, footprint, roof:'gable', kind:'house',confidence:.4 },village,2.5));
     };
     if (area === 'porthood') {
@@ -519,6 +527,7 @@ export class NovemberBuildings {
       drawCove(m, (e, n, y, az) => place(m, e, n, y, az), solid, sea, exag, low);
       // Rust-red storage container behind the ditch south of Keltic Drive.
       // Its long side faces the highway. Embed the base along the slight grade.
+      const first=m.pos.length/3;
       const bin = { e: 617142.6, n: 5081147.9, az: 357, length: 12.2, width: 2.46 };
       const y = sea + (5.6 - sea) * exag;
       place(m, bin.e, bin.n, y, bin.az);
@@ -528,6 +537,7 @@ export class NovemberBuildings {
         m.quad([[x-.055,0,1.24],[x+.055,0,1.24],[x+.055,2.53,1.24],[x-.055,2.53,1.24]], paint(0x85321e));
       }
       solid(bin);
+      this.parts.push({target:new Destructible('container').bind(this.solids.slice(-1)),first,end:m.pos.length/3});
       // The short gravel pull-off between the barn and the stored boat on River Denys Road.
       this.clear.push([618502 - village[0], village[1] - 5081344, 618514 - village[0], village[1] - 5081330]);
       // Clear the spurious spruce at the boat stands.
@@ -562,6 +572,7 @@ export class NovemberBuildings {
       const { x, half, front } = FARM_GARAGE, depth = -FARM_HOUSE.width / 2 - front, frame = { e: FARM_HOUSE.x, n: FARM_HOUSE.y, az: FARM_HOUSE.axisDeg };
       const [e, n] = frameToMap(frame, x, front + depth / 2);
       solid({ e, n, az: FARM_HOUSE.axisDeg, length: half * 2, width: depth });
+      this.parts.at(-1)!.target.bind(this.solids.slice(-1));
     }
     drawFinlayWharf(m, (e, n, y, az) => place(m, e, n, y, az), solid, sea, exag, low);
     const builders = new Map([[900008,hillsideGarage],[900009,hillsideShed]]);

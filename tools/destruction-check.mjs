@@ -1,0 +1,136 @@
+// Run with node tools/run-node-check.mjs tools/destruction-check.mjs. No land needed.
+import assert from 'node:assert/strict';
+import * as THREE from '../web/node_modules/three/build/three.module.js';
+import { mergeGeometries } from '../web/node_modules/three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Buildings } from '../web/src/buildings.ts';
+import { BuildingSolids } from '../web/src/building-solids.ts';
+import { CrashSites } from '../web/src/areas/crash-sites.ts';
+import { Destructible, joined, targetOf } from '../web/src/areas/destructible.ts';
+import { CrashDrive } from '../web/src/gameplay/crash-drive.ts';
+import { SmashSession } from '../web/src/gameplay/smash-session.ts';
+import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
+import { pushOut } from '../web/src/parked.ts';
+import { RoadPaint } from '../web/src/road-paint.ts';
+import { estateDetails, stationMast, cornerBoards } from '../web/src/hawkesbury-verges.ts';
+import { buildUnit } from '../web/src/mabou-main.ts';
+import { MabouMainSite, MAIN_PLACES } from '../web/src/mabou-main-site.ts';
+import { JudiqueVillageSite, VILLAGE_PLACES } from '../web/src/judique-village-site.ts';
+import { buildPlace } from '../web/src/judique-village.ts';
+import { NovemberBuildings } from '../web/src/november-buildings.ts';
+
+const nose=Math.max(...CAR_SPEC.envelope.circles)+CAR_SPEC.envelope.radius;
+function visit(low){
+  const car={spec:CAR_SPEC,car:{body:new THREE.Group()},onSolidImpact(){},x:0,y:0,z:0,heading:0,speed:0,vx:0,vz:0};
+  const scene=new THREE.Scene(), events=[];
+  const drive=new CrashDrive(car,scene,low,false,false,()=>0);
+  drive.onDestruction=e=>events.push(e);
+  const session=new SmashSession(drive,car,null,new URLSearchParams('smash=1'),undefined,false,false);
+  function aim(s,speed=23,along=0){
+    const dx=Math.cos(s.heading),dz=Math.sin(s.heading),r=s.halfWidth+nose-.065;
+    Object.assign(car,{x:s.x+dx*r+dz*along,z:s.z+dz*r-dx*along,heading:s.heading-Math.PI/2,
+      vx:-speed*dx,vz:-speed*dz,speed});
+  }
+  function finish(){
+    for(let i=0;i<25;i++){drive.step(1/60);drive.draw(true);}
+  }
+  return {aim,car,drive,events,session,finish};
+}
+function flat(array,first,end){
+  return array.subarray(first*3,end*3).every((n,i)=>n===array[first*3+i%3]);
+}
+for(const low of [false,true]){
+  const {aim,car,drive,events,session,finish}=visit(low);
+  const root={id:1,x:0,y:0,axisDeg:34,length:174,width:38,ground:0,eave:9,ridge:12,
+    footprint:[],confidence:1,roof:'flat',kind:'large'};
+  const list=[root,{...root,id:2,buildingId:1,x:150,width:12,length:20,roof:'gable',kind:'house'},
+    {...root,id:3,x:350,shape:'tank',length:16,width:16}];
+  const spans=new Map(),grid=new BuildingSolids(list,[0,0]);
+  const mesh=new Buildings(list,[0,0],1,0,{study:'wall-shadows',sunDir:new THREE.Vector3(1,2,3),low},
+    undefined,{value:.2},spans,1);
+  const front=new THREE.Mesh(new THREE.BoxGeometry().toNonIndexed());
+  const frontSaved=front.geometry.attributes.position.array.slice();
+  const sites=drive.sites=new CrashSites(mesh,list,[0,0],spans,grid,()=>car,drive.hit,true,
+    new Map([[2,{mesh:front,first:0,end:frontSaved.length/3}]]),new Map());
+  const pos=mesh.mesh.geometry.attributes.position.array,saved=pos.slice();
+  const [main,wing,tank]=grid.solids;
+  aim(main,5,85); grid.resolveSolids(car);
+  assert.equal(sites.count,0);
+  assert.ok(Math.abs(car.speed)<.1);
+  aim(main,25,85);grid.resolveSolids({...car});assert.equal(events.length,0,'no damage from a probe');
+  grid.resolveSolids(car);
+  assert.equal(sites.count,1);
+  assert.ok(car.speed>0 && car.speed<25 && drive.damage>0);
+  assert.ok(events[0].type==='building' && Math.abs(events[0].impact-25)<.001 && events[0].y===0);
+  assert.ok(Math.hypot(events[0].x-car.x,events[0].z-car.z)<nose+.01);
+  finish();
+  const camera=new THREE.PerspectiveCamera();
+  for(const x of [4000,0]){
+    camera.position.x=x;camera.updateMatrixWorld();mesh.mesh.onBeforeRender(null,null,camera);
+    for(const b of list.slice(0,2)){
+      const {first,end}=spans.get(b);
+      assert.ok(flat(pos,first,end),'all wings gone at both detail levels');
+    }
+  }
+  assert.ok(flat(front.geometry.attributes.position.array,0,frontSaved.length/3));
+  const old=front.geometry, tail=old.clone().translate(99,0,0);
+  front.geometry=mergeGeometries([old,tail]);joined([old,tail],front.geometry);
+  for(const s of [main,wing]){
+    aim(s,3);grid.resolveSolids(car);assert.equal(car.speed,3);
+  }
+  assert.equal(events.length,1);
+  aim(tank);grid.resolveSolids(car);finish();assert.equal(events.length,2);
+  assert.equal(drive.sites.count,2);
+  session.sync(true);
+  assert.equal(car.crashDrive,undefined);
+  assert.deepEqual(pos,saved);
+  assert.deepEqual(front.geometry.attributes.position.array.slice(0,frontSaved.length),frontSaved);
+  assert.deepEqual(front.geometry.attributes.position.array.slice(frontSaved.length),tail.attributes.position.array);
+  aim(main);grid.resolveSolids(car);assert.equal(events.length,2);
+  session.sync(false);
+  aim(main);grid.resolveSolids(car);assert.equal(events.length,3);
+  session.reset();assert.deepEqual(pos,saved,'mid-fall reset');
+  const geo=()=>new THREE.BoxGeometry().toNonIndexed();
+  const local=new Destructible().bind([main]);
+  local.replace(geo(),0,36);aim(main);pushOut(car,[main],true);
+  const replacement=geo(), original=replacement.attributes.position.array.slice();
+  local.replace(replacement,0,36);finish();
+  assert.ok(flat(replacement.attributes.position.array,0,36));
+  session.reset();assert.deepEqual(replacement.attributes.position.array,original);
+
+  for(const [name,make] of [
+    ['Mabou',()=>{const p=MAIN_PLACES.grocery,site=new MabouMainSite([p.e,p.n]);
+      return [site,site.damage.get(p),[...buildUnit('grocery',site,()=>0,low,[]).values()]];}],
+    ['Judique',()=>{const p=VILLAGE_PLACES.store,site=new JudiqueVillageSite([p.e,p.n]);
+      const batch=buildPlace('store',site,()=>0,low,false,new Map([[null,new THREE.MeshBasicMaterial()]]));
+      return [site,site.damage.get(p),batch.children.map(o=>o.geometry)];}],
+    ['Port Hood',()=>{const site=new NovemberBuildings('porthood',[],[614477,5096378],1,0,low);
+      const batch=new Buildings([],[0,0],1,0,{},site.drawing);site.attach(batch.mesh);
+      return [site,targetOf(site.solids[0]),[batch.mesh.geometry]];}],
+  ]){
+    const [site,target,geos]=make();
+    const initial=geos.map(g=>g.attributes.position.array.slice());
+    const pieces=site.solids.filter(s=>targetOf(s)===target);
+    assert.ok(pieces.length,name);
+    const count=events.length;
+    aim(pieces[0]);pushOut(car,pieces,true);finish();
+    assert.equal(events.length,count+1,name);
+    assert.ok(geos.some((g,i)=>g.attributes.position.array.some((v,j)=>v!==initial[i][j])),name+' disappears');
+    for(const piece of pieces){aim(piece,2);pushOut(car,[piece],true);assert.equal(car.speed,2);}
+    session.reset();geos.forEach((g,i)=>assert.deepEqual(g.attributes.position.array,initial[i]));
+  }
+  const paint=[],solids=[],origin=[628200,5052240];
+  estateDetails('Nova Crt',(s,r)=>[origin[0]+s,origin[1]+r],origin,paint,solids,low,[]);
+  stationMast(origin,paint,solids);cornerBoards(origin,paint,solids,low);
+  const roads=new RoadPaint([],'fixture',origin,low,'today',paint);
+  const indices=roads.group.children.map(o=>o.geometry.index.array);
+  const intact=indices.map(a=>a.slice());
+  for(const [i,kind] of ['hydrant','pole','fence'].entries()){
+    const s=solids[i], before=events.length;
+    aim(s);pushOut(car,[s],true);aim(s);pushOut(car,[s],true);
+    assert.equal(events.length,before+1);
+    assert.equal(events.at(-1).type,kind);
+    assert.ok(indices.some((a,i)=>a.some((v,j)=>v!==intact[i][j])),kind);
+    session.reset();assert.deepEqual(indices,intact);
+  }
+  console.log('Destruction, '+(low?'LOW':'desktop')+' passed');
+}
