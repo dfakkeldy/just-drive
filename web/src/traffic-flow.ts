@@ -62,23 +62,30 @@ function locate(path: SceneRoad, roads: Set<Road>) {
   return pieces.sort((a,b)=>a.start-b.start);
 }
 
-// A stop can sit partway along a continuous road. Check the crossing
-// before leaving the sign, even though there is no turn to negotiate.
-function playerCrossing(c:TrafficCar, player:Player) {
+// A signed street can continue through a junction without a turn.
+// Recheck the gap after a queue or red light delays the start.
+function crossingLimit(c:TrafficCar, player:Player, straight:number) {
   const {x,z,heading,half,halfWidth}=c.solid;
-  const angle=player.heading-heading, sin=Math.sin(angle);
-  if (Math.abs(sin)<.7) return false;
+  const angle=player.heading-heading, sin=Math.sin(angle), skew=Math.abs(sin);
+  if (skew<.38) return Infinity;
   const dx=player.x-x, dz=player.z-z, fx=Math.sin(heading), fz=-Math.cos(heading);
   const cos=Math.cos(angle), other=(dx*fz-dz*fx)/sin, here=dx*fx+dz*fz+other*cos;
-  if (here<=0 || here>half+25) return false;
-  // Distances to the intersection of the two headings. Include both
-  // vehicles' widths on a skew crossing and let a parked tail clear.
+  // Only the crossing just past the sign. A turn has its own gap check.
+  if (here<=0 || here>straight || c.along+here>c.stopAt+25) return Infinity;
+
+  // Project both widths onto the crossing paths. Once committed, clear
+  // the lane instead of stopping across it.
   const width=player.spec?.halfWidth ?? 1;
-  const reach=(player.spec?.halfLength ?? 3)+(halfWidth+width*Math.abs(cos))/Math.abs(sin);
-  const clear=here+half+(width+halfWidth*Math.abs(cos))/Math.abs(sin);
-  // From rest at 2 m/s², allow a second beyond the earliest clearance.
-  return Math.abs(other)<=reach || Math.sign(player.speed)*other>0 &&
-    Math.abs(other)-reach<Math.abs(player.speed)*(Math.sqrt(clear)+1);
+  const margin=half+(width+halfWidth*Math.abs(cos))/skew;
+  const room=here-margin;
+  if (c.speed>.5 && room<c.speed*c.speed/16) return Infinity;
+  const reach=(player.spec?.halfLength ?? 3)+(halfWidth+width*Math.abs(cos))/skew;
+  // At 2 m/s², travel = speed*t + t². Allow one extra second to clear.
+  const time=Math.sqrt(here+margin+c.speed*c.speed/4)-c.speed/2+1;
+  if (Math.abs(other)>reach && (other*player.speed<=0 || Math.abs(other)-reach>Math.abs(player.speed)*time))
+    return Infinity;
+  if (c.along+half<=c.stopAt+.6) return 0;
+  return Math.sqrt(6*Math.max(0,room-2));
 }
 
 export class TrafficFlow {
@@ -358,9 +365,11 @@ export class TrafficFlow {
     if (stop!==undefined && stop-c.along<120 && stop>c.stopAt) {
       const gap=stop-c.along-c.solid.half;
       if (gap<.6 && c.speed<.5) c.stopped+=dt;
-      if (c.stopped>.85 && (stop!==sign || target>0 && !playerCrossing(c,player))) { c.stopAt=stop; c.stopped=0; }
+      if (c.stopped>.85) { c.stopAt=stop; c.stopped=0; }
       else target=Math.min(target,Math.sqrt(6*Math.max(0,gap)));
     }
+    if (c.stopAt>=0 && c.along<c.stopAt+25 && r.stops.includes(c.stopAt))
+      target=Math.min(target,crossingLimit(c,player,left-9));
     if (!exit) return Math.min(target,Math.max(0,(left-15)*.5));
     if (left>110) return target;
     // At a shallow merge into a through lane, the nose of a waiting
