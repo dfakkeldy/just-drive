@@ -16,11 +16,13 @@ import { signalGap, type SignalHook } from '../traffic-signal-rules';
 import type { Solid } from '../parked';
 import { CRAZY_SPEED } from './crazy';
 import { CabDriver, REFUSAL, type RoadBody, type TripAnswer } from './driver';
-import { type CabNetwork, type StopRequest } from './route';
+import { type NoRoute, type CabNetwork, type StopRequest } from './route';
 import type { CabRig } from './model';
 import { drawScreen } from './screen';
 import { CabUI, type Destination } from './ui';
 export { buildCab, CAB_SPEC, CAB_ENGINE, type CabRig } from './model';
+
+const routeFailure = (reason: NoRoute) => reason === 'not-ready' ? 'A road map did not load. Try again.' : REFUSAL[reason];
 
 type MovingCar = { readonly active: boolean; readonly speed: number; readonly solid: Solid };
 export interface CabWorld {
@@ -137,6 +139,11 @@ export class CabRide {
         start: (stops, mode) => this.startTrip(stops, mode),
       } : undefined,
       distance: p => Math.hypot(p.east - world.village[0] - vehicle.x, p.north - world.village[1] + vehicle.z),
+      previewCivic: async p => {
+        const path = await findTrip(this.map, vehicle, civicStop(p), vehicle.spec.halfWidth,
+          world.connected ? this.load : async () => this.map, { mode: this.selectedMode });
+        return typeof path === 'string' ? routeFailure(path) : path.stop;
+      },
       civicSearch: () => {
         const picker = addressPicker(this.map, vehicle, vehicle.spec.halfWidth, world.connected ? this.load : undefined,
           async () => (await Promise.all(cabAreas.map(a => read(a.id)))).flat());
@@ -297,7 +304,7 @@ export class CabRide {
       if (this.working || this.world.refuse()) return refuse(this.world.refuse() ?? 'End the shift first.');
       if (typeof path === 'string' || typeof previous === 'string') {
         const reason = typeof previous === 'string' ? previous : 'not-connected';
-        const text = reason === 'not-ready' ? 'A road map did not load. Try again.' : REFUSAL[reason];
+        const text = routeFailure(reason);
         this.say(text);
         return { ok: false, reason, text };
       }

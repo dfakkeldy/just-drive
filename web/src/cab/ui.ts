@@ -1,7 +1,7 @@
 import { RidePlanner, plannerStyle, type PlannerActions } from './planner';
 import type { CabMode } from './trip';
 import type { AddressResults } from './addresses';
-import type { Civic } from '../civics';
+import { civicCurb, type Civic } from '../civics';
 import type { TripAnswer, TripResult, TripState } from './driver';
 import { distanceText } from './screen';
 
@@ -11,6 +11,7 @@ export interface CabActions {
   planner?: PlannerActions;
   readonly touch: boolean;
   distance(civic: Civic): number;
+  previewCivic(p: Civic): Promise<string | { street: string | null; distance: number }>;
   civicSearch(): (id: string) => Promise<Search | null>;
   canOpen(): boolean; pause(paused: boolean): void;
   destinations(): readonly Destination[]; here(): { x: number; z: number };
@@ -125,7 +126,10 @@ export class CabUI {
     this.variant.setAttribute('aria-label', 'Cab driving mode');
     this.variant.add(new Option('Regular cab', 'regular'));
     this.variant.add(new Option('Crazy Cab · 200 km/h', 'crazy'));
-    this.variant.addEventListener('change', () => { this.choice++; act.dismiss(); this.status.textContent = ''; });
+    this.variant.addEventListener('change', () => {
+      this.choice++; act.dismiss(); this.status.textContent = '';
+      if (this.rows.querySelector('#cabConfirm')) this.fill();
+    });
     this.search.type = 'search'; this.search.maxLength = 100; this.search.placeholder = 'Address, place, street or corner'; this.search.setAttribute('aria-label', this.search.placeholder); this.search.autocomplete = 'off';
     this.area.id = 'cabArea';
     this.area.setAttribute('aria-label', 'Destination area');
@@ -155,7 +159,7 @@ export class CabUI {
       this.planner = new RidePlanner(act.planner, () => this.close(), () => {
         act.dismiss(); this.planner!.hide(); card.hidden = false;
         this.pick.setAttribute('aria-labelledby', 'cabPickTitle');
-        this.status.textContent = ''; plan.focus();
+        this.status.textContent = ''; this.fill(); plan.focus();
       });
       this.pick.append(this.planner.page);
     }
@@ -176,6 +180,9 @@ export class CabUI {
           ev.preventDefault();
           const all = [...this.rows.querySelectorAll<HTMLElement>('button')], i = all.indexOf(document.activeElement as HTMLElement), next = i + (ev.code === 'ArrowDown' ? 1 : -1);
           (next < 0 ? this.search : all[Math.min(all.length - 1, next)])?.focus();
+        } else if (ev.code === 'Enter' && document.activeElement instanceof HTMLButtonElement &&
+            document.activeElement.id === 'cabConfirm') {
+          ev.preventDefault(); document.activeElement.click();
         } else if (ev.code === 'Enter' && document.activeElement === this.search) {
           ev.preventDefault();
           if (this.rows.querySelector('.unavailable')) return;
@@ -281,9 +288,11 @@ export class CabUI {
     const addresses = loading ? [] : result?.matches ?? [];
     const unavailable = loading ? [] : result?.unavailable ?? [];
     for (const p of unavailable) {
-      const reason = !loading && result?.incomplete ? 'Could not check the road connection.' : 'No connected road to this address.';
+      const reason = !loading && result?.incomplete ? 'Could not check the road connection.'
+        : p.access === null ? 'No verified road entrance on this map.' : 'No connected road to this address.';
       rows.push(Object.assign(document.createElement('li'), {
-        className: 'unavailable', textContent: p.label + ', ' + p.community + ' · ' + reason,
+        className: 'unavailable', textContent: p.label + ', ' + p.community +
+          (unavailable.length > 1 || addresses.length ? ' · ' + Math.round(p.east) + ' E, ' + Math.round(p.north) + ' N' : '') + ' · ' + reason,
       }));
     }
     // A numbered road is a street destination in its own right.
@@ -313,10 +322,33 @@ export class CabUI {
     } else if (!rows.length) rows.push(Object.assign(document.createElement('li'), { textContent: 'Nothing here has that name.' }));
     this.rows.replaceChildren(...rows); this.rows.scrollTop = 0;
   }
-  private async choose(d: Destination): Promise<void> {
-    const seq = this.sequence, choice = ++this.choice;
+  private async choose(d: Destination, confirmed?: HTMLButtonElement): Promise<void> {
+    if (confirmed?.ariaBusy === 'true') return;
+    const seq = this.sequence, choice = confirmed ? this.choice : ++this.choice;
     this.status.textContent = 'Finding a route…';
+    if (d.civic?.access && !confirmed) {
+      this.act.dismiss();
+      const stop = await this.act.previewCivic(d.civic).catch(() => 'Road map unavailable. Try again.');
+      if (this.sequence !== seq || choice !== this.choice) return;
+      if (typeof stop === 'string') { this.status.textContent = stop; return; }
+      this.status.textContent = '';
+      const note = Object.assign(document.createElement('li'), { textContent: d.name + ' · ' + civicCurb(d.civic.access, stop) });
+      const actions = document.createElement('li');
+      const ride = button('cabConfirm', 'Ride to this curb', () => {
+        if (ride.isConnected && this.sequence === seq && choice === this.choice) void this.choose(d, ride);
+      });
+      const back = button('cabResults', 'Back to results', () => {
+        this.choice++; this.act.dismiss(); this.status.textContent = ''; this.fill(); this.search.focus();
+      });
+      actions.append(ride, back);
+      this.rows.replaceChildren(note, actions); this.rows.scrollTop = 0;
+      ride.focus();
+      return;
+    }
+    // Keep keyboard focus while suppressing repeated taps during the request.
+    if (confirmed) confirmed.ariaBusy = 'true';
     const answer = await this.act.ride(d, this.area.value || this.act.area);
+    if (confirmed) confirmed.ariaBusy = 'false';
     if (this.sequence !== seq || choice !== this.choice) return;
     if (answer.ok) this.close(); else this.status.textContent = `${d.name}: ${answer.text}`;
   }

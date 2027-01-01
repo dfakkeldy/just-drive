@@ -14,6 +14,20 @@ const point = (area, pid) => {
   }
   assert.fail('Missing point ' + pid);
 };
+const additional = pid => {
+  for (const [street, community, rows] of JSON.parse(readFileSync('src/civics/pointtupper.json')).additional) {
+    const row = rows.find(r => r[0] === pid);
+    if (row) return { query: row[1] + ' ' + street + ', ' + community, road: row[4]?.[3], id: 'ns:' + pid + ':' + row[1] };
+  }
+  assert.fail('Missing extra point ' + pid);
+};
+const waitFor = async expression => {
+  for (let i = 0; i < 600; i++) {
+    if (await read(expression)) return;
+    await sleep(100);
+  }
+  assert.fail(expression);
+};
 const search = q => read(`(() => {
   const field = document.querySelector('#cabPick input');
   field.value = ${JSON.stringify(q)}; field.dispatchEvent(new Event('input'));
@@ -79,6 +93,39 @@ try {
   assert.ok(await read("cabPick.textContent.includes('No connected road to this address.') && !cabPick.querySelector('li button')"));
   await enter();
   assert.equal(await read('mmm.cab.driver.trip.id'), trip);
+  await search(additional(400221581).query);
+  await waitFor("cabPick.textContent.includes('No verified road entrance') && !cabPick.querySelector('li button')");
+  await enter();
+  assert.equal(await read('mmm.cab.driver.trip.id'), trip);
+  const far = additional(35300467);
+  await search(far.query);
+  await waitFor("!!cabPick.querySelector('button[data-kind=address]')");
+  await enter();
+  await waitFor("!!document.querySelector('#cabConfirm')");
+  assert.ok(await read(`cabPick.textContent.includes(${JSON.stringify('Stop on ' + far.road)}) && /[1-9]\\d{2,} m straight/.test(cabPick.textContent)`));
+  assert.equal(await read('mmm.cab.driver.trip.id'), trip);
+  await read(`(()=>{
+    const act=mmm.cab.ui.act;
+    window.retryTest={ride:act.ride, attempts:0};
+    act.ride=async()=>{
+      retryTest.attempts++;
+      await new Promise(r=>setTimeout(r,80));
+      return {ok:false,text:'Try again.'};
+    };
+  })()`);
+  try {
+    await read('cabConfirm.click();cabConfirm.click()');
+    await waitFor("cabPick.textContent.includes('Try again.')");
+    assert.ok(await read('document.activeElement===cabConfirm && retryTest.attempts===1'));
+    await enter();
+    await waitFor("retryTest.attempts===2 && cabPick.textContent.includes('Try again.')");
+  } finally { await read('mmm.cab.ui.act.ride=retryTest.ride;delete window.retryTest'); }
+  assert.equal(await read('mmm.cab.driver.trip.id'), trip);
+  await read('cabPlan.click();rideBack.click()');
+  await waitFor("!!cabPick.querySelector('button[data-kind=address]') && !document.querySelector('#cabConfirm')");
+  await read("cabPick.querySelector('button[data-kind=address]').click()");
+  await waitFor("!!document.querySelector('#cabConfirm')");
+  await read('cabResults.click()');
   await search('999999 Unknown Road');
   assert.ok(await read("cabPick.textContent.includes('No matching address on this map.')"));
   await read('mmm.cab.ui.close()');
@@ -99,6 +146,60 @@ try {
   console.log('Cab', ride);
   assert.ok(ride.state === 'arrived' && ride.street === target.street && ride.error < 1 && ride.seen >= 2);
   await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await page.navigate(base + '&area=pointtupper&touch=1&vehicle=cab&at=628086.7,5052826.7,324');
+  const lane = additional(35301185);
+  await read('mmm.cab.ui.open()');
+  await search(lane.query);
+  const tap = async selector => {
+    await waitFor('!!document.querySelector(' + JSON.stringify(selector) + ')');
+    const pos = await read(`(()=>{const b=document.querySelector(${JSON.stringify(selector)});
+      b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();
+      return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
+    assert.ok(pos.x > 0 && pos.x < 375 && pos.y > 0 && pos.y < 812);
+    await send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[pos] });
+    await send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+  };
+  await tap('#cabPick button[data-kind=address]');
+  await waitFor("!!document.querySelector('#cabConfirm')");
+  await read("cabMode.value='crazy';cabMode.dispatchEvent(new Event('change'))");
+  assert.ok(!await read("!!document.querySelector('#cabConfirm')"));
+  await tap('#cabPick button[data-kind=address]');
+  await waitFor("!!document.querySelector('#cabConfirm')");
+  const preview = await read('cabPick.textContent');
+  assert.ok(preview.includes('Stop on ' + lane.road) && !await read('!!mmm.cab.driver.trip'));
+  await tap('#cabConfirm');
+  await waitFor('!!mmm.cab.driver.trip');
+  const actual = await read('({ id:mmm.cab.driver.trip.want.civic.id, ...mmm.cab.itinerary.stop })');
+  assert.equal(await read('mmm.cab.itinerary.mode'), 'crazy');
+  assert.equal(actual.id, lane.id);
+  assert.equal(actual.street, lane.road);
+  assert.ok(preview.includes(Math.round(actual.distance) + ' m straight'));
+  // A replacement stays a preview while the rider edits any of the three fields.
+  const active = await read('mmm.cab.driver.trip.id');
+  await read('mmm.cab.ui.open()');
+  await tap('#cabPlan');
+  const pick = async (button, point) => {
+    await tap(button);
+    await waitFor("!!ridePlanner.querySelector('input')");
+    await read(`(()=>{ const q=ridePlanner.querySelector('input'); q.value=${JSON.stringify(point.query)}; q.dispatchEvent(new Event('input')); })()`);
+    await waitFor("ridePlanner.querySelectorAll('button[data-kind=address]').length===1");
+    await tap('#ridePlanner button[data-kind=address]');
+    await waitFor('!!document.querySelector("#rideStart")');
+  };
+  await pick('#rideFrom', far);
+  await pick('#rideTo', lane);
+  await pick('#rideAdd', additional(400221581));
+  await waitFor("!!ridePlanner.querySelector('.leg.failed')");
+  assert.ok(await read("rideStart.disabled && ridePlanner.textContent.includes('No verified road entrance')"));
+  await pick('#rideStop0', lane);
+  await waitFor('!rideStart.disabled');
+  const notes = await read("Array.from(ridePlanner.querySelectorAll('.leg'), b=>b.textContent)");
+  for (const [i, point] of [far, lane, lane].entries())
+    assert.ok(notes[i].includes('Stop on ' + point.road) && notes[i].includes(' m straight'));
+  assert.equal(await read('mmm.cab.driver.trip.id'), active);
+  await read('mmm.cab.ui.close()');
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   for (const [area, pid, heading] of [['pointtupper', 35300375, 126], ['mabou', 28100038, 126]]) {
     const p = point(area, pid);
     await page.navigate(base + '&area=' + area + '&touch=1&vehicle=car&at=' + [p.e, p.n, heading].join(','));

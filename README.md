@@ -96,7 +96,9 @@ Choose **Self-driving cab** in the ride picker, on every modern map of Just Driv
 `?mode=explore&vehicle=cab`. It is a tall glass cab with a small lighthouse lantern on its roof.
 
 Press **J** or tap **WHERE TO**. Choose an area and type a civic number and street. Add the community
-to narrow the list. Pick the address to ride to its roadside stop. If no road connects to an
+to narrow the list. Some addresses share a number and street. Use the coordinates to tell them apart.
+For a long approach or a narrow lane, check the cab’s stopping street and straight-line distance
+to the address before you choose **Ride to this curb**. If no road connects to an
 address, the list says so and your current ride continues. You can also choose a place or
 a street, or type two street names to find a corner. In modern driving the road name shows the nearest
 reliable civic number. Coverage varies by road. Mail customers and their addresses stay fictional.
