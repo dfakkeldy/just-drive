@@ -26,7 +26,8 @@ export const plannerStyle = `
 #cabPick #ridePlanner{max-height:100%;gap:7px;overscroll-behavior:contain;overflow-wrap:anywhere;scroll-padding-bottom:84px}
 #cabPick #ridePlanner .rideFooter{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0e1d23;box-shadow:0 10px 0 10px #0e1d23;padding-top:6px;border-top:1px solid #30504f}
 #cabPick #rideStart{flex:none;padding:8px 16px}
-#cabPick #ridePlanner [role=status]:empty{display:none}
+#cabPick #ridePlanner p[role=status]:empty{display:none}
+#ridePlanner div[role=status]{min-height:1.4em}
 #ridePlanner .ridePreview canvas{max-width:360px;margin:4px auto}
 #cabPick #ridePlanner .rideFooter:has(#rideSummary:empty) button{flex:1}
 #cabPick #ridePlanner .rideOrder{gap:6px}
@@ -53,7 +54,11 @@ export const plannerStyle = `
 #cabPanel[data-replan] button{flex:1;padding:4px}
 #cabPanel[data-order] strong{white-space:normal;overflow-wrap:anywhere;max-height:4.05em}
 @media(max-width:460px){#cabPick #ridePlanner{padding:12px}#cabPick .rideOrder .rideTools{gap:4px}}
-@media(max-height:430px){#cabPick #ridePlanner p:not(:empty){display:block}#cabPick #ridePlanner{padding:8px 12px}}
+@media(max-height:430px){
+#cabPick section:has(#cabPlan){gap:4px;padding-block:6px}
+#cabPick section:has(#cabPlan) p:empty{display:none}
+#cabPick section:has(#cabPlan) ul{min-height:100px}
+#cabPick #ridePlanner p:not(:empty){display:block}#cabPick #ridePlanner{padding:8px 12px}}
 `;
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = '') {
@@ -251,13 +256,25 @@ export class RidePlanner {
     const all: { area: string; d: Destination }[] = [];
     const packs = new Map(this.indexes.map(index => [index.area, index]));
     let loading = true, incomplete = false, revision = 0;
+    let pressing = false;
+    rows.onpointerdown = () => { pressing = true; };
+    rows.onpointerup = rows.onpointercancel = rows.onpointerleave = () => {
+      if (!pressing) return;
+      // A tap's click follows pointerup. Do not replace the row under the finger.
+      setTimeout(() => {
+        pressing = false;
+        if (version === this.version && !input.hidden) fill();
+      }, 350);
+    };
     const fill = () => {
       const query = input.value.trim(), words = query.toLowerCase().split(/\s+/).filter(Boolean);
       const matches = searchCivics(this.indexes, query, area.value || undefined);
       const results: HTMLLIElement[] = [];
       const add = (kind: string, stop: Field) => {
         const li = element('li'), b = button(stop.label, () => save(stop));
-        b.dataset.kind = kind; li.append(b); results.push(li);
+        b.dataset.kind = kind;
+        b.dataset.key = [kind, stop.area, stop.x, stop.z, stop.civic?.id].join('/');
+        li.append(b); results.push(li);
       };
       for (const p of matches) {
         const duplicate = matches.some(q => q !== p && q.label === p.label && q.community === p.community);
@@ -276,7 +293,10 @@ export class RidePlanner {
       status.textContent = loading ? 'Loading maps…' : !results.length ? 'No matches. Check the name or map.' : '';
       if (incomplete) status.textContent += ' Some maps could not load. Reopen to retry.';
       // Keep the focused choice in place when another area becomes available.
-      if (rows.contains(document.activeElement)) return;
+      if (pressing || rows.contains(document.activeElement)) return;
+      if (results.length === rows.children.length && results.every((row, i) =>
+        row.textContent === rows.children[i].textContent && row.firstElementChild?.getAttribute('data-key') ===
+        rows.children[i].firstElementChild?.getAttribute('data-key'))) return;
       rows.replaceChildren(...results); rows.scrollTop = 0;
     };
     const display = async () => {
@@ -300,7 +320,7 @@ export class RidePlanner {
       void display();
     };
     area.onchange = () => void display();
-    input.oninput = fill;
+    input.oninput = () => { pressing = false; fill(); };
     input.onfocus = fill;
     this.page.onkeydown = ev => {
       if (version !== this.version || input.hidden || ev.isComposing) return;
