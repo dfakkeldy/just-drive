@@ -7082,7 +7082,7 @@
         5102754.3
       ],
       "wall": "#9b9d94",
-      "roof": "#928680",
+      "roof": "#a19f9a",
       "trim": "#8d8f88",
       "door": "#3d4240",
       "roofMaterial": "metal",
@@ -10942,7 +10942,7 @@
       "silo": true,
       "siloPosition": {
         "u": -21.4,
-        "v": 12.9,
+        "v": 13.5,
         "diameter": 5.6,
         "height": 21.5
       },

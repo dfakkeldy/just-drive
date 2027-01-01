@@ -10400,12 +10400,7 @@
       "shutters": true,
       "windowColumns": 3,
       "eave": 3.3,
-      "ridge": 7.6,
-      "chimney": true,
-      "front": {
-        "end": true,
-        "side": -1
-      }
+      "ridge": 7.6
     },
     "1069": {
       "group": "fraser-street-extension",
