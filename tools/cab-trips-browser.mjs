@@ -123,6 +123,10 @@ try {
     if(d.state!=='stopped'||c.itinerary?.index!==0)return {error:'lost Stop',state:d.state};
     c.resume();hold();
     if(c.itinerary?.index!==1 || !d.trip)return {error:'lost next stop',state:d.state};
+    // Simulate a late neighbour manifest. Navigation must use the entry
+    // already chosen by the planner, even when the terrain has no copy.
+    mmm.neighbourTerrain.manifestMid=()=>null;
+    mmm.areaCrossings.host.resolveCrossing=async()=>{sessionStorage.setItem('entryRechecked','yes');throw Error('second resolution');};
     const second=d.trip;
     if(!a.ok)return a;
     const bad=await c.startTrip([{...target,x:1e6}]);
@@ -134,6 +138,7 @@ try {
   assert.equal(await read(`(()=>{const c=mmm.cab;c.input(.01,{steer:.5,throttle:0,handbrake:false});return c.driver.state==='manual'&&c.resume().ok})()`),true);
   await drive('porthood','glencoe','crazy');
   await drive('glencoe',null,'crazy');
+  assert.equal(await read("sessionStorage.getItem('entryRechecked')"),null);
   const logs=await read(`['judique','porthood'].map(a=>JSON.parse(sessionStorage.getItem('meter-'+a))).concat(window.measure)`);
   console.log('Crazy Cab world steps',JSON.stringify(logs));
   for(const [i,log] of logs.entries()){

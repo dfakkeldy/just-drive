@@ -306,7 +306,7 @@ export class AreaCrossings {
   }
 
   /** Trigger a crossing into the neighbour area (used by Just Drive line-crossing and confirmation prompts). */
-  beginCrossing(crossing: AreaCrossing, speed: number): void {
+  beginCrossing(crossing: AreaCrossing, speed: number, entryFixed = false): void {
     if (this.navigating) return;
     this.navigating = true;
     const gen = ++this.navGen;
@@ -328,7 +328,7 @@ export class AreaCrossings {
       const url = buildCrossingUrl(this.host.site, resolved, pathname, new URLSearchParams(search), runtime);
       this.navigate(url);
     };
-    if (this.host.resolveCrossing && crossing.from === 'judique' && crossing.to === 'porthood') {
+    if (!entryFixed && this.host.resolveCrossing && crossing.from === 'judique' && crossing.to === 'porthood') {
       let resolved = crossing;
       let settled = false;
       let delayDone = false;

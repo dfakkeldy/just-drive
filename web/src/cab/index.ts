@@ -11,7 +11,7 @@ import type { Roads } from '../roads';
 import type { Bounds } from '../playable-bounds';
 import type * as THREE from 'three';
 import type { Place } from '../places';
-import type { AreaCrossing, CrossingHandoff } from '../area-crossings-rules';
+import { AREA_CROSSINGS_SHORE_AFTER, PORTHOOD_SHORE_AFTER_MID_Y, type AreaCrossing, type CrossingHandoff } from '../area-crossings-rules';
 import { cabAreas, destinations, mapLoader, mapPlaces, onDeck } from './maps';
 import { findTrip, gateKey, nextLeg, readTransfer, validStop, type CabMode, type Itinerary, type Path, type Transfer, type TripMap, type TripStop } from './trip';
 import { signalGap, type SignalHook } from '../traffic-signal-rules';
@@ -80,6 +80,10 @@ export class CabRide {
     const d = this.driver;
     if (d.crossing) return true;
     if (!d.trip?.crazy || d.state !== 'driving' || !d.line || this.itinerary?.gates[0] !== gateKey(c)) return false;
+    // The terrain cache may still be loading. Use the map that proved
+    // this itinerary, including when Judique is an intermediate leg.
+    if (this.itinerary.portHoodOverlap && c.from === 'judique' && c.to === 'porthood')
+      c = AREA_CROSSINGS_SHORE_AFTER.find(g => gateKey(g) === gateKey(c)) ?? c;
     this.gate = c;
     this.afterCrossing = undefined;
     const [e, n] = this.world.village;
@@ -265,15 +269,21 @@ export class CabRide {
     };
     if (this.driver.crossing || !stops.length || !stops.every(validStop) || this.working || !this.world.connected) return refuse('A connected cab ride is unavailable here.');
     const target = stops[index];
+    let portHoodOverlap = false;
+    const load = async (area: string) => {
+      const map = await this.load(area);
+      if (area === 'porthood') portHoodOverlap = map.mid[1] <= PORTHOOD_SHORE_AFTER_MID_Y;
+      return map;
+    };
     try {
-      const path = await findTrip(this.map, mode === 'crazy' ? { x: vehicle.x, z: vehicle.z, heading: vehicle.heading } : vehicle, target, vehicle.spec.halfWidth, this.load);
+      const path = await findTrip(this.map, mode === 'crazy' ? { x: vehicle.x, z: vehicle.z, heading: vehicle.heading } : vehicle, target, vehicle.spec.halfWidth, load);
       // Check onward stops before replacing a ride. The driver will plan
       // again from the actual curb after each stop.
       const onward: Pick<Path, 'gates' | 'metres' | 'stop'>[] = [];
       let previous = path;
       for (let i = index + 1; i < stops.length && typeof previous !== 'string'; i++) {
         const map = await this.load(stops[i - 1].area);
-        previous = await findTrip(map, previous.curb, stops[i], vehicle.spec.halfWidth, this.load);
+        previous = await findTrip(map, previous.curb, stops[i], vehicle.spec.halfWidth, load);
         if (typeof previous !== 'string') onward.push({ gates: previous.gates, metres: previous.metres, stop: previous.stop });
       }
       if (current && !current() || generation !== this.generation || revision !== this.driver.revision || placed !== this.world.placements()) return refuse('The ride changed.');
@@ -284,7 +294,7 @@ export class CabRide {
         this.say(text);
         return { ok: false, reason, text };
       }
-      const trip: Itinerary = { stops, index, mode, onward, gates: path.gates, remaining: 0, stop: path.stop };
+      const trip: Itinerary = { stops, index, mode, portHoodOverlap, onward, gates: path.gates, remaining: 0, stop: path.stop };
       const want = nextLeg(this.map, trip);
       if (!want) return refuse('The road map changed. Try again.');
       const answer = this.driver.request(vehicle, want, target.label, mode === 'crazy');

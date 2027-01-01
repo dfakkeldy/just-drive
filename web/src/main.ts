@@ -2667,7 +2667,7 @@ const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossi
 const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCrossings({
   areaId: AREA.id, site: SITE, village: manifest.village, loadedMid: manifest.mid, arrival: activeCrossingArrival,
   resolveCrossing: resolveServedCrossing,
-  cabCross: crossing => cab?.cross(shoreAfterCrossingFor(crossing, neighbourTerrain?.manifestMid('porthood'))) ?? false,
+  cabCross: crossing => cab?.cross(crossing) ?? false,
   cabTransfer: crossing => cab?.transfer(crossing),
   captureFrame: () => {
     ambientTraffic?.saveCrossing(AREA.id, manifest.village, vehicle);
@@ -4847,7 +4847,7 @@ function frame(now: number) {
     else if (input.guide && dt > 0) {
       if (!areaCrossings?.busy && !cab?.crossingDone && !relief.busy && !bullPaint?.busy && !driveIn?.screenView)
         driveVehicle(Math.min(clockDt, 1), input);
-      if (cab?.crossingDone && !areaCrossings?.busy) areaCrossings?.beginCrossing(cab.crossingDone, vehicle.speed);
+      if (cab?.crossingDone && !areaCrossings?.busy) areaCrossings?.beginCrossing(cab.crossingDone, vehicle.speed, true);
       drove += dt;
     }
     else if (terrain.surfaceAt(vehicle.x, vehicle.z)?.level === undefined) { if (vehicle.waitingForDeck) driveVehicle(dt, { ...input, throttle: 0, handbrake: true }); else vehicle.retryPlace(); }
