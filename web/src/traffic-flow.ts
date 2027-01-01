@@ -1,0 +1,353 @@
+import type { Road } from './roads';
+import type { PlacedRoadSign } from './road-signs';
+import type { SceneRoad } from './road-scene-rules';
+import type { TrafficCar, TrafficOther } from './ambient-traffic';
+import { createTrafficDemand, type TrafficDemand } from './traffic-demand';
+import { cabLanes } from './cab/lanes';
+import { laneAt } from './through-lanes';
+import type { TourGraph } from './tour-rules';
+import type { Model } from './traffic-fleet';
+
+// RoadSigns supplies this graph on land with signed speed profiles.
+export type SignedRoads = {
+  graph: TourGraph;
+  profiles: readonly (readonly { at: number; kmh: number }[])[];
+  entryAt?: ReadonlyMap<number, number>;
+};
+type Piece = { road: Road; start: number; end: number; dir: 1 | -1 };
+type Station = { path: SceneRoad; at: number; x: number; z: number };
+type Exit = { path: SceneRoad; at: number; x: number; z: number; turn: number };
+type Limit = { at: number; speed: number };
+type Route = {
+  pieces: Piece[]; limits: Limit[]; stops: number[]; exits: Exit[]; length: number;
+  due: number; initial: number; seed: number; mix: number; last: number; near: number; distance: number;
+};
+export interface TrafficTrip {
+  path: SceneRoad; along: number; speed: number; model: Model; paint: number; exitIndex: number;
+}
+const CELL = 320;
+const cell = (x: number, z: number) => x + 65536*z;
+const length = (p: SceneRoad) => p.cumulative[p.cumulative.length-1];
+const pose = () => ({x:0, z:0, heading:0});
+const random = (r: Route) => ((r.seed = (Math.imul(1664525, r.seed) + 1013904223) >>> 0) / 4294967296);
+const station = (piece: Piece, m: number) => piece.dir > 0 ? m-piece.start : piece.end-m;
+function pieceAt(r: Route, m: number) {
+  let lo=0, hi=r.pieces.length-1;
+  while (lo<hi) {
+    const mid=(lo+hi)>>>1;
+    if (r.pieces[mid].end<m) lo=mid+1;
+    else hi=mid;
+  }
+  return r.pieces[lo];
+}
+
+// A chain can contain reversed pieces, including two-point bridge lines.
+// The chain builder keeps every vertex except the common end at each join.
+function locate(path: SceneRoad, roads: Set<Road>) {
+  const index = new Map(path.points.map((p,i) => [p,i]));
+  const pieces: Piece[] = [];
+  for (const road of roads) {
+    const pts=road.pts;
+    const k=pts.findIndex(p=>index.has(p));
+    if (k<0) continue;
+    const i=index.get(pts[k])!, step=k ? -1 : 1, other=pts[k+step];
+    const gap=(j:number)=>path.points[j] ? Math.hypot(path.points[j][0]-other[0],path.points[j][1]-other[1]) : Infinity;
+    const dir=step*(gap(i-1)<gap(i+1) ? -1 : 1) as 1|-1;
+    const a=i-dir*k, b=a+dir*(pts.length-1);
+    pieces.push({road, start:path.cumulative[Math.min(a,b)], end:path.cumulative[Math.max(a,b)], dir});
+  }
+  return pieces.sort((a,b)=>a.start-b.start);
+}
+
+export class TrafficFlow {
+  readonly demand: ReturnType<typeof createTrafficDemand>;
+  readonly routes = new Map<SceneRoad, Route>();
+  private readonly cells = new Map<number, Station[]>();
+  private readonly nearby = new Set<SceneRoad>();
+  private readonly probe = pose();
+  private elapsed = 0;
+  private movedX = Infinity;
+  private movedZ = Infinity;
+  private readonly waiting: TrafficTrip[] = [];
+  constructor(area: string, roads: readonly Road[], private readonly hour: () => number) {
+    this.demand = createTrafficDemand(area, roads);
+  }
+  add(path: SceneRoad, roads: Set<Road>) {
+    const pieces=locate(path,roads), end=length(path);
+    const seed=(Math.imul(pieces[0].road.id+173,2654435761) + this.routes.size*227)>>>0;
+    const route: Route = { pieces, length:end, initial:seed, seed, due:0, mix:0, last:NaN, near:0, distance:Infinity,
+      limits:[], stops:[], exits:[] };
+    route.due=random(route);
+    route.mix=random(route);
+    this.routes.set(path,route);
+    const guides=pieces.map(p=>cabLanes(p.road).throughLanes);
+    const original=path.laneShift;
+    path.laneShift=m=>{
+      const p=pieceAt(route,m), lanes=guides[pieces.indexOf(p)];
+      if (lanes && lanes!==p.road.throughLanes) {
+        const side=laneAt(lanes,station(p,m),p.dir<0);
+        if (side!==undefined) return side-1.65;
+      }
+      const shift=original?.(m);
+      if (shift!==undefined) return shift;
+      if (p.road.startDirection) return -1.65;
+      if (p.road.halfWidth < 3) return Math.max(1.18,p.road.halfWidth-1.12)-1.65;
+    };
+    for (let m=0;; m=Math.min(m+48,end)) {
+      path.at(m,0,this.probe);
+      const { x,z }=this.probe;
+      const key=cell(Math.floor(x/CELL),Math.floor(z/CELL));
+      if (!this.cells.has(key)) this.cells.set(key,[]);
+      this.cells.get(key)!.push({ path,at:m,x,z });
+      if (m===end) break;
+    }
+  }
+  private visit(x:number,z:number,reach:number,fn:(s:Station,d:number)=>void) {
+    for (let i=Math.floor((x-reach)/CELL);i<=Math.floor((x+reach)/CELL);i++)
+      for (let j=Math.floor((z-reach)/CELL);j<=Math.floor((z+reach)/CELL);j++) {
+        const bucket=this.cells.get(cell(i,j));
+        if (bucket) for (const s of bucket) {
+          const d=(s.x-x)**2+(s.z-z)**2;
+          if (d<=reach*reach) fn(s,d);
+        }
+      }
+  }
+  finish(signs: readonly PlacedRoadSign[], network?: SignedRoads) {
+    const p=pose(), q=pose();
+    for (const [path,r] of this.routes) {
+      path.at(r.length,1.65,p);
+      const seen=new Set<SceneRoad>();
+      this.visit(p.x,p.z,40,({path:to})=>{
+        if (to===path || seen.has(to)) return;
+        seen.add(to);
+        const at=to.alongAt(p.x,p.z);
+        if (length(to)-at<30 || !this.at(to,at).daily) return;
+        to.at(at,1.65,q);
+        const turn=Math.atan2(Math.sin(q.heading-p.heading),Math.cos(q.heading-p.heading));
+        if (Math.abs(turn)>2.1 || Math.hypot(p.x-q.x,p.z-q.z)>7) return;
+        r.exits.push({path:to, at, x:q.x, z:q.z, turn});
+      });
+      r.exits.sort((a,b)=>Math.abs(a.turn)-Math.abs(b.turn));
+      for (const s of signs) {
+        const { kind, bearing, text }=s.entry;
+        if (!['speed','stop','yield'].includes(kind) || !r.pieces.some(a=>a.road.id===s.roadId)) continue;
+        const at=path.alongAt(s.cx,s.cz);
+        path.at(at,0,q);
+        if (Math.cos(q.heading-bearing*Math.PI/180)<.6) continue;
+        if (kind!=='speed') r.stops.push(at);
+        else if (Number(text)>0) r.limits.push({at,speed:Number(text)/3.6});
+      }
+      if (network) for (const edge of network.graph.edges) {
+        if (edge.wrongWay || !r.pieces.some(a=>a.road.id===edge.roadId)) continue;
+        const at=path.alongAt(...edge.pts[0]);
+        const end=path.alongAt(...edge.pts[edge.pts.length-1]);
+        if (end<=at || Math.abs(end-at-edge.length)>10) continue;
+        const entry=network.entryAt?.get(edge.id) ?? 0;
+        for (const step of network.profiles[edge.id]) {
+          r.limits.push({at:at+Math.max(entry,step.at),speed:step.kmh/3.6});
+        }
+      }
+      r.stops.sort((a,b)=>a-b);
+      r.limits.sort((a,b)=>a.at-b.at);
+    }
+  }
+  at(path:SceneRoad,m:number):TrafficDemand {
+    const p=pieceAt(this.routes.get(path)!,m);
+    return this.demand.at(p.road,station(p,m),p.dir,this.hour());
+  }
+  speed(path:SceneRoad,m:number) {
+    const r=this.routes.get(path)!, road=pieceAt(r,m).road;
+    let speed=road.washboard ? 7 : road.kind===3 ? 10 : road.kind===2 || road.name==='Reeves Street' ? 13.89 : 19.44;
+    for (const l of r.limits) {
+      if (l.at<=m) speed=l.speed;
+      else { speed=Math.min(speed,Math.sqrt(l.speed*l.speed+5*(l.at-m))); break; }
+    }
+    return Math.min(speed,road.kind===3 ? 10 : 27.78);
+  }
+  reset() {
+    this.nearby.clear();
+    this.waiting.length=0;
+    this.movedX=Infinity;
+    this.elapsed=0;
+    for (const r of this.routes.values()) {
+      r.last=NaN;
+      r.distance=Infinity;
+      r.seed=r.initial;
+      r.due=random(r);
+      r.mix=random(r);
+    }
+  }
+  match(x:number,z:number,heading:number,road?:string) {
+    let best: { path:SceneRoad; along:number } | undefined;
+    let reach=9;
+    const seen=new Set<SceneRoad>();
+    this.visit(x,z,40,({path})=>{
+      if (seen.has(path)) return;
+      seen.add(path);
+      const along=path.alongAt(x,z);
+      if (road && pieceAt(this.routes.get(path)!,along).road.name!==road) return;
+      path.at(along,1.65,this.probe);
+      const d=Math.hypot(this.probe.x-x,this.probe.z-z);
+      if (d>=reach || Math.cos(this.probe.heading-heading)<.7 || !this.at(path,along).daily) return;
+      best={path,along};
+      reach=d;
+    });
+    return best;
+  }
+  relative(c:TrafficCar,player:{x:number;z:number;heading:number}) {
+    const r=this.routes.get(c.path)!, at=c.path.alongAt(player.x,player.z);
+    c.path.at(at,1.65,this.probe);
+    const road=pieceAt(r,c.along).road.name;
+    if (Math.hypot(this.probe.x-player.x,this.probe.z-player.z)>12) return {road};
+    const same=Math.cos(this.probe.heading-player.heading)>0;
+    return {road,same,offset:c.along-at};
+  }
+  // A seam can have hundreds of metres of unbaked land between gates.
+  // Transfer the gap along the same named road when no world point fits.
+  arrival(item:{road:string;same:boolean;offset:number},player:{x:number;z:number;heading:number}) {
+    if (!item.road || typeof item.same!=='boolean' || !Number.isFinite(item.offset)) return;
+    const base=this.match(player.x,player.z,player.heading+(item.same ? 0 : Math.PI),item.road);
+    if (!base) return;
+    const {path}=base, along=base.along+item.offset;
+    if (along<10 || along>length(path)-15 || !this.at(path,along).daily ||
+        pieceAt(this.routes.get(path)!,along).road.name!==item.road) return;
+    return {path,along};
+  }
+  private focus(x:number,z:number) {
+    for (const path of this.nearby) this.routes.get(path)!.distance=Infinity;
+    this.nearby.clear();
+    this.visit(x,z,460,(s,d)=>{
+      const r=this.routes.get(s.path)!;
+      if (d>=r.distance) return;
+      r.distance=d;
+      r.near=s.at;
+      this.nearby.add(s.path);
+    });
+    this.movedX=x;
+    this.movedZ=z;
+  }
+  // Integrate expected arrivals in simulation time, once per direction.
+  // A moving observer sweeps out more road against the flow. Above cruise
+  // speed it catches up with the same-way stream from its downstream end.
+  advance(dt:number,x:number,z:number) {
+    this.elapsed+=dt;
+    if (this.elapsed<.2) return;
+    const time=this.elapsed;
+    this.elapsed=0;
+    if (Math.hypot(x-this.movedX,z-this.movedZ)>8) this.focus(x,z);
+    for (const path of this.nearby) {
+      const r=this.routes.get(path)!;
+      path.at(r.near,0,this.probe);
+      const a=Math.max(0,Math.min(r.length,r.near+(x-this.probe.x)*Math.sin(this.probe.heading)-(z-this.probe.z)*Math.cos(this.probe.heading)));
+      const delta=Number.isFinite(r.last) && Math.abs(a-r.last)<30 ? a-r.last : 0;
+      const fresh=!Number.isFinite(r.last);
+      r.last=a;
+      const demand=this.at(path,a), rate=demand.vehiclesPerHour/3600;
+      if (!rate) continue;
+      const v=this.speed(path,a)*.95;
+      const relative=time-delta/v;
+      const upstream=relative>=0;
+      const extent=Math.sqrt(Math.max(0,495**2-r.distance));
+      const start=Math.max(10,a-extent), end=Math.min(a+extent,r.length-30);
+      if (end<=start) continue;
+      // Seed the length already inside the window on arrival. The camera
+      // gate still applies. Preserve fractional demand on quiet roads.
+      r.due-=rate*(Math.abs(relative)+(fresh ? (end-start)/v : 0));
+      while (r.due<=0 && this.waiting.length<40) {
+        const along=fresh ? Math.min(end,start-r.due*v/rate) : upstream ? start : end;
+        const next=this.at(path,along);
+        if (next.daily) {
+          r.mix=(r.mix+.61803398875)%1;
+          const model=r.mix<demand.truckShare ? 'truck' : r.mix<demand.truckShare+demand.workShare ? 'pickup' : 'car';
+          const exitIndex=r.exits.length>1 && r.seed%4===0 ? 1 : 0;
+          this.waiting.push({path,along,exitIndex,speed:this.speed(path,along)*(.89+.1*random(r)),model,paint:Math.floor(random(r)*6)});
+        }
+        r.due+=.48+1.04*random(r);
+      }
+      if (r.due<0) r.due=0;
+    }
+  }
+  take() { return this.waiting.shift(); }
+  // Cars turning in upstream of the observer already contribute to the
+  // measured flow on that street. Hold back one scheduled arrival.
+  private join(path:SceneRoad, at:number) {
+    const r=this.routes.get(path)!;
+    if (this.nearby.has(path) && at<r.last && r.last-at<500) r.due+=1;
+  }
+  entrySpeed(trip:TrafficTrip) {
+    const r=this.routes.get(trip.path)!;
+    const stop=r.stops.find(s=>s>=trip.along) ?? Infinity;
+    const room=Math.min(stop-trip.along-5,r.length-trip.along-16);
+    return Math.min(trip.speed,Math.sqrt(6*Math.max(0,room)));
+  }
+  approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:{x:number;z:number;speed:number;heading:number;spec?:{halfLength:number}},
+           others:readonly TrafficOther[],extra:readonly TrafficOther[]) {
+    const r=this.routes.get(c.path)!, left=r.length-c.along;
+    const exit=r.exits[c.exitIndex];
+    if (c.merging) return Math.min(target,6);
+    const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);
+    // Once on a connector, the source road no longer controls the
+    // driver. Observe any bar in those last nine metres before turning.
+    const stop=exit && (sign!==undefined || Math.abs(exit.turn)>.55)
+      ? Math.min(sign ?? Infinity,r.length-9) : sign;
+    if (stop!==undefined && stop-c.along<120 && stop>c.stopAt) {
+      const gap=stop-c.along-c.solid.half;
+      if (gap<.6 && c.speed<.5) c.stopped+=dt;
+      if (c.stopped>.85) { c.stopAt=stop; c.stopped=0; }
+      else target=Math.min(target,Math.sqrt(6*Math.max(0,gap)));
+    }
+    if (!exit) return Math.min(target,Math.max(0,(left-15)*.5));
+    if (left>110) return target;
+    target=Math.min(target,Math.sqrt(36+6*Math.max(0,left-12)));
+    // Yield to traffic reaching the merge during the next few seconds.
+    // A vehicle already inside the turn finishes to clear the junction.
+    if (left<40) {
+      // The connector lands nine metres beyond the node. Reserve its
+      // full length and enough space to stop behind a waiting vehicle.
+      exit.path.at(exit.at+9,1.65,this.to);
+      const conflict=(x:number,z:number,h:number,v:number,half:number)=>{
+        const dx=exit.x-x,dz=exit.z-z,d=Math.hypot(dx,dz);
+        const lx=x-this.to.x, lz=z-this.to.z;
+        const across=lx*Math.cos(this.to.heading)+lz*Math.sin(this.to.heading);
+        const width=c.solid.halfWidth+1.3+half*Math.abs(Math.sin(h-this.to.heading));
+        if (d<10 || Math.abs(across)<width && Math.hypot(lx,lz)<c.solid.half+half+6) return true;
+        return d<14+Math.abs(v)*5 && (dx*Math.sin(h)-dz*Math.cos(h))*Math.sign(v)>.82*d;
+      };
+      let blocked=conflict(player.x,player.z,player.heading,player.speed,player.spec?.halfLength ?? 3);
+      for (const o of others) if (conflict(o.x,o.z,o.heading,o.speed,o.spec.halfLength)) blocked=true;
+      for (const o of extra) if (conflict(o.x,o.z,o.heading,o.speed,o.spec.halfLength)) blocked=true;
+      for (const o of cars) if (o.active && o.path!==c.path &&
+          conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed,o.solid.half)) { blocked=true; break; }
+      if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-12)));
+      else if (left<=9) c.merging=true;
+    }
+    return target;
+  }
+  private readonly from=pose();
+  private readonly to=pose();
+  turn(c:TrafficCar,travel:number,out:ReturnType<typeof pose>) {
+    const r=this.routes.get(c.path)!, exit=r.exits[c.exitIndex];
+    const m=c.along+travel-r.length;
+    const a=this.from,b=this.to;
+    c.path.at(r.length-9,1.65,a);
+    exit.path.at(exit.at+9,1.65,b);
+    const t=Math.min(1,(m+9)/18), u=1-t;
+    const x1=a.x+6*Math.sin(a.heading), z1=a.z-6*Math.cos(a.heading);
+    const x2=b.x-6*Math.sin(b.heading), z2=b.z+6*Math.cos(b.heading);
+    out.x=u**3*a.x+3*u*u*t*x1+3*u*t*t*x2+t**3*b.x;
+    out.z=u**3*a.z+3*u*u*t*z1+3*u*t*t*z2+t**3*b.z;
+    out.heading=Math.atan2(u*u*(x1-a.x)+2*u*t*(x2-x1)+t*t*(b.x-x2),
+      u*u*(a.z-z1)+2*u*t*(z1-z2)+t*t*(z2-b.z));
+  }
+  completeTurn(c:TrafficCar,travel:number) {
+    const r=this.routes.get(c.path)!, exit=r.exits[c.exitIndex];
+    if (c.along+travel>=r.length+9) {
+      this.join(exit.path,exit.at+9);
+      c.path=exit.path;
+      c.exitIndex=0;
+      c.along=exit.at+9-travel;
+      c.stopAt=c.passAt=-1;
+      c.merging=false;
+    }
+  }
+}

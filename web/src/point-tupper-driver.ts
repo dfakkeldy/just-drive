@@ -26,8 +26,8 @@ export function chooseDriver(playerId: string, random = Math.random, low = false
 }
 type Entry = (typeof GARAGE)[number];
 type TrafficCar = { readonly active: boolean; readonly side: number;
-  readonly solid: { readonly x: number; readonly z: number; readonly heading: number } };
-/** Metres to the nearest traffic car ahead in the AI's way, bumper to bumper (a traffic car is 4.5 m by 1.8 m), within
+  readonly solid: { readonly half?: number; readonly halfWidth?: number; readonly x: number; readonly z: number; readonly heading: number } };
+/** Metres to the nearest traffic car ahead in the AI's way, bumper to bumper (a saloon is 4.5 m by 1.8 m), within
  * 40 m. Going the same way (within 60°): in the AI's line, measured round the bend. Coming the other way: only one that
  * has pulled out to pass (its line less than 0.85 m right of the centre line) and stands in the AI's line. Crossing
  * (a junction): within 20 m and across the AI's straight path, its length lying across. */
@@ -42,8 +42,8 @@ export function trafficGap(x: number, z: number, heading: number, halfWidth: num
     // 0.6 m beyond touching keeps a car on the lane line in the way.
     if (along > .5 ? Math.abs(bendOffset(dx, dz, heading, c.solid.heading)) < halfWidth + 1.5
       : along < -.5 ? c.side < .85 && Math.abs(bendOffset(dx, dz, heading, c.solid.heading + Math.PI)) < halfWidth + 1.5
-      : ahead < 20 && Math.abs(dx * rx + dz * rz) < halfWidth + 2.85)
-      gap = Math.min(gap, ahead - halfLength - (Math.abs(along) > .5 ? 2.25 : .9));
+      : ahead < 20 && Math.abs(dx * rx + dz * rz) < halfWidth + (c.solid.half ?? 2.25) + .6)
+      gap = Math.min(gap, ahead - halfLength - (Math.abs(along) > .5 ? c.solid.half ?? 2.25 : c.solid.halfWidth ?? .9));
   }
   return gap;
 }
