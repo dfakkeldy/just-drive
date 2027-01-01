@@ -227,6 +227,7 @@ try {
   await button('Done');
   await reload();
   assert.deepEqual(await dials(), []);
+  assert.ok(await read("q('#play').disabled && !q('#sourceType').textContent && !q('#openPlaylists').disabled"), 'all off leaves the organizer available without an FM label');
   await organize();
   await button('Stations');
   await button('Restore defaults');
@@ -276,6 +277,10 @@ try {
   await send('Page.reload');
   await until("document.querySelector('#state')?.textContent === 'NO SIGNAL'", 'missing catalogue');
   assert.ok(await read("q('#openPlaylists').disabled"), 'no dead Playlists action on a missing catalogue');
+  await send('Network.setBlockedURLs', { urls: [] });
+  await tap('#retry');
+  await ready();
+  assert.ok(await read("!q('#play').disabled && !q('#openPlaylists').disabled && q('#retry').hidden && q('summary').offsetHeight >= 44"), 'retry restores the player');
   console.log('PASS playlist browser: previews, malformed and missing songs, station order, all-hidden recovery and New Year’s Day.');
 } finally {
   close();
