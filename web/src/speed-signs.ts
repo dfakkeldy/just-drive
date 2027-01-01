@@ -5,8 +5,12 @@ import type { Manifest } from './terrain';
 import { projectOnEdge, sampleEdge, type TourEdge } from './tour-rules';
 import { limitAt, type SpeedStep } from './speed-profile';
 
+type SignRoads = Pick<Roads, 'roads' | 'forEachNearbySegment'> & {
+  bridgeRuns(): readonly { pts: readonly (readonly [number, number])[]; halfWidth: number }[];
+};
+
 /** Build once after the town has fitted its roads and moved the surveyed posts. */
-export function signedNetwork(roads: Roads, manifest: Manifest, signs: readonly PlacedRoadSign[]) {
+export function signedNetwork(roads: SignRoads, manifest: Manifest, signs: readonly PlacedRoadSign[]) {
   const { village, mid, playableExtension } = manifest, [east, north] = village;
   const runs = roads.bridgeRuns(), onSpan = (x: number, z: number) => runs.some(r => r.pts.some((b, i) => {
     if (!i) return false;
@@ -43,7 +47,7 @@ export function transitions(net: CabNetwork): Transition[] {
   return out;
 }
 
-function clear(roads: Roads, x: number, z: number): boolean {
+function clear(roads: SignRoads, x: number, z: number): boolean {
   let ok = true;
   roads.forEachNearbySegment(x, z, 1, (r, i) => {
     if (!ok || r.kind > 3) return;
@@ -54,7 +58,7 @@ function clear(roads: Roads, x: number, z: number): boolean {
   return ok;
 }
 
-export function speedSigns(net: CabNetwork, roads: Roads, village: readonly [number, number], existing: readonly PlacedRoadSign[]) {
+export function speedSigns(net: CabNetwork, roads: SignRoads, village: readonly [number, number], existing: readonly PlacedRoadSign[]) {
   const entryAt = new Map<number, number>(), generated: PlacedRoadSign[] = [];
   const posts = [...existing];
   for (const { edge, step, entry } of transitions(net)) {

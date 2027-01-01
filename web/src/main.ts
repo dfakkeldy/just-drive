@@ -2650,6 +2650,7 @@ const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossi
 const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCrossings({
   areaId: AREA.id, site: SITE, village: manifest.village, loadedMid: manifest.mid, arrival: activeCrossingArrival,
   resolveCrossing: resolveServedCrossing,
+  cabTransfer: crossing => cab?.transfer(crossing),
   captureFrame: () => {
     try { drawWorld(); } catch { /* ignore */ }
     return captureCanvasSnapshot(canvas, LOW ? 640 : 960);
@@ -3782,6 +3783,23 @@ if (cabPart && cabRig && roadSigns?.network) {
   const others: { x: number; z: number; heading: number; speed: number; spec: { halfLength: number; halfWidth?: number } }[] = [];
   const none: never[] = [];
   cab = cabPart.createCab({
+    area: AREA.id, mid: manifest.mid ?? [],
+    connected: areaCrossings && !mailMode && !futurePortHastings ? {
+      arrival: activeCrossingArrival,
+      async fit(id, m, lines) {
+        if (id === 'pointtupper') {
+          const town = (await import('./port-hawkesbury-site')).townStreets(lines, m.village, LOW, m.origin);
+          town?.applyToRoads(lines);
+          return town?.withRoadSigns(OBSERVED_ROAD_SIGNS);
+        }
+        if (id === 'judique') {
+          const j = await import('./judique-highway');
+          j.judiqueHighway(lines, m.village, LOW)?.applyToRoads(lines);
+          return OBSERVED_ROAD_SIGNS.concat(j.highway19Signs, j.shoreSigns, j.inlandSigns, j.paintLocalBridges(lines));
+        }
+        if (id === 'mabou') lines.splice(0, lines.length, ...mabouRoadOverrides(lines, true, id));
+      },
+    } : undefined,
     vehicle, rig: cabRig, network: roadSigns.network, village: manifest.village, touch: touchDevice,
     places: () => placesUI?.places ?? placeList, signals: trafficSignals,
     cars: () => ambientTraffic?.cars ?? none,
@@ -3803,7 +3821,10 @@ if (cabPart && cabRig && roadSigns?.network) {
       open: (x, z) => { const s = terrain.surfaceAt(x, z); return !!s && s.canopy < .5 && roofAt(x, z) < s.ground + .5; },
       dark: nightLook?.level ?? 0, prepare: () => { const build = () => { renderer.compile(scene, camera); }; if (finish?.on) finish.onWorld(build); else build(); } } : null,
   });
-  if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: (x, z, name, reach) => { const answer = cab!.go(x, z, name, reach); return answer.ok ? null : answer.text; } };
+  if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: async (x, z, name, reach, current, area) => {
+    const answer = await cab!.toPoint({ x, z, reach }, name, current, area);
+    return answer.ok ? null : answer.text;
+  } };
   if (import.meta.env.DEV) expose({ cab }, false);
 }
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);

@@ -1,10 +1,10 @@
 // Run with tools/run-node-check.mjs. Add --land for the seven maps or --drive for Point Tupper.
 import assert from 'node:assert/strict';
-import { car, flatLand, landDir, mapSigns, network, openLand, readMap } from './cab-world.mjs';
+import { car, flatLand, landDir, mapEntries, mapSigns, network, openLand, readMap } from './cab-world.mjs';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
 import { driveLines } from '../web/src/cab/line.ts';
 import { CabDriver } from '../web/src/cab/driver.ts';
-import { approachSpeed, cabNetwork, planRoute, roundStation } from '../web/src/cab/route.ts';
+import { approachSpeed, cabNetwork, curbsNear, locate, planRoute, roundStation } from '../web/src/cab/route.ts';
 import { RoadsideDamage } from '../web/src/areas/roadside-damage.ts';
 import { speedSigns } from '../web/src/speed-signs.ts';
 import { limitAt, travelTime } from '../web/src/speed-profile.ts';
@@ -12,6 +12,8 @@ import { projectOnEdge, sampleEdge } from '../web/src/tour-rules.ts';
 import { AREAS } from '../web/src/area.ts';
 import { mergeShoreAfterCrossings } from '../web/src/area-crossings-rules.ts';
 import { OBSERVED_ROAD_SIGNS } from '../web/src/road-signs.ts';
+import { approach, arrival } from '../web/src/cab/trip.ts';
+import { remoteMap } from '../web/src/cab/maps.ts';
 import { judiqueHighway, paintLocalBridges } from '../web/src/judique-highway.ts';
 import { mabouRoadOverrides } from '../web/src/november-bridges.ts';
 
@@ -138,6 +140,13 @@ function land() {
       map.markers = paintLocalBridges(map.data.roads);
     }
     const {roads} = openLand(map), net = network(roads,map.bounds);
+    // The journey planner reads remote road files without building terrain.
+    const remote = remoteMap(id, map.manifest, map.data, mapEntries(map)).net;
+    assert.equal(remote.profiles.length, net.profiles.length, id + ' directed edges');
+    for (const e of net.graph.edges) {
+      assert.deepEqual(remote.profiles[e.id], net.profiles[e.id], id + ' edge ' + e.id);
+      assert.equal(remote.entryAt.get(e.id), net.entryAt.get(e.id), id + ' entry ' + e.id);
+    }
     const signs = mapSigns(map,roads), boards = [...signs.filter(b => b.entry.kind === 'speed'), ...net.generated];
     const totals = { osm:0, inferred:0, fallback:0, posted:0 };
     let metres = 0, inside = 0, entrances = 0;
@@ -205,13 +214,19 @@ function land() {
   }
   const joins = mergeShoreAfterCrossings();
   for (const c of joins) {
-    const at = (area,e,n,h) => {
-      const {net,village:v}=maps.get(area);
-      const hit=onRoad(net,c.road,e-v[0],v[1]-n,h*Math.PI/180);
-      assert.ok(hit?.dist < 100, JSON.stringify(c));
-      return hit.kmh;
-    };
-    assert.equal(at(c.from,c.gateE,c.gateN,c.gateHeading),at(c.to,c.arriveE,c.arriveN,c.arriveHeading),c.road);
+    const src = maps.get(c.from), dst = maps.get(c.to);
+    const gate = curbsNear(src.net, approach(src,c), CAB_SPEC.halfWidth)[0];
+    const a = arrival(dst,c);
+    assert.ok(gate && a, JSON.stringify(c));
+    const next = locate(dst.net,a.x,a.z,a.heading);
+    const before = limitAt(src.net.profiles[gate.edge],gate.s);
+    const after = limitAt(dst.net.profiles[next.edge],next.s);
+    assert.equal(before.kmh,after.kmh,JSON.stringify(c));
+    // A reloaded map must not put a second post on the same approach.
+    for (const [map,edge,station] of [[src,gate.edge,gate.s],[dst,next.edge,next.s]]) {
+      const entry = map.net.entryAt.get(edge);
+      assert.ok(!entry || entry <= station, JSON.stringify([c,entry,station]));
+    }
   }
   const observed = OBSERVED_ROAD_SIGNS.filter(s=>s.kind==='speed');
   assert.equal(observed.length,22);

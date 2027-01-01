@@ -129,7 +129,7 @@ export function speedProfiles(graph: TourGraph, sources?: SpeedSources): SpeedPr
   return graph.edges.map(e => {
     const grid = e.roadName && index?.get(e.roadName);
     // Carry the rotary's 50 to the westbound 70 board at the end of its exit.
-    const base = e.roadName === 'Highway 104 - Highway 105 Rotary Off' ? 50 : e.kind === 1 ? 70 : e.kind === 2 ? 50 : 35;
+    const base = e.roadName === 'Highway 104 - Highway 105 Rotary Off' ? 50 : e.kind === 1 ? 70 : e.kind === 2 ? 50 : e.kind === 4 ? 15 : 35;
     const fallback: SpeedStep = { at: 0, kmh: base, source: 'fallback' };
     const local = signs[e.id].sort((a, b) => a.at - b.at);
     if (!sources || !grid && !local.length && e.roadName !== 'Lower River Road') return [fallback];
