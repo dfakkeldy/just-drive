@@ -130,6 +130,9 @@ export class CabUI {
           ev.preventDefault();
           const all = [...this.rows.querySelectorAll<HTMLElement>('button')], i = all.indexOf(document.activeElement as HTMLElement), next = i + (ev.code === 'ArrowDown' ? 1 : -1);
           (next < 0 ? this.search : all[Math.min(all.length - 1, next)])?.focus();
+        } else if (ev.code === 'Enter' && document.activeElement instanceof HTMLButtonElement &&
+            document.activeElement.id === 'cabConfirm') {
+          ev.preventDefault(); document.activeElement.click();
         } else if (ev.code === 'Enter' && document.activeElement === this.search) {
           ev.preventDefault();
           if (this.rows.querySelector('.unavailable')) return;
