@@ -774,14 +774,14 @@
     {
       "name": "TERRAIN_FRAG",
       "flags": [],
-      "sha256": "977604f81d6f4d276bdde180a496af6cf38b7f72e76cca12e6b8d1664b13a998"
+      "sha256": "dddf7dbb7ab4114e5940ca9c4568a9490bb24516c2346a634a5c83a503792925"
     },
     {
       "name": "TERRAIN_FRAG",
       "flags": [
         "AIRPORT"
       ],
-      "sha256": "8af3e04d137c09ea7be9a2df68c74148f654c4aef4935d54defb7f0b1f0a36c9"
+      "sha256": "2a3efc98e71d7704ef22caa4095f0ea62344d5b5d40dd6ca7c58e51773b4bb18"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -789,7 +789,7 @@
         "AIRPORT",
         "GROUND_CLASSES"
       ],
-      "sha256": "b9072a55aac153f183b7f22579b137dcecae1a180209185d997693fe0ff96b9e"
+      "sha256": "3d758acaf6c9741905021711fe3dd0833b1ff8164199d516220338b0d2529c3a"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -798,7 +798,7 @@
         "GROUND_CLASSES",
         "LOW"
       ],
-      "sha256": "ff361f651ea9a05dfb38ce53998c38a5652502d7dc4a4decfae334a0d3dfcc99"
+      "sha256": "38b1a1f70e3cf15a600919ad372bb2d774a8108da0e71629697e12b444c8fc00"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -808,7 +808,7 @@
         "LOW",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "73319d5d3e6fec745c9e0442619eea730ee12d1070fe00724f75f0f8943621e0"
+      "sha256": "6cb12cf5cd20178ece3e98f1a85c0765c9df4b409701ecef72337da2b0264e68"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -819,7 +819,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "1b62748f4424822d3844f54730f30bceb57354dde1b753df89fc62fc271bb60b"
+      "sha256": "11de1de3e049a99a890465ab4215d022aeaf92bd61f430f5b51796eb549a9627"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -829,7 +829,7 @@
         "LOW",
         "SITE_GRAVEL"
       ],
-      "sha256": "2ec3dd3d9c5ba073d1414dee35647b16b6e4695b1a579d8eccda948e0be2ffd2"
+      "sha256": "170129650b5aace39e0e6bdfed6cd745bd74eeba1fafa240d0c3a269313d4e0d"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -838,7 +838,7 @@
         "GROUND_CLASSES",
         "MIRROR"
       ],
-      "sha256": "4fc68b0c068431ed412ef3933f0d1a02f437b532dabec3703417a2df61ea57fa"
+      "sha256": "ba424ba7463c25856164594fad4d78984d59b4af92517f70e69c1d385d27390b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -848,7 +848,7 @@
         "MIRROR",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "67a5018cd9005c7112610f7ca3b6fa8102ff2bf404dd800681364922d9a25776"
+      "sha256": "ee30aba7600da71780c393381e12ebe9233ca033054ed1e9d8282da011d04796"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -859,7 +859,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "d1abe2b57657a4e5a07f30ef5d3b659141dba8da8b47df3c43933f5567728ec7"
+      "sha256": "33ce8ec32e9fb1c8af71d43088b17debffe6efce2ece4d3046de7ae4c5df50e3"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -869,7 +869,7 @@
         "MIRROR",
         "SITE_GRAVEL"
       ],
-      "sha256": "afc3c4bbd9a7dcd36ecb91eda8dbc9be1e1a9d5fa62c360a644ae338f0a71345"
+      "sha256": "d471c508cace01940a4507f1e84562daba13e50f4c625d454bf4e875f44c75ca"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -878,7 +878,7 @@
         "GROUND_CLASSES",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "9163ee6bbc09661c2d29dca12ffe4f469ad063dd8af4eda126167686297c138b"
+      "sha256": "a61bed9485627eb2b2ef0ef5921698558a33601db2d4df87ece32bf3a11aa56d"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -888,7 +888,7 @@
         "ROAD_PAVEMENT",
         "SEA_WATER"
       ],
-      "sha256": "91ba7d6566db3b07875f6c9f75f506a199d3f7a7182546589ef7e74b08802ef9"
+      "sha256": "4ac7d4a75155af082bc733e4da390f2c337db06c17dfaa51225e4976c0a18709"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -899,7 +899,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "bdc3510286015df1646ba7ff5d2b0c4a1be5c657341daa01b745060b62a46089"
+      "sha256": "856d4593ed2d8c8587707b7142f96902b70b7a22bdaff3d715bb4a7377281a6e"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -911,7 +911,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "41b7ac118d615288ad4dad468bf3d5a32fbc6f69624886429e249ad88c74d3c8"
+      "sha256": "df9cf6079f9b8e7a3fbee34dc8da72b600f92fec5de2adf0c2d82300043388c7"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -922,7 +922,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "e055a46586298e08a268bb59f5551f5a7fcaadc39154a0610e8621527c66cfa2"
+      "sha256": "292791e6ad1b02eacb25474fb91cd5fbe9ef3a0e7a7d11ddde6fa47914cbc0ce"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -932,7 +932,7 @@
         "ROAD_PAVEMENT",
         "SHADOWS"
       ],
-      "sha256": "57871df82fac4ee0548c8d725f615082b19600f417a5c101af10bb5711c12dc9"
+      "sha256": "fcea57f070610e68e3c5da9ee07e9e8ac3589790365473b99a7ffb249f9931af"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -943,7 +943,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "a763acaa0ced7550c8404d35f2154fd9d5bfcf237cda85aad2d4c74f232df5fc"
+      "sha256": "edccb40de5cac846186d3030b9dda955a74b858f86513550d308e7166759259c"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -953,7 +953,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "177cd4c8095ed5a59968aa6ad2ea111704c90cfe3604ab00dd991fcb2f432b93"
+      "sha256": "d323fd7b175c787ff02575e0b43e5879fc866d36a9272531dbbbc4b6b2710692"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -962,7 +962,7 @@
         "GROUND_CLASSES",
         "SEA_WATER"
       ],
-      "sha256": "e37fb2f8534b4e6406c8f448dad7aad5e1392d2c6fb00361c6fd8e1c649843b3"
+      "sha256": "b1279baf88661ca9e619e66b7d0766e772212c50b5828aedcc661158ae763fad"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -972,7 +972,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "2edb71fff5cc000acf2a4e64b7b2239cca0d6b86c571c4b229c6c90be192912c"
+      "sha256": "67e75f14e05a56fa2be110c58b82f3c58976638201bea02924108990a76213da"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -983,7 +983,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "e4915eaaf393ffe38a1f18af841585eb85c3acced73ca2f3b2b69117ae32e275"
+      "sha256": "b99203b7b284a33a479043b5344347b7bfc3beda97486b4d57ea75a43b916680"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -993,7 +993,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "067dee6050570965fb7fd08916f9ca9ae9b5306a2f8a2d76015ce7fc6812974a"
+      "sha256": "5d2311d99281e76c165f460bfabb485d7f96606e8b9791b34e212eeb2ec67e2e"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1002,7 +1002,7 @@
         "GROUND_CLASSES",
         "SHADOWS"
       ],
-      "sha256": "11daa09bdc232fe9f9e7894b0fd960c116295a8176f33670770d570deed5471c"
+      "sha256": "1ec85baf30d87b2050181fd8c2b9c5895e5df200461c437d4b2687bdd423fc3e"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1012,7 +1012,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "cf5bbd6c9696b3b291745475ced757ba2710a3c01927f2a3a27ddbd02922c5f4"
+      "sha256": "5b81fd76b0ead7e2a47e2a472f9a7ad9446a311c7793ac2bebdb7323eb92dace"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1021,7 +1021,7 @@
         "GROUND_CLASSES",
         "SITE_GRAVEL"
       ],
-      "sha256": "8aa02cd99b2f93a9fd03abb36b90913301d530f58a5d95444819e4e185fbaf0e"
+      "sha256": "0d1a5c6323cbfbeafc812dd984434334d2c5a8b32cf88a57b5c05dc286ad5212"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1029,7 +1029,7 @@
         "AIRPORT",
         "LOW"
       ],
-      "sha256": "6d23852eb77830c6168d143801c90bb57c4259d220a617cf87757f640263e52e"
+      "sha256": "3836719f32b3c70c1761627a8107ac862738b74e08fdaf3db20b82949ae6b43b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1038,7 +1038,7 @@
         "LOW",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "f90faf691d94febd7777b1f48ba3dda365945d52de0b55eaa9259bc8a342e290"
+      "sha256": "f44e1bc6aa5610e1aac0c59500bc10754cd9143d77ee7ef41b6ee923fa404543"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1048,7 +1048,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "47c1e584482e47fddd28d9716b933e4e8efb6031047677a6b164250ed9ff1212"
+      "sha256": "353c7356ad4ad48c797757a95a5a35b39c07342ca45b3b545d3031ade2edc72c"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1057,7 +1057,7 @@
         "LOW",
         "SITE_GRAVEL"
       ],
-      "sha256": "8be3fd7e53a714d569c3974203799c9a14cb21fbb8ea8af1bfc3c7fe2cfcc1d6"
+      "sha256": "6b1d93fcbab9f6644f267e3a4e6a091fcd3ac29fd158cbd6824604e5024acee9"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1065,7 +1065,7 @@
         "AIRPORT",
         "MIRROR"
       ],
-      "sha256": "803885d9a8945519d21626df5f2433fa4c57aafb282281ee4ece7f10dc6e7d8b"
+      "sha256": "e647ac8ef72168c009304ccd604fb6c1b0e8367e9e4cce3708c754cd3658c63a"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1074,7 +1074,7 @@
         "MIRROR",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "d16a75018861a2060758e6c4f82e66c1aca432af8b3b0f8ac6aee73f9300bd38"
+      "sha256": "805eb341d963b58c0e56134ca4185aa7a7e25aa5a4553e6edf4c4ef7a4497501"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1084,7 +1084,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "f12f77a0363da2b00864ea05e6977d33d3ce1311e67970fb4da4e4fe47b9e23d"
+      "sha256": "4d7c7dd0001a2522cb15587c827b7b2b1147a990868c7cde44eb960519052ba6"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1093,7 +1093,7 @@
         "MIRROR",
         "SITE_GRAVEL"
       ],
-      "sha256": "4eb8ac1d9903e4cb278434d268584929bcbc4bf542a42395060ffce174f97ff1"
+      "sha256": "0766d9f49d8c87272e90f2314ae0371e054d333a8fec464b614976f3973b5fbc"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1101,7 +1101,7 @@
         "AIRPORT",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "c6a9d888c305beed4452c28f74cf2c005ecfa3b02a275b4991c62eb292e27902"
+      "sha256": "0676a7a286891619741b6d0722fbd89da0fb646162760b39519861439a457850"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1110,7 +1110,7 @@
         "ROAD_PAVEMENT",
         "SEA_WATER"
       ],
-      "sha256": "aa977238640c68a92f1a297f09bae008969b8856b597bcec44fffe01a1a01c38"
+      "sha256": "614a925db658842c92e581b37b6bf49f85efd3360e1b3c3befe4f740098f611d"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1120,7 +1120,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "978afde49916681a77a8d920d2315e9e133a3c8de31bb4a0709c8995cfe37c30"
+      "sha256": "ba1eb796b6f5b2ac436e128b0f90c137b34b454a1376273f521318e87fc58058"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1131,7 +1131,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "1a3036d8213a8156a48912afb2797d9c9d71e99757817393886d0a975bf0bbd7"
+      "sha256": "6dc6978670ebd5bb0588e72e6488d5a758bd950522ad75dcf8b1f181f3aad262"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1141,7 +1141,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "523a26caaa2eaf8c018d2509c9781a1f899c0a5582313aa2e45da7d4754dd1cc"
+      "sha256": "4268d8a65c01b9a789353040ba81d072a463eb61e562db3ee8ac7185e3e86f53"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1150,7 +1150,7 @@
         "ROAD_PAVEMENT",
         "SHADOWS"
       ],
-      "sha256": "e1b4a119ee66d8266390ce03d7f4e74e2b73b9c919874eac6e1c17d1cfa10640"
+      "sha256": "618a92e110487fdda15a77e826877efbf1e0dc0f97c8a464b5c3867e3791fc59"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1160,7 +1160,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "e98b5a6ff730d80b9b5b301fd22d1eba321694d664ba3d0e574e864595881a92"
+      "sha256": "a0aa220450b10ee4e1da997dd234a146a721b67dadccc588ea21f50b52b361ec"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1169,7 +1169,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "13e8bc35b02d4c5bda66275a3dd9468bedf87ff92fc4760ae1c6f3eb822089bc"
+      "sha256": "38f9060c294842fb3f9fdd9b26dba07d6035e0ffc98872e9936b8aed130f620b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1177,7 +1177,7 @@
         "AIRPORT",
         "SEA_WATER"
       ],
-      "sha256": "9947c0cb5ecc470833e619887364ddb107fcbc9c04980565cc3baf3b5fdf1242"
+      "sha256": "654155c09a3c9c3b14fee156c91530fdf3ef8766e3461a062872cfbcb5d3376a"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1186,7 +1186,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "36b289306156c4e1f329469a8995966ff5b47e582b9e08e6ba9e4c6bfff2bbf6"
+      "sha256": "6d4e26d67226c04c77a68bb10810f5bcfb5ccfb8c255e4b57873e90b6e2f1e1b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1196,7 +1196,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "a9009357eac9bd799785899795297b1cd9a9e0d06a46dedea2ee0f349580dc8d"
+      "sha256": "83f96f13f54cea908efcad86ae83f785aeb9e9ab3218467af712a68c2e8a0fed"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1205,7 +1205,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "07098eccf45e35180bd9dec9458e1841abf113ce0c282ce33270fe05677af898"
+      "sha256": "5aaabaeaf8b13dd114c6444d352d9759a546f7048a8025693cc849f1006e20ed"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1213,7 +1213,7 @@
         "AIRPORT",
         "SHADOWS"
       ],
-      "sha256": "73411c96a17c463f6aa2092b2f79a8342a03b1a9655fe107f01cbd3436868554"
+      "sha256": "3bcb39b6871a5180b00dc34f6001c91925b35f4b1c014d4f3d3db4166e29a02b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1222,7 +1222,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "7a78648565b4bc10e5f18457afbc0eeaf410977e9634b2266375d9c8ebc1ac7a"
+      "sha256": "ec4b9b2fd9df969ddc0470bca2db56144f050d2983c3cedb6a1954da1d987173"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1230,14 +1230,14 @@
         "AIRPORT",
         "SITE_GRAVEL"
       ],
-      "sha256": "d12cad91710dfd45421a5c2842501fcdda14d1d299d2e4e63a7f0407d31f3baf"
+      "sha256": "a3652e062eb7c2f65cf6d110aa5baa0c0b5a80a3bbf81911af38faf0249648b5"
     },
     {
       "name": "TERRAIN_FRAG",
       "flags": [
         "GROUND_CLASSES"
       ],
-      "sha256": "05b73e42722e510ba23cee593d45a6a8515754645983c04cfea4060ca63fc9e9"
+      "sha256": "559796958dc4b0105a03c5da10c9177835faddaaf006e8dc9e3b482c76c74c6d"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1245,7 +1245,7 @@
         "GROUND_CLASSES",
         "JUDIQUE_ROADS"
       ],
-      "sha256": "9a535712da636109ea55f09896022bd0044a9a620205614b6cf05707f19d2cdb"
+      "sha256": "d731d9239061ad2047fd12a35583d2bd2c465c0299a5d8f270c637d134a839e6"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1254,7 +1254,7 @@
         "JUDIQUE_ROADS",
         "LOW"
       ],
-      "sha256": "76f8d443892a44ceeed4d4961e72297bb955d6e822600e20a24757a77a2e07f9"
+      "sha256": "c2412b6cd8df64a77a5d7dfa49baf59c6ae93cfec1e510a19496f70662c77b14"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1264,7 +1264,7 @@
         "LOW",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "cd8b084161706ad17624d4317ea386291a291a56462ea7e27901450bca68b34e"
+      "sha256": "a055387a338ddd554d0152a3ddeb7412aa2130abcf4c869c579b09a12bbb0642"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1275,7 +1275,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "67e92abee793672f1834e9514eb77602f0487f79bd2a28891e6ab37c4ebce75f"
+      "sha256": "43d2ea82fdcb87671ec5cbb6621484b576fabf68b32d09534e2ac4142274e70a"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1285,7 +1285,7 @@
         "LOW",
         "SITE_GRAVEL"
       ],
-      "sha256": "f00bd9804457033ab563ff8bac6b5a0489d2aa71ae53636843ad90ac4b50218a"
+      "sha256": "075f93e5f520e3f87dc89fea8c12b3efa2fa258f74fb3303c6cdde47ba5695b5"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1294,7 +1294,7 @@
         "JUDIQUE_ROADS",
         "MIRROR"
       ],
-      "sha256": "380a91eb0f8f27b7557415f8fadfa18aca771655e71b80f02266e1e13e979e5f"
+      "sha256": "a4f0b09b3652b32b44d2a8b9e8173cd155778bdaf72a036b97131fed43b96c3a"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1304,7 +1304,7 @@
         "MIRROR",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "488fa3ee23853b39f7e1c1294d50c8ce6a4ff55c0c71d6916d8c9657145a2155"
+      "sha256": "52f8bf87974fa45a7c29005832c6d28aebec02a6e35feaadbebc0139b6a02184"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1315,7 +1315,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "e8d379bdd18fdc0ac6402f6c61e1b863a156a4821380051d6e3f4999ca32ea51"
+      "sha256": "5822c1b4db6a59994501b5f6c8a797b302e0445d1f64f6a5839e553fd52f6b62"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1325,7 +1325,7 @@
         "MIRROR",
         "SITE_GRAVEL"
       ],
-      "sha256": "19ac31c23d2cea8f3040510c2539df0b106e7417eccdf27ff1a0993375262474"
+      "sha256": "8efb824c9c68b63c1ee8bffd4847705f55446396c32e40223b9c37949c054c53"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1334,7 +1334,7 @@
         "JUDIQUE_ROADS",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "030974ef4a87b578c5f3b22a808bb17fd6b087130c6d13593b12885a7657a02f"
+      "sha256": "0b33e9168dee81512dde26456c5b69d77feebca0475663d9bb505d19736b01f8"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1344,7 +1344,7 @@
         "ROAD_PAVEMENT",
         "SEA_WATER"
       ],
-      "sha256": "a50921d20795cf738007b804d95e9adf1d716120d4aad43d312cd70b0ab58ca6"
+      "sha256": "b59037a542254d83ea3b03740c4bbbc083a600cbed759890e96c5b7e87f99681"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1355,7 +1355,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "e1630b6a247d98912134aaee92db6c18b0d98091a077114344e80e9134f7c04a"
+      "sha256": "0ad487a221e93df02788331af69adf8a08dd0d7876c8f229a60f1291b9b8a834"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1367,7 +1367,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "f4edd19205cd4e8e84831a3a6ae2926f42c73376c8275f6f098aa6f69663fb2c"
+      "sha256": "520772671fb96fddda02c54912d6cf82316f85bb61be10c8627ae0d4e54dd40d"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1378,7 +1378,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "7d3e3ec35befd2895098e25874390a07cf799a735e0701ec1ae8d14264ca6e90"
+      "sha256": "87a2af15a71ee61abdb846034265548032af41889dda8acd0328658cb20a9eff"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1388,7 +1388,7 @@
         "ROAD_PAVEMENT",
         "SHADOWS"
       ],
-      "sha256": "e2df6f4ffe43ac1f9421eebfaae883930272acbc38cc20839067757256f7b222"
+      "sha256": "a932f5c41b73dd06d6ca798e2db2935c83803b8bccf32312c4b4e9d11c505aef"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1399,7 +1399,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "cabb86f2e81d85a161698653ba53c71ae71c20d3c125106b8458c3c5e9e565a4"
+      "sha256": "ad6a60155cba4f466cf63334c540f9ccbd7ac6db6b439ed5acf6d854b8f15594"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1409,7 +1409,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "7bd0ae8c4e04e29d6cf7e1aaa1b6ef24018017160911cc4d98c24bc7318dc00b"
+      "sha256": "5cf88800a1b52c211c6ad6aa2b91c5ea537dadba42eb6264c389501df2bb3914"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1418,7 +1418,7 @@
         "JUDIQUE_ROADS",
         "SEA_WATER"
       ],
-      "sha256": "e6bf06f1a15a5311a573302bbde697b534f7df36842fa49e496978cae750a43a"
+      "sha256": "f1f84905e6ecd7cecbc04e143085b8026e5fb9a80ab65e8b493f7de7b6e3a912"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1428,7 +1428,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "fc8a931c606d9c1ae0dfd658432a133e8e4878b02325c5f4ac514f39725f60b2"
+      "sha256": "e7489c5bcf95f19c4d4528d1656dacce2fe5456f1db5b3f20e6369dcdca9396a"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1439,7 +1439,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "464dcf5f99f7eb2549d5b4f2316c1016e75faea80a65995b813fb78a3734e599"
+      "sha256": "362d37300d43f05c04d8b06c744f1587a3b60fb7c064defcb1986f841dc41bc7"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1449,7 +1449,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "f7f6243df4418b623c8c46749f6088e5eb734e561bdd725648ecc0f2841deeca"
+      "sha256": "c46468c9d16675c9a9036f088fe60a43725a3f1cf78138570fa05d488625ef46"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1458,7 +1458,7 @@
         "JUDIQUE_ROADS",
         "SHADOWS"
       ],
-      "sha256": "cb107dcec3b00e81814a4aec480dcd51b71c5a8f21f49f95d0b6c7da378b0efd"
+      "sha256": "1ccd4abb790c3b84f78e7668ef5d6b477934f34193011a2abea7f045cde23fd6"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1468,7 +1468,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "8078598cd1b5745e2e2697eca9436064e8cf24287cc967b722cfed01a5cca2e6"
+      "sha256": "b4f8b976c9b53a331a24fa3793d24386931801947f8db73218fd778c55b3d6ed"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1477,7 +1477,7 @@
         "JUDIQUE_ROADS",
         "SITE_GRAVEL"
       ],
-      "sha256": "f94403aa422266916f383a6c43edf27d76e099d9570d19aab931fa6fdcac1898"
+      "sha256": "a06173e9f02b7b348779f411bb3b13ba23ef9555c426ad2d93a7738c7ff286c7"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1485,7 +1485,7 @@
         "GROUND_CLASSES",
         "LOW"
       ],
-      "sha256": "06fb8d215e4da59207bb4ca8fc9efdeab0aab13c48eab1e96b3a28d78c33802a"
+      "sha256": "e40f542f7fd55ea3f443eec3b3fbf3add5eb07841dd51e0ec77ace1838493c9a"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1494,7 +1494,7 @@
         "LOW",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "a0b110d34a99bdd299dc6e71fa124d89ab74447de6f1f2d301dfed3ee7dae101"
+      "sha256": "4d05cfc452acd8204b99635385d5d9aa726e7bca7af4b31f55d32419601d01a1"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1504,7 +1504,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "17643b68af1916851ae445aaaadeb4e0723a48e8df0d7b87df0a0a52f35d849f"
+      "sha256": "184cfe4c9b9719daf7938f90a5e77799147e07151d2accb0a1f3678a1fa3f961"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1513,7 +1513,7 @@
         "LOW",
         "SITE_GRAVEL"
       ],
-      "sha256": "8bb1684c9180aa366bf63055d807bf4cfcf02e800754ad6f8ea299b14ee025e6"
+      "sha256": "1d87c41997be60a3ded5c7d3431d1676375d96eb3e5aa5562842cc6fe074c2c0"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1521,7 +1521,7 @@
         "GROUND_CLASSES",
         "MIRROR"
       ],
-      "sha256": "19ab314bea9ea601e1b6b60a5ad9a3b5aeb6b9b2570962099804d1ff3856f775"
+      "sha256": "1e30ebbda602f3923bbf7adbcfef38187c3c2c2aa306b9d95772376d7dc3d80a"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1530,7 +1530,7 @@
         "MIRROR",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "e928795bae1cf34bb8e5106052e28c74185d31115a33f3e28d983264baa34e90"
+      "sha256": "bd8d879900e2c5c9c14007c3f43a0a664012c3d9489061a8c95a8590f1e27fae"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1540,7 +1540,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "3e83b568221c712e98f749234d7eb635ec9272239d8b9b1835af3eb26ebcfa9f"
+      "sha256": "b532194f76fa8fdb123da0a3ec98f95870ef15a3e472550aa255f67ea4c57228"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1549,7 +1549,7 @@
         "MIRROR",
         "SITE_GRAVEL"
       ],
-      "sha256": "11e43f4a12ccec42770805d1b84a34b472cbfd4978d43c4397aa30879691c4df"
+      "sha256": "487a77feaa8cb9664f84007b284b162dfc72733658fc202577dc77e2b0ce1923"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1557,7 +1557,7 @@
         "GROUND_CLASSES",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "9d78c3ff2c5870ee1950517682582302909f5acf9225e2f085404c7d1106358e"
+      "sha256": "9ce5de6b76b98e74ccce4368dc27e8ae35deadda211b183f63e90d4b97ee5a59"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1566,7 +1566,7 @@
         "ROAD_PAVEMENT",
         "SEA_WATER"
       ],
-      "sha256": "343dfd752423a5a2b01f89bbacce47002f9c9c19b65cb7ad2be88fc9605e40d6"
+      "sha256": "b94dc3e36320ad67bffdac9353d819ad33d934aa493704a5ab6045bb563acaca"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1576,7 +1576,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "95502129bcec1fb4b8ecc69f739103f10c30f9eec625673d249beeda82b2385c"
+      "sha256": "082ed57a508069c369b9e578e229931e20dc15508444f0926d23dfc069e74566"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1587,7 +1587,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "825566863b20f5ab721895ef9aac755e55d8fe35178aec7f838612ad73543a27"
+      "sha256": "2fbd39f6534c1c0a8cd9818ed91d9ae05ffcf0ceed903e44b247095f60dab6d6"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1597,7 +1597,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "ea656330d16b1276c9bc3b8bfe6ace709eafcdda502c9eb8b07e2f5611c71acc"
+      "sha256": "aa770e5a104c2cf8b74951dcb01e9c7034d552b174a0df45681486f45e404920"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1606,7 +1606,7 @@
         "ROAD_PAVEMENT",
         "SHADOWS"
       ],
-      "sha256": "1fa1cddcf60fe980e0fb3dd411aa02cfe8ebd9aee6c430fc477455e8275018bc"
+      "sha256": "d7cd5139047d487aab8ed5cdf456cc93c7ffc8549946996b6ff29fd94d68bdc4"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1616,7 +1616,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "c7bf517119a215cf1cdd74cef31c7771c89a9e8ac6b193b45c7dd1a0ea82ccd9"
+      "sha256": "fe3e6250abe5dfe44f2b179689ed134c31f13165bf787ea7a17dbefc2933e8bd"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1625,7 +1625,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "b1be05ff651daf154bf213ba95aa4b94736f5cbcdf1773dcf4fd3636c7aeeec5"
+      "sha256": "a7d398c68d4a9c17fac717e2f6202374a532d708c51141d0f3cc3a822d1a52a3"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1633,7 +1633,7 @@
         "GROUND_CLASSES",
         "SEA_WATER"
       ],
-      "sha256": "b20b33607dea7eebffc470ad5233d49f8e3f05990210fd1f48be35758dce06ba"
+      "sha256": "45811c01eba532bae4b223af67d3e0e50cbe1f14c1cb4cf500f9aeeb50a0c366"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1642,7 +1642,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "65f8b532f27d593652a24f1699296f676e7f9e9b3a3987c9e9ded755b47378a8"
+      "sha256": "1f0a2fd143026fa2e81efb2a598a101648b18fcde5784167085977b2cf937fa7"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1652,7 +1652,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "b72c30d8d8633e72cd0314020146ed7c01522ee959db7244bf2321ee6569befb"
+      "sha256": "f07eb7d2bdf5c0e450207426147b396fdabdb87d97c3a56950481114f420b55b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1661,7 +1661,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "0fa429154972e33eb3ae415e3f81751e5c34b8ec0e6701f7dd504169c682d9a3"
+      "sha256": "d0dbf65c7182df33dbd1bd9f12334b620bbdd7bd70c7a1e8ed7a50f9927229e3"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1669,7 +1669,7 @@
         "GROUND_CLASSES",
         "SHADOWS"
       ],
-      "sha256": "9f77788cec97ab66844d3abebb9442e99c4ef4010e77be6b1518392a5a19a1d7"
+      "sha256": "3194ee7f33bab4325b0b61386d25dbe48d6775e30d0f206f9fa6147968ba5814"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1678,7 +1678,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "f1eafc6a4f4667745a50f871d013c96bc287c808db0e55529487c714305e2de2"
+      "sha256": "d43537d4735f2bc0eee42055a18d9a570da3bbf85fbd548f893b6030cb84f531"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1686,14 +1686,14 @@
         "GROUND_CLASSES",
         "SITE_GRAVEL"
       ],
-      "sha256": "0fef981bf8771f3b7bced70a97d4ebd28d9d355a0df153e89f2b1e6013612b1a"
+      "sha256": "af18e54c48fe746a9f22e21a55b50c596757e8b6496eace24638574a049683db"
     },
     {
       "name": "TERRAIN_FRAG",
       "flags": [
         "JUDIQUE_ROADS"
       ],
-      "sha256": "e9ed691741c63e97c8fd1536de3d5fb8c60f3d0aab45deb7916ad830e0cf7ba3"
+      "sha256": "c97fdb5bdfe166cdfaa271ea0b2ba6c43992efed84edaa9ad4e519a5c9d07fd8"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1701,7 +1701,7 @@
         "JUDIQUE_ROADS",
         "LOW"
       ],
-      "sha256": "4e49c3723d6fa183386bac8cc6bc2f824f496cebbca8508626281589dda0640b"
+      "sha256": "2d76e33618937d764e3ab430654e9c23969a6fe91d2e94c46ba35d3194635305"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1710,7 +1710,7 @@
         "LOW",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "f3658c894a13d83d17c794446a2d41a9150ebce5a5168f5941a3c868c25445b0"
+      "sha256": "9ad15b7b0be53287c69c819a85707e95637a07cf5e4d3c8618cb4c39765902b5"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1720,7 +1720,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "ba271df237107c8086da7ef1bbf2a74b1e896cdcfcf75a4539ece6a6aa7e072d"
+      "sha256": "06cb5513ca7f3e4f18c0454227f1f64b667a0af4663353fbfcafb03ed85dc48b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1729,7 +1729,7 @@
         "LOW",
         "SITE_GRAVEL"
       ],
-      "sha256": "533d86318d94ae037883a00a3f65463ab3240677a17229db658c6d482b7b2251"
+      "sha256": "9ff5094cb7dc58f7be2754f8ef6fa359c77b72cdaeb7315df661806f1f84b219"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1737,7 +1737,7 @@
         "JUDIQUE_ROADS",
         "MIRROR"
       ],
-      "sha256": "60e877791d938bcad1c38ceee366b4b9ef2975f2cb47bd7ed85c476a71709f0e"
+      "sha256": "357b23f793ef46a4e992a5234123d992032080b651d7e2b1dffbc0e3bf3fe9c9"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1746,7 +1746,7 @@
         "MIRROR",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "4b8bdef2f649e31b36b9e57810acd5733157f9249313e08bcbcba05fa188b545"
+      "sha256": "952344228556f788aaf32891e09416d51fb9d18f838c2f7528b763e54fd81641"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1756,7 +1756,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "c9692b86d982647ea69cbc5a2287f05f17d6389f514e8b1f0ba29a9a7bde0e04"
+      "sha256": "de23f3bc42cf96586cae8222f96fcf7d5cd1ab6731bbdb039b5e01297b09bf8d"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1765,7 +1765,7 @@
         "MIRROR",
         "SITE_GRAVEL"
       ],
-      "sha256": "551d407add272a0cbe9988319e3fbc773f6631c397bd4679a93fb00b03244144"
+      "sha256": "5da7db0ccec1198633b3f37abcdc01966ea34a37ecb1759a0289fca3d82fb083"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1773,7 +1773,7 @@
         "JUDIQUE_ROADS",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "37a9e7d8b96759481f9ac0b49589841bc7dff5ba6ec4d88371f3b460f637a06c"
+      "sha256": "2cd39174007e8cf9d3f283e4a5a50c5079ecabc58ed107c06b128a2ed331d2d2"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1782,7 +1782,7 @@
         "ROAD_PAVEMENT",
         "SEA_WATER"
       ],
-      "sha256": "9b10c7b5442ab123edc7ce3a4b9c6d6bc5accf631922de2f4742e468dbc1aed9"
+      "sha256": "4ec42d04abecd605b414bb8a2b06403e779ffc1cea6617d95161b09a054d9f06"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1792,7 +1792,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "a95753e18b57b2dc65389c8ffce4b3a84f9de9a287023dfaa31fd2ae924c8287"
+      "sha256": "fb0af9849d68c9c3e90be5e3106dfb993f082766999bf48b844ecffb6fe4f9f1"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1803,7 +1803,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "2add433c14dabc84cbb41189379129e4fe8133b09dae541c4a73f74267dcadf0"
+      "sha256": "0cb2b9b4caf793e0170121f125602f93fe23204a05485491d4941c3f078445ce"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1813,7 +1813,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "75c89409529832e246480e83ad3c49ed9a85735dd0ecf1df1ee772c6423a2c20"
+      "sha256": "e37810b1cf36529ac9c3188b71e108b1b163839b5b4efb7675299bfefd8eedaa"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1822,7 +1822,7 @@
         "ROAD_PAVEMENT",
         "SHADOWS"
       ],
-      "sha256": "638f1fde7c8a2a7f2cfb9028c279718105acf1e7b0e93cff054dafb6aefe585e"
+      "sha256": "98d695473ed0895a6031d864b862d6c54c88ba363fbd9ca15228f7902320a9e7"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1832,7 +1832,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "49c9ab177981fd3f104d983711edc0cd146124c9666c2a366344d8dc722cda32"
+      "sha256": "69ca32bdc4fcef48a20b31420cd075af9ed43e63587b141a9d5bc3f7cfdc6c6e"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1841,7 +1841,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "55dcb96b0eda442207f1b0575e22a7392bbab5cd3b392975e27afcd65d4a002a"
+      "sha256": "a79478ac415c26d7f06dbced0ea77d29a0f1da52b90cee399ac6d5e47f814480"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1849,7 +1849,7 @@
         "JUDIQUE_ROADS",
         "SEA_WATER"
       ],
-      "sha256": "f7cedbc23a5f099a73cffa9aa6e8b65129addb6375392a41da8c9732ee13f389"
+      "sha256": "0b15f4d678a7c469a7a09cf486b7f29501b262f673c43546d3fdb73d22e14098"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1858,7 +1858,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "cca4778287ad5e864c761ac6f124ef0425f56ca856a6b2a592b611605dc4c417"
+      "sha256": "de0b3783ef3efb0fec5200e2763846e0b53378fc5897217fe936d11eb873a54b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1868,7 +1868,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "71de4d2bba10199344e7a01575ed8e4174d9127cda36c09f4dddf8a70cd69cbd"
+      "sha256": "16d0ed1f248391c1e9e24d047a33f987620691d053cccfaf16a775e1c7ac791c"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1877,7 +1877,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "93273c49a18a4da570029b58fc67d150f14676280ad1281b8fb7b63c59bcbb9f"
+      "sha256": "2a8bbc544c60b2db1fb2350f69e8fc5f99ba754c77f3b3da0ddb670ab7fa26e3"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1885,7 +1885,7 @@
         "JUDIQUE_ROADS",
         "SHADOWS"
       ],
-      "sha256": "dbce6f2d044d17f3d0f08a4053ff5b19329ac359d376261d2779b059271f7b06"
+      "sha256": "5015eab6f119076b43de887c181ca0851c0461ab9e645e1e28f7a4222b994e0b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1894,7 +1894,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "238b5195c32c505a50ffe270d8279459361b04642cd4faaab6d09a91cd149e78"
+      "sha256": "7fc4e390187fe6c1b2a20e3824e797f691fb7330b7c201abfbf45255c781018f"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1902,14 +1902,14 @@
         "JUDIQUE_ROADS",
         "SITE_GRAVEL"
       ],
-      "sha256": "b671366682e36015b2e287335477ac8d1545083dae9a6a27f0b91c713ca73841"
+      "sha256": "2b7622bfd27bc16f1e75e68af6b97bb2de91c6c4dc1c97d4ee4bb5651e94b265"
     },
     {
       "name": "TERRAIN_FRAG",
       "flags": [
         "LOW"
       ],
-      "sha256": "a22c22053a63d8eb67bc35d7bcf43a1e1575d5ea58a9cf0de969d397e1066e2b"
+      "sha256": "86fc5f82d52b86c01068e4e257cde994d83e3d59fcd3a44aed1eb0f0bc410ec0"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1917,7 +1917,7 @@
         "LOW",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "8525cf48442a8f30b3b764a16925214f06aa273041487e04a640fd25d7563a3e"
+      "sha256": "59ab913b7bd3bc681932f8b1b0d0673dae79a12d1c109cecbe08f3482523730b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1926,7 +1926,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "ee66d7ae0272b549e7061f7bb812c4d23f776285d7bef6734d4225214314b7a5"
+      "sha256": "559a523079dfd48c987293eaf43e26c00786489b503caa7d2ea7254dc7bdf3b7"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1934,14 +1934,14 @@
         "LOW",
         "SITE_GRAVEL"
       ],
-      "sha256": "d14e239996611d388b337f0a2962072861f3e33e78c7831a9b2d1e05514977b2"
+      "sha256": "d588b95eba4ad6028f2721de4a87badd15d8e267ad8c6e22386ed3093bbe1264"
     },
     {
       "name": "TERRAIN_FRAG",
       "flags": [
         "MIRROR"
       ],
-      "sha256": "2bdc11c015ab7c85f50e92a7b3930089f73e34bcb91b7ec9ab7ab4470b605116"
+      "sha256": "0c18c6f6295c3d9a068efdb1d3a8ac71f4d4577bc4e1ca7774043618de6856d0"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1949,7 +1949,7 @@
         "MIRROR",
         "ROAD_PAVEMENT"
       ],
-      "sha256": "532b6932aef25768743ebaafb81aa6628d3ce2d57ee6f3baeace1cc81a4a32fa"
+      "sha256": "55d7cd513fafe84310cf3422eb245803a53bee356f648bd9533d66f4a7b37f87"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1958,7 +1958,7 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "e4665d2f58275f669550ec1db51c5d97be2a18743acdf2cbe37672201603e45c"
+      "sha256": "5f57f92bacb9765481d7b1855eb5c02ccd9ee85fc0679b84f4ceac0af9181087"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1966,14 +1966,14 @@
         "MIRROR",
         "SITE_GRAVEL"
       ],
-      "sha256": "d38327257b3bbd3304b836c292b196f79bacb85a22d35f7a132dee8469a53d47"
+      "sha256": "c73b2e2829596e37b1875979ce3024feac21c9fd34372e2e537c29803d6fbcb1"
     },
     {
       "name": "TERRAIN_FRAG",
       "flags": [
         "ROAD_PAVEMENT"
       ],
-      "sha256": "7f4e2306ff9e7a41dc7a209ce5294ca8a274ad0d9f7c1d49ff793af6778a4996"
+      "sha256": "cc42cbb6ec3154d607550eec00b6697891becacf2a6fa4042687a4a5bf2f3168"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1981,7 +1981,7 @@
         "ROAD_PAVEMENT",
         "SEA_WATER"
       ],
-      "sha256": "db7888e569136219c7db865d469f17cd518a9f4240ec91a88777814bca033e8a"
+      "sha256": "f34fca8008176e33503f1af2985e5f908fcd9c4a10a248ee42c8996160427ab2"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -1990,7 +1990,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "9f919678889e3bc36db0fcdbacde22b6d0ae0fb47a54eeb9f6d58f44ed5f43c0"
+      "sha256": "6d37ddc0301d0400acbedfab15ba4b4536664da43567e51f06264fdf10fbde22"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -2000,7 +2000,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "b5ec6f8cd0b59e71d171bafdcd6e3ee24dc7c3b828d69f570954f8df67c8b31e"
+      "sha256": "18f28b752f496189e87f6863cdb436069817f577783f319131230d2d8538c7ed"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -2009,7 +2009,7 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "52168d4ec4913fdaefef09d2020dfd56d3be03feb64a40abcccf6226b4a0825b"
+      "sha256": "51f438fdd6cc5e0fb995d1fcba8d3111e0324fa81d545c820727327184433e8c"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -2017,7 +2017,7 @@
         "ROAD_PAVEMENT",
         "SHADOWS"
       ],
-      "sha256": "e61aaa760d4e577edfafd2710a6cacca8bc8d7226af3effb694de3ec1862beb4"
+      "sha256": "8eaf584941c6aa7116812179b319548ef58272518b4399e65cb021e278898b3b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -2026,7 +2026,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "f652d91c1940fc30f6490722809be6360e2ac976267ff29b78e1263f83086824"
+      "sha256": "ca4f115fefc3cfd4ad3ce8bda49183b8ae7722e21ec82bfb24aee44a10b3875e"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -2034,14 +2034,14 @@
         "ROAD_PAVEMENT",
         "SITE_GRAVEL"
       ],
-      "sha256": "eb6b32fbbf08cdd550b723130ea7194692f0bdb17c3d8f9239469c067270908b"
+      "sha256": "cc7fcb97368eb4129656198d85cbccf121829a76cd06cfdadb4db690aa1599bf"
     },
     {
       "name": "TERRAIN_FRAG",
       "flags": [
         "SEA_WATER"
       ],
-      "sha256": "2e188c465e84d3401c262af4244c4332dde8964933df6fdf7da9eeaacb4b02ba"
+      "sha256": "ae98547aa2f769d476e4737087d33d7874ee05de46405a1d29f473b4471e76c6"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -2049,7 +2049,7 @@
         "SEA_WATER",
         "SHADOWS"
       ],
-      "sha256": "1373255209b60e2b65bdbc2fd1170e334aa958e1c908b5262ab086c8b747f2d0"
+      "sha256": "b7e20e85168881ea6536c6a1e5f82adb8b5fd002b8ffc1fe79b95d032f88901d"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -2058,7 +2058,7 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "7c6642d73c5c5994fcf5732f1f065e268cd45f606fb1ce2d2b5bf6a6b04475a9"
+      "sha256": "dd7f2a028a0c2996262d97ef516aaabd0f96f55babfba0f4edebeac4baac519b"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -2066,14 +2066,14 @@
         "SEA_WATER",
         "SITE_GRAVEL"
       ],
-      "sha256": "45b40127c9463c9f7dff550029f40d7de1d2a4c8f493505a47e6e6cb3ed5c5e6"
+      "sha256": "cd7528045ca9f2d600f4b97e6d7a7d4c4d3fb1434247bf99019f19ca28e9c3b8"
     },
     {
       "name": "TERRAIN_FRAG",
       "flags": [
         "SHADOWS"
       ],
-      "sha256": "e966205d88fd34d7d52442bedc3384530632018437b783045e65d1bfe872b2ee"
+      "sha256": "2c4bfe3d1cc5707a3eded361f3d1e908fdd553f11fc71645197aaa2f34f1c6a9"
     },
     {
       "name": "TERRAIN_FRAG",
@@ -2081,14 +2081,14 @@
         "SHADOWS",
         "SITE_GRAVEL"
       ],
-      "sha256": "7a5e39b76801e0730336626732484b1eb9fd7409fb053f3da52d0e9e1feee56d"
+      "sha256": "f45a00fbe74ec66aa3a6d8399aceb8eac15405357820661afd08fb1d797e93e0"
     },
     {
       "name": "TERRAIN_FRAG",
       "flags": [
         "SITE_GRAVEL"
       ],
-      "sha256": "ed9cd3c142c5f35d05812b9f220e8af2ef8e589e2145813ab5218cd77464f463"
+      "sha256": "764c1d1fa1a5a0373265346206e80bbc4e5e6495daab35ee1196407bdab5217d"
     },
     {
       "name": "TERRAIN_VERT",
