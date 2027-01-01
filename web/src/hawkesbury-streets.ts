@@ -349,7 +349,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
   }
   let shopLane:ShopLane|undefined;
   let schoolDrive:number|undefined,campus:[SchoolLane,SchoolLane]|undefined;
-  let surveyedLoop=false;
+  let surveyedLoop=false,serviceGap:Point|undefined;
   const laneways=fitLaneways(roads,field,lots,surfaces,signs,lamps,drive=>{
     schoolDrive=drive;
     provincialWalks(roads,buildings,village,origin,low,(e,n)=>{lawnAt(e,n,true);clearTree(e,n);},surfaces,lamps,garden);
@@ -368,7 +368,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
       hedges.push({x:e-village[0],z:village[1]-n,kind:4,seed:i*29,
         radius:.55+i%3*.045,height:.62+i%4*.09,colour:i%2 ? 0x5e7439 : 0x77783d});
     }
-  },()=>{surveyedLoop=true;});
+  },()=>{surveyedLoop=true;},centre=>{serviceGap=centre;});
   const entrances=town && wilsonEntrances(roads,village,field,signs,surfaces,walls,buildings,driveway,sidePoles,clearTree,hedges,
     (east,north,height,radius,spruce)=>trees.push({east,north,height,radius,spruce}));
   let sydneyAccess: Road['openRange'];
@@ -1329,6 +1329,7 @@ export function townStreets(source: readonly Road[], village: readonly [number, 
     }
   }
   if (bend) walkOpenings.push({road:bend.reeves.id,centre:[628731.95,5052483.44],radius:7.3});
+  if (reeves && serviceGap) walkOpenings.push({road:reeves.id,centre:serviceGap,radius:3});
   if (Number.isFinite(field.box[0])) sites.push(field, ...turningHeads);
   const surveyedRoads=new Set(active.map(({street})=>street.name));
   if (shore) {

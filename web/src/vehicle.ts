@@ -34,6 +34,12 @@ export const BRUSH_CRAWL_SPEED = 5 / 3.6;
 export const BRUSH_CRAWL_MAX_GRADE = 1.5;
 const BRUSH_CRAWL_MAX_SIN = BRUSH_CRAWL_MAX_GRADE / Math.hypot(1, BRUSH_CRAWL_MAX_GRADE);
 const BRUSH_CRAWL_CLIFF_SIN = 2 / Math.hypot(1, 2);   // 200% grade: sheer cliff where brush crawl fades out
+/**
+ * Smash scenery turns the crawl into ploughing (owner, 31 Dec 2026). The engine keeps pulling through the brush and each
+ * trunk takes its own share of speed (roadside-damage.ts). `roll` and `drag` are the brush alone, `coast` is added off
+ * the pedal, and `climb` is the part of an uphill pull the low gears carry, so a wooded hill is slow but not a wall.
+ */
+export const PLOUGH = { roll: 0.06, drag: 0.04, coast: 0.1, climb: 0.5 };
 const STEP = 1 / 120;
 // Cornering grip, as a multiple of what real tyres give. At 1 the car was calm but could not take a bend at
 // speed (the owner's second drive, 10 Nov 2026); this is a game, so the tyres hold harder than life.
@@ -1054,6 +1060,7 @@ export class Vehicle {
       const mu = surf.mu * skip * snowGrip, t = input.throttle;
       const brushCrawl = !horse && surf === SURFACES.brush;
       const brushDrive = brushCrawl && t !== 0 && !input.handbrake;
+      const plough = brushCrawl && !!this.crashDrive && Math.abs(vf) > BRUSH_CRAWL_SPEED;
       const vfBefore = vf;
       const hoofGrip = horse ? .9 : mu;
       let a = 0;
@@ -1065,7 +1072,7 @@ export class Vehicle {
         const crawl = G * Math.min(-Math.sin(slopeF), 0.52) + surf.roll * G + 1.8 * Math.abs(t);
         if (-a < crawl) a = -crawl;
       }
-      if (brushCrawl && ((input.handbrake && (Math.abs(vf) < 0.5 || t * vf >= 0)) || (t > 0 && vf > BRUSH_CRAWL_SPEED) || (t < 0 && vf < -BRUSH_CRAWL_SPEED))) a = 0;
+      if (brushCrawl && ((input.handbrake && (Math.abs(vf) < 0.5 || t * vf >= 0)) || (!plough && (t > 0 && vf > BRUSH_CRAWL_SPEED || t < 0 && vf < -BRUSH_CRAWL_SPEED)))) a = 0;
       if (input.touch && this.strongHelp && this.touchSpeedLimit && t > 0 && vf > 0) {
         const limit = touchLimit;
         // Leave ALL engine power below the band, including on hills. Above it the limiter eases the engine off.
@@ -1094,19 +1101,20 @@ export class Vehicle {
       // Hoof pacing on a deck counters its exaggerated grade; timber has no washboard ruts.
       // Off the deck, the original horse grade caps and effort still apply.
       a -= horse && onDeck ? 0 : G * Math.sin(slopeF);
+      if (plough && brushDrive && t * vf > 0) a += Math.sign(vf) * PLOUGH.climb * G * Math.max(0, Math.sign(vf) * Math.sin(slopeF));
       const hard = Math.abs(input.steer);
       if (hard > 0.6 && Math.abs(vf) > 13) a -= Math.sign(vf) * this.spec.hardSteerDrag * ((hard - 0.6) / 0.4) * Math.min(1, (Math.abs(vf) - 13) / 10);
-      const brushExcess = brushDrive ? Math.max(0, Math.abs(vf) - BRUSH_CRAWL_SPEED) : 0;
-      const brushHoldRoll = brushCrawl && !brushDrive ? surf.roll + Math.min(BRUSH_CRAWL_MAX_SIN, absSlopeSin) * brushSlopeFade : surf.roll;
+      const brushExcess = brushDrive && !plough ? Math.max(0, Math.abs(vf) - BRUSH_CRAWL_SPEED) : 0;
+      const brushHoldRoll = plough ? PLOUGH.roll + PLOUGH.coast : brushCrawl && !brushDrive ? surf.roll + Math.min(BRUSH_CRAWL_MAX_SIN, absSlopeSin) * brushSlopeFade : surf.roll;
       const brushDownhillDrag = brushDrive && brushExcess > 0 ? Math.min(G * BRUSH_CRAWL_MAX_SIN, Math.max(0, -Math.sign(vf) * G * Math.sin(slopeF))) * brushSlopeFade : 0;
       const drag = (horse ? .022 : brushDrive ? 0.06 : brushHoldRoll) * G + (this.towLoad && this.spec.mass ? this.spec.aeroDrag * vf * vf * (1 + this.towLoad.dragShare * this.towLoad.mass / this.spec.mass) : this.spec.aeroDrag * vf * vf)
-        + (!horse && surf === SURFACES.brush ? (brushDrive ? (brushExcess > 0 ? Math.min(4.3, brushExcess * 40) + 0.9 * Math.abs(vf) + brushDownhillDrag : 0) : 0.9 * Math.abs(vf)) : 0)
+        + (plough ? PLOUGH.drag * Math.abs(vf) : !horse && surf === SURFACES.brush ? (brushDrive ? (brushExcess > 0 ? Math.min(4.3, brushExcess * 40) + 0.9 * Math.abs(vf) + brushDownhillDrag : 0) : 0.9 * Math.abs(vf)) : 0)
         + deepest * 45 * Math.min(1, Math.abs(vf) / 3)   // a wheel in a pothole drags hard
         + wet * PUDDLE_DRAG * Math.abs(vf);              // and water holds the wheels back
       // Resistance cannot reverse the car: it only brings it to rest.
       if (Math.abs(vf) > 0.05 || Math.abs(a) > drag || brushCrawl) a -= Math.sign(vf || a) * Math.min(drag, Math.abs(vf) / dt + Math.abs(a));
       vf += a * dt;
-      if (brushCrawl && Math.abs(vf) > BRUSH_CRAWL_SPEED) {
+      if (brushCrawl && !this.crashDrive && Math.abs(vf) > BRUSH_CRAWL_SPEED) {
         const cap = Math.max(BRUSH_CRAWL_SPEED, Math.abs(vfBefore));
         if (Math.abs(vf) > cap) vf = Math.sign(vf) * cap;
       }
@@ -1284,7 +1292,8 @@ export class Vehicle {
     let a = 0;
     if (t > 0) a += t * Math.min(this.spec.engineAcceleration, this.spec.enginePower / (v + 1), mu * G * this.spec.tractionShare);
     else if (t < 0) a += t * this.spec.brake * mu;
-    if (surf === SURFACES.brush && t > 0 && v > BRUSH_CRAWL_SPEED) a = 0;
+    const plough = surf === SURFACES.brush && !!this.crashDrive;
+    if (surf === SURFACES.brush && !plough && t > 0 && v > BRUSH_CRAWL_SPEED) a = 0;
     // The touch speed limit eases the engine off in a slide as on grip.
     if (touchLimit > 0 && t > 0) {
       if (v >= touchLimit - 1) this.#heldTouchSpeedLimit = touchLimit;
@@ -1298,7 +1307,7 @@ export class Vehicle {
     a -= G * Math.sin(slopeF);
     const measured = slideAngle(vf, vl), m = d.step(spec, input, g, measured, dt);
     const aero = this.towLoad && this.spec.mass ? this.spec.aeroDrag * (1 + this.towLoad.dragShare * this.towLoad.mass / this.spec.mass) : this.spec.aeroDrag;
-    const drag = surf.roll * G + aero * v * v + (surf === SURFACES.brush ? .9 * v : 0) + deepest * 45 * Math.min(1, v / 3) + wet * PUDDLE_DRAG * v + m.scrub;
+    const drag = (plough ? PLOUGH.roll : surf.roll) * G + aero * v * v + (plough ? PLOUGH.drag * v : surf === SURFACES.brush ? .9 * v : 0) + deepest * 45 * Math.min(1, v / 3) + wet * PUDDLE_DRAG * v + m.scrub;
     v = Math.max(0, v + (a - drag) * dt);
     // The path turns; the nose leads it by the new slide angle.
     this.heading = this.heading - measured + m.pathRate * dt + m.angle;

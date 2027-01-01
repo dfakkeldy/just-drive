@@ -243,6 +243,50 @@ const visitorLane:Lane={
     [25,-5.6,4],[30,-7.6,7],[34,-7.8,1.2]],
 };
 
+// The service drive between the Civic Centre and the plaza. The tracks
+// run along the wall. The pavement lies to the east of them.
+const serviceDrive:Lane={
+  trace:[
+    [628298.31,5052717.44],[628300.05,5052721.09],[628301.79,5052724.73],[628303.53,5052728.38],
+    [628305.27,5052732.03],[628307.01,5052735.67],[628308.76,5052739.32],[628310.50,5052742.96],
+    [628312.23,5052746.61],[628313.96,5052750.26],[628315.69,5052753.91],[628317.41,5052757.57],
+    [628319.06,5052761.26],[628321.41,5052766.84],
+  ],
+  half:3.2,curbs:[],wear:[],
+  edges:[[0,-1.4,8.6],[6,1.2,8.7],[10,1.6,8.8],[20,1.2,9],[30,1.4,8],[40,2,8.5],
+    [50,1.9,8.3],[56,1.6,8.7]],
+};
+const serviceMouth:Lane={
+  trace:[
+    [628298.31,5052717.44],[628296.59,5052713.83],[628294.88,5052710.22],[628293.16,5052706.61],
+    [628291.45,5052703.00],[628289.73,5052699.39],[628288.02,5052695.78],[628286.30,5052692.17],
+    [628284.58,5052688.56],[628282.69,5052684.57],
+  ],
+  half:3.6,curbs:[],wear:[],
+  edges:[[0,-8.6,1.4],[5,-9.2,0.2],[10,-9.6,0.4],[20,-6.4,3.8],[28,-6.6,6.2],
+    [36.4,-8,8]],
+};
+// Parking inside the curbs: both sides of the visitor lane with the long
+// grass island, and the bays at the back of the Civic Centre.
+const visitorBays:LotPaint[]=[
+  {surface:1,ring:[[628202.8,5052926.4],[628219.2,5052925.8],[628229.7,5052925.4],[628232.5,5052921.8],
+    [628233.1,5052909.8],[628232.7,5052897.6],[628231.3,5052889.8],[628235.3,5052886.4],
+    [628231.5,5052880.7],[628224.3,5052875.0],[628222.3,5052879.0],[628216.7,5052878.2],
+    [628209.8,5052876.3],[628202.5,5052890.1],[628203.8,5052910.9]]},
+  {surface:0,ring:[[628205.9,5052917.1],[628207.6,5052918.7],[628213.7,5052918.8],[628215.5,5052916.8],
+    [628215.9,5052889.0],[628214.6,5052886.8],[628209.6,5052885.3],[628207.6,5052886.7],
+    [628206.0,5052898.8]]},
+  {surface:1,ring:[[628175.9,5052920.4],[628182.0,5052919.9],[628187.9,5052922.6],[628195.0,5052925.4],
+    [628195.8,5052919.3],[628187.0,5052916.0],[628186.7,5052913.9],[628191.2,5052912.6],
+    [628190.8,5052900.2],[628189.3,5052885.5],[628189.5,5052869.0],[628185.4,5052865.0],
+    [628184.8,5052862.8],[628189.5,5052857.5],[628188.5,5052848.0],[628181.0,5052851.0],
+    [628172.3,5052858.3],[628171.3,5052896.4],[628173.2,5052916.4]]},
+];
+const rearBays:LotPaint={surface:1,ring:[[628322.6,5052766.1],[628326.7,5052776.7],[628333.8,5052791.8],[628331.2,5052801.0],
+    [628329.8,5052807.6],[628320.7,5052812.1],[628314.2,5052812.4],[628314.2,5052823.0],
+    [628318.2,5052829.3],[628341.9,5052828.0],[628352.1,5052838.4],[628360.9,5052833.0],
+    [628351.8,5052809.6],[628346.7,5052800.2],[628339.3,5052781.6],[628328.7,5052763.6]]};
+
 const dist=([e,n]:Point,[x,y]:Point)=>Math.hypot(x-e,y-n);
 function same(r:Road,trace:Point[],reverse:boolean){
   return r.pts.length===trace.length && trace.every((p,i)=>dist(p,r.pts[reverse ? trace.length-1-i : i])<.014);
@@ -262,7 +306,8 @@ function junction(roads:readonly Road[],name:string|null,size:number,kind:number
 export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPaint[],
   paint:PaintShape[],signs:ObservedRoadSign[],lamps:Lamp[],grounds?:(drive:number)=>void,workshop?:(point:ShopLane)=>void,
   schoolPaths?:(entry:SchoolLane,bus:SchoolLane)=>void,
-  forecourt?:(point:ShopLane)=>void,schoolLoop?:()=>void){
+  forecourt?:(point:ShopLane)=>void,schoolLoop?:()=>void,
+  walkGap?:(centre:Point)=>void){
   const fitted=new Map<number,{pts:Point[];half:number}>();
   function track({trace}:Lane) {
     const matches=roads.filter(r=>same(r,trace,false)||same(r,trace,true));
@@ -378,7 +423,15 @@ export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPain
   if(junction(roads,null,27,4,[[628228,5052841.09],[628230.76,5052843.95],[628234.91,5052848.24]]) &&
       visitors.every(track)){
     visitors.forEach(fit);
+    lots.push(...visitorBays);
     schoolLoop?.();
+  }
+  const service=[serviceDrive,serviceMouth];
+  if(service.every(track)){
+    service.forEach(fit);
+    lots.push(rearBays);
+    // The installed walk stops at the old, narrow track.
+    walkGap?.([628285.5,5052692.7]);
   }
   return fitted;
 }

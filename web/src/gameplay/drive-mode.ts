@@ -28,32 +28,58 @@ export function smashPreference(q: URLSearchParams, store: () => Pick<Storage, '
   try { return store().getItem('mmm.smash') !== '0'; } catch { return true; }
 }
 
-export function smashSetting(initial: boolean, help: string | undefined, change: (on:boolean) => void) {
+/** A second choice beside Smash scenery. It is off until the player asks for it. */
+export function invinciblePreference(q: URLSearchParams, store: () => Pick<Storage, 'getItem'> = () => localStorage) {
+  const requested = q.get('invincible');
+  if (requested === '0' || requested === '1') return requested === '1';
+  try { return store().getItem('mmm.invincible') === '1'; } catch { return false; }
+}
+
+/** One switch with its own line of help, at the top of Settings. The choice stays over a map or ride change. */
+function gameSwitch(id: string, key: 'smash'|'invincible', title: string, initial: boolean, change: (on:boolean) => void) {
   const panel=document.getElementById('settings');
   if (!panel) return;
   const label=document.createElement('label');
   label.style.cssText='margin:12px 0 0;display:flex;gap:10px;align-items:center;cursor:pointer;min-height:44px';
   const box=document.createElement('input');
-  box.id='smashScenery'; box.type='checkbox'; box.checked=initial;
+  box.id=id; box.type='checkbox'; box.checked=initial;
   box.style.cssText='width:20px;height:20px;flex:none';
   const note=document.createElement('small');
-  const description=help ?? 'Break through walls and knock down roadside objects. Reset repairs your vehicle.';
-  note.textContent=description; note.id='smashHelp';
+  note.id=key+'Help';
   box.setAttribute('aria-describedby',note.id);
-  label.append(box,'Smash scenery');
-  const anchor=document.getElementById('settingsHeader')?.nextSibling ?? panel.firstChild;
+  label.append(box,title);
+  // Each switch goes under the one before it.
+  const anchor=document.getElementById('smashHelp')?.nextSibling ?? document.getElementById('settingsHeader')?.nextSibling ?? panel.firstChild;
   panel.insertBefore(label,anchor); panel.insertBefore(note,anchor);
   box.addEventListener('change',()=>{
     change(box.checked);
-    try { localStorage.setItem('mmm.smash',box.checked?'1':'0'); } catch { /* This visit only. */ }
+    try { localStorage.setItem('mmm.'+key,box.checked?'1':'0'); } catch { /* This visit only. */ }
     const url=new URL(location.href);
-    if (url.searchParams.has('smash')) {
-      url.searchParams.set('smash',box.checked?'1':'0');
+    if (url.searchParams.has(key)) {
+      url.searchParams.set(key,box.checked?'1':'0');
       try { history.replaceState(history.state,'',url); } catch { /* Local previews can disallow history changes. */ }
     }
   });
-  return (online:boolean)=>{
-    box.disabled=online;
-    note.textContent=online ? 'Smashing is paused while you are in a shared room.' : description;
+  return (disabled:boolean, text:string)=>{
+    box.disabled=disabled; note.textContent=text;
+    label.style.opacity=disabled?'.55':'';
   };
+}
+
+export function smashSetting(initial: boolean, help: string | undefined, change: (on:boolean) => void) {
+  const description=help ?? 'Break through walls and plough down trees and roadside objects. Reset repairs your vehicle.';
+  const show=gameSwitch('smashScenery','smash','Smash scenery',initial,change);
+  show?.(false,description);
+  return show && ((online:boolean)=>show(online,online ? 'Smashing is paused while you are in a shared room.' : description));
+}
+
+export type Shield = 'ready'|'smashOff'|'online'|'ranked';
+export function invincibleSetting(initial: boolean, change: (on:boolean) => void) {
+  const show=gameSwitch('invincible','invincible','Invincible',initial,change);
+  return show && ((state:Shield)=>show(state!=='ready',{
+    ready:'No new damage to your vehicle while you smash. Hits still slow you down. Old damage stays until you reset.',
+    smashOff:'Turn on Smash scenery to use this.',
+    online:'Invincible is paused while you are in a shared room.',
+    ranked:'Invincible is off in the timed sprint.',
+  }[state]));
 }

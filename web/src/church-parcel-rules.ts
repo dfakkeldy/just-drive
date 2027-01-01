@@ -561,6 +561,7 @@ export class ChurchParcelState {
   private dropoffHold = 0;
   private wasAirborne = false;
   private lastVy = 0;
+  private smashTime = 0;
 
   constructor(
     private readonly village: readonly [number, number],
@@ -574,6 +575,7 @@ export class ChurchParcelState {
     this.phase = 'active';
     this.startKind = kind;
     this.recordable = recordable;
+    this.smashTime = 0;
     this.elapsed = 0;
     this.rattle = 0;
     this.pickupPrompt = false;
@@ -602,6 +604,13 @@ export class ChurchParcelState {
   /** Called when an in-place jump (e.g. Start where I am) shortens a live run. */
   markUnrecordable(): void {
     this.recordable = false;
+  }
+
+  /** Invincible, or three seconds in all of ploughing through the woods, keeps a live run out of the best times. */
+  watchSmash(dt: number, invincible: boolean, ploughing: boolean): void {
+    if (this.phase !== 'active') return;
+    if (ploughing) this.smashTime += dt;
+    if (invincible || this.smashTime > 3) this.markUnrecordable();
   }
 
   inDropoffZone(x: number, z: number): boolean {
