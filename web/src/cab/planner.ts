@@ -1,4 +1,5 @@
 import { civicStop, searchCivics, type CivicIndex } from '../civics';
+import { CRAZY_SPEED } from './crazy';
 import { REFUSAL, REST_TIME, type TripAnswer } from './driver';
 import { cabAreas } from './maps';
 import { previewRide, type Field } from './plan';
@@ -97,9 +98,9 @@ export class RidePlanner {
     this.mode.id = 'rideMode'; this.mode.ariaLabel = 'Ride mode';
     this.mode.onchange = () => this.show('rideMode');
   }
-  open(variant?: HTMLSelectElement) {
-    this.mode.replaceChildren(...(variant ? [...variant.options].map(o => new Option(o.text, o.value)) : [new Option('Regular cab', 'regular')]));
-    this.mode.value = variant?.value ?? 'regular';
+  open(variant: HTMLSelectElement) {
+    this.mode.replaceChildren(...[...variant.options].map(o => new Option(o.text, o.value)));
+    this.mode.value = variant.value;
     this.page.hidden = false;
     window.visualViewport?.addEventListener('resize', this.size);
     window.visualViewport?.addEventListener('scroll', this.size);
@@ -212,7 +213,7 @@ export class RidePlanner {
           } else note.textContent = 'Waiting for the previous leg.';
           continue;
         }
-        const time = REST_TIME + (mode === 'crazy' ? leg.metres * 3.6 / 200 : leg.seconds);
+        const time = REST_TIME + (mode === 'crazy' ? leg.metres / CRAZY_SPEED : leg.seconds);
         metres += leg.metres; seconds += time;
         const via = leg.sections!.slice(1, -1).map(s => areaName(s.map.area));
         const offset = leg.stop.distance > 5 ? ' · curb ' + Math.round(leg.stop.distance) + ' m away' : '';

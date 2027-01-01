@@ -115,7 +115,8 @@ function stone(m: Mesher, size: number, sunk: number, colour: RGB, sides: number
   }
 }
 
-export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: number, exag: number, low: boolean): void {
+export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: number, exag: number, low: boolean,
+    begin?: (type:string)=>()=>void): void {
   const lift = (height: number) => sea + (height - sea) * exag, top = slabTop(sea, exag);
   for (const { ae, an, length, az, ux, un, past } of LEGS) {
     place(ae, an, top, az);
@@ -141,14 +142,17 @@ export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: numb
     }
   }
   for (const [e, n, az] of WHARF_LAMPS) {
+    const finishLamp=begin?.('lamp');
     place(e, n, top, az);
     m.noSnow();
     m.cyl(0, 3.6, 0, .15, 8.2, pole, 'y', low ? 4 : 6, .1, null);
     m.box(.5, 7.45, 0, 1.1, .07, .07, lampGrey);
     m.box(1.05, 7.38, 0, .5, .16, .24, lampGrey, false);
     block({ e, n, az, length: .3, width: .3 });
+    finishLamp?.();
   }
   for (const [e, n, az, along, high] of TRAPS) {
+    const finishTraps=begin?.('traps');
     const length = along * .98, height = high * .42, width = 1.05;
     place(e, n, lift(n > 5110170 ? 1.95 : n > 5110150 ? 1.7 : 1.45), az);
     m.noSnow();
@@ -161,12 +165,15 @@ export function drawFinlayWharf(m: Mesher, place: Place, block: Block, sea: numb
       }
     }
     block({ e, n, az, length, width });
+    finishTraps?.();
   }
   // A pale green storage box against the west end of the long shed.
+  const finishBox=begin?.('box');
   place(618798.9, 5110162.6, lift(1.8), 69);
   m.noSnow();
   m.box(0, 1.25 - .2 * exag, 0, 6.1, 2.5 + .4 * exag, 2.4, pale);
   block({ e: 618798.9, n: 5110162.6, az: 69, length: 6.1, width: 2.4 });
+  finishBox?.();
   // Blocks of dark stone stand along the crest, then down its lot side and its sea side.
   let seed = 41;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;

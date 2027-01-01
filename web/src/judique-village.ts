@@ -1,3 +1,4 @@
+import { intactPosition, ownParts, startParts } from './areas/destructible';
 /**
  * The heart of Judique, modelled by hand from the public-safe dash cam brief (the project brief). Words, numbers and
  * map positions only: no picture pixels, civic numbers or badges. The store front gable sign carries WAYNE’S (real
@@ -319,24 +320,27 @@ function church(k: Kit): void {
 
 /** Retaining wall, stair, handrails, ramp, planters, monument and lawn sign in front of the church. */
 function churchGrounds(k: Kit, site: JudiqueVillageSite, bare: boolean): void {
-  // Arched timber walk entrance across the highway. Leave the passage open.
-  k.point(...VILLAGE_ITEMS.arch, 0);
-  for (const sign of [-1, 1]) {
-    const x = sign * 1.15;
-    for (const z of [-0.87, 0.87]) k.grounded(x - 0.09, x + 0.09, z - 0.09, z + 0.09, 2.06, C.wood);
-    k.box(0.16, 0.16, 2.16, x, 2.02, 0, C.timber);
-    const ground = k.ground(sign * 3.35, 0);
-    k.box(Math.hypot(2.2, 1.85 - ground), 0.13, 0.12, sign * 2.25, (ground + 1.85) / 2, 0, C.wood,
-      { rz: -sign * Math.atan2(1.85 - ground, 2.2) });
-  }
-  const slats = k.low ? 8 : 14;
-  for (let i = 0; i < slats; i++) {
-    const a = Math.PI * (i + 0.5) / slats;
-    k.box(3.52 / slats, 0.14, 2.32, 1.15 * Math.cos(a), 2.07 + 1.15 * Math.sin(a), 0, C.wood, { rz: a - Math.PI / 2 });
-  }
+  ownParts(k,site.damage.get(VILLAGE_ITEMS.arch),()=>{
+    // Arched timber walk entrance across the highway. Leave the passage open.
+    k.point(...VILLAGE_ITEMS.arch, 0);
+    for (const sign of [-1, 1]) {
+      const x = sign * 1.15;
+      for (const z of [-0.87, 0.87]) k.grounded(x - 0.09, x + 0.09, z - 0.09, z + 0.09, 2.06, C.wood);
+      k.box(0.16, 0.16, 2.16, x, 2.02, 0, C.timber);
+      const ground = k.ground(sign * 3.35, 0);
+      k.box(Math.hypot(2.2, 1.85 - ground), 0.13, 0.12, sign * 2.25, (ground + 1.85) / 2, 0, C.wood,
+        { rz: -sign * Math.atan2(1.85 - ground, 2.2) });
+    }
+    const slats = k.low ? 8 : 14;
+    for (let i = 0; i < slats; i++) {
+      const a = Math.PI * (i + 0.5) / slats;
+      k.box(3.52 / slats, 0.14, 2.32, 1.15 * Math.cos(a), 2.07 + 1.15 * Math.sin(a), 0, C.wood, { rz: a - Math.PI / 2 });
+    }
+  });
   // The four broad crowns frame the steps, with daylight under the branches.
   k.withSnow('none', () => {
     for (const [i, [e, n]] of VILLAGE_ITEMS.churchTrees.entries()) {
+      const done=startParts(k,site.damage.get(VILLAGE_ITEMS.churchTrees[i]));
       k.point(e, n, 0);
       k.cylinder(0.45, 0.26, 5.8, 0, -0.2, 0, 0x66584b, 7);
       const h = 7.3 + (i % 3) * 0.55;
@@ -345,29 +349,32 @@ function churchGrounds(k: Kit, site: JudiqueVillageSite, bare: boolean): void {
           k.box(0.24, 5.6, 0.24, side * 1.1, h - 1.4, 0, 0x66584b, { rz: -side * 0.45 });
           if (!k.low) k.box(0.15, 4.4, 0.15, side * 0.2, h, side, 0x66584b, { rx: side * 0.45 });
         }
-        continue;
+        done(); continue;
       }
       for (const dx of (k.low ? [0] : [-1.35, 1.35, 0])) {
         const crown = new THREE.IcosahedronGeometry(dx ? 3.2 : 3.85, 0);
         crown.scale(1.12, 1, 1.16);
         k.add(crown, dx ? 0x536224 : 0x829038, null, k.matrix(dx, h + (dx ? 0 : 1), dx * 0.48, { ry: i + dx }));
       }
+      done();
     }
   });
   // The red sandstone wall: two runs either side of the stair, each piece level-topped and set into the bank.
   for (const run of CHURCH_WALL) {
-    const pts = run.map(([e, n]) => site.world(e, n));
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1], b = pts[i];
-      const len = Math.hypot(b.x - a.x, b.z - a.z), head = Math.atan2(b.x - a.x, -(b.z - a.z));
-      const e = (a.x + b.x) / 2 + site.village[0], n = site.village[1] - (a.z + b.z) / 2;
-      k.point(e, n, head * 180 / Math.PI);
-      const front = Math.min(k.ground(0, -0.9), k.ground(-len / 2, -0.9), k.ground(len / 2, -0.9));
-      const back = Math.max(k.ground(0, 1.0), k.ground(-len / 2, 1.0), k.ground(len / 2, 1.0));
-      const top = Math.max(front + 0.9, back + 0.2);
-      k.grounded(-len / 2 - 0.02, len / 2 + 0.02, -0.3, 0.3, top, C.redStone, 'stone');
-      k.span(-len / 2 - 0.05, len / 2 + 0.05, top, top + 0.12, -0.36, 0.36, 0xa86a52);
-    }
+    ownParts(k,site.damage.get(run),()=>{
+      const pts = run.map(([e, n]) => site.world(e, n));
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const len = Math.hypot(b.x - a.x, b.z - a.z), head = Math.atan2(b.x - a.x, -(b.z - a.z));
+        const e = (a.x + b.x) / 2 + site.village[0], n = site.village[1] - (a.z + b.z) / 2;
+        k.point(e, n, head * 180 / Math.PI);
+        const front = Math.min(k.ground(0, -0.9), k.ground(-len / 2, -0.9), k.ground(len / 2, -0.9));
+        const back = Math.max(k.ground(0, 1.0), k.ground(-len / 2, 1.0), k.ground(len / 2, 1.0));
+        const top = Math.max(front + 0.9, back + 0.2);
+        k.grounded(-len / 2 - 0.02, len / 2 + 0.02, -0.3, 0.3, top, C.redStone, 'stone');
+        k.span(-len / 2 - 0.05, len / 2 + 0.05, top, top + 0.12, -0.36, 0.36, 0xa86a52);
+      }
+    });
   }
   // The stair, in the church frame: 8 steps, a landing, 5 steps to the door platform.
   k.at(VILLAGE_PLACES.church, 0.3);
@@ -402,30 +409,34 @@ function churchGrounds(k: Kit, site: JudiqueVillageSite, bare: boolean): void {
   }
   // The monument: a figure on a tall stone pedestal in a red flower bed.
   k.withSnow('none', () => {
-    const [me, mn] = VILLAGE_ITEMS.monument;
-    k.point(me, mn, 275);
-    const mg = Math.max(k.ground(0, 0), k.ground(0.8, 0.8), k.ground(-0.8, -0.8));
-    k.add(new THREE.CircleGeometry(1.9, k.low ? 10 : 20).rotateX(-Math.PI / 2), C.flowers, null, k.matrix(0, mg + 0.06, 0));
-    if (!k.low) k.add(new THREE.RingGeometry(1.9, 2.05, 20).rotateX(-Math.PI / 2), C.dressed, null, k.matrix(0, mg + 0.07, 0));
-    k.grounded(-0.9, 0.9, -0.9, 0.9, mg + 0.35, C.dressed);
-    k.span(-0.6, 0.6, mg + 0.35, mg + 2.6, -0.6, 0.6, 0xc4beaf);
-    k.span(-0.72, 0.72, mg + 2.6, mg + 2.85, -0.72, 0.72, C.dressed);
-    const f = mg + 2.85;
-    k.cylinder(0.34, 0.2, 1.35, 0, f, 0, C.marble, 10);
-    k.add(new THREE.SphereGeometry(0.15, 10, 8), C.marble, null, k.matrix(0, f + 1.52, 0));
-    if (!k.low) for (const s of [-1, 1]) k.box(0.1, 0.62, 0.12, 0.05, f + 1.0, s * 0.27, C.marble, { rx: s * 0.25 });
+    ownParts(k,site.damage.get(VILLAGE_ITEMS.monument),()=>{
+      const [me, mn] = VILLAGE_ITEMS.monument;
+      k.point(me, mn, 275);
+      const mg = Math.max(k.ground(0, 0), k.ground(0.8, 0.8), k.ground(-0.8, -0.8));
+      k.add(new THREE.CircleGeometry(1.9, k.low ? 10 : 20).rotateX(-Math.PI / 2), C.flowers, null, k.matrix(0, mg + 0.06, 0));
+      if (!k.low) k.add(new THREE.RingGeometry(1.9, 2.05, 20).rotateX(-Math.PI / 2), C.dressed, null, k.matrix(0, mg + 0.07, 0));
+      k.grounded(-0.9, 0.9, -0.9, 0.9, mg + 0.35, C.dressed);
+      k.span(-0.6, 0.6, mg + 0.35, mg + 2.6, -0.6, 0.6, 0xc4beaf);
+      k.span(-0.72, 0.72, mg + 2.6, mg + 2.85, -0.72, 0.72, C.dressed);
+      const f = mg + 2.85;
+      k.cylinder(0.34, 0.2, 1.35, 0, f, 0, C.marble, 10);
+      k.add(new THREE.SphereGeometry(0.15, 10, 8), C.marble, null, k.matrix(0, f + 1.52, 0));
+      if (!k.low) for (const s of [-1, 1]) k.box(0.1, 0.62, 0.12, 0.05, f + 1.0, s * 0.27, C.marble, { rx: s * 0.25 });
+    });
     // The lawn sign north-west of the church (blank), and a small black box on a post.
-    const [se, sn] = VILLAGE_ITEMS.churchSign;
-    k.point(se, sn, 5);
-    const sg = k.ground(0, 0);
-    for (const x of [-1.05, 1.05]) k.box(0.12, 1.9, 0.12, x, sg + 0.95, 0, C.white);
-    k.box(2.2, 1.15, 0.1, 0, sg + 1.3, 0, C.white);
-    if (!k.low) { k.box(2.0, 0.95, 0.02, 0, sg + 1.3, 0.06, 0xe7e6e0); k.box(0.06, 1.1, 0.06, 2.4, k.ground(2.4, 0) + 0.55, 0, C.iron); k.box(0.35, 0.3, 0.25, 2.4, k.ground(2.4, 0) + 1.2, 0, C.iron); }
+    ownParts(k,site.damage.get(VILLAGE_ITEMS.churchSign),()=>{
+      const [se, sn] = VILLAGE_ITEMS.churchSign;
+      k.point(se, sn, 5);
+      const sg = k.ground(0, 0);
+      for (const x of [-1.05, 1.05]) k.box(0.12, 1.9, 0.12, x, sg + 0.95, 0, C.white);
+      k.box(2.2, 1.15, 0.1, 0, sg + 1.3, 0, C.white);
+      if (!k.low) { k.box(2.0, 0.95, 0.02, 0, sg + 1.3, 0.06, 0xe7e6e0); k.box(0.06, 1.1, 0.06, 2.4, k.ground(2.4, 0) + 0.55, 0, C.iron); k.box(0.35, 0.3, 0.25, 2.4, k.ground(2.4, 0) + 1.2, 0, C.iron); }
+    });
   });
 }
 
 // ---- the music centre ---------------------------------------------------------------------------------------------
-function musicCentre(k: Kit): void {
+function musicCentre(k: Kit, site: JudiqueVillageSite): void {
   k.at(VILLAGE_PLACES.music, 0.35);
   const eave = 3.3, wall = C.musicWall, sid: Tex = 'siding';
   k.grounded(-16, 16, -10.4, 10.4, 0.0, C.plinth);
@@ -508,31 +519,36 @@ function musicCentre(k: Kit): void {
   if (!k.low) for (const x of [-2, 0.5, 3, 5.5]) k.box(0.18, 0.8, 0.18, x, k.ground(x, 17.5) + 0.4, 17.5, 0x3a3c3e);
   // The freestanding sign faces both approaches. The maroon board sits above a dark, blank panel.
   k.withSnow('none', () => {
-    const [se, sn] = VILLAGE_ITEMS.musicSign;
-    k.point(se, sn, 78);
-    const g = Math.max(k.ground(-1.6, 0), k.ground(1.6, 0), k.ground(0, 0));
-    k.grounded(-1.9, 1.9, -0.75, 0.75, g + 0.45, C.timber);
-    k.span(-1.75, 1.75, g + 0.45, g + 0.5, -0.6, 0.6, C.soil);
-    for (const x of [-1.3, 1.3]) k.box(0.2, 3.0, 0.2, x, g + 1.95, 0, C.white);
-    const scroll = new THREE.Shape();
-    scroll.moveTo(-1.45, 0); scroll.lineTo(1.45, 0); scroll.lineTo(1.45, 0.45); scroll.quadraticCurveTo(1.2, 0.5, 1.0, 0.75);
-    scroll.quadraticCurveTo(0, 1.0, -1.0, 0.75); scroll.quadraticCurveTo(-1.2, 0.5, -1.45, 0.45); scroll.closePath();
-    const board = new THREE.ExtrudeGeometry(scroll, { depth: 0.12, bevelEnabled: false, curveSegments: k.low ? 3 : 8 });
-    k.add(board, C.maroon, null, k.matrix(0, g + 2.45, -0.06));
-    k.box(2.4, 1.0, 0.16, 0, g + 1.75, 0, 0x16181a);
-    k.box(2.2, 0.82, 0.02, 0, g + 1.75, 0.09, C.led);
-    k.box(2.2, 0.82, 0.02, 0, g + 1.75, -0.09, C.led);
-    if (!k.low) for (const x of [-0.9, 0.9]) shrub(k, x, 1.1, 0.35, 0x6e2a26);
+    ownParts(k,site.damage.get(VILLAGE_ITEMS.musicSign),()=>{
+      const [se, sn] = VILLAGE_ITEMS.musicSign;
+      k.point(se, sn, 78);
+      const g = Math.max(k.ground(-1.6, 0), k.ground(1.6, 0), k.ground(0, 0));
+      k.grounded(-1.9, 1.9, -0.75, 0.75, g + 0.45, C.timber);
+      k.span(-1.75, 1.75, g + 0.45, g + 0.5, -0.6, 0.6, C.soil);
+      for (const x of [-1.3, 1.3]) k.box(0.2, 3.0, 0.2, x, g + 1.95, 0, C.white);
+      const scroll = new THREE.Shape();
+      scroll.moveTo(-1.45, 0); scroll.lineTo(1.45, 0); scroll.lineTo(1.45, 0.45); scroll.quadraticCurveTo(1.2, 0.5, 1.0, 0.75);
+      scroll.quadraticCurveTo(0, 1.0, -1.0, 0.75); scroll.quadraticCurveTo(-1.2, 0.5, -1.45, 0.45); scroll.closePath();
+      const board = new THREE.ExtrudeGeometry(scroll, { depth: 0.12, bevelEnabled: false, curveSegments: k.low ? 3 : 8 });
+      k.add(board, C.maroon, null, k.matrix(0, g + 2.45, -0.06));
+      k.box(2.4, 1.0, 0.16, 0, g + 1.75, 0, 0x16181a);
+      k.box(2.2, 0.82, 0.02, 0, g + 1.75, 0.09, C.led);
+      k.box(2.2, 0.82, 0.02, 0, g + 1.75, -0.09, C.led);
+      if (!k.low) for (const x of [-0.9, 0.9]) shrub(k, x, 1.1, 0.35, 0x6e2a26);
+    });
     // Two yellow charging posts by the parking on the side road.
-    for (const [e, n] of VILLAGE_ITEMS.evPosts) {
-      k.point(e, n, 270);
-      k.box(0.35, 1.5, 0.3, 0, k.ground(0, 0) + 0.75, 0, 0xe0c12a);
+    for (const point of VILLAGE_ITEMS.evPosts) {
+      const [e,n]=point;
+      ownParts(k,site.damage.get(point),()=>{
+        k.point(e, n, 270);
+        k.box(0.35, 1.5, 0.3, 0, k.ground(0, 0) + 0.75, 0, 0xe0c12a);
+      });
     }
   });
 }
 
 // ---- the community centre and its lot -----------------------------------------------------------------------------
-function communityCentre(k: Kit): void {
+function communityCentre(k: Kit, site: JudiqueVillageSite): void {
   k.at(VILLAGE_PLACES.hall, 0.3);
   const wall = C.hallWall, roofC = C.hallRoof, sid: Tex = 'siding', he = 3.4, we = 3.6, wx0 = -14.6, wx1 = -2.6, wc = (wx0 + wx1) / 2;
   k.grounded(-17, 17, -8.05, 8.05, 0, C.plinth);
@@ -573,32 +589,41 @@ function communityCentre(k: Kit): void {
   // The lot's north edge: a post-and-rail fence, two small open shelters with green metal roofs, a notice board.
   const fence = VILLAGE_ITEMS.lotFence;
   for (let i = 1; i < fence.length; i++) {
-    const [ae, an] = fence[i - 1], [be, bn] = fence[i], len = Math.hypot(be - ae, bn - an), az = Math.atan2(be - ae, bn - an) * 180 / Math.PI;
-    k.point((ae + be) / 2, (an + bn) / 2, az);
-    const posts = Math.round(len / (k.low ? 4.8 : 2.4));
-    for (let j = 0; j <= posts; j++) { const x = -len / 2 + len * j / posts; k.box(0.13, 1.25, 0.13, x, k.ground(x, 0) + 0.5, 0, C.rail); }
-    for (let j = 0; j < posts; j++) {
-      const x0 = -len / 2 + len * j / posts, x1 = -len / 2 + len * (j + 1) / posts;
-      for (const h of k.low ? [0.85] : [0.45, 0.95]) rail(k, v(x0, k.ground(x0, 0) + h, 0.06), v(x1, k.ground(x1, 0) + h, 0.06), C.rail, 0);
-    }
+    ownParts(k,site.damage.get(fence[i]),()=>{
+      const [ae, an] = fence[i - 1], [be, bn] = fence[i], len = Math.hypot(be - ae, bn - an), az = Math.atan2(be - ae, bn - an) * 180 / Math.PI;
+      k.point((ae + be) / 2, (an + bn) / 2, az);
+      const posts = Math.round(len / (k.low ? 4.8 : 2.4));
+      for (let j = 0; j <= posts; j++) { const x = -len / 2 + len * j / posts; k.box(0.13, 1.25, 0.13, x, k.ground(x, 0) + 0.5, 0, C.rail); }
+      for (let j = 0; j < posts; j++) {
+        const x0 = -len / 2 + len * j / posts, x1 = -len / 2 + len * (j + 1) / posts;
+        for (const h of k.low ? [0.85] : [0.45, 0.95]) rail(k, v(x0, k.ground(x0, 0) + h, 0.06), v(x1, k.ground(x1, 0) + h, 0.06), C.rail, 0);
+      }
+    });
   }
-  for (const [e, n] of VILLAGE_ITEMS.shelters) {
-    k.point(e, n, 355);
-    const g = Math.max(k.ground(-1.5, -1.2), k.ground(1.5, 1.2), k.ground(0, 0));
-    k.grounded(-1.5, 1.5, -1.2, 1.2, g + 0.12, 0x8d8a84);
-    for (const [x, z] of [[-1.35, -1.05], [1.35, -1.05], [-1.35, 1.05], [1.35, 1.05]]) k.box(0.14, 2.25, 0.14, x, g + 1.24, z, C.wood);
-    k.roof({ a0: -1.5, a1: 1.5, w: 1.2, eave: g + 2.36, rise: 0.7, over: 0.3, alongX: true, color: C.shelterRoof, tex: 'seam' });
-    if (!k.low) { k.box(2.4, 0.06, 0.5, 0, g + 0.55, -0.6, C.timber); k.box(2.4, 0.06, 0.5, 0, g + 0.75, 0.3, C.timber); }
+  for (const point of VILLAGE_ITEMS.shelters) {
+    const [e,n]=point;
+    ownParts(k,site.damage.get(point),()=>{
+      k.point(e, n, 355);
+      const g = Math.max(k.ground(-1.5, -1.2), k.ground(1.5, 1.2), k.ground(0, 0));
+      k.grounded(-1.5, 1.5, -1.2, 1.2, g + 0.12, 0x8d8a84);
+      for (const [x, z] of [[-1.35, -1.05], [1.35, -1.05], [-1.35, 1.05], [1.35, 1.05]]) k.box(0.14, 2.25, 0.14, x, g + 1.24, z, C.wood);
+      k.roof({ a0: -1.5, a1: 1.5, w: 1.2, eave: g + 2.36, rise: 0.7, over: 0.3, alongX: true, color: C.shelterRoof, tex: 'seam' });
+      if (!k.low) { k.box(2.4, 0.06, 0.5, 0, g + 0.55, -0.6, C.timber); k.box(2.4, 0.06, 0.5, 0, g + 0.75, 0.3, C.timber); }
+    });
   }
-  const [ne, nn] = VILLAGE_ITEMS.noticeBoard;
-  k.point(ne, nn, 85);
-  const ng = k.ground(0, 0);
-  for (const x of [-0.85, 0.85]) k.box(0.12, 2.2, 0.12, x, ng + 1.1, 0, C.wood);
-  k.box(1.6, 1.0, 0.08, 0, ng + 1.4, 0, 0x6b4e33);
-  k.box(1.45, 0.86, 0.02, 0, ng + 1.4, 0.05, 0xd8d2c0);
-  k.roof({ a0: -1.0, a1: 1.0, w: 0.3, eave: ng + 2.05, rise: 0.3, over: 0.1, alongX: true, color: C.shelterRoof, tex: 'seam' });
+  ownParts(k,site.damage.get(VILLAGE_ITEMS.noticeBoard),()=>{
+    const [ne, nn] = VILLAGE_ITEMS.noticeBoard;
+    k.point(ne, nn, 85);
+    const ng = k.ground(0, 0);
+    for (const x of [-0.85, 0.85]) k.box(0.12, 2.2, 0.12, x, ng + 1.1, 0, C.wood);
+    k.box(1.6, 1.0, 0.08, 0, ng + 1.4, 0, 0x6b4e33);
+    k.box(1.45, 0.86, 0.02, 0, ng + 1.4, 0.05, 0xd8d2c0);
+    k.roof({ a0: -1.0, a1: 1.0, w: 0.3, eave: ng + 2.05, rise: 0.3, over: 0.1, alongX: true, color: C.shelterRoof, tex: 'seam' });
+  });
   // One tall lamp inside the lot, and a red hydrant at the highway edge.
-  lamp(k, VILLAGE_ITEMS.lotLamp[0], VILLAGE_ITEMS.lotLamp[1], 80, 9.5);
+  ownParts(k,site.damage.get(VILLAGE_ITEMS.lotLamp),()=>{
+    lamp(k, VILLAGE_ITEMS.lotLamp[0], VILLAGE_ITEMS.lotLamp[1], 80, 9.5);
+  });
   const [he2, hn] = VILLAGE_ITEMS.hydrant;
   k.point(he2, hn, 0);
   const hg = k.ground(0, 0);
@@ -666,7 +691,7 @@ function mansardHouse(k: Kit): void {
 }
 
 // ---- the store, with the community mailbox bank --------------------------------------------------------------------
-function store(k: Kit): void {
+function store(k: Kit, site: JudiqueVillageSite): void {
   k.at(VILLAGE_PLACES.store, 0.25);
   const wall = C.storeWall, sid: Tex = 'siding', eave = 3.7, rise = 3.4, roofC = C.storeRoof;
   k.grounded(-11.2, 11.2, -4.4, 4.4, 0, C.plinth);
@@ -742,25 +767,28 @@ function store(k: Kit): void {
 
   // The community mailbox bank: ten grey cabinets with red top panels in one row on a concrete pad, doors to the
   // highway. No marks.
-  const [me, mn] = VILLAGE_ITEMS.mailboxes;
-  k.point(me, mn, 350);
-  const half = (MAILBOX_CABINETS / 2) * 0.88 + 0.21;   // the pad's half length along the row
-  const g = Math.max(k.ground(-half + 0.25, 0), k.ground(half - 0.25, 0), k.ground(0, 0.5));
-  k.grounded(-half, half, -0.6, 0.6, g + 0.12, 0x9a978e);
-  for (let j = 0; j < MAILBOX_CABINETS; j++) {
-    const x = (j - (MAILBOX_CABINETS - 1) / 2) * 0.88;
-    k.box(0.8, 1.7, 0.5, x, g + 0.12 + 0.85, 0, C.cabinet);
-    k.box(0.82, 0.28, 0.52, x, g + 0.12 + 1.56, 0, C.cabinetTop);
-    k.box(0.84, 0.05, 0.55, x, g + 0.12 + 1.73, 0, 0x5b5b55);
-    // The inset door faces need no hidden backs and sides.
-    if (!k.low) for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
-      panel(k, new Face('z+', 0.25), x + (col - 1) * 0.25, g + 0.74 + row * 0.215, 0.23, 0.2, 0x9e9c94, 0.02);
+  ownParts(k,site.damage.get(VILLAGE_ITEMS.mailboxes),()=>{
+    const [me, mn] = VILLAGE_ITEMS.mailboxes;
+    k.point(me, mn, 350);
+    const half = (MAILBOX_CABINETS / 2) * 0.88 + 0.21;   // the pad's half length along the row
+    const g = Math.max(k.ground(-half + 0.25, 0), k.ground(half - 0.25, 0), k.ground(0, 0.5));
+    k.grounded(-half, half, -0.6, 0.6, g + 0.12, 0x9a978e);
+    for (let j = 0; j < MAILBOX_CABINETS; j++) {
+      const x = (j - (MAILBOX_CABINETS - 1) / 2) * 0.88;
+      k.box(0.8, 1.7, 0.5, x, g + 0.12 + 0.85, 0, C.cabinet);
+      k.box(0.82, 0.28, 0.52, x, g + 0.12 + 1.56, 0, C.cabinetTop);
+      k.box(0.84, 0.05, 0.55, x, g + 0.12 + 1.73, 0, 0x5b5b55);
+      // The inset door faces need no hidden backs and sides.
+      if (!k.low) for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
+        panel(k, new Face('z+', 0.25), x + (col - 1) * 0.25, g + 0.74 + row * 0.215, 0.23, 0.2, 0x9e9c94, 0.02);
+      }
     }
-  }
+  });
+
 }
 
 // ---- the service garage -------------------------------------------------------------------------------------------
-function garage(k: Kit): void {
+function garage(k: Kit, site: JudiqueVillageSite): void {
   k.at(VILLAGE_PLACES.garage, 0.15);
   const front = new Face('x+', 9.65);
   k.grounded(-9.65, 9.65, -6.7, 6.7, 0, C.plinth);
@@ -813,73 +841,83 @@ function garage(k: Kit): void {
   }
   // The paired forecourt lights support a separate striped header, south of the bay doors.
   k.withSnow('none', () => {
-    const [a, b] = VILLAGE_ITEMS.garageLamps;
-    k.point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0);
-    const y = 3.55;
-    for (const x of [(a[1] - b[1]) / 2, (b[1] - a[1]) / 2]) {
-      k.grounded(x - 0.065, x + 0.065, -0.065, 0.065, y + 1.65, C.slate);
-      for (const z of [-0.37, 0.37]) k.box(0.4, 0.19, 0.68, x, y + 1.65, z, C.lamp);
-    }
-    // Two fuel pumps and their raised island between the light standards.
-    k.grounded(-2.95, 2.95, -0.58, 0.58, 0.15, C.concrete);
-    for (const x of [-1.3, 1.3]) {
-      k.box(0.98, 0.86, 0.63, x, 0.58, 0, C.signBlue);
-      k.box(1.06, 1.12, 0.69, x, 1.57, 0, C.white);
-      k.box(0.9, 0.42, 0.72, x, 1.65, 0, C.glass);
-      if (!k.low) for (const side of [-1, 1]) k.box(0.09, 1.34, 0.12, x + side * 0.56, 1.17, 0, C.iron);
-    }
-    k.box(5.7, 0.88, 0.28, 0, y, 0, C.white);
-    k.box(3.08, 0.61, 0.3, 0, y, 0, C.signBlue);
-    for (const x of [-2.22, 2.22]) for (const dy of [-0.13, 0.13]) k.box(0.92, 0.17, 0.31, x, y + dy, 0, dy < 0 ? C.signRed : C.signBlue);
+    ownParts(k,site.damage.get(VILLAGE_ITEMS.garageLamps),()=>{
+      const [a, b] = VILLAGE_ITEMS.garageLamps;
+      k.point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0);
+      const y = 3.55;
+      for (const x of [(a[1] - b[1]) / 2, (b[1] - a[1]) / 2]) {
+        k.grounded(x - 0.065, x + 0.065, -0.065, 0.065, y + 1.65, C.slate);
+        for (const z of [-0.37, 0.37]) k.box(0.4, 0.19, 0.68, x, y + 1.65, z, C.lamp);
+      }
+      // Two fuel pumps and their raised island between the light standards.
+      k.grounded(-2.95, 2.95, -0.58, 0.58, 0.15, C.concrete);
+      for (const x of [-1.3, 1.3]) {
+        k.box(0.98, 0.86, 0.63, x, 0.58, 0, C.signBlue);
+        k.box(1.06, 1.12, 0.69, x, 1.57, 0, C.white);
+        k.box(0.9, 0.42, 0.72, x, 1.65, 0, C.glass);
+        if (!k.low) for (const side of [-1, 1]) k.box(0.09, 1.34, 0.12, x + side * 0.56, 1.17, 0, C.iron);
+      }
+      k.box(5.7, 0.88, 0.28, 0, y, 0, C.white);
+      k.box(3.08, 0.61, 0.3, 0, y, 0, C.signBlue);
+      for (const x of [-2.22, 2.22]) for (const dy of [-0.13, 0.13]) k.box(0.92, 0.17, 0.31, x, y + dy, 0, dy < 0 ? C.signRed : C.signBlue);
+    });
   });
   // The dark freestanding sign north of the lot is separate from the striped pump sign.
   k.withSnow('none', () => {
-    const [se, sn] = VILLAGE_ITEMS.garageSign;
-    k.point(se, sn, 64);
-    const g = k.ground(0, 0);
-    k.cylinder(0.13, 0.13, 4.4, 0, g, 0, 0x634338, 8);
-    k.box(2.05, 1.74, 0.19, 0, g + 3.65, 0, C.slate);
-    k.box(1.91, 1.6, 0.21, 0, g + 3.65, 0, C.navy);
-    if (!k.low) k.box(2.35, 0.1, 0.34, 0, g + 2.69, 0, 0x894339);
-    const [te, tn] = VILLAGE_ITEMS.propaneTanks;
-    k.point(te, tn, 0);
-    for (const x of [-1.4, 1.4]) {
-      const tg = k.ground(x, 0);
-      k.cylinder(0.6, 0.6, 2.8, x, tg + 0.75 - 1.4, 0, C.tank, 14, { rx: Math.PI / 2 });
-      for (const z of [-0.9, 0.9]) k.box(0.9, 0.5, 0.2, x, tg + 0.25, z, 0x8b8f92);
-    }
+    ownParts(k,site.damage.get(VILLAGE_ITEMS.garageSign),()=>{
+      const [se, sn] = VILLAGE_ITEMS.garageSign;
+      k.point(se, sn, 64);
+      const g = k.ground(0, 0);
+      k.cylinder(0.13, 0.13, 4.4, 0, g, 0, 0x634338, 8);
+      k.box(2.05, 1.74, 0.19, 0, g + 3.65, 0, C.slate);
+      k.box(1.91, 1.6, 0.21, 0, g + 3.65, 0, C.navy);
+      if (!k.low) k.box(2.35, 0.1, 0.34, 0, g + 2.69, 0, 0x894339);
+    });
+    ownParts(k,site.damage.get(VILLAGE_ITEMS.propaneTanks),()=>{
+      const [te, tn] = VILLAGE_ITEMS.propaneTanks;
+      k.point(te, tn, 0);
+      for (const x of [-1.4, 1.4]) {
+        const tg = k.ground(x, 0);
+        k.cylinder(0.6, 0.6, 2.8, x, tg + 0.75 - 1.4, 0, C.tank, 14, { rx: Math.PI / 2 });
+        for (const z of [-0.9, 0.9]) k.box(0.9, 0.5, 0.2, x, tg + 0.25, z, 0x8b8f92);
+      }
+    });
   });
 }
 
 // Across the highway a low hedge ends at a taller clump of spruce. Leave both driveways open.
-function kelticCorner(k: Kit, bare: boolean): void {
+function kelticCorner(k: Kit, site: JudiqueVillageSite, bare: boolean): void {
   k.withSnow('none', () => {
     for (const [i, [e, n]] of VILLAGE_ITEMS.spruces.entries()) {
       k.point(e, n, 0);
-      const h = [11.6, 13.8, 10.4, 9.4, 7.6, 6.8][i];
-      k.cylinder(0.2, 0.11, h * 0.34, 0, -0.18, 0, C.timber, 7, {}, true);
-      for (const f of k.low ? [0] : [0, 0.22, 0.43]) {
-        const height = h * (k.low ? 0.87 : 0.44);
-        const crown = new THREE.ConeGeometry(h * (0.27 - f * 0.28), height, 7);
-        k.add(crown, f ? 0x315441 : C.evergreen, null, k.matrix(0, h * (0.13 + f) + height / 2, 0, { ry: i + f }));
+      ownParts(k,site.damage.get(VILLAGE_ITEMS.spruces[i]),()=>{
+        const h = [11.6, 13.8, 10.4, 9.4, 7.6, 6.8][i];
+        k.cylinder(0.2, 0.11, h * 0.34, 0, -0.18, 0, C.timber, 7, {}, true);
+        for (const f of k.low ? [0] : [0, 0.22, 0.43]) {
+          const height = h * (k.low ? 0.87 : 0.44);
+          const crown = new THREE.ConeGeometry(h * (0.27 - f * 0.28), height, 7);
+          k.add(crown, f ? 0x315441 : C.evergreen, null, k.matrix(0, h * (0.13 + f) + height / 2, 0, { ry: i + f }));
+        }
+      });
+    }
+    ownParts(k,site.damage.get(VILLAGE_ITEMS.hedge),()=>{
+      const [a, b] = VILLAGE_ITEMS.hedge;
+      const step = Math.hypot(b[0] - a[0], b[1] - a[1]) / 10;
+      k.point(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI);
+      for (let i = 0; i < 11; i++) {
+        const x = i * step, z = Math.sin(2 * i) * 0.65, r = 1.95 + 0.34 * Math.cos(i * 3);
+        const bush = new THREE.IcosahedronGeometry(r, 0);
+        bush.scale(1.37, bare ? 0.64 : 0.82, 1);
+        const color = bare ? (i % 3 ? 0x795643 : 0x64433b) : (i % 3 ? 0x52633c : 0x405939);
+        k.add(bush, color, null, k.matrix(x, k.ground(x, z) + r * (bare ? 0.38 : 0.52), z));
+        shrub(k, x - 0.8, z + 1.2, r * 0.82, bare ? 0x8e6a55 : (i % 2 ? 0x64783e : 0x596b3d));
       }
-    }
-    const [a, b] = VILLAGE_ITEMS.hedge;
-    const step = Math.hypot(b[0] - a[0], b[1] - a[1]) / 10;
-    k.point(a[0], a[1], Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI);
-    for (let i = 0; i < 11; i++) {
-      const x = i * step, z = Math.sin(2 * i) * 0.65, r = 1.95 + 0.34 * Math.cos(i * 3);
-      const bush = new THREE.IcosahedronGeometry(r, 0);
-      bush.scale(1.37, bare ? 0.64 : 0.82, 1);
-      const color = bare ? (i % 3 ? 0x795643 : 0x64433b) : (i % 3 ? 0x52633c : 0x405939);
-      k.add(bush, color, null, k.matrix(x, k.ground(x, z) + r * (bare ? 0.38 : 0.52), z));
-      shrub(k, x - 0.8, z + 1.2, r * 0.82, bare ? 0x8e6a55 : (i % 2 ? 0x64783e : 0x596b3d));
-    }
+    });
   });
 }
 
 // ---- small items --------------------------------------------------------------------------------------------------
-function smallItems(k: Kit, bare: boolean): void {
+function smallItems(k: Kit, site: JudiqueVillageSite, bare: boolean): void {
   // Low planting beds leave the view across the garden open.
   k.point(617142, 5081540, 82);
   if (!bare) for (const z of [-10, -7, 8, 11]) {
@@ -890,31 +928,35 @@ function smallItems(k: Kit, bare: boolean): void {
     }
   }
   // The open octagonal gazebo on the east lawn: natural wood posts, a red-brown roof, a flagpole beside it.
-  const [ge, gn] = VILLAGE_ITEMS.gazebo;
-  k.point(ge, gn, 0);
-  const g = Math.max(k.ground(-2, 0), k.ground(2, 0), k.ground(0, 2), k.ground(0, -2)) + 0.25;
-  const deck = new THREE.CylinderGeometry(2.4, 2.4, 1, 8);
-  k.add(deck, 0x8c6c48, null, k.matrix(0, g - 0.5, 0, { ry: Math.PI / 8 }));
-  for (let i = 0; i < 8; i++) {
-    const t = (i + 0.5) * Math.PI / 4, x = Math.cos(t) * 2.2, z = Math.sin(t) * 2.2;
-    k.box(0.16, 2.5, 0.16, x, g + 1.25, z, C.wood);
-    if (!k.low && i !== 6) {
-      const t2 = (i + 1.5) * Math.PI / 4;
-      rail(k, v(x, g + 0.9, z), v(Math.cos(t2) * 2.2, g + 0.9, Math.sin(t2) * 2.2), C.wood, 0);
+  ownParts(k,site.damage.get(VILLAGE_ITEMS.gazebo),()=>{
+    const [ge, gn] = VILLAGE_ITEMS.gazebo;
+    k.point(ge, gn, 0);
+    const g = Math.max(k.ground(-2, 0), k.ground(2, 0), k.ground(0, 2), k.ground(0, -2)) + 0.25;
+    const deck = new THREE.CylinderGeometry(2.4, 2.4, 1, 8);
+    k.add(deck, 0x8c6c48, null, k.matrix(0, g - 0.5, 0, { ry: Math.PI / 8 }));
+    for (let i = 0; i < 8; i++) {
+      const t = (i + 0.5) * Math.PI / 4, x = Math.cos(t) * 2.2, z = Math.sin(t) * 2.2;
+      k.box(0.16, 2.5, 0.16, x, g + 1.25, z, C.wood);
+      if (!k.low && i !== 6) {
+        const t2 = (i + 1.5) * Math.PI / 4;
+        rail(k, v(x, g + 0.9, z), v(Math.cos(t2) * 2.2, g + 0.9, Math.sin(t2) * 2.2), C.wood, 0);
+      }
     }
-  }
-  k.add(new THREE.ConeGeometry(3.0, 1.7, 8, 1, true), C.gazeboRoof, null, k.matrix(0, g + 2.5 + 0.85, 0, { ry: Math.PI / 8 }));
-  k.box(0.12, 0.6, 0.12, 0, g + 4.4, 0, C.gazeboRoof);
-  k.point(ge + 3.8, gn + 1.5, 0);
-  flagpole(k, 0, 0, 7.0, ['canada']);
+    k.add(new THREE.ConeGeometry(3.0, 1.7, 8, 1, true), C.gazeboRoof, null, k.matrix(0, g + 2.5 + 0.85, 0, { ry: Math.PI / 8 }));
+    k.box(0.12, 0.6, 0.12, 0, g + 4.4, 0, C.gazeboRoof);
+    k.point(ge + 3.8, gn + 1.5, 0);
+    flagpole(k, 0, 0, 7.0, ['canada']);
+  });
   // The blue welcome sign on two posts (blank), seen from both ways.
   k.withSnow('none', () => {
-    const [we, wn] = VILLAGE_ITEMS.welcomeSign;
-    k.point(we, wn, 80);
-    const wg = Math.min(k.ground(-1.2, 0), k.ground(1.2, 0));
-    for (const x of [-1.15, 1.15]) k.box(0.12, 2.3, 0.12, x, wg + 1.15, 0, 0x8b8f92);
-    k.box(2.7, 1.35, 0.06, 0, wg + 1.55, 0, C.white);
-    k.box(2.5, 1.15, 0.08, 0, wg + 1.55, 0, C.welcome);
+    ownParts(k,site.damage.get(VILLAGE_ITEMS.welcomeSign),()=>{
+      const [we, wn] = VILLAGE_ITEMS.welcomeSign;
+      k.point(we, wn, 80);
+      const wg = Math.min(k.ground(-1.2, 0), k.ground(1.2, 0));
+      for (const x of [-1.15, 1.15]) k.box(0.12, 2.3, 0.12, x, wg + 1.15, 0, 0x8b8f92);
+      k.box(2.7, 1.35, 0.06, 0, wg + 1.55, 0, C.white);
+      k.box(2.5, 1.15, 0.08, 0, wg + 1.55, 0, C.welcome);
+    });
   });
 }
 
@@ -1004,7 +1046,7 @@ function shop(k: Kit): void {
   apron(k, 'shop', 0xb1aaa0);
 }
 
-function workshop(k: Kit): void {
+function workshop(k: Kit, site: JudiqueVillageSite): void {
   k.at(VILLAGE_PLACES.workshop, 0.1);
   const metal = 0xb8bdc2, [, end, , w] = VILLAGE_PLACES.workshop.rects[0];
   k.grounded(-end, end, -w, w, 1.1, metal);
@@ -1028,19 +1070,22 @@ function workshop(k: Kit): void {
     }
   }
   apron(k, 'workshop', 0xb6b2a9);
-  k.point(...VILLAGE_ITEMS.workshopSign, 14);
-  k.grounded(-0.08, 0.08, -0.08, 0.08, 3.2, C.iron);
-  k.box(1.25, 1.61, 0.09, 0, 2.56, 0, 0x733e35);
+  ownParts(k,site.damage.get(VILLAGE_ITEMS.workshopSign),()=>{
+    k.point(...VILLAGE_ITEMS.workshopSign, 14);
+    k.grounded(-0.08, 0.08, -0.08, 0.08, 3.2, C.iron);
+    k.box(1.25, 1.61, 0.09, 0, 2.56, 0, 0x733e35);
+  });
+
 }
 
 // ---- merge and run ------------------------------------------------------------------------------------------------
 const BUILDERS: Record<PlaceName, (k: Kit, site: JudiqueVillageSite, bare: boolean) => void> = {
   church: (k, site, bare) => { church(k); churchGrounds(k, site, bare); },
-  music: k => musicCentre(k),
-  hall: k => communityCentre(k),
-  mansard: (k, _site, bare) => { mansardHouse(k); smallItems(k, bare); },
-  store: k => store(k),
-  garage: (k, _site, bare) => { garage(k); kelticCorner(k, bare); },
+  music: musicCentre,
+  hall: communityCentre,
+  mansard: (k, site, bare) => { mansardHouse(k); smallItems(k, site, bare); },
+  store: store,
+  garage: (k, site, bare) => { garage(k,site); kelticCorner(k,site,bare); },
   cottage, lodge, shop, workshop, fireHall, metalHall, fieldHouse,
 };
 
@@ -1069,11 +1114,11 @@ export function buildPlace(
 ): THREE.Group {
   if (isYard(name)) {
     const kit = new SiteKit<never>(low, site.village, groundAt, winter, true);
-    buildYards(kit, name, bare);
+    buildYards(kit, name, bare, site.damage);
     return mergeKit(kit, `judique-${name}`, () => mats.get(null)!);
   }
   const kit: Kit = new SiteKit(low, site.village, groundAt, winter, DRAW_ONLY.has(name));
-  BUILDERS[name](kit, site, bare);
+  ownParts(kit,site.damage.get(VILLAGE_PLACES[name]),()=>BUILDERS[name](kit, site, bare));
   return mergeKit(kit, `judique-${name}`, tex => mats.get(tex)!);
 }
 
@@ -1125,7 +1170,7 @@ export class JudiqueVillage implements HandBuiltPlace {
         let top = -Infinity;
         for (const mesh of group.children) {
           if (!(mesh instanceof THREE.Mesh)) continue;
-          const pos = mesh.geometry.attributes.position;
+          const pos = intactPosition(mesh.geometry);
           for (let i = 0; i < pos.count; i++) {
             if (pos.getY(i) <= top) continue;
             const dx = pos.getX(i) - x, dn = z - pos.getZ(i), u = dx * sin + dn * cos, w = dx * cos - dn * sin;

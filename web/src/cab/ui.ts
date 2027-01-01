@@ -1,4 +1,5 @@
 import { RidePlanner, plannerStyle, type PlannerActions } from './planner';
+import type { CabMode } from './trip';
 import type { AddressResults } from './addresses';
 import type { Civic } from '../civics';
 import type { TripAnswer, TripResult, TripState } from './driver';
@@ -27,8 +28,11 @@ export interface Summary { readonly title: string; readonly text: string; readon
 export interface PanelView { readonly order?: string; readonly offset?: string; readonly state: TripState; readonly label: string; readonly doing: string; readonly left: number; readonly message: string; readonly result: TripResult | null; readonly refuse: string | null; readonly turn: string }
 
 const CSS = `
+#cabMode,#cabArea{min-height:38px;padding:0 10px;border-radius:8px;border:1px solid #6b7780;background:#071417;color:inherit;font:16px system-ui}
+#cabMode{font-weight:700;flex-shrink:0}#cabMode:has(option[value=crazy]:checked){color:#ffcf8a;border-color:#ffb14d}
+#cabTransit:not([hidden]){position:fixed;inset:0;z-index:4;pointer-events:none;display:grid;place-content:center;gap:16px;background:#071417;color:#ffcf8a;font:700 18px system-ui;text-align:center}
+#cabTransit progress{width:min(78vw,460px);accent-color:#ffb14d}
 #cabPick .unavailable{padding:10px 2px;color:#ffcf8a}
-#cabArea{min-height:38px;padding:0 10px;border-radius:8px;border:1px solid #6b7780;background:#071417;color:inherit;font:16px system-ui}
 #cabPanel{position:fixed;z-index:5;left:10px;bottom:calc(44px + env(safe-area-inset-bottom,0px));box-sizing:border-box;width:min(330px,calc(100vw - 20px));display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--panel,#101b22e0);color:var(--ink,#eef2f6);border-left:3px solid #ffb14d;font:13px/1.35 var(--text,system-ui)}
 #cabPanel[data-light=self]{border-left-color:#39e6c8}#cabPanel[data-light=rest]{border-left-color:#f4f1e4}
 #cabPanel[hidden],#cabPick[hidden],#cabCard[hidden],#cabPanel button[hidden]{display:none}
@@ -71,6 +75,19 @@ export class CabUI {
   private readonly where: HTMLButtonElement; private readonly stopButton: HTMLButtonElement; private readonly goButton: HTMLButtonElement; private readonly endButton: HTMLButtonElement;
   private readonly pick = document.createElement('div');
   private readonly search = document.createElement('input');
+  private readonly variant = document.createElement('select');
+  get mode(): CabMode { return this.variant.value === 'crazy' ? 'crazy' : 'regular'; }
+  set mode(mode: CabMode) { this.variant.value = mode; }
+  private readonly transit = document.createElement('div');
+  private readonly road = document.createElement('span');
+  private readonly progress = document.createElement('progress');
+  crossing(road: string | undefined, along: number, end: number) {
+    this.transit.hidden = !road;
+    if (!road) return;
+    this.road.textContent = road + ' · ' + Math.ceil(end - along) + ' m to the next map';
+    this.progress.max = end;
+    this.progress.value = along;
+  }
   private readonly area = document.createElement('select');
   private remote?: Awaited<ReturnType<CabActions['browse']>>;
   private sequence = 0;
@@ -100,6 +117,15 @@ export class CabUI {
     this.card.id = 'cabCard'; this.card.hidden = true; this.card.setAttribute('role', 'dialog'); this.card.setAttribute('aria-modal', 'true'); this.card.setAttribute('aria-labelledby', 'cabCardTitle');
     this.pick.id = 'cabPick'; this.pick.hidden = true; this.pick.setAttribute('role', 'dialog'); this.pick.setAttribute('aria-modal', 'true'); this.pick.setAttribute('aria-labelledby', 'cabPickTitle');
     const card = document.createElement('section'), foot = document.createElement('footer');
+    this.transit.id = 'cabTransit';
+    this.transit.hidden = true;
+    this.transit.append(this.road, this.progress);
+    document.body.append(this.transit);
+    this.variant.id = 'cabMode';
+    this.variant.setAttribute('aria-label', 'Cab driving mode');
+    this.variant.add(new Option('Regular cab', 'regular'));
+    this.variant.add(new Option('Crazy Cab · 200 km/h', 'crazy'));
+    this.variant.addEventListener('change', () => { this.choice++; act.dismiss(); this.status.textContent = ''; });
     this.search.type = 'search'; this.search.maxLength = 100; this.search.placeholder = 'Address, place, street or corner'; this.search.setAttribute('aria-label', this.search.placeholder); this.search.autocomplete = 'off';
     this.area.id = 'cabArea';
     this.area.setAttribute('aria-label', 'Destination area');
@@ -115,14 +141,14 @@ export class CabUI {
     if (act.shift) foot.append(button('cabPickShift', 'Cab shift', () => { this.close(); this.chooseShift(); }));
     foot.append(button('cabClose', act.touch ? 'Close' : 'Close · Esc', () => this.close()));
     card.append(Object.assign(document.createElement('h2'), { id: 'cabPickTitle', textContent: 'Where to?' }),
-      Object.assign(document.createElement('p'), { textContent: 'The cab drives there on the streets and stops at the curb. Steer or brake to take over.' }), this.area, this.search, this.status, this.rows, foot);
+      Object.assign(document.createElement('p'), { textContent: 'The cab drives there on the streets and stops at the curb. Steer or brake to take over.' }), this.variant, this.area, this.search, this.status, this.rows, foot);
     this.pick.append(card);
     if (act.planner) {
       const plan = button('cabPlan', 'Plan a ride', () => {
         this.choice++; act.dismiss();
         card.hidden = true;
         this.pick.setAttribute('aria-labelledby', 'rideTitle');
-        this.planner!.open(card.querySelector<HTMLSelectElement>('#cabMode') ?? undefined);
+        this.planner!.open(this.variant);
       });
       const header = Object.assign(document.createElement('div'), { className: 'rideTools' });
       card.prepend(header); header.append(card.querySelector('h2')!, plan);
@@ -146,7 +172,7 @@ export class CabUI {
           const all = [...(this.card.hidden ? this.pick : this.card).querySelectorAll<HTMLElement>('input,select:not([hidden]),button:not(:disabled)')], i = all.indexOf(document.activeElement as HTMLElement);
           all[(i + (ev.shiftKey ? all.length - 1 : 1)) % all.length]?.focus();
         } else if (!this.card.hidden && (ev.code === 'Enter' || ev.code === 'Space')) { ev.preventDefault(); if (!ev.repeat && document.activeElement instanceof HTMLButtonElement && this.card.contains(document.activeElement)) document.activeElement.click();
-        } else if (document.activeElement !== this.area && this.card.hidden && (ev.code === 'ArrowDown' || ev.code === 'ArrowUp')) {
+        } else if (document.activeElement !== this.variant && document.activeElement !== this.area && this.card.hidden && (ev.code === 'ArrowDown' || ev.code === 'ArrowUp')) {
           ev.preventDefault();
           const all = [...this.rows.querySelectorAll<HTMLElement>('button')], i = all.indexOf(document.activeElement as HTMLElement), next = i + (ev.code === 'ArrowDown' ? 1 : -1);
           (next < 0 ? this.search : all[Math.min(all.length - 1, next)])?.focus();
@@ -168,7 +194,7 @@ export class CabUI {
     }, true);
   }
   get busy(): boolean { return !this.pick.hidden || !this.card.hidden; }
-  dispose(): void { this.close(); removeEventListener('keydown', this.key, true); this.panel.remove(); this.pick.remove(); this.card.remove(); this.style.remove(); }
+  dispose(): void { this.close(); removeEventListener('keydown', this.key, true); this.panel.remove(); this.pick.remove(); this.card.remove(); this.style.remove(); this.transit.remove(); }
   open(): void {
     if (this.busy || !this.act.canOpen()) return;
     // During a shift the same key answers the call, or goes on.

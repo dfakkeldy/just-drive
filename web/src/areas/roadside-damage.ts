@@ -166,6 +166,7 @@ export class RoadsideDamage {
       const rest=Math.PI/2-THREE.MathUtils.clamp((ground-y+.1)/o.height,-.4,.45);
       const f={target:o,dx,dz,time:0,duration:Math.min(.94,.27+o.height*.044),rest,angle:.04};
       this.broken.add(o);this.moving.push(f);o.tip(f);
+      this.drive.destroyedAt?.(o.kind,hit,approach);
       if(o.cabinet!==undefined)this.onCabinet?.(o.cabinet);
       if(o.kind==='pole' || o.kind==='lamp')this.onPost?.(o.x,o.z,true);
       if(tree)this.drive.fell(hit,speed,Math.min(.13,.015+o.height*.0055),o.resistance);

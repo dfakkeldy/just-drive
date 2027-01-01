@@ -84,7 +84,7 @@ try {
           v.placeAt(s.x+nx*(s.halfWidth+3),s.z+nz*(s.halfWidth+3),s.heading-Math.PI/2);
           v.y=h.range.base;v.speed=26;v.vx=-nx*26;v.vz=-nz*26;
           for(let k=0;k<60&&!g.count;k++){v.x+=v.vx/120;v.z+=v.vz/120;g.grid.resolveSolids(v);}
-          hit={walls:[...g.houses.values()].reduce((n,h)=>n+h.cuts.length,0),count:g.count,damage:d.damage};
+          hit={walls:[...g.houses.values()].reduce((n,h)=>n+Number(h.target?.down),0),count:g.count,damage:d.damage};
           break;
         }
         d.reset();
