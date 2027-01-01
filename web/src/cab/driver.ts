@@ -7,7 +7,7 @@
 import { CAB_SPEC } from './spec';
 import { Overtake } from './passing';
 import { canPass, driveLine, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
-import { CURB_REACH, curbAt, curbsNear, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
+import { CURB_REACH, curbAt, stoppedCurb, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
 import type { Guide } from '../vehicle';
 import { CrazyLine, CRAZY_SPEED, connector, continuous } from './crazy';
 
@@ -166,9 +166,7 @@ export class CabDriver {
   }
   /** At rest within a car's length of a good curb for the point: the cab is there. */
   private curbHere(at: CabMotion, want: StopRequest): Route | null {
-    if (want.exit || Math.abs(at.speed) > .5) return null;
-    const curbs = curbsNear(this.net, want, this.spec.halfWidth), best = curbs[0];
-    const curb = curbs.find(c => c.distance < best.distance + 6 && Math.hypot(c.x - at.x, c.z - at.z) < 5 && Math.cos(c.heading - at.heading) > .9);
+    const curb = stoppedCurb(this.net, at, want, this.spec.halfWidth);
     return curb ? { legs: [], startRound: false, curb, metres: 0, seconds: REST_TIME } : null;
   }
   /** Pull over soon and wait. The destination stays. */

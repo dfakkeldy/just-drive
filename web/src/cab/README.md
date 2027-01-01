@@ -15,6 +15,19 @@ The cab drives itself to the curb by any point that its streets reach. The regul
 
 Check it with `node tools/run-node-check.mjs tools/cab-check.mjs`. Add `--real` for the real streets of Port Hawkesbury.
 
+## Plan a ride
+
+In the cab, press **J** or tap **Where to?**. Choose **Plan a ride**.
+Leave **From** at your current position or pick a first curb. The cab drives to that pickup too.
+Choose **To**. Use **Add stop** to put a point before it. Tap any point to edit it.
+The arrows move a stop and × removes it.
+
+Search all maps by default. Include the community to narrow down an address.
+For a pin, choose the map, tap **Pick on map**, then tap a road. Zoom in with +.
+Arrow keys move the pin. The preview shows the road distance and time for each leg.
+If a road is missing, change that point. Your current ride stays intact until **Start ride** succeeds.
+Use **Stop** to pause or steer to take over, then **Resume** or **End trip**.
+
 ## Trips across maps
 
 Use `await cab.startTrip(stops, mode)` with a list of `TripStop` values from `trip.ts`.
