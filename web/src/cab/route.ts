@@ -7,7 +7,7 @@
  * a place to turn round instead of a place to avoid.
  */
 import { buildTourGraph, projectOnEdge, sampleEdge, FORWARD_TURN_COS, type EdgeProjection, type TourEdge, type TourGraph, type TourRoad } from '../tour-rules';
-import { atWalls, carriageways, directed } from './approaches';
+import { accessRoad, atWalls, carriageways, directed, serves } from './approaches';
 import { cabLanes } from './lanes';
 import { railwayRoad } from '../railway-road';
 import type { Bounds } from '../playable-bounds';
@@ -36,7 +36,9 @@ function moved(road: CabRoad, pts: readonly Pt[], by: number): CabRoad {
 
 /** Public roads a cab may use, with the short pieces joined and the crossroads cut, so the graph links every street. */
 export function cabRoads(roads: readonly CabRoad[], deck: (x: number, z: number) => boolean = () => false): CabRoad[] {
-  const open = roads.flatMap(carriageways).map(directed).filter(r => r.startDirection !== 0 && r.tourRoute !== false && r.kind >= 1 && r.kind <= 3 && r.halfWidth >= 2.2 && r.pts.length > 1
+  const open = roads.flatMap(accessRoad).flatMap(carriageways).map(directed).filter(r =>
+    r.startDirection !== 0 && r.tourRoute !== false && r.pts.length > 1
+    && (r.kind === 4 || r.kind >= 1 && r.kind <= 3 && r.halfWidth >= 2.2)
     && !railwayRoad(r) && (r.startDirection || !ONE_WAY.test(r.name ?? '')))
     // A route of its own (two decks) keeps its own line.
     .map(r => r.tourRoute ? { ...r, ...r.tourRoute, startDirection: r.tourRoute.throughLanes ? undefined : r.startDirection, tourRoute: undefined } as CabRoad : r).map(cabLanes);
@@ -54,7 +56,7 @@ function joinShort(roads: readonly CabRoad[]): CabRoad[] {
       let best = -1, score = -Infinity, atStart = false, flip = false;
       for (let j = 0; j < list.length; j++) {
         const r = list[j];
-        if (!r || i === j || r.startDirection || s.startDirection) continue;
+        if (!r || i === j || r.startDirection || s.startDirection || (r.kind === 4 || s.kind === 4) && r.name !== s.name) continue;
         for (const start of [true, false]) for (const first of [true, false]) {
           const end = start ? r.pts[0] : r.pts[r.pts.length - 1], mine = first ? s.pts[0] : s.pts[s.pts.length - 1];
           if (gap(end, mine) > TOUCH) continue;
@@ -133,6 +135,7 @@ export interface CabNetwork { readonly joinedIds?: ReadonlyMap<number, number>; 
 
 /** Legal speed on an edge, m/s: 50 km/h in town, 70 km/h on an open highway, 30 km/h past a row of houses. */
 export function edgeSpeed(e: Pick<TourEdge, 'kind' | 'washboard' | 'halfWidth' | 'houseCount' | 'length'>): number {
+  if (e.kind === 4) return 4;
   if (e.washboard) return 7;
   const houses = e.houseCount / Math.max(e.length / 100, .6);
   const open = e.kind === 1 ? 19.4 : e.kind === 2 ? 13.9 : 10;
@@ -159,7 +162,7 @@ export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = nu
       // A left turn waits for the other lane. A right turn only slows down.
       out.push({ to: id, round: false, cost: turn < -.5 ? 6 : turn > .5 ? 3 : 0 });
     }
-    if (graph.edges[e.twin].wrongWay) return out;
+    if (graph.edges[e.twin].wrongWay || e.kind === 4) return out;
     if (!out.length) out.push({ to: e.twin, round: true, cost: ROUND_TIME });
     return out;
   });
@@ -223,7 +226,7 @@ function nearby(e: TourEdge, x: number, z: number, reach: number) {
 export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): Curb[] {
   const reach = want.reach ?? CURB_REACH, out: Curb[] = [], p: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   for (const e of net.graph.edges) {
-    if (!nearby(e, want.x, want.z, reach)) continue;
+    if (e.kind === 4 || !nearby(e, want.x, want.z, reach)) continue;
     if (want.exit) {
       if (e.wrongWay || e.roadName !== want.exit.road || projectOnEdge(e, want.x, want.z, p).dist > 2 ||
           Math.cos(p.heading - want.exit.heading) < .9 || p.s < 1) continue;
@@ -239,6 +242,23 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
     const pose = sampleEdge(e, s, curbAt(e, s, carHalf), { x: 0, z: 0, heading: 0 });
     const distance = Math.hypot(pose.x - want.x, pose.z - want.z);
     if (distance <= reach) out.push({ edge: e.id, s, ...pose, distance, sameSide, street: e.roadName });
+  }
+  // A pin on a narrow access lane can be farther than CURB_REACH from
+  // either end. Offer only actual junctions on that lane, and measure
+  // the walk from the original pin. Explicit reach and address limits stand.
+  if (!out.length && !want.exit && !want.street && !want.civic && want.reach === undefined && want.side !== 'same') {
+    const { edges, nodes } = net.graph;
+    const lane = edges.find(e => e.kind === 4 && projectOnEdge(e, want.x, want.z, p).dist <= e.halfWidth + 2);
+    if (lane) for (const e of edges) {
+      if (e.kind !== 4 || e.roadName !== lane.roadName) continue;
+      const node = nodes[e.to];
+      if (!node.outEdges.some(id => edges[id].kind <= 3)) continue;
+      for (const curb of curbsNear(net, { x: node.x, z: node.z, reach: 18 }, carHalf)) {
+        const road = edges[curb.edge];
+        if (road.from !== node.id && road.to !== node.id) continue;
+        out.push({ ...curb, distance: Math.hypot(curb.x - want.x, curb.z - want.z) });
+      }
+    }
   }
   return out.sort((a, b) => a.distance - b.distance);
 }
@@ -299,12 +319,16 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   // Just before a junction there is little room for it.
   const roundTime = (here.kind === 1 && !deadEnd ? HIGHWAY_ROUND_TIME : START_ROUND_TIME) + (!deadEnd && here.length - place.s < 14 ? 45 : 0);
   const roll = speed > 1 ? brake + 5 : 0, roundAt = Math.min(place.s + roll, late && roll ? Math.max(place.s + 1, here.length - 3) : Infinity), back = here.length - roundAt;
-  const mayRound = !twin.wrongWay && (!roll || facing && (late || roundAt < here.length - 6));
+  const mayRound = here.kind !== 4 && !twin.wrongWay && (!roll || facing && (late || roundAt < here.length - 6));
   // At rest by the curb it only has to roll on a little.
   const pullOver = speed < 1 ? 7 : Math.max(PULL_OVER, brake + 8);
   if (!facing && !mayRound) return 'not-ready';   // it slides or rolls across the street
   const START = -2, ROUND = -3;
   const relax = (edge: number, cost: number, by: number) => {
+    if (edges[edge].kind === 4) {
+      const street = serves(edges[edge].roadName);
+      if (here.roadName !== street && here.roadName !== edges[edge].roadName && !curbs.some(c => c.street === street)) return;
+    }
     if (avoid?.has(edge) || cost >= time[edge]) return;
     time[edge] = cost; from[edge] = by; heap.push(cost, edge);
   };

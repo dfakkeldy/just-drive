@@ -1,7 +1,8 @@
 // Run with node tools/run-node-check.mjs tools/cab-trips.mjs
 import assert from 'node:assert/strict';
-import { readMap, landDir } from './cab-world.mjs';
+import { readMap, landDir, car, openLand } from './cab-world.mjs';
 import { cabAreas, remoteMap } from '../web/src/cab/maps.ts';
+import { CabDriver } from '../web/src/cab/driver.ts';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
 import { sampleEdge } from '../web/src/tour-rules.ts';
 import { approach, arrival, findTrip, gateKey, nextLeg, readTransfer } from '../web/src/cab/trip.ts';
@@ -91,3 +92,66 @@ assert.equal(readTransfer({...transfer,trip:{...transfer.trip,stops:[here,stop,s
 assert.equal(readTransfer({...transfer,trip:{...transfer.trip,gates:['bad']}},end),null);
 assert.equal(readTransfer({...transfer,trip:{...transfer.trip,mode:'bad'}},end),null);
 console.log('PASS',pairs,'ordered pairs and refusals');
+
+// These side roads meet the main road just beside another junction or bridge.
+// Follow each turn on the real road surface, with no other traffic.
+const west = readMap('westbay', landDir('westbay')), world = openLand(west);
+for (const [street, e, n, heading, toE, toN] of [
+  ['Barren Road', 641588.61, 5077382.83, -29, 641519.55, 5077512.73],
+  ['Southside River Denys Road', 641666.85, 5077025.36, -166.62, 641523.29, 5076963.97],
+]) {
+  const start = west.at(e, n), target = { ...west.at(toE, toN), street, reach: 8 };
+  await world.load(start.x, start.z, 430);
+  const vehicle = car(world, CAB_SPEC, start.x, start.z, heading * Math.PI / 180);
+  const driver = new CabDriver(maps.get('westbay').net, CAB_SPEC);
+  assert.ok(driver.request(vehicle, target, street).ok, street);
+  for (let step = 0; step < 60 * 60 && driver.state === 'driving'; step++) {
+    const pedals = driver.drive(1/60, vehicle, { bodies: [], signal: Infinity, held: false, signalled: () => false });
+    vehicle.update(1/60, pedals);
+    const road = world.roads.nearest(vehicle.x, vehicle.z, 15, r => r.kind <= 3);
+    assert.ok(road && road.dist <= road.road.halfWidth, street);
+  }
+  assert.equal(driver.state, 'arrived', street);
+  assert.ok(driver.result.curbError < 1 && driver.result.street === street);
+  console.log('PASS', street, Math.round(driver.result.metres), 'm in', driver.result.seconds.toFixed(1), 's');
+}
+
+// A narrow approach serves only the street at its end. Drive to a curb and
+// back to the main road. Check both copies of the overlap independently.
+for (const [area, main, access, street, e, n, heading, toE, toN] of [
+  ['cansocauseway','Highway 19','Troy Hill Drive','Troy Drive',621970.24,5059675.22,142.73,622053.52,5059732.11],
+  ['pointtupper','Highway 19','Troy Hill Drive','Troy Drive',621970.24,5059675.22,142.73,622053.52,5059732.11],
+  ['westbay','West Bay Road','Marina Road','Ballams Point Lane',648176.23,5062242.82,86.13,648632.20,5062634.45],
+  ['westbay','Marble Mountain Road','Tranquil Shore Road','Golden Shore Lane',642991.96,5064889.34,30.03,643705.53,5064664.18],
+]) {
+  const land = readMap(area, landDir(area)), world = openLand(land), net = maps.get(area).net;
+  const origin = land.at(e,n), target = land.at(toE,toN);
+  await world.load(origin.x,origin.z);
+  const v = car(world,CAB_SPEC,origin.x,origin.z,heading*Math.PI/180);
+  const d = new CabDriver(net,CAB_SPEC);
+  if (access === 'Marina Road') {
+    const lane = net.graph.edges.find(e => e.roadName === access && e.length > 500);
+    const pin = sampleEdge(lane, lane.length / 2, 0, {});
+    const stop = planRoute(net, {...origin, heading:heading*Math.PI/180}, pin, half);
+    assert.equal(typeof stop,'object');
+    assert.ok(stop.curb.street === main || stop.curb.street === street);
+    assert.ok(stop.curb.distance > 150 && Math.abs(stop.curb.distance - Math.hypot(stop.curb.x - pin.x,stop.curb.z - pin.z)) < .01);
+    assert.equal(planRoute(net, {...origin, heading:heading*Math.PI/180}, {...pin,reach:22}, half),'no-street');
+  }
+  for (const want of [{...target,street,reach:8}, {...origin,street:main,reach:10}]) {
+    assert.ok(d.request(v,want,want.street).ok, street);
+    const lane = d.route.legs.map(l=>net.graph.edges[l.edge]).filter(e=>e.kind===4);
+    assert.ok(lane.length && lane.every(e=>e.roadName===access && !net.links[e.id].some(l=>l.round)));
+    assert.ok(net.graph.edges[d.trip.curb.edge].kind <= 3);
+    for (let step=0;step<300*60 && d.state==='driving';step++) {
+      if (!(step%60)) await world.load(v.x,v.z);
+      const pedals = d.drive(1/60,v,{bodies:[],signal:Infinity,held:false,signalled:()=>false});
+      v.update(1/60,pedals);
+      const hit = world.roads.nearest(v.x,v.z,10,r=>[main,access,street].includes(r.name));
+      assert.ok(hit && hit.dist <= hit.road.halfWidth + 1.1, street+' left the road corridor');
+    }
+    assert.equal(d.state,'arrived',street);
+    assert.ok(d.result.curbError<1 && d.result.street===want.street);
+    console.log('PASS',area,access,'to',want.street,Math.round(d.result.metres),'m in',Math.round(d.result.seconds),'s');
+  }
+}

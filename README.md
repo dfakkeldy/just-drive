@@ -104,7 +104,7 @@ you are. **Stop** pulls over and keeps the trip. A reset or a jump to a place en
 and the lantern are green while the cab drives, amber while you drive and white at a stop.
 
 Choose another area in **Where to?** to ride across maps. The cab follows the road through each border.
-It uses the Port Hastings rotary and mapped ramps with known directions. It skips tracks and private lanes.
+It uses the Port Hastings rotary and mapped ramps with known directions. Three narrow access lanes serve their side roads only.
 It scores nothing while it drives itself, and it does not drive
 itself during a room race or game. Other players see it as the ordinary car. Mail shifts and 1884 keep
 their own rides. Developers: see [web/src/cab/README.md](web/src/cab/README.md).

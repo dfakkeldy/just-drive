@@ -86,7 +86,9 @@ a curb where the cab stands already is an arrival after that second. The cab the
 ### What the cab does not do
 
 - It skips ramps and divided roads whose direction is unknown. The Port Hastings rotary has a directed route.
-- It does not use tracks and private lanes (kind 4), so it stops on the street and not in a lot.
+- It skips tracks and private lanes (kind 4) except three verified approaches to Troy Drive, Ballams Point Lane
+  and Golden Shore Lane. The cab uses those approaches only to reach or leave the side road. It follows their
+  centre at up to 4 m/s. It does not turn round or take passengers on the narrow approach.
 - It gives way by the shape of a junction, not by the drawn stop signs.
 - It sees vehicles. A person or a prop on the road is not in `bodies`. When something solid stops it, it backs up
   and takes a wider line, and after four tries it looks for another street.

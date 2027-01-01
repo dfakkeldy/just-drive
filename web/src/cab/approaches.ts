@@ -68,3 +68,36 @@ export function atWalls(road: TourRoad, bounds: Bounds | null, extension: Bounds
   }
   return pts.length === road.pts.length ? road : { ...road, pts };
 }
+
+// A named spur has one way in and out. Check the baked geometry on both
+// copies of Troy Hill. Only keep the length needed to reach the side road.
+// Each row is name, street served, point count, dx, dz and length to keep.
+// Zero keeps a whole segment between two junctions.
+const access = [
+  ['Troy Hill Drive', 'Troy Drive', 107, -4.2, -170.25, 90.5],
+  ['Marina Road', 'Ballams Point Lane', 150, 371, -269, 545.1],
+  ['Tranquil Shore Road', 'Golden Shore Lane', 108, 354.96, 219.3, 0],
+  ['Tranquil Shore Road', 'Golden Shore Lane', 2, 3.9, 6.1, 0],
+  ['Tranquil Shore Road', 'Golden Shore Lane', 102, 332.36, 216.42, 299.8],
+] as const;
+
+export function serves(name: string | null) {
+  return access.find(([road]) => road === name)?.[1];
+}
+
+export function accessRoad<T extends TourRoad>(r: T): T[] {
+  if (r.kind !== 4) return [r];
+  const pts = r.pts, last = pts.at(-1);
+  if (!last || r.halfWidth !== 1.5 || r.startDirection !== undefined || r.tourRoute !== undefined) return [];
+  const match = access.find(([name, , count, dx, dz]) => name === r.name && count === pts.length &&
+    Math.hypot(last[0] - pts[0][0] - dx, last[1] - pts[0][1] - dz) < .03);
+  if (!match) return [];
+  if (!match[5]) return [r];
+  let remain: number = match[5];
+  for (let i = 1; i < pts.length; i++) {
+    const [x, z] = pts[i - 1], dx = pts[i][0] - x, dz = pts[i][1] - z, d = Math.hypot(dx, dz);
+    if (remain <= d) return [{ ...r, pts: [...pts.slice(0, i), [x + dx * remain / d, z + dz * remain / d]] }];
+    remain -= d;
+  }
+  return [];
+}

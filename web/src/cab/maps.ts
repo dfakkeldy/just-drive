@@ -76,7 +76,7 @@ export function destinations(map: TripMap, places: readonly Place[]): Destinatio
   }
   const streets = new Map<string, { length: number; best: number; x: number; z: number }>();
   for (const e of graph.edges) {
-    if (!e.roadName || e.wrongWay || e.id > e.twin && !graph.edges[e.twin].wrongWay || e.bridge || e.length < 24) continue;
+    if (!e.roadName || e.kind === 4 || e.wrongWay || e.id > e.twin && !graph.edges[e.twin].wrongWay || e.bridge || e.length < 24) continue;
     const row = streets.get(e.roadName) ?? { length: 0, best: -1, x: 0, z: 0 }, m = e.pts[e.pts.length >> 1];
     // The middle of the longest piece in the town, or anywhere when the street is not in the town.
     const value = e.length - Math.hypot(m[0], m[1]) * .2;
@@ -85,7 +85,7 @@ export function destinations(map: TripMap, places: readonly Place[]): Destinatio
   }
   for (const [name, s] of [...streets].sort((a, b) => a[0].localeCompare(b[0]))) out.push({ kind: 'street', name, x: s.x, z: s.z });
   for (const n of graph.nodes) {
-    const names = [...new Set(n.outEdges.map(id => graph.edges[id].roadName).filter((q): q is string => !!q))].sort();
+    const names = [...new Set(n.outEdges.filter(id => graph.edges[id].kind !== 4).map(id => graph.edges[id].roadName).filter((q): q is string => !!q))].sort();
     for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) out.push({ kind: 'corner', name: `${names[i]} at ${names[j]}`, x: n.x, z: n.z });
   }
   return out;
