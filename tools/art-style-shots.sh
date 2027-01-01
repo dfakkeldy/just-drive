@@ -10,7 +10,7 @@ case "${1:-}" in
   *) echo "usage: OUT=<folder> tools/art-style-shots.sh desktop|phone [styles] [places]" >&2; exit 2 ;;
 esac
 export VIEWS
-VIEWS="$(python3 - "$ROOT/tools/art-style-places.json" "$1" "${2:-today poster tide village}" "${3:-}" <<'PY'
+VIEWS="$(python3 - "$ROOT/tools/art-style-places.json" "$1" "${2:-today poster tide village vivid}" "${3:-}" <<'PY'
 import json, sys
 places = json.load(open(sys.argv[1]))
 wanted = sys.argv[4].split() or list(places)

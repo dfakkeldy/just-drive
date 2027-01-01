@@ -26,7 +26,7 @@ function settings(text){
   const {STYLES:s}=load(text,'art-styles.ts');
   for(const k of accents){
     assert.ok(k==='snow'?Number.isInteger(s.tide[k]):s.tide[k]===true,`Tide uses ${k}`);
-    for(const id of ['poster','village'])assert.ok(s[id][k]===undefined||k!=='snow'&&s[id][k]===false,`${id} keeps ${k} off`);
+    for(const id of ['poster','village','vivid'])assert.ok(s[id][k]===undefined||k!=='snow'&&s[id][k]===false,`${id} keeps ${k} off`);
   }
 }
 
@@ -499,8 +499,8 @@ function engine(text){
   for(const [name,src] of [['land',TERRAIN_FRAG],['sea',SEA_FRAG],['rocks',COAST_BLOCK_FRAG],['far land',read('far-land.ts')],['towers',read('tall.ts')]]){
     const out=E.restyle(src,S.poster);assert.ok(out.includes('artFade(vWorld)')&&!/gl_FragColor\s*=\s*vec4\([^;\n]+,\s*1\.0\);/.test(out),name+': its outline fades in fog');
   }
-  const village=installed(text,'village',live);
-  for(const [id,chunks,finish] of [['poster',C,fin],['village',village.C,village.fin]]){
+  const village=installed(text,'village',live),vivid=installed(text,'vivid',live);
+  for(const [id,chunks,finish] of [['poster',C,fin],['village',village.C,village.fin],['vivid',vivid.C,vivid.fin]]){
     assert.doesNotMatch(chunks.common+chunks.opaque_fragment+finish.fragment(FINAL_FRAG),/\bartDaylight\b|\bartNight\b/,id+' keeps its own daylight and ink');
   }
 }
@@ -747,7 +747,7 @@ if(process.argv.includes('--mutations')){
     ['bridge paint drift',9,'vec3(0.55, 0.40, 0.04)','vec3(0.55, 0.42, 0.04)'],
     ['pane paint drift',9,'vec3(0.065, 0.105, 0.13)','vec3(0.065, 0.105, 0.12)'],
     ['traffic paint drift',9,'vec3(0.9, 0.9, 0.82)','vec3(0.9, 0.9, 0.92)'],
-    ...['poster','village'].flatMap(id=>accents.map(k=>[`${id} acquired ${k}`,10,`  ${id}: {`,`  ${id}: { ${k}: ${k==='snow'?0:true},`])),
+    ...['poster','village','vivid'].flatMap(id=>accents.map(k=>[`${id} acquired ${k}`,10,`  ${id}: {`,`  ${id}: { ${k}: ${k==='snow'?0:true},`])),
     ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],
   ]){
     // `after`, when given, starts the search for the anchor at that text.
