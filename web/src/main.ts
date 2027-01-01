@@ -2667,6 +2667,7 @@ const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossi
 const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCrossings({
   areaId: AREA.id, site: SITE, village: manifest.village, loadedMid: manifest.mid, arrival: activeCrossingArrival,
   resolveCrossing: resolveServedCrossing,
+  cabCross: crossing => cab?.cross(crossing) ?? false,
   cabTransfer: crossing => cab?.transfer(crossing),
   captureFrame: () => {
     ambientTraffic?.saveCrossing(AREA.id, manifest.village, vehicle);
@@ -3123,7 +3124,7 @@ if (fleet) fleet.capturePresentation = () => {
   const ready = camReady, heading = camHeading, pos = camPos.clone(), look = camLook.clone();
   return () => { restoreRideCamera(); camera.position.copy(position); camera.quaternion.copy(rotation); camera.fov = fov; camera.updateProjectionMatrix(); view = savedView; camReady = ready; camHeading = heading; camPos.copy(pos); camLook.copy(look); };
 };
-function chase(dt: number) {
+function chase(dt: number, lead?: number) {
   if (drone.active) landDrone();   // driving again after a reset, a jump or a new shift: the drone is back on the roof
   if (fleet?.camera(camera, dt, view)) return;
   if (ride.chase(camera, dt, view, !camReady || !started)) { camReady = true; return; }
@@ -3133,14 +3134,14 @@ function chase(dt: number) {
       const g = terrain.heightAt(camera.position.x, camera.position.z, vehicle.y);
       if (g !== null && camera.position.y < g + 0.45) camera.position.y = g + 0.45;
     }
-    camera.rotation.set(vehicle.pitch * (reducedMotion ? 0.35 : 0.8), -vehicle.heading, vehicle.flipped ? vehicle.roll : 0);
+    camera.rotation.set(vehicle.pitch * (reducedMotion ? 0.35 : 0.8), -(lead ?? vehicle.heading), vehicle.flipped ? vehicle.roll : 0);
     if (camera.fov !== 68) { camera.fov = 68; camera.updateProjectionMatrix(); }
     return;
   }
   const towCamera = !fleet || fleet.driven.id === 'truck' ? towing?.camera() : undefined, chaseFov = towCamera?.fov ?? 58;
   if (camera.fov !== chaseFov) { camera.fov = chaseFov; camera.updateProjectionMatrix(); }
   const moving = !vehicle.flipped && Math.hypot(vehicle.vx, vehicle.vz) > 2 && vehicle.speed > 0;
-  const want = towCamera && towing!.reverseTime > .5 ? towCamera.heading : vehicle.flipped ? (camReady ? camHeading : vehicle.heading) : moving ? Math.atan2(vehicle.vx, -vehicle.vz) : vehicle.heading;
+  const want = lead ?? (towCamera && towing!.reverseTime > .5 ? towCamera.heading : vehicle.flipped ? (camReady ? camHeading : vehicle.heading) : moving ? Math.atan2(vehicle.vx, -vehicle.vz) : vehicle.heading);
   if (!camReady) camHeading = want;
   camHeading += Math.atan2(Math.sin(want - camHeading), Math.cos(want - camHeading)) * Math.min(1, 3.5 * dt);
   const back = vehicleSpec.chase.back + (towCamera?.back ?? 0) + Math.min(Math.abs(vehicle.speed) * vehicleSpec.chase.speedBack, vehicleSpec.chase.maxSpeedBack);
@@ -3154,7 +3155,7 @@ function chase(dt: number) {
   const k = camReady ? Math.min(1, 7 * dt) : 1;
   camPos.lerp(camAim.set(tx, ty, tz), k);
   const lookAhead = towCamera ? -towCamera.lookBack : vehicleSpec.chase.lookAhead;
-  const target = camTarget.set(vehicle.x + Math.sin(vehicle.heading) * lookAhead + Math.cos(camHeading) * (towCamera?.lookSide ?? 0), vehicle.y + vehicleSpec.chase.lookHeight, vehicle.z - Math.cos(vehicle.heading) * lookAhead + Math.sin(camHeading) * (towCamera?.lookSide ?? 0));
+  const target = camTarget.set(vehicle.x + Math.sin(lead ?? vehicle.heading) * lookAhead + Math.cos(camHeading) * (towCamera?.lookSide ?? 0), vehicle.y + vehicleSpec.chase.lookHeight, vehicle.z - Math.cos(lead ?? vehicle.heading) * lookAhead + Math.sin(camHeading) * (towCamera?.lookSide ?? 0));
   if (astra === 'bend-camera' && garageEntry.id === 'car' && vehicle.speed > 2 && !vehicle.airborne) {
     // Aim into the next fraction of a second of the turn. Keep the horizon level and the right shoulder in view.
     const pace = THREE.MathUtils.smoothstep(vehicle.speed, 2, 14);
@@ -4843,6 +4844,12 @@ function frame(now: number) {
       if (terrain.surfaceAt(vehicle.x, vehicle.z) !== null) vehicle.retryPlace();
       camReady = false;
     } else if (fleet) { const active = !fleet.busy; driveVehicle(dt, input); if (active && loaded && !animals?.waitingForTerrain) drove += dt; }
+    else if (input.guide && dt > 0) {
+      if (!areaCrossings?.busy && !cab?.crossingDone && !relief.busy && !bullPaint?.busy && !driveIn?.screenView)
+        driveVehicle(Math.min(clockDt, 1), input);
+      if (cab?.crossingDone && !areaCrossings?.busy) areaCrossings?.beginCrossing(cab.crossingDone, vehicle.speed, true);
+      drove += dt;
+    }
     else if (terrain.surfaceAt(vehicle.x, vehicle.z)?.level === undefined) { if (vehicle.waitingForDeck) driveVehicle(dt, { ...input, throttle: 0, handbrake: true }); else vehicle.retryPlace(); }
     else {
       if (!vehicle.flipped && !vehicle.waitingForDeck && (refusal > 0 || demo && drove >= demo) && Math.abs(vehicle.speed) < 0.15) { vehicle.retryPlace(); vehicle.speed = 0; }
@@ -4861,6 +4868,7 @@ function frame(now: number) {
     else if (bullPaint?.busy) bullPaint.aimCamera(camera);
     else if (driveIn?.screenView) driveIn.aimCamera(camera, vehicle);
     else if (cab?.aim(camera, dt)) camReady = false;
+    else if (cab?.driver.trip?.crazy) chase(dt, cab.driver.cameraHeading(vehicle));
     else chase(dt);
     if (import.meta.env.DEV) frameLap('chase');
   } else {
@@ -4919,7 +4927,7 @@ function frame(now: number) {
     driving && !scenePaused() && !shift.ended && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !demo && ride.kind !== 'drone',
     mailMode ? 'mail' : fleet ? 'fleet' : hasActiveRoomEvent(multiplayer?.current?.net) ? 'room-event' : 'auto',
     !crossingCurtain?.active && terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround && !fleet?.busy && !fleet?.waitingForDeck,
-    !fleet && !towing?.attached,
+    !fleet && !towing?.attached && !cab?.driver.trip?.crazy,
   );
   const impactSpeed = Math.hypot(vehicle.vx, vehicle.vz);
   if (import.meta.env.DEV) frameClock = performance.now();
@@ -5050,7 +5058,7 @@ function frame(now: number) {
       driving && !scenePaused() && !shift.ended && !placesUI?.busy && !bigMap?.busy && !fleet?.busy && !demo && ride.kind !== 'drone',
       mailMode ? 'mail' : fleet ? 'fleet' : hasActiveRoomEvent(multiplayer?.current?.net) ? 'room-event' : 'auto',
       terrain.surfaceAt(vehicle.x, vehicle.z)?.level !== undefined && !vehicle.awaitingGround && !fleet?.busy && !fleet?.waitingForDeck,
-      !fleet && !towing?.attached,
+      !fleet && !towing?.attached && !cab?.driver.trip?.crazy,
     );
   }
   bullPaint?.afterWorld(canvas);

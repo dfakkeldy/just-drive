@@ -102,12 +102,17 @@ address, the list says so and your current ride continues. You can also choose a
 a street, or type two street names to find a corner. In modern driving the road name shows the nearest
 reliable civic number. Coverage varies by road. Mail customers and their addresses stay fictional.
 The big map has the same choice: open a place or a road there and press **Ride here in the cab**.
-The cab then drives to the curb by itself. It keeps its lane, stops for red lights, gives way, follows
+The regular cab drives to the curb by itself. It keeps its lane, stops for red lights, gives way, follows
 traffic and turns round at a dead end. It stops at the nearest curb, and it says so when it cannot get
 to a place. Press **V** for the view from the front seat.
 
-Steer, brake or accelerate to take over at any time. The trip waits, and **Resume** goes on from where
-you are. **Stop** pulls over and keeps the trip. A reset or a jump to a place ends it. The light line
+For a faster ride, pick **Crazy Cab · 200 km/h** in **Where to?** before choosing a destination.
+It takes every bend at full speed and stops at the curb. **Stop** holds it in place.
+Between maps, a progress bar shows the ride across gaps in the scenery.
+If you take over in a gap, you get the wheel on the next road. Cab shifts keep their usual speeds.
+
+Steer, brake or accelerate to take over on the road. The trip waits, and **Resume** goes on from where
+you are. **Stop** in the regular cab pulls over and keeps the trip. A reset or a jump to a place ends it. The light line
 and the lantern are green while the cab drives, amber while you drive and white at a stop.
 
 Choose another area in **Where to?** to ride across maps. The cab follows the road through each border.
