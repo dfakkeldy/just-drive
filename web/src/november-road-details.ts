@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { railPoint, railStation } from './guardrail-rules';
 import type { Road } from './roads';
 import type { Site, Terrain } from './terrain';
+import { finlayWharfClears, finlayWharfSites } from './finlay-wharf';
 
 type Point = [number, number];
 type Box = Site['box'];
@@ -16,6 +17,22 @@ const VILLAGE_DRIVE: Point[] = [
   [623222, 5104103], [623213, 5104086], [623200, 5104064], [623190, 5104045],
   [623183, 5104025], [623179, 5104005], [623179, 5103986], [623177, 5103965],
   [623173, 5103952], [623169, 5103944], [623165, 5103940],
+];
+
+// A farm lane off Rankinville Road. It is gravel from the road to the house at the top. The drive leaves the lane below
+// the house and climbs to the garage door. The yard between the two long barns is open gravel.
+const FARM_LANE_TOP = 5102500;
+export const FARM_DRIVE: Point[] = [
+  [626667.3, 5102557], [626671, 5102563], [626676.5, 5102569.5], [626682.5, 5102574.6], [626688.2, 5102577],
+];
+const FARM_YARD: readonly Point[] = [
+  [626688.3, 5102734.5], [626698, 5102722], [626708, 5102709], [626716, 5102712], [626727, 5102732], [626739, 5102752],
+  [626752, 5102775], [626758, 5102791], [626747, 5102791], [626738, 5102777], [626722, 5102766], [626720.8, 5102755.2],
+];
+// The survey took the service wires and poles beside the lane for trees.
+const FARM_WIRES: Point[] = [
+  [626751, 5102876], [626751.5, 5102840], [626753, 5102830], [626756, 5102792], [626727, 5102740], [626700, 5102690],
+  [626692, 5102671], [626682, 5102649], [626680, 5102625], [626678, 5102599],
 ];
 
 // Baxters Cove harbour (Judique), 21 Nov 2026 dash cam: open gravel from the wharf heads to the long gear shed's lot
@@ -168,7 +185,7 @@ export class NovemberRoadDetails {
     color: 0xceccc3, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
 
-  constructor(data: readonly Road[], area: string, origin: readonly [number, number]) {
+  constructor(data: readonly Road[], area: string, origin: readonly [number, number], sea: number, exag: number) {
     this.group.name = 'Highway 19 stop lines';
     const world = ([e, n]: Point): Point => [e - origin[0], origin[1] - n];
     if (area === 'mabou') {
@@ -177,7 +194,6 @@ export class NovemberRoadDetails {
       const box = boxOf(drive, 5);
       const width = (x: number, z: number) => Math.hypot(x - end[0], z - end[1]) < 8 ? 2.8 : 1.65;
       const clears = (x: number, z: number) => inside(x, z, box) && distance(line, x, z) <= width(x, z) + 0.7;
-      this.clearDrive = (e, n) => clears(e - origin[0], origin[1] - n);
       this.sites.push({
         box, maxTexel: 2, height: (_x, _z, ground) => ground,
         surface(x, z) {
@@ -187,6 +203,10 @@ export class NovemberRoadDetails {
         clearCanopy: clears,
       });
       this.added.push({ id: 910000, name: null, kind: 4, bridge: false, halfWidth: 1.65, pts: VILLAGE_DRIVE });
+      this.sites.push(...finlayWharfSites(origin, sea, exag));
+      const farm = this.addFarm(data, world);
+      this.clearDrive = (e, n) => clears(e - origin[0], origin[1] - n) || finlayWharfClears(e, n)
+        || (farm?.(e - origin[0], origin[1] - n) ?? false);
     }
     if (area === 'judique') {
       const lot = BAXTERS_COVE_LOT.map(world);
@@ -363,6 +383,47 @@ export class NovemberRoadDetails {
       }
       this.bars.push({ points: corners, box: boxOf(corners, 0) });
     }
+  }
+
+  /** The gravel on the Rankinville Road farm lane. Returns the ground that trees must leave clear. */
+  private addFarm(data: readonly Road[], world: (p: Point) => Point): ((x: number, z: number) => boolean) | undefined {
+    const lane = data.find(r => r.kind === 4 && !r.name && !r.bridge && r.halfWidth === 1.5 && r.pts.length > 100
+      && Math.hypot(r.pts[0][0] - 626722.81, r.pts[0][1] - 5102889.13) < .5);
+    if (!lane) return;
+    const points = lane.pts.filter(p => p[1] > FARM_LANE_TOP).map(world), bed = segments(points), first = bed[0];
+    const yard = FARM_YARD.map(world), drive = FARM_DRIVE.map(world), line = segments(drive), door = drive[drive.length - 1];
+    const height = (_x: number, _z: number, ground: number) => ground;
+    const driveHalf = (x: number, z: number) => Math.hypot(x - door[0], z - door[1]) < 9 ? 3.1 : 2.3;
+    const box = boxOf(yard, 2.5), driveBox = boxOf(drive, 6);
+    this.sites.push({
+      box, maxTexel: 2, height,
+      surface(x, z) {
+        const depth = edgeDepth(yard, x, z);
+        // The lane keeps its own gravel where the yard fades out across it.
+        if (depth < 2.4 && distance(bed, x, z) < 3) return null;
+        return depth >= -1.5 ? { dist: Math.max(6.5, 10 - 1.5 * depth), half: 10, kind: 8 } : null;
+      },
+    }, {
+      box: driveBox, maxTexel: 2, height,
+      surface(x, z) {
+        const half = driveHalf(x, z), dist = distance(line, x, z);
+        // Keep the lane's own wheel tracks where the drive leaves it.
+        if (dist > half + 1.2 || (dist > half && distance(bed, x, z) < 2.7)) return null;
+        return { dist, half, kind: 4, gravelDrive: true };
+      },
+    }, {
+      // Paint the bed between the wheel paths, and close the joint with the drive. The track that the tyres read does not change.
+      box: boxOf([...points, ...drive], 5), maxTexel: 2, roadPaint: true, roadField: false, visualGravel: true, height,
+      surface(x, z) {
+        if ((x - first.a) * first.ux + (z - first.b) * first.uz < 3.5) return null;
+        const dist = Math.min(distance(bed, x, z), distance(line, x, z) - driveHalf(x, z) + 2.2);
+        return dist < 4.2 ? { dist, half: 2.2, kind: 11 } : null;
+      },
+    });
+    const wires = segments(FARM_WIRES.map(world)), wireBox = boxOf(FARM_WIRES.map(world), 4);
+    return (x, z) => (inside(x, z, wireBox) && distance(wires, x, z) < 4)
+      || (inside(x, z, box) && edgeDepth(yard, x, z) > -1)
+      || (inside(x, z, driveBox) && distance(line, x, z) < 4);
   }
 
   excludesTree = (east: number, north: number): boolean => this.clearDrive?.(east, north) ?? false;

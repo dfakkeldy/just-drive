@@ -1023,7 +1023,7 @@ const roadPaint = RoadPaint.forArea(roadData.roads, AREA.id, manifest.village, L
   townStreets?.replacedApproaches, townStreets?.replacedEnd, townStreets?.replacedLines);
 if (roadPaint) scene.add(roadPaint.group);
 const novemberRoads = ERA.modern && AREA.november
-  ? new NovemberRoadDetails(roadData.roads, AREA.id, manifest.village) : null;
+  ? new NovemberRoadDetails(roadData.roads, AREA.id, manifest.village, SEA_LEVEL, EXAG) : null;
 if (novemberRoads) {
   if (highway105) novemberRoads.sites.push(highway105.field, ...highway105.turns.sites);
   if (highway105?.entrance) novemberRoads.sites.push(highway105.entrance);
