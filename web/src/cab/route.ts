@@ -208,6 +208,10 @@ export interface StopRequest {
   readonly reach?: number;
 }
 export const CURB_REACH = 150;
+const ENTRANCE_REACH = 18;
+export function besideEntrance(want: StopRequest, x: number, z: number): boolean {
+  return !want.entrance || Math.hypot(x - want.entrance.x, z - want.entrance.z) <= ENTRANCE_REACH;
+}
 /** Keep a stop this far from a junction or a dead end. */
 const CORNER_CLEAR = 12;
 
@@ -249,7 +253,7 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
   if (want.civic?.access === null) return [];
   if (want.entrance) {
     const { entrance, ...stop } = want;
-    return curbsNear(net, { ...stop, ...entrance, reach: 18 }, carHalf)
+    return curbsNear(net, { ...stop, ...entrance, reach: ENTRANCE_REACH }, carHalf)
       .map(c => ({ ...c, distance: Math.hypot(c.x - want.x, c.z - want.z) }))
       .filter(c => c.distance <= (want.reach ?? CURB_REACH));
   }
@@ -447,6 +451,7 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
         const pose = sampleEdge(e, first, curbAt(e, first, carHalf), { x: 0, z: 0, heading: 0 });
         curb = { ...curb, ...pose, s: first, distance: Math.hypot(pose.x - want.x, pose.z - want.z) };
         if (curb.distance > (want.reach ?? CURB_REACH)) continue;
+        if (!besideEntrance(want, curb.x, curb.z)) continue;
       }
       const firstPost = begin(e.id);
       const run = curb.s < firstPost && previous(e.id) >= 0

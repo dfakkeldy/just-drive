@@ -1,6 +1,6 @@
 import { projectOnEdge, type TourEdge } from '../tour-rules';
 import type { CabMotion, RoadBody, Surroundings, Trip } from './driver';
-import { CURB_REACH } from './route';
+import { CURB_REACH, besideEntrance } from './route';
 import { heading, type DriveLine, type LinePoint } from './line';
 
 const RAMP = 45, SLOW_RAMP = 20;
@@ -95,7 +95,7 @@ export class Overtake {
     const by = lane - home;
     const x = curb.x + Math.cos(curb.heading)*by, z = curb.z + Math.sin(curb.heading)*by;
     const distance = Math.hypot(x-want.x,z-want.z);
-    if (distance > (want.reach ?? CURB_REACH)) return;
+    if (distance > (want.reach ?? CURB_REACH) || !besideEntrance(want, x, z)) return;
     this.home.push(...tail);
     this.shift();
     return { ...curb, x, z, distance };

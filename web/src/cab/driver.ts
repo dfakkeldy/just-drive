@@ -7,7 +7,7 @@
 import { CAB_SPEC } from './spec';
 import { Overtake } from './passing';
 import { canPass, driveLine, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
-import { CURB_REACH, curbAt, stoppedCurb, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
+import { CURB_REACH, besideEntrance, curbAt, stoppedCurb, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
 import type { Guide } from '../vehicle';
 import { CrazyLine, CRAZY_SPEED, connector, continuous } from './crazy';
 
@@ -572,7 +572,8 @@ export class CabDriver {
     while (first > 0 && line.pts[first - 1].edge === p.edge) first--;
     if (p.edge !== curb.edge || first > 0 && stop - line.along[first] < 11) return false;
     const distance = Math.hypot(p.x - want.x, p.z - want.z);
-    if (stop >= line.end || line.end - stop > 24 || distance > (want.reach ?? CURB_REACH)) return false;
+    if (stop >= line.end || line.end - stop > 24 || distance > (want.reach ?? CURB_REACH) ||
+        !besideEntrance(want, p.x, p.z)) return false;
     this.trip = { ...this.trip, curb: { ...curb, x: p.x, z: p.z, heading: p.heading, distance } };
     for (let k = i; k < line.pts.length; k++) line.pts[k].speed = 0;
     this.line = { ...line, end: stop };
