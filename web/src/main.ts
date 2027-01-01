@@ -58,8 +58,8 @@ import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition 
 import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
 import { loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
 import { areaScreen } from './area-screen';
-import { CAR_SPEC, type Rig } from './vehicle-spec';
-import { CAB, GARAGE, RACING_CAR, isDroneVehicle, pickerCar, readVehicle } from './garage';
+import { CAR_SPEC, regenBrake, type Rig } from './vehicle-spec';
+import { CAB, EV, GARAGE, RACING_CAR, isDroneVehicle, pickerCar, readVehicle } from './garage';
 import { rideFeatures } from './ride-features';
 import { legacyVehicle, type RideInput } from './ride';
 import { Landmarks } from './landmarks';
@@ -298,7 +298,7 @@ if (crashMode) {
   if (!params.has('view')) params.set('view','chase');
 }
 // An opt-in, single-player daylight study. Keep the normal visit and saved settings intact.
-const highwayStudy = (astra === 'highway19' || astra === 'highway19-back') && AREA.id === 'mabou' && ERA.modern && !mailMode && !tourConfig && params.get('vehicle') !== CAB &&
+const highwayStudy = (astra === 'highway19' || astra === 'highway19-back') && AREA.id === 'mabou' && ERA.modern && !mailMode && !tourConfig && params.get('vehicle') !== CAB && params.get('vehicle') !== EV &&
   (!ART || ART === 'poster') && !params.has('room') && !params.has('mp') && !params.has('trip') && !params.has('date') &&
   (!params.has('weather') || params.get('weather') === 'clear') && params.get('season') !== 'winter';
 if (highwayStudy) {
@@ -318,6 +318,7 @@ const picked = crashMode ? RACING_CAR : tourConfig || droneVehicle ? null : pick
 const gtChunk = picked === RACING_CAR ? early(import('./gameplay/gt')) : null;
 // The self-driving cab (cab/) is a ride of its own in the same way: its model, its driver and its panel are one chunk.
 const cabChunk = picked === CAB ? early(import('./cab')) : null;
+const evChunk = picked === EV ? early(import('./ev')) : null;   // the electric sports car (ev/), the same way
 // A vehicle whose model is a file starts its download now, beside the land. The game waits for it once, just before
 // the vehicle is built (below); the entry's own time limit counts from that wait, not from here.
 if (!droneVehicle && !picked) (tourConfig ? GARAGE.find(e => e.id === 'car') ?? GARAGE[0] : readVehicle(params, !mailMode))
@@ -1419,22 +1420,24 @@ const gt = gtPart ?? (highway19?.gt ? await import('./gameplay/gt') : null);
 if (gt) vehicleSpec = gt.GT_SPEC;
 const cabPart = cabChunk ? await cabChunk!.take().catch((error: unknown) => { console.warn('The self-driving cab did not load. The ordinary car is used instead.', error); return null; }) : null;
 if (cabPart) vehicleSpec = cabPart.CAB_SPEC;
-if (!droneVehicle && !gt && !cabPart) await garageEntry.ready?.(params, LOW).catch((error: unknown) => { console.warn('The vehicle model did not load.', error); });
+const ev = evChunk ? await evChunk!.take().catch((error: unknown) => { console.warn('The electric sports car did not load. The ordinary car is used instead.', error); return null; }) : null;
+if (ev) vehicleSpec = ev.EV_SPEC;
+if (!droneVehicle && !gt && !cabPart && !ev) await garageEntry.ready?.(params, LOW).catch((error: unknown) => { console.warn('The vehicle model did not load.', error); });
 const horse = !droneVehicle && vehicleSpec.locomotion === 'horse';
 const cabRig = cabPart?.buildCab(LOW) ?? null;
-let car: Rig = droneVehicle ? createDroneRig() : gt ? gt.buildGT(LOW) : cabRig ?? fleetRig(garageEntry, mailMode, LOW, params, SITE.brand === 'just', ERA.modern);
+let car: Rig = droneVehicle ? createDroneRig() : gt ? gt.buildGT(LOW) : ev ? ev.buildEV(LOW) : cabRig ?? fleetRig(garageEntry, mailMode, LOW, params, SITE.brand === 'just', ERA.modern);
 if (!droneVehicle) scene.add(car.root);
 let vehicle = garageEntry.ride
   ? legacyVehicle(garageEntry.ride(car, terrain, roads, SEA_LEVEL, vehicleSpec))
   : new Vehicle(car, terrain, roads, SEA_LEVEL, vehicleSpec);
 /** The ride by its picker name. The racing car sits in the car's garage entry; a switch on the road can replace it. */
-const rideId = (): string => droneVehicle ? 'drone' : gt && garageEntry.id === 'car' ? RACING_CAR : cabPart && garageEntry.id === 'car' ? CAB : garageEntry.id;
+const rideId = (): string => droneVehicle ? 'drone' : gt && garageEntry.id === 'car' ? RACING_CAR : ev && garageEntry.id === 'car' ? EV : cabPart && garageEntry.id === 'car' ? CAB : garageEntry.id;
 /** Live selection seam for journey HUDs, saves and other host consumers. */
 export function getDrivenVehicle(): Vehicle { return vehicle; }
 if (terrain.paved) terrain.paved.car = vehicle;
 if (!mailMode) vehicle.touchSpeedLimit = false;
 if (vehicleSpec.drift?.rearDrive) vehicle.assist = 0;
-const ride = rideFeatures(vehicle, garageEntry, terrain, !mailMode, SITE.brand !== 'just', SITE.brand === 'just', droneVehicle, gt ? RACING_CAR : cabPart ? CAB : null);
+const ride = rideFeatures(vehicle, garageEntry, terrain, !mailMode, SITE.brand !== 'just', SITE.brand === 'just', droneVehicle, gt ? RACING_CAR : ev ? EV : cabPart ? CAB : null);
 const reducedMotionQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null;
@@ -1493,7 +1496,7 @@ if (night) scene.onBeforeRender = (r, _scene, view) => night.update(r, view);
 const christmasModules = christmasSettings.active && ERA.modern ? await christmasChunk!.take().catch(partFailed) : null;
 const christmasCar = christmasModules ? new christmasModules[0].ChristmasCarTopper(christmasSettings.topper, mailMode, !!nightLook) : null;
 const christmasBull = christmasModules && AREA.animals && HIGHLAND_BULL_ENABLED ? new christmasModules[4].ChristmasBullHat(!!nightLook, LOW) : null;
-if (christmasCar && !droneVehicle && !gt && !cabPart && garageEntry.id === 'car') christmasCar.attach(car, mailMode);
+if (christmasCar && !droneVehicle && !gt && !ev && !cabPart && garageEntry.id === 'car') christmasCar.attach(car, mailMode);
 if (ERA.modern && !bare && !DAILY) christmasUI(christmasSettings, next => { christmasCar?.setTopper(next); });
 const bullGuardrailExtra = !depotSite && AREA.animals && HIGHLAND_BULL_ENABLED && christmasModules;
 const christmasDisplays = christmasModules && finalBuildings
@@ -1592,7 +1595,7 @@ const roomQuiet = () => quietPlaces ??= [
   })(),
 ];
 const multiplayer = MULTIPLAYER ? multiplayerSwitch({ scene, roads: roads.roads, quiet: roomQuiet, get vehicle() { return vehicle; }, low: LOW, bare, params, area: AREA.id, touch: touchDevice, label: SITE.brand === 'just' ? (_name, id) => `Driver ${id}` : undefined,
-  // Other players see the racing car and the cab as the ordinary car: their shapes are not in the room models.
+  // Other players see the racing car, the electric sports car and the cab as the ordinary car: their shapes are not in the room models.
   ride: () => ({ kind: (horse ? 'car' : garageEntry.id) as import('./mp/wire').RideKind, trailer: towing?.attached ?? false }),
   settings: document.getElementById('settings'), before: document.getElementById('startOver'),
   heightScale:EXAG,seaLevel:SEA_LEVEL,ground: (x, z, referenceY) => terrain.heightAt(x,z,referenceY) }) : null;
@@ -3843,7 +3846,7 @@ if (!bare && params.get('radio') !== '0') {
 }
 // Engine and tyre sounds (engine-sound.ts): synthesised, and started only by the first tap or key. A horse keeps its own
 // hoof sound (horse-sound.ts) under the same stored volume. ?engine=0 leaves the engine out.
-const engineSound = !droneVehicle && !bare && !horse && params.get('engine') !== '0' ? new EngineSound(LOW, mailMode ? undefined : gt ? GT_ENGINE : cabPart?.CAB_ENGINE ?? TOURING_ENGINE) : null;
+const engineSound = !droneVehicle && !bare && !horse && params.get('engine') !== '0' ? new EngineSound(LOW, mailMode ? undefined : gt ? GT_ENGINE : ev?.EV_ENGINE ?? cabPart?.CAB_ENGINE ?? TOURING_ENGINE) : null;
 if (!bare) {
   const startVolume = horse ? savedEngineVolume(DEFAULT_HOOF_VOLUME) : savedEngineVolume();
   ride.setHoofVolume(startVolume);
@@ -4020,8 +4023,8 @@ function updateWorld(segment: WorldSegment | 'ending' | 'ending-mirror', dt: num
 const finishTest = { samples: FINISH.samples,
   type: params.get('finishType') === 'byte' ? THREE.UnsignedByteType : undefined, smooth: params.has('finishSmooth') ? params.get('finishSmooth') === '1' : undefined };
 const finish = FINISH.mode ? new Finish(renderer, FINISH.mode, LOW, !!nightLook, FINISH.clouds ? shared as unknown as CloudLight : null, finishTest, artFinish) : null;
-// The GT carries its driver's view with it, including outside the Highway 19 study.
-const makeCockpit = gt?.cockpit ?? highway19?.cockpit;
+// The GT and the electric sports car carry their driver's view with them, including outside the Highway 19 study.
+const makeCockpit = gt?.cockpit ?? ev?.cockpit ?? highway19?.cockpit;
 const driverCabin = makeCockpit && garageEntry.id === 'car' ? makeCockpit(LOW, scene, renderer, terrain, car.root, !!gt) : null;
 // The interiors do not go through the pass. On a canvas without edge samples they bring their own.
 const plainInterior = !LOW && !FINISH.canvasSamples ? new EdgeSamples(renderer).draw : undefined;
@@ -4036,7 +4039,7 @@ function afterWorld(): void {
 let drawSkySunPaths: (() => void) | null = null;
 function drawWorld(): void {
   const cabin = driverCabin && garageEntry.id === 'car' && view === 'seat' && mode === 'drive' && car.root.visible &&
-    !vehicle.flipped && !replay.active && !bullPaint?.busy && !driveIn?.screenView && (gt || highway19?.inside(vehicle.x, vehicle.z, 40)) ? driverCabin : null;
+    !vehicle.flipped && !replay.active && !bullPaint?.busy && !driveIn?.screenView && (gt || ev || highway19?.inside(vehicle.x, vehicle.z, 40)) ? driverCabin : null;
   const hideCar = (!!bullPaint?.busy || (!!cabin && (LOW || !sunShadows?.enabled))) && car.root.visible;
   // The head lamps hang on the car, and a hidden group lights nothing. From the cockpit at night, hide only the car's parts.
   const parts = hideCar && cabin && night ? car.root.children.filter(part => part.visible && !(part instanceof THREE.Light)) : null;
@@ -4756,9 +4759,9 @@ function frame(now: number) {
       input.throttle = Math.abs(vehicle.speed) > 0.15 ? -Math.sign(vehicle.speed) * refusal : 0;
       input.handbrake = true; input.held = true;   // a stop for an animal, not a drift
     }
-    if (vehicleSpec.drift?.rearDrive && garageEntry.id === 'car') {
+    if ((vehicleSpec.drift?.rearDrive || ev) && garageEntry.id === 'car') {
       const tail = car.brakeLights[0]?.material as THREE.MeshStandardMaterial;
-      if (tail) tail.emissiveIntensity = input.handbrake || input.throttle * vehicle.speed < 0 ? 2.5 : .35;
+      if (tail) tail.emissiveIntensity = input.handbrake || input.throttle * vehicle.speed < 0 || regenBrake(vehicleSpec.electric, vehicle.speed, input.throttle) > 1.3 ? 2.5 : ev && night ? 1.1 : .35;   // the electric car's line stays lit after dark
     }
     if ((tour && loaded) || (input.throttle !== 0 && (!demo || loaded))) waitingToDrive = false;
     if (import.meta.env.DEV) frameClock = performance.now();

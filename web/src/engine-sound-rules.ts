@@ -32,6 +32,10 @@ export interface EngineProfile {
   upper?: number;
   /** The centre of the rasp noise, as a multiple of the firing frequency. Default RASP. */
   rasp?: number;
+  /** An electric motor turns with the wheels: no clutch, so no flare when it pulls away. */
+  direct?: boolean;
+  /** How hard it works with the pedal up on the move, 0 to 1: an electric car sings as it slows. Default .06. */
+  overrun?: number;
   /**
    * One whole engine cycle (two crank turns for a four-stroke) as a train of pulses, for `wave: 'custom'`. `lump` is each
    * pulse's height in firing order, `skew` its small timing error (a share of one firing interval), `decay` how long each
@@ -154,13 +158,13 @@ export function engineState(p: EngineProfile, input: EngineInput, gear: number):
     const top = p.gears[g - 1];
     rpm = Math.max(p.idle, p.redline * v / top);
     // Pulling away, the clutch slips: the engine rises with the pedal before the road speed carries it.
-    if (g === 1 && push > 0) rpm = Math.max(rpm, p.idle + (p.redline * .45 - p.idle) * push);
+    if (g === 1 && push > 0 && !p.direct) rpm = Math.max(rpm, p.idle + (p.redline * .45 - p.idle) * push);
   }
   rpm = Math.min(rpm, p.redline);
   const spin = clamp((rpm - p.idle) / (p.redline - p.idle));
   let load: number;
   if (push > 0) load = clamp(push * (.65 + .35 * (1 - spin)) + clamp(Math.sin(input.grade) * 4, 0, .3) + (input.towing ? .15 : 0));
-  else load = v > 1 ? .06 : .18;   // coasting, the engine is pushed by the car; at rest it idles
+  else load = v > 1 ? p.overrun ?? .06 : .18;   // coasting, the engine is pushed by the car; at rest it idles
   if (input.airborne) load = .25 + .4 * push;
   const frequency = rpm / 60 * p.pulses;
   return {

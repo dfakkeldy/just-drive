@@ -48,8 +48,10 @@ export const VEHICLE_KEY = 'mmm.vehicle';
 export const RACING_CAR = 'gt';
 /** The self-driving cab (cab/) is a choice in the picker in the same way. */
 export const CAB = 'cab';
+/** The electric sports car (ev/) is another. */
+export const EV = 'ev';
 /** Every car that the picker offers and that drives in the car's place, with its own model and its own numbers. */
-export const PICKER_CARS = [RACING_CAR, CAB] as const;
+export const PICKER_CARS = [RACING_CAR, EV, CAB] as const;
 export type PickerCar = typeof PICKER_CARS[number];
 export const isPickerCar = (id: unknown): id is PickerCar => (PICKER_CARS as readonly unknown[]).includes(id);
 /** The picker car that Just Drive chose, on any modern map. Never in mail play or 1884. */

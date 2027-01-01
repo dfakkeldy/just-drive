@@ -4,7 +4,7 @@ import {crestVelocity, GRAVITY as G, hardLanding, LEDGE_DROP} from './ground-mot
 import { safePlacement } from './placement-pose';
 import { wideDemo } from './vehicle-demo';
 import * as THREE from 'three';
-import { CAR_SPEC, type Rig, type VehicleSpec } from './vehicle-spec';
+import { CAR_SPEC, launchShare, regenBrake, type Rig, type VehicleSpec } from './vehicle-spec';
 import { type Damage, steeringPull } from './damage-rules';
 import { ROUGH_DEPTH, potholeDensity, potholeDepth, washboard } from './defects';
 import { winterRoadGrip } from './weather-surfaces';
@@ -1064,7 +1064,7 @@ export class Vehicle {
       const vfBefore = vf;
       const hoofGrip = horse ? .9 : mu;
       let a = 0;
-      if (t > 0 && vf > -0.5) a += t * Math.min(this.spec.engineAcceleration, this.spec.enginePower / (Math.abs(vf) + 1), hoofGrip * G * this.spec.tractionShare);       // power, then traction
+      if (t > 0 && vf > -0.5) a += t * Math.min(this.spec.engineAcceleration * launchShare(this.spec.electric, vf), this.spec.enginePower / (Math.abs(vf) + 1), hoofGrip * G * this.spec.tractionShare);       // power, then traction
       else if (t < 0 && vf < 0.5) a += t * (vf > -this.spec.reverseSpeed ? this.spec.reverseAcceleration : 0);                                      // reverse
       else if (t !== 0) a -= Math.sign(vf) * Math.abs(t) * this.spec.brake * hoofGrip;                                 // brake
       if (!horse && t < 0 && !input.handbrake && vf < 0.5 && vf > -3 && slopeF < -0.1) {
@@ -1107,19 +1107,24 @@ export class Vehicle {
       const brushExcess = brushDrive && !plough ? Math.max(0, Math.abs(vf) - BRUSH_CRAWL_SPEED) : 0;
       const brushHoldRoll = plough ? PLOUGH.roll + PLOUGH.coast : brushCrawl && !brushDrive ? surf.roll + Math.min(BRUSH_CRAWL_MAX_SIN, absSlopeSin) * brushSlopeFade : surf.roll;
       const brushDownhillDrag = brushDrive && brushExcess > 0 ? Math.min(G * BRUSH_CRAWL_MAX_SIN, Math.max(0, -Math.sign(vf) * G * Math.sin(slopeF))) * brushSlopeFade : 0;
+      // A lifted pedal in an electric car: the motors slow it, as far as the tyres hold.
+      const regen = input.handbrake ? 0 : Math.min(regenBrake(this.spec.electric, vf, t), mu * G * .6);
       const drag = (horse ? .022 : brushDrive ? 0.06 : brushHoldRoll) * G + (this.towLoad && this.spec.mass ? this.spec.aeroDrag * vf * vf * (1 + this.towLoad.dragShare * this.towLoad.mass / this.spec.mass) : this.spec.aeroDrag * vf * vf)
         + (plough ? PLOUGH.drag * Math.abs(vf) : !horse && surf === SURFACES.brush ? (brushDrive ? (brushExcess > 0 ? Math.min(4.3, brushExcess * 40) + 0.9 * Math.abs(vf) + brushDownhillDrag : 0) : 0.9 * Math.abs(vf)) : 0)
         + deepest * 45 * Math.min(1, Math.abs(vf) / 3)   // a wheel in a pothole drags hard
-        + wet * PUDDLE_DRAG * Math.abs(vf);              // and water holds the wheels back
+        + wet * PUDDLE_DRAG * Math.abs(vf)               // and water holds the wheels back
+        + regen;
       // Resistance cannot reverse the car: it only brings it to rest.
-      if (Math.abs(vf) > 0.05 || Math.abs(a) > drag || brushCrawl) a -= Math.sign(vf || a) * Math.min(drag, Math.abs(vf) / dt + Math.abs(a));
+      if (Math.abs(vf) > 0.05 || Math.abs(a) > drag || brushCrawl || regen > 0) a -= Math.sign(vf || a) * Math.min(drag, Math.abs(vf) / dt + Math.abs(a));
       vf += a * dt;
       if (brushCrawl && !this.crashDrive && Math.abs(vf) > BRUSH_CRAWL_SPEED) {
         const cap = Math.max(BRUSH_CRAWL_SPEED, Math.abs(vfBefore));
         if (Math.abs(vf) > cap) vf = Math.sign(vf) * cap;
       }
       if (horse) vf = THREE.MathUtils.clamp(vf, -this.spec.reverseSpeed, horseSpeedLimit(onDeck ? 'gravel' : surf.name, onDeck ? 0 : slopeF));
-      if (Math.abs(vf) < 0.03 && (t === 0 || (brushCrawl && input.handbrake)) && Math.abs(G * Math.sin(slopeF)) < brushHoldRoll * G + 0.6) vf = 0;   // parked
+      if (Math.abs(vf) < 0.03 && (t === 0 || (brushCrawl && input.handbrake)) && Math.abs(G * Math.sin(slopeF)) < brushHoldRoll * G + 0.6 + (this.spec.electric?.hold ?? 0)) vf = 0;   // parked
+      // An electric car on a hill does not roll back against a light pedal: it stands until the pull is enough.
+      if (this.spec.electric && !input.handbrake && t * vf < 0 && Math.abs(vf) < .05 && Math.abs(G * Math.sin(slopeF)) < surf.roll * G + .6 + this.spec.electric.hold) vf = 0;
 
       // Tyres take sideways speed away, up to their grip. A cross slope pulls the car downhill.
       vl -= G * Math.sin(slopeR) * dt * 0.35;
@@ -1308,7 +1313,8 @@ export class Vehicle {
     const measured = slideAngle(vf, vl), m = d.step(spec, input, g, measured, dt);
     const aero = this.towLoad && this.spec.mass ? this.spec.aeroDrag * (1 + this.towLoad.dragShare * this.towLoad.mass / this.spec.mass) : this.spec.aeroDrag;
     const drag = (plough ? PLOUGH.roll : surf.roll) * G + aero * v * v + (plough ? PLOUGH.drag * v : surf === SURFACES.brush ? .9 * v : 0) + deepest * 45 * Math.min(1, v / 3) + wet * PUDDLE_DRAG * v + m.scrub;
-    v = Math.max(0, v + (a - drag) * dt);
+    const regen = input.handbrake ? 0 : Math.min(regenBrake(this.spec.electric, v, t), mu * G * .6);
+    v = Math.max(0, v + (a - drag - regen) * dt);
     // The path turns; the nose leads it by the new slide angle.
     this.heading = this.heading - measured + m.pathRate * dt + m.angle;
     this.slideSpeed.forward = v * Math.cos(m.angle); this.slideSpeed.right = -v * Math.sin(m.angle);

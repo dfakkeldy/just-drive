@@ -138,6 +138,27 @@ const suites = {
       ['a refusal ends the trip', "if (typeof route === 'string') return { ok: false, reason: route, text: REFUSAL[route] };\n    if (this.trip) this.finish('replaced', at);", "if (this.trip) this.finish('replaced', at);\n    if (typeof route === 'string') return { ok: false, reason: route, text: REFUSAL[route] };", 'cab/driver.ts'],
     ],
   },
+  ev: {
+    check: 'ev-check.mjs',
+    mutants: [
+      ['a lifted pedal only coasts', 'return Math.min(low, drive.regenPower', 'return 0 * Math.min(low, drive.regenPower', 'vehicle-spec.ts'],
+      ['the motors brake under power', '* (1 - throttle / REGEN_PEDAL)', '', 'vehicle-spec.ts'],
+      ['the full pull at the first touch', 'Math.min(this.spec.engineAcceleration * launchShare(this.spec.electric, vf),', 'Math.min(this.spec.engineAcceleration,', 'vehicle.ts'],
+      ['it rolls on a hill', '(this.spec.electric?.hold ?? 0)', '0', 'vehicle.ts'],
+      ['it rolls back against a light pedal', 't * vf < 0 && Math.abs(vf) < .05', 't * vf < 0 && Math.abs(vf) < 0', 'vehicle.ts'],
+      ['more than the tyres hold on ice', 'Math.min(regenBrake(this.spec.electric, vf, t), mu * G * .6)', 'regenBrake(this.spec.electric, vf, t)', 'vehicle.ts'],
+      ['no motor braking in a slide', '(a - drag - regen) * dt', '(a - drag) * dt', 'vehicle.ts'],
+      ['a hard stop at walking pace', 'crawl: 1.2,', 'crawl: 3,', 'ev/spec.ts'],
+      ['less grip', 'cornering: 1.52', 'cornering: 1.2', 'ev/spec.ts'],
+      ['the display forgets a light pedal', '- regenBrake(drive, v, throttle)', '- regenBrake(drive, v, throttle > .01 ? 1 : 0)', 'ev/cockpit.ts'],
+      ['it creeps after a stop', '|| brushCrawl || regen > 0)', '|| brushCrawl)', 'vehicle.ts'],
+      ['a clutch', ' && !p.direct)', ')', 'engine-sound-rules.ts'],
+      ['silent when it slows', 'p.overrun ?? .06', '.06', 'engine-sound-rules.ts'],
+      ['not in the picker', 'PICKER_CARS = [RACING_CAR, EV, CAB]', 'PICKER_CARS = [RACING_CAR, CAB]', 'garage.ts'],
+      ['the bull slides off', " || rideKind === 'ev' || rideKind === 'truck'", " || rideKind === 'truck'", 'cattle-rules.ts'],
+      ['the skin inside out', 'quad = s ? [', 'quad = !s ? [', 'ev/model.ts'],
+    ],
+  },
 };
 const name = process.argv[2], suite = suites[name];
 assert.ok(suite, 'usage: node tools/rule-mutants.mjs <suite> [--base]');
