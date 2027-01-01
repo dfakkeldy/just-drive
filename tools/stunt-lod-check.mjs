@@ -1,5 +1,6 @@
 // Actual loaded terrain meshes at each LOD, compared with the unmodified current-main loader.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
@@ -46,6 +47,33 @@ export function drawnHere(tile){
   if(defines.ROAD_PAVEMENT&&road&&!road.some((v,k)=>k%4===2&&(v&192)!==0&&(v&15)!==4))delete defines.ROAD_PAVEMENT;
   return {defines,source:compiled(material,defines),road:road&&data&&data.buffer===road.buffer?data.map((v,k)=>k%4===2&&(v&207)===68?(v&48)|3:v):data};
 }
+// Compare against a main that predates the road fit. Pin all three
+// insertions and their preceding lines together. Once main has the fit,
+// compare the entire program directly, including the new code.
+function roadProgram(source, reference) {
+  if (source === reference || reference.includes('float roadCorner(')) return source;
+  const blocks = [];
+  const before = source.replace(/([^\n]*)\n\/\* MODERN_ROAD_PAINT_BEGIN \*\/[\s\S]*?\/\* MODERN_ROAD_PAINT_END \*\//g, (block, anchor) => {
+    if (!/float roadCorner\(|Decide per corner\.|Measured widths change/.test(block)) return block;
+    blocks.push(block);
+    return anchor;
+  });
+  if (blocks.length !== 3 || createHash('sha256').update(blocks.join('\n')).digest('hex') !== '6322431e5447db09918eb9ea45296ceab18bd2fd5bb1a0f72b96397fc9c0e35f') return source;
+  return before;
+}
+// Exercise the exception once when the reference still needs it.
+let testedFit = false;
+function compareProgram(material, reference, label) {
+  const source = compiled(material);
+  assert.equal(roadProgram(source, reference), reference, label);
+  if (testedFit || source === reference) return;
+  testedFit = true;
+  const insertion = source.match(/\n\/\* MODERN_ROAD_PAINT_BEGIN \*\/\n\/\/ Recover the signed distance[\s\S]*?MODERN_ROAD_PAINT_END \*\//)[0];
+  for (const replacement of ['', insertion + insertion, insertion.replace('0.2 / 255.0', '0.3 / 255.0'), insertion + '\nfloat extra;']) {
+    assert.notEqual(roadProgram(source.replace(insertion, replacement), reference), reference);
+  }
+  assert.notEqual(roadProgram(reference, source), source);
+}
 const main=await import(pathToFileURL(process.env.STUNT_LOD_MAIN));
 const hill=Number(process.env.STUNT_LOD_HILL??2.5),low=process.env.STUNT_LOD_LOW==='1';
 const identity=process.env.STUNT_LOD_MODE==='identity';
@@ -76,7 +104,7 @@ for(let level=0;level<=8;level++){
     for(const channel of ['ground','canopy','road'])exact(b[channel],a[channel],`MAIN_PATH_REGRESSION: no-park ${name} ${channel}`);
     for(const attribute of Object.keys(a.mesh.geometry.attributes))exact(b.mesh.geometry.attributes[attribute].array,a.mesh.geometry.attributes[attribute].array,`MAIN_PATH_REGRESSION: no-park ${name} ${attribute}`);
     const here=drawnHere(a);
-    assert.equal(compiled(b.mesh.material),here.source,'ordinary fragment unchanged');
+    compareProgram(b.mesh.material,here.source,'ordinary fragment unchanged');
     assert.deepEqual(b.mesh.material.defines,here.defines,'ordinary material flags unchanged');
     for(const uniform of ['tNormal','tBrook'])exact(b.mesh.material.uniforms[uniform].value.image?.data,a.mesh.material.uniforms[uniform].value.image?.data,`MAIN_PATH_REGRESSION: ordinary ${uniform} bytes unchanged`);
     exact(b.mesh.material.uniforms.tRoad.value.image?.data,here.road,'MAIN_PATH_REGRESSION: ordinary tRoad bytes unchanged');
@@ -89,7 +117,7 @@ for(let level=0;level<=8;level++){
       exact(b.canopy,a.canopy,`LOD ${level}: canopy samples exact`);
       exact(b.mesh.geometry.attributes.position.array,a.mesh.geometry.attributes.position.array,`LOD ${level}: actual drawn triangles exact`);
       const here=drawnHere(a);
-      assert.equal(compiled(b.mesh.material),here.source,'coarse colour program unchanged');
+      compareProgram(b.mesh.material,here.source,'coarse colour program unchanged');
       assert.deepEqual(b.mesh.material.defines,here.defines,'coarse material flags unchanged');
       if(a.road)exact(b.road,a.road,`LOD ${level}: driving metadata exact`);
       else assert.ok(!b.road||b.road.every(v=>v===0),'empty metadata stays empty');
