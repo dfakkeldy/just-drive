@@ -89,6 +89,51 @@ if (parts.includes('desktop')) {
   await page.navigate(`${base}&q=low&vehicle=cab&playerDate=2026-10-20&playerTime=22:30&at=628086.7,5052826.7,140`);
   assert.ok(await read(`(()=>{let n=0;mmm.vehicle.car.root.traverse(o=>{if(o.isSpotLight)n++});return n})()`) >= 1, 'head lamps'); await shot('night');
   console.log('PASS desktop: picker, list, refusal, a ride, take over, resume, stop, the map card, reset, another ride, night');
+  // Real traffic, with the same physics and contacts as a frame in the game.
+  // Pause the frame clock so the hidden spawn search cannot replace the lead.
+  await page.navigate(base + '&q=low&mp=0&vehicle=cab&aiDriverCheck=1&at=626500,5054410,148');
+  await read('requestAnimationFrame=()=>0;true');
+  await sleep(200);
+  const pass = await read(`(async()=>{
+    const {sampleEdge,projectOnEdge}=await import('/src/tour-rules.ts'), {GARAGE}=await import('/src/garage.ts');
+    const {cab,vehicle:v,aiDriver:ai}=mmm, d=cab.driver;
+    const e=cab.network.graph.edges.find(e=>e.roadName==='Reeves Street' && Math.abs(e.length-543)<1 && e.startHeading>2.5);
+    const at=m=>sampleEdge(e,m,e.throughLane(m),{});
+    ai.hide();
+    for (const c of mmm.ambientTraffic?.cars??[]) c.active=c.mesh.visible=false;
+    const p=at(12), q=at(e.length-15), l=at(42);
+    if (!v.place(p.x,p.z,p.heading)) throw Error('cab placement');
+    const own={throttle:0,steer:0,handbrake:false};
+    cab.input(0,own);
+    const road=mmm.roads.roads.find(r=>r.id===e.roadId);
+    for (const rig of GARAGE.filter(e=>e.id.startsWith('sxs'))) {
+      ai.mount(rig);
+      if (ai.eligible(road) || !ai.paths.length || ai.paths.some(p=>p.points.includes(road.pts[0])))
+        throw Error(rig.id+' starts on Reeves or has no local roads');
+    }
+    ai.mount(GARAGE.find(e=>e.id==='truck'));
+    const path=ai.paths.find(p=>p.points===road.pts), spawn={};
+    path.at(42,1.6,spawn);
+    if (Math.hypot(l.x-spawn.x,l.z-spawn.z)>.05) throw Error('pickup starts outside its lane');
+    const truck=ai.vehicle;
+    if (!truck.place(l.x,l.z,l.heading)) throw Error('truck placement');
+    truck.speed=8; truck.vx=Math.sin(l.heading)*8; truck.vz=-Math.cos(l.heading)*8; ai.show();
+    if (!d.request(v,{...q,side:'same'},'Reeves').ok) throw Error('trip');
+    let passed=0, following=0, speed=0, gap=99;
+    for(let i=0;i<22*60;i++){
+      mmm.driveVehicle(1/60,cab.input(1/60,own));
+      const here=projectOnEdge(e,v.x,v.z,{}), lead=projectOnEdge(e,truck.x,truck.z,{}), ahead=lead.s-here.s;
+      if (ahead < -5) passed ||= i/60;
+      if (Math.abs(ahead)<5) gap=Math.min(gap,here.side-lead.side-v.spec.halfWidth-truck.spec.halfWidth);
+      if (d.doing==='Following traffic') following+=1/60;
+      if (i>=16*60) speed+=v.speed*3.6/360;
+    }
+    const end=projectOnEdge(e,v.x,v.z,{});
+    return {passed,following,speed,gap,returnError:Math.abs(end.side-e.throughLane(end.s)),leader:truck.speed};
+  })()`);
+  console.log('Reeves with a moving pickup',pass);
+  assert.ok(pass.passed > 0 && pass.passed < 15 && pass.following < 4 && pass.speed > 55 &&
+    pass.gap > .75 && pass.gap < 4 && pass.returnError < .5 && pass.leader > 5, JSON.stringify(pass));
 }
 if (parts.includes('phone')) for (const [name, w, h] of [['landscape', 844, 390], ['small', 667, 375], ['portrait', 390, 844]]) {
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true });

@@ -8,12 +8,13 @@
  */
 import { buildTourGraph, projectOnEdge, sampleEdge, FORWARD_TURN_COS, type EdgeProjection, type TourEdge, type TourGraph, type TourRoad } from '../tour-rules';
 import { limitAt, speedProfiles, travelTime, type SpeedProfile, type SpeedSources } from '../speed-profile';
+import { cabLanes } from './lanes';
 import { railwayRoad } from '../railway-road';
 import type { Bounds } from '../playable-bounds';
 import type { ThroughLanes } from '../through-lanes';
 
 type Pt = readonly [number, number];
-export type CabRoad = TourRoad & { readonly railway?: string | boolean; readonly tags?: { railway?: string | boolean } };
+export type CabRoad = TourRoad & { readonly taper?: readonly number[]; readonly railway?: string | boolean; readonly tags?: { railway?: string | boolean } };
 
 /** The map gives these carriageways no travel direction, so a driver cannot know the right way. The cab leaves them out. */
 const ONE_WAY = /\b(NB|SB|EB|WB)\b|Ramp|Rotary/;
@@ -29,7 +30,7 @@ const length = (pts: readonly Pt[]) => { let sum = 0; for (let i = 1; i < pts.le
 const shift = (lanes: ThroughLanes | undefined, by: number): ThroughLanes | undefined => lanes?.map(([m, f, r]) => [m + by, f, r] as const);
 /** The same road with its stations moved: its first point is now `by` metres further along. */
 function moved(road: CabRoad, pts: readonly Pt[], by: number): CabRoad {
-  return { ...road, pts, throughLanes: shift(road.throughLanes, by), turnLanes: shift(road.turnLanes, by),
+  return { ...road, pts, parallelLanes: shift(road.parallelLanes, by), throughLanes: shift(road.throughLanes, by), turnLanes: shift(road.turnLanes, by),
     sideJunctions: road.sideJunctions?.map(j => ({ ...j, station: j.station + by, approach: shift(j.approach, by) })) };
 }
 
@@ -38,7 +39,7 @@ export function cabRoads(roads: readonly CabRoad[], deck: (x: number, z: number)
   const open = roads.filter(r => r.tourRoute !== false && r.kind >= 1 && r.kind <= 3 && r.halfWidth >= 2.2 && r.pts.length > 1
     && !railwayRoad(r) && !ONE_WAY.test(r.name ?? ''))
     // A route of its own (two decks) keeps its own line.
-    .map(r => r.tourRoute ? { ...r, ...r.tourRoute, tourRoute: undefined } as CabRoad : r);
+    .map(r => r.tourRoute ? { ...r, ...r.tourRoute, tourRoute: undefined } as CabRoad : r).map(cabLanes);
   return cutCrossings(joinShort(open), deck);
 }
 
@@ -151,15 +152,17 @@ export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = nu
   buildings: Parameters<typeof buildTourGraph>[1] = [], deck?: (x: number, z: number) => boolean, sources?: SpeedSources): CabNetwork {
   const graph = buildTourGraph(cabRoads(roads, deck), buildings, bounds, extension);
   const links = graph.edges.map(e => {
+    if (e.wrongWay) return [];
     const end = e.pts[e.pts.length - 1], out: Link[] = [];
     for (const id of graph.nodes[e.to].outEdges) {
       const n = graph.edges[id];
-      if (id === e.twin || gap(end, n.pts[0]) > e.halfWidth + n.halfWidth + 2.5) continue;
+      if (n.wrongWay || id === e.twin || gap(end, n.pts[0]) > e.halfWidth + n.halfWidth + 2.5) continue;
       const turn = wrap(n.startHeading - e.endHeading);
       if (Math.cos(turn) < FORWARD_TURN_COS) continue;
       // A left turn waits for the other lane. A right turn only slows down.
       out.push({ to: id, round: false, cost: turn < -.5 ? 6 : turn > .5 ? 3 : 0 });
     }
+    if (graph.edges[e.twin].wrongWay) return out;
     if (!out.length) out.push({ to: e.twin, round: true, cost: ROUND_TIME });
     return out;
   });
@@ -192,14 +195,17 @@ export const curbOffset = (half: number, carHalf: number): number => Math.max(ha
 /** The same on a street with surveyed lanes: its edges are not the same distance from the map line, so follow the lane. */
 export function curbAt(e: TourEdge, s: number, carHalf: number): number {
   const lane = e.throughLane?.(s), curb = curbOffset(e.halfWidth, carHalf);
-  return lane === undefined ? curb : lane + .25;
+  // Keep the fitted stop if a second lane intervenes at any point
+  // during the pull-in. Do not step sideways as the dashes end.
+  const parallel = e.parallelLane?.(s) ?? e.parallelLane?.(Math.max(0, s - 28));
+  return lane === undefined || e.curbAtEdge && parallel === undefined ? curb : lane + .25;
 }
 
 /** Every curb near a point, nearest first. */
 export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): Curb[] {
   const reach = want.reach ?? CURB_REACH, out: Curb[] = [], p: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   for (const e of net.graph.edges) {
-    if (e.bridge || e.length < 16 || projectOnEdge(e, want.x, want.z, p).dist > reach) continue;
+    if (e.wrongWay || e.bridge || e.length < 16 || projectOnEdge(e, want.x, want.z, p).dist > reach) continue;
     const room = Math.min(CORNER_CLEAR, e.length * .4), s = Math.max(room, Math.min(e.length - room, p.s));
     const sameSide = p.side >= 0;
     if (want.side === 'same' && !sameSide) continue;
@@ -212,13 +218,22 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
 
 /** Where the cab is on the network now. */
 export interface CabPlace { readonly edge: number; readonly s: number; readonly dist: number; readonly turned: number }
+// The short map taper at the slip is narrower than the surveyed
+// approach. The outside arrow feeds a continuous right turn.
+function slipFrom(net: CabNetwork, e: TourEdge) {
+  if (e.roadName !== 'Reeves Street' || Math.abs(e.length - 22) > .2) return;
+  return net.graph.nodes[e.to].outEdges.find(id => net.graph.edges[net.graph.edges[id].twin].wrongWay);
+}
+
 /** The lane that the cab stands in, or null when it is not on a road that the cab can use. */
 export function locate(net: CabNetwork, x: number, z: number, heading: number): CabPlace | null {
   const p: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   let best: CabPlace | null = null, cost = Infinity;
   for (const e of net.graph.edges) {
+    if (e.wrongWay) continue;
     projectOnEdge(e, x, z, p);
-    if (p.dist > e.halfWidth + ON_ROAD) continue;
+    if (p.dist > e.halfWidth + ON_ROAD &&
+        (p.side < 0 || p.dist > 11.6 || slipFrom(net,e) === undefined)) continue;
     const turned = wrap(p.heading - heading), value = Math.max(0, p.dist - e.halfWidth * .6) + (1 - Math.cos(turned)) * 9 + (p.side < -.4 ? 1 : 0);
     if (value < cost) { cost = value; best = { edge: e.id, s: p.s, dist: p.dist, turned }; }
   }
@@ -258,7 +273,7 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   const roundTime = (here.kind === 1 && !deadEnd ? HIGHWAY_ROUND_TIME : START_ROUND_TIME) + (!deadEnd && here.length - place.s < 14 ? 45 : 0);
   const roll = speed > 1 ? brake + 5 : 0, roundAt = Math.min(place.s + roll, late && roll ? Math.max(place.s + 1, here.length - 3) : Infinity), back = here.length - roundAt;
   const rollingTime = travelTime(net.profiles[here.id], place.s, roundAt);
-  const mayRound = !roll || facing && (late || roundAt < here.length - 6);
+  const mayRound = !twin.wrongWay && (!roll || facing && (late || roundAt < here.length - 6));
   // At rest by the curb it only has to roll on a little.
   const pullOver = speed < 1 ? 7 : Math.max(PULL_OVER, brake + 8);
   if (!facing && !mayRound) return 'not-ready';   // it slides or rolls across the street
@@ -285,7 +300,10 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   };
   if (facing && !avoid?.has(here.id)) {
     // Too fast for the next corner: only the way straight on, when there is one.
-    const room = here.length - place.s, out = net.links[here.id], straight = out.filter(l => !l.cost), close = hard + 4 > room && straight.length > 0;
+    const room = here.length - place.s, out = net.links[here.id];
+    const slip = place.dist > 7 ? slipFrom(net,here) : undefined;
+    const straight = out.filter(l => slip === undefined ? !l.cost : l.to === slip);
+    const close = (slip !== undefined || hard + 4 > room) && straight.length > 0;
     if (!late) leave(here, place.s, 0, START, close ? straight : out);
   }
   if (mayRound) leave(twin, back, roundTime + rollingTime, ROUND);
