@@ -112,6 +112,12 @@ export class CabDriver {
   private there = false;
   constructor(readonly net: CabNetwork, readonly spec: CabSpec) {}
 
+  progress() { return { ...this.count }; }
+  continueRide(progress: typeof this.count, control: 'manual' | 'stopped' | 'driving'): void {
+    this.count = { ...progress };
+    if (control !== 'driving') this.clear(control);
+  }
+
   /** True while the cab holds the wheel. */
   get engaged(): boolean { return this.state === 'driving' || this.state === 'stopping' || this.state === 'stopped' || this.state === 'blocked' || this.state === 'arrived'; }
   /** Metres still to go on the whole trip. */
@@ -144,7 +150,7 @@ export class CabDriver {
   }
   /** At rest within a car's length of a good curb for the point: the cab is there. */
   private curbHere(at: CabMotion, want: StopRequest): Route | null {
-    if (Math.abs(at.speed) > .5) return null;
+    if (want.exit || Math.abs(at.speed) > .5) return null;
     const curbs = curbsNear(this.net, want, this.spec.halfWidth), best = curbs[0];
     const curb = curbs.find(c => c.distance < best.distance + 6 && Math.hypot(c.x - at.x, c.z - at.z) < 5 && Math.cos(c.heading - at.heading) > .9);
     return curb ? { legs: [], startRound: false, curb, metres: 0, seconds: REST_TIME } : null;
@@ -183,7 +189,7 @@ export class CabDriver {
   }
   private finish(end: TripEnd, at: CabMotion): void {
     const trip = this.trip!;
-    const { curb, want } = trip, c = this.count;
+    const { curb } = trip, want = trip.want.civic ?? trip.want, c = this.count;
     this.result = {
       id: trip.id, label: trip.label, end, x: at.x, z: at.z, heading: at.heading,
       distance: Math.hypot(at.x - want.x, at.z - want.z), curbError: Math.hypot(at.x - curb.x, at.z - curb.z),
@@ -545,6 +551,7 @@ export class CabDriver {
       this.turnRound(at, next, edge);
       return this.hold(at);
     }
+    if (line.finish === 'exit') { this.state = 'blocked'; return this.hold(at); }
     this.finish('arrived', at);
     this.clear('arrived'); this.doing = 'Arrived';
     this.tell();

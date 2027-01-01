@@ -6,7 +6,10 @@ export interface CabActions {
   readonly touch: boolean;
   canOpen(): boolean; pause(paused: boolean): void;
   destinations(): readonly Destination[]; here(): { x: number; z: number };
-  ride(d: Destination): TripAnswer; stop(): void; resume(): TripAnswer; cancel(): void; openMap?(): void;
+  areas: readonly { id: string; name: string }[]; area: string;
+  browse(id: string): Promise<{ items: Destination[]; here: { x: number; z: number } }>;
+  dismiss(): void;
+  ride(d: Destination, area: string): TripAnswer | Promise<TripAnswer>; stop(): void; resume(): TripAnswer; cancel(): void; openMap?(): void;
   /** A cab shift in this town (fares/). Left out where there is none. */
   readonly shift?: { start(auto: boolean): void; press(id: ShiftButton['id']): void; main(): boolean; refuse(): string | null };
 }
@@ -14,9 +17,10 @@ export interface ShiftButton { readonly id: 'take' | 'skip' | 'pause' | 'self' |
 /** The panel during a cab shift. `total` is the number of fares and the money. */
 export interface ShiftView { readonly light: 'self' | 'player' | 'rest'; readonly head: string; readonly total: string; readonly title: string; readonly note: string; /** Three places. The end of the shift is always the last one, so it never takes the place of another button. */ readonly buttons: readonly (ShiftButton | null)[] }
 export interface Summary { readonly title: string; readonly text: string; readonly rows: readonly (readonly [string, string])[] }
-export interface PanelView { readonly state: TripState; readonly label: string; readonly doing: string; readonly left: number; readonly message: string; readonly result: TripResult | null; readonly refuse: string | null; readonly turn: string }
+export interface PanelView { readonly offset?: string; readonly state: TripState; readonly label: string; readonly doing: string; readonly left: number; readonly message: string; readonly result: TripResult | null; readonly refuse: string | null; readonly turn: string }
 
 const CSS = `
+#cabArea{min-height:38px;padding:0 10px;border-radius:8px;border:1px solid #6b7780;background:#071417;color:inherit;font:16px system-ui}
 #cabPanel{position:fixed;z-index:5;left:10px;bottom:calc(44px + env(safe-area-inset-bottom,0px));box-sizing:border-box;width:min(330px,calc(100vw - 20px));display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--panel,#101b22e0);color:var(--ink,#eef2f6);border-left:3px solid #ffb14d;font:13px/1.35 var(--text,system-ui)}
 #cabPanel[data-light=self]{border-left-color:#39e6c8}#cabPanel[data-light=rest]{border-left-color:#f4f1e4}
 #cabPanel[hidden],#cabPick[hidden],#cabCard[hidden],#cabPanel button[hidden]{display:none}
@@ -58,6 +62,9 @@ export class CabUI {
   private readonly where: HTMLButtonElement; private readonly stopButton: HTMLButtonElement; private readonly goButton: HTMLButtonElement; private readonly endButton: HTMLButtonElement;
   private readonly pick = document.createElement('div');
   private readonly search = document.createElement('input');
+  private readonly area = document.createElement('select');
+  private remote?: Awaited<ReturnType<CabActions['browse']>>;
+  private sequence = 0;
   private readonly rows = document.createElement('ul');
   private readonly status = Object.assign(document.createElement('p'), { role: 'status' });
   private restore: HTMLElement | null = null;
@@ -81,12 +88,17 @@ export class CabUI {
     this.pick.id = 'cabPick'; this.pick.hidden = true; this.pick.setAttribute('role', 'dialog'); this.pick.setAttribute('aria-modal', 'true'); this.pick.setAttribute('aria-labelledby', 'cabPickTitle');
     const card = document.createElement('section'), foot = document.createElement('footer');
     this.search.type = 'search'; this.search.placeholder = 'Find a place, a street or a corner'; this.search.setAttribute('aria-label', 'Find a place, a street or a corner'); this.search.autocomplete = 'off';
+    this.area.id = 'cabArea';
+    this.area.setAttribute('aria-label', 'Destination area');
+    this.area.hidden = !act.areas.length;
+    for (const a of act.areas) this.area.add(new Option(a.name, a.id));
+    this.area.addEventListener('change', () => { void this.browse(); });
     this.search.addEventListener('input', () => this.fill());
     if (act.openMap) foot.append(button('cabMap', 'Choose on the map', () => { this.close(); act.openMap!(); }));
     if (act.shift) foot.append(button('cabPickShift', 'Cab shift', () => { this.close(); this.chooseShift(); }));
     foot.append(button('cabClose', act.touch ? 'Close' : 'Close · Esc', () => this.close()));
     card.append(Object.assign(document.createElement('h2'), { id: 'cabPickTitle', textContent: 'Where to?' }),
-      Object.assign(document.createElement('p'), { textContent: 'The cab drives there on the streets and stops at the curb. Steer or brake to take over.' }), this.search, this.status, this.rows, foot);
+      Object.assign(document.createElement('p'), { textContent: 'The cab drives there on the streets and stops at the curb. Steer or brake to take over.' }), this.area, this.search, this.status, this.rows, foot);
     this.pick.append(card); document.body.append(this.panel, this.pick, this.card);
     for (const type of ['pointerdown', 'pointerup', 'pointermove', 'click', 'wheel']) { this.pick.addEventListener(type, ev => ev.stopPropagation()); this.card.addEventListener(type, ev => ev.stopPropagation()); this.panel.addEventListener(type, ev => ev.stopPropagation()); }
     addEventListener('keydown', this.key = ev => {
@@ -95,10 +107,10 @@ export class CabUI {
         if (ev.code === 'Escape') { ev.preventDefault(); this.close(); }
         else if (ev.code === 'Tab') {
           ev.preventDefault();
-          const all = [...(this.card.hidden ? this.pick : this.card).querySelectorAll<HTMLElement>('input,button:not(:disabled)')], i = all.indexOf(document.activeElement as HTMLElement);
+          const all = [...(this.card.hidden ? this.pick : this.card).querySelectorAll<HTMLElement>('input,select,button:not(:disabled)')], i = all.indexOf(document.activeElement as HTMLElement);
           all[(i + (ev.shiftKey ? all.length - 1 : 1)) % all.length]?.focus();
         } else if (!this.card.hidden && (ev.code === 'Enter' || ev.code === 'Space')) { ev.preventDefault(); if (!ev.repeat && document.activeElement instanceof HTMLButtonElement && this.card.contains(document.activeElement)) document.activeElement.click();
-        } else if (this.card.hidden && (ev.code === 'ArrowDown' || ev.code === 'ArrowUp')) {
+        } else if (document.activeElement !== this.area && this.card.hidden && (ev.code === 'ArrowDown' || ev.code === 'ArrowUp')) {
           ev.preventDefault();
           const all = [...this.rows.querySelectorAll<HTMLElement>('button')], i = all.indexOf(document.activeElement as HTMLElement), next = i + (ev.code === 'ArrowDown' ? 1 : -1);
           (next < 0 ? this.search : all[Math.min(all.length - 1, next)])?.focus();
@@ -113,11 +125,13 @@ export class CabUI {
     // During a shift the same key answers the call, or goes on.
     if (this.act.shift?.main()) return;
     this.restore = document.activeElement instanceof HTMLElement && document.activeElement !== document.body && !this.panel.contains(document.activeElement) ? document.activeElement : null;
+    this.remote = undefined; this.area.value = this.act.area;
     this.act.pause(true); this.pick.hidden = false; this.status.textContent = ''; this.search.value = ''; this.fill();
     if (this.act.touch) this.rows.querySelector('button')?.focus(); else this.search.focus();   // a phone keeps its keyboard down
   }
   close(): void {
     if (!this.busy) return;
+    this.sequence++; this.act.dismiss();
     this.pick.hidden = this.card.hidden = true; this.act.pause(false);
     if (this.restore) this.restore.focus(); else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
@@ -145,12 +159,31 @@ export class CabUI {
     const free = button('fareFree', 'Drive free', () => this.close()); free.className = 'main';
     this.show(s.title, s.text, list, [free, button('fareAgain', 'New shift', () => { this.close(); this.chooseShift(); })]);
   }
+  private async browse(): Promise<void> {
+    const id = this.area.value, seq = ++this.sequence;
+    this.act.dismiss();
+    this.remote = undefined;
+    this.status.textContent = '';
+    if (id === this.act.area) return this.fill();
+    this.rows.replaceChildren();
+    this.status.textContent = 'Loading streets…';
+    try {
+      const remote = await this.act.browse(id);
+      if (seq !== this.sequence) return;
+      this.remote = remote;
+      this.status.textContent = '';
+      this.fill();
+    } catch {
+      if (seq === this.sequence) this.status.textContent = 'The map did not load. Choose another area or try again.';
+    }
+  }
   private fill(): void {
-    const words = this.search.value.trim().toLowerCase().split(/\s+/).filter(Boolean), here = this.act.here(), rows: HTMLElement[] = [];
+    if (this.area.value && this.area.value !== this.act.area && !this.remote) return;
+    const words = this.search.value.trim().toLowerCase().split(/\s+/).filter(Boolean), here = this.remote?.here ?? this.act.here(), rows: HTMLElement[] = [];
     for (const [kind, head] of [['place', 'Places'], ['street', 'Streets'], ['corner', 'Corners']] as const) {
       // Corners are many: they show only for a search.
       if (kind === 'corner' && !words.length) continue;
-      const found = this.act.destinations().filter(d => d.kind === kind && words.every(w => d.name.toLowerCase().includes(w))).slice(0, kind === 'corner' ? 30 : 400);
+      const found = (this.remote?.items ?? this.act.destinations()).filter(d => d.kind === kind && words.every(w => d.name.toLowerCase().includes(w))).slice(0, kind === 'corner' ? 30 : 400);
       if (!found.length) continue;
       rows.push(Object.assign(document.createElement('li'), { className: 'head', textContent: head }));
       for (const d of found) {
@@ -162,8 +195,11 @@ export class CabUI {
     if (!rows.length) rows.push(Object.assign(document.createElement('li'), { textContent: 'Nothing here has that name.' }));
     this.rows.replaceChildren(...rows); this.rows.scrollTop = 0;
   }
-  private choose(d: Destination): void {
-    const answer = this.act.ride(d);
+  private async choose(d: Destination): Promise<void> {
+    const seq = ++this.sequence;
+    this.status.textContent = 'Finding a route…';
+    const answer = await this.act.ride(d, this.area.value || this.act.area);
+    if (this.sequence !== seq) return;
     if (answer.ok) this.close(); else this.status.textContent = `${d.name}: ${answer.text}`;
   }
   update(v: PanelView, visible: boolean, shift: ShiftView | null = null): void {
@@ -179,7 +215,7 @@ export class CabUI {
       return;
     }
     if (this.panel.dataset.shift) { this.changed = performance.now(); delete this.panel.dataset.shift; this.head.hidden = true; this.shown = ' '; for (const b of this.slots) b.hidden = true; }
-    const key = visible ? [v.state, v.label, v.doing, v.turn, Math.round(v.left / 10), v.message, v.refuse, v.result?.id].join('|') : '';
+    const key = visible ? [v.state, v.label, v.doing, v.turn, Math.round(v.left / 10), v.message, v.offset, v.refuse, v.result?.id].join('|') : '';
     if (key === this.shown) return;
     this.shown = key; this.panel.hidden = !visible;
     if (!visible) return;
@@ -187,10 +223,10 @@ export class CabUI {
     this.panel.dataset.light = v.state === 'arrived' || v.state === 'stopped' ? 'rest' : on ? 'self' : 'player';
     this.panel.dataset.state = v.state;
     this.title.textContent = v.state === 'idle' ? 'Self-driving cab' : v.state === 'arrived' ? `Arrived: ${v.label}` : v.label;
-    const far = v.result && v.result.distance > 35 ? ` This is the nearest curb, ${distanceText(v.result.distance)} away.` : '';
+    const far = v.result && v.result.distance > 5 ? ` ${v.result.street ?? 'Curb'} · ${distanceText(v.result.distance)} away.` : '';
     this.note.textContent = v.message || v.refuse || (v.state === 'idle' ? 'You have the wheel.' : v.state === 'manual' ? 'You have the wheel. The trip waits.'
       : v.state === 'arrived' ? `Ready for the next trip.${far}` : v.state === 'stopped' ? 'Stopped. The trip waits.' : v.state === 'blocked' ? 'The road is blocked. Take over, or wait here.'
-      : `${distanceText(v.left)} to go · ${v.doing || v.turn || 'On the way'}`);
+      : `${distanceText(v.left)} to go · ${v.doing || v.turn || v.offset || 'On the way'}`);
     this.where.hidden = on || waits; this.shiftButton.hidden = on || waits || !this.act.shift; this.stopButton.hidden = v.state !== 'driving'; this.goButton.hidden = !waits; this.endButton.hidden = !waits;
   }
 }

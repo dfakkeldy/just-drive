@@ -34,6 +34,7 @@ export function readTour(params: URLSearchParams): TourConfig | null {
 }
 
 export interface TourRoad {
+  readonly startDirection?: -1 | 0 | 1;
   readonly tourRoute?: false | { pts: readonly (readonly [number, number])[]; throughLanes?: ThroughLanes };
   readonly throughLanes?: ThroughLanes;
   readonly turnLanes?: ThroughLanes;
@@ -43,11 +44,12 @@ export interface TourRoad {
 }
 export interface TourBuilding { readonly id: number; readonly x: number; readonly z: number; readonly kind: 'house' | 'barn' | 'shed' | 'large'; }
 export interface TourGraphOptions {
-  readonly minHalfWidth?: number; readonly boundsMargin?: number; readonly isNight?: boolean;
+  readonly directedRoads?: boolean; readonly minHalfWidth?: number; readonly boundsMargin?: number; readonly isNight?: boolean;
   readonly decoratedIds?: ReadonlySet<number>; readonly showcaseIds?: ReadonlySet<number>; readonly preferLights?: boolean;
 }
 export interface TourNode { readonly id: number; readonly x: number; readonly z: number; readonly outEdges: number[]; }
 export interface TourEdge {
+  readonly wrongWay?: boolean;
   readonly throughLane?: (s: number) => number | undefined;
   /** The road continues beyond this graph cut, inside a turn pocket. */
   readonly pocketSplit?: boolean;
@@ -119,7 +121,7 @@ export function buildTourGraph(
   for (const source of roads) {
     if (source.tourRoute===false) continue;
     const r=source.tourRoute ? { ...source, ...source.tourRoute } : source;
-    if (r.kind < 1 || r.kind > 3 || r.halfWidth < minW || r.pts.length < 2 || ONE_WAY.test(r.name ?? '')) continue;
+    if (r.kind < 1 || r.kind > 3 || r.halfWidth < minW || r.pts.length < 2 || !options.directedRoads && ONE_WAY.test(r.name ?? '')) continue;
     if (!bounds) { pushRun(r, r.pts.map(([x, z]) => [x, z])); continue; }
     let cur: [number, number][] = [];
     // Preserve the original station of each clipped run. A boundary
@@ -135,6 +137,8 @@ export function buildTourGraph(
     }
     pushRun(r,cur,start);
   }
+  // Closely spaced entries on a directed circle still need separate junctions.
+  const splitGap = (r: TourRoad) => options.directedRoads && r.startDirection && r.name === 'Highway 105 Rotary' ? 5 : SPLIT_MERGE;
   const tmpP: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   for (let pi = 0; pi < pieces.length; pi++) for (const [ex, ez] of [pieces[pi].pts[0], pieces[pi].pts[pieces[pi].pts.length - 1]]) {
     const pw = pieces[pi].road.halfWidth;
@@ -142,7 +146,7 @@ export function buildTourGraph(
       if (opi === pi || pieces[opi].road.bridge) continue;
       const o = pieces[opi], snap = Math.min(JOIN_DIST, pw + o.road.halfWidth + 2), [x0, x1, z0, z1] = o.box;
       if (ex < x0 - snap || ex > x1 + snap || ez < z0 - snap || ez > z1 + snap) continue;
-      if (projectPts(o.pts, o.cum, ex, ez, tmpP).dist <= snap && tmpP.s > SPLIT_MERGE && tmpP.s < o.len - SPLIT_MERGE) o.splits.push(tmpP.s);
+      if (projectPts(o.pts, o.cum, ex, ez, tmpP).dist <= snap && tmpP.s > splitGap(o.road) && tmpP.s < o.len - splitGap(o.road)) o.splits.push(tmpP.s);
     }
   }
 
@@ -182,7 +186,9 @@ export function buildTourGraph(
     p.splits.sort((a, b) => a - b);
     const cuts = [p.splits[0]];
     for (let i = 1; i < p.splits.length; i++) {
-      if (p.splits[i] - cuts[cuts.length - 1] >= SPLIT_MERGE) cuts.push(p.splits[i]);
+      // Keep a short unsplit bridge at a boundary even when it is shorter than the junction spacing.
+      const gap = options.directedRoads && p.splits.length === 2 ? MIN_EDGE_LEN : splitGap(p.road);
+      if (p.splits[i] - cuts[cuts.length - 1] >= gap) cuts.push(p.splits[i]);
       else if (i === p.splits.length - 1) cuts[cuts.length - 1] = p.splits[i];
     }
     for (let ci = 0; ci < cuts.length - 1; ci++) {
@@ -193,7 +199,7 @@ export function buildTourGraph(
       if (Math.hypot(b[0] - last[0], b[1] - last[1]) > 0.25) fPts.push([b[0], b[1]]);
       if (fPts.length < 2) continue;
       const fCum = cumLen(fPts), len = fCum[fCum.length - 1];
-      if (len < MIN_EDGE_LEN) continue;
+      if (len < Math.min(MIN_EDGE_LEN, splitGap(p.road))) continue;
       const u = nodeOf(fPts[0][0], fPts[0][1], p.road.halfWidth), v = nodeOf(fPts[fPts.length - 1][0], fPts[fPts.length - 1][1], p.road.halfWidth);
       if (u === v && len < 60) continue;
       const rPts = [...fPts].reverse(), rCum = cumLen(rPts), info = scoreArc(fPts, fCum, len);
@@ -216,6 +222,7 @@ export function buildTourGraph(
       const anchored=anchor>=0 && Math.abs(p.start+(atStart ? s0 : s1)-anchor)<.01;
       const mk = (id: number, twin: number, from: number, to: number, pts: [number, number][], cum: number[], hs: -1 | 0 | 1, rev: boolean): TourEdge => ({
         id, twin, from, to, roadId: p.road.id, roadName: p.road.name, kind: p.road.kind, halfWidth: p.road.halfWidth,
+        wrongWay: p.road.startDirection !== undefined && p.road.startDirection !== (rev ? -1 : 1),
         entrance: (rev ? leave : enter)?.roads, exit: (rev ? enter : leave)?.roads,
         pocketSplit: split(rev ? s0 : s1,rev),
         approachLane: approach(rev ? enter : leave,rev),

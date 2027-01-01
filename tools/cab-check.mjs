@@ -385,7 +385,13 @@ else {
     if (edges.some(e => e.roadName === name)) assert.ok(edges.some(e => e.roadName === name && seen.has(e.id)), name + ' can be reached');
   assert.ok(nodes.some(n => { const s = new Set(n.outEdges.map(i => edges[i].roadName)); return s.has('Bernard Street') && s.has('Reynolds Street'); }), 'the grid streets meet');
   const answers = Object.fromEntries(areaPlaces('pointtupper').map(p => [p.id, planRoute(net, reeves, at(p.e, p.n), W)]));
-  for (const [id, r] of Object.entries(answers)) assert.equal(typeof r === 'string' ? r : 'ok', ['mcnairs-cove', 'pirate-harbour'].includes(id) ? 'not-connected' : 'ok', id);
+  for (const [id, r] of Object.entries(answers)) {
+    assert.equal(typeof r, 'object', id);
+    if (!['mcnairs-cove', 'pirate-harbour'].includes(id)) continue;
+    const way = r.legs.map(l => edges[l.edge]);
+    assert.ok(way.some(e => e.roadName === 'Highway 105 Rotary') && way.some(e => e.roadName === 'Highway 104' && e.bridge), id);
+    assert.ok(way.every(e => !e.wrongWay));
+  }
   // No driving line has a step or leaves the streets.
   const rnd = (seed => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296))(arg('--seed', 11));
   const town = edges.filter(e => seen.has(e.id) && e.length > 40 && !e.bridge && Math.abs(e.pts[0][0] - 200) < 1700 && Math.abs(e.pts[0][1]) < 1400), pick = () => town[Math.floor(rnd() * town.length)];
@@ -395,7 +401,7 @@ else {
     assert.equal(typeof r, 'object', `${a.roadName} to ${b.roadName}`);
     for (const line of driveLines(net, r, CAB_SPEC)) { lines++; for (let k = 1; k < line.pts.length; k++) { const s = line.along[k] - line.along[k - 1]; assert.ok(s < 2.6, `an even line: ${s.toFixed(1)} m on ${edges[line.pts[k].edge].roadName}`); } }
   }
-  console.log(`PASS Port Hawkesbury: ${km.toFixed(0)} km in one network, ${lines} driving lines, two places over the strait refused`);
+  console.log(`PASS Port Hawkesbury: ${km.toFixed(0)} km in one network, ${lines} driving lines, two mainland routes via the rotary and causeway`);
 
   const outside = (w, x, z, y) => {
     const s = w.terrain.surfaceAt(x, z, y), f = map.town.streetFinish?.surface(x, z, 0, 8);

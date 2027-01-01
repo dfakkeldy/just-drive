@@ -20,7 +20,7 @@ export interface DriveLine {
   readonly along: number[];
   /** Where the cab stops on this line, metres. The points after it only aim the wheels. */
   readonly end: number;
-  readonly finish: 'curb' | 'round';
+  readonly finish: 'curb' | 'round' | 'exit';
   readonly giveWays: GiveWay[];
   /** The leg (index in the route) below each point. */
   readonly legs: readonly Leg[];
@@ -53,10 +53,10 @@ class LanePlanner extends TourPlanner {
 export function driveLines(net: CabNetwork, route: Route, body: CabBody): DriveLine[] {
   const parts: Leg[][] = [[]];
   for (const leg of route.legs) { parts[parts.length - 1].push(leg); if (leg.round) parts.push([]); }
-  return parts.filter(p => p.length).map((legs, i, all) => driveLine(net, legs, body, i === all.length - 1 ? 'curb' : 'round'));
+  return parts.filter(p => p.length).map((legs, i, all) => driveLine(net, legs, body, i < all.length - 1 ? 'round' : route.curb.exit ? 'exit' : 'curb'));
 }
 
-export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, finish: 'curb' | 'round'): DriveLine {
+export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, finish: 'curb' | 'round' | 'exit'): DriveLine {
   const { edges } = net.graph, ids = legs.map(l => l.edge), planner = new LanePlanner(net, ids);
   let pts: LinePoint[] = [];
   const giveWays: { i: number; way: Omit<GiveWay, 'at'> }[] = [];
@@ -95,8 +95,10 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
   for (let m = 1; m <= OVERRUN; m++) { pts.push({ ...end, x: end.x + Math.sin(aim) * m, z: end.z - Math.cos(aim) * m }); along.push(stop + m); }
   for (let i = 0; i < pts.length; i++) pts[i].heading = heading(pts, i);
   place(net, pts);
-  limits(pts, along, stop);
-  return { pts, along, end: stop, finish, legs, giveWays: giveWays.map(g => ({ ...g.way, at: along[Math.min(g.i, along.length - 1)] })) };
+  // The existing crossing detector owns navigation. Aim through the gate without braking for a curb.
+  const through = finish === 'exit';
+  limits(pts, along, through ? Infinity : stop);
+  return { pts, along, end: through ? stop + OVERRUN : stop, finish, legs, giveWays: giveWays.map(g => ({ ...g.way, at: along[Math.min(g.i, along.length - 1)] })) };
 }
 
 /** Who goes first where the route leaves `from` for `to`. Null: the cab has the road. */
