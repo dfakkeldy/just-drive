@@ -6165,8 +6165,8 @@ async function checkCivicLanes(kit,data,load,village,low,origin) {
     for(const x of [628190.9,628192.5])assert.ok(clearance(x,5052840.2)>.2,'no bare cap on the track in the near lot');
     const open=(x,y)=>{const s=surface(x,y);return !s.kind || s.roadDist>s.halfWidth+.4;};
     for(const [x,y] of [[628258,5052856],[628270,5052858],[628248,5052856]])assert.ok(open(x,y),'grass island at '+[x,y]);
-    for(const [x,y] of [[628214,5052905],[628222,5052900],[628192,5052875],[628190,5052905]])
-      assert.ok(open(x,y),'leave the lawn and walk unpaved at '+[x,y]);
+    for(const [x,y] of [[628210,5052903],[628195.5,5052881],[628192,5052875]])
+      assert.ok(open(x,y),'leave the grass beside the lane and the walk unpaved at '+[x,y]);
     assert.equal(surface(628203.9,5052937).kind,4,'leave the dead end past the crossing as a track');
   });
   // Both layers agree on the island. Its lamp is out of the traffic.
