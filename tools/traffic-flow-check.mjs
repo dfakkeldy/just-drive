@@ -149,7 +149,8 @@ console.log('PASS regional intersections, merge priority, stopped queue, sharp j
   start(t,t.paths[0],570);
   t.saveCrossing('first',[0,0],p);
   const next=make([vertical],false,[{roadId:1,cx:0,cz:-76,entry:{kind:'stop',bearing:0}}]);
-  next.resumeCrossing('first',[0,900],p);
+  // The second map also contains the old point, 270 m behind.
+  next.resumeCrossing('first',[0,270],p);
   assert.equal(next.cars.filter(c=>c.active).length,1);
   assert.ok(Math.abs(next.cars[0].solid.z+70)<1);
   assert.equal(store.size,0);

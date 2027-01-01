@@ -372,8 +372,10 @@ export class AmbientTraffic {
         const {e,n,heading,speed,model,paint}=item;
         if (![e,n,heading,speed,paint].every(Number.isFinite) || speed<=0 || speed>30 ||
             !['car','pickup','truck'].includes(model) || !Number.isInteger(paint) || paint<0 || paint>=6) continue;
-        const match=this.flow.match(e-village[0],village[1]-n,heading,item.road) ??
-          this.flow.arrival(item,player);
+        // A gate can skip a stretch that is still present on both maps.
+        // Preserve the order of cars on this road across that gap.
+        const match=this.flow.arrival(item,player) ??
+          this.flow.match(e-village[0],village[1]-n,heading,item.road);
         const c=this.cars.find(o=>!o.active);
         if (!match || !c) continue;
         this.spawn(c,{...match,speed,model,paint,exitIndex:0},player,null);
