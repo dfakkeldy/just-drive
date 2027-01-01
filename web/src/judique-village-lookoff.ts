@@ -86,3 +86,31 @@ export function lookoffItem(k: Paint, kind: 'picnic' | 'bench' | 'splitRail' | '
   block(-.85, .16, .15, .72, upright ? 0x91c9c1 : 0x94adb9, .008);
   if (!k.low) block(.26, .85, .25, .62, 0x53757b, .008);
 }
+
+// The second green roof at the marsh is a narrow information board, not another table.
+export function buildKiosk(k: Paint): void {
+  for (const x of [-1.46, 1.46]) k.grounded(x - .08, x + .08, -.08, .08, 2.48, timber, null, 'sides');
+  k.box(2.82, 1.59, .11, 0, 1.49, 0, 0x407875);
+  for (const side of [-1, 1]) {
+    k.box(1.03, 1.15, .046, side * .59, 1.45, .083, 0xced8c9);
+    if (!k.low) k.box(.85, .69, .024, side * .59, 1.48, .119, side > 0 ? 0x91c3b9 : 0x7ea499);
+  }
+  k.roof({ a0: -1.72, a1: 1.72, w: .62, eave: 2.51, rise: .5, over: .13,
+    alongX: true, color: 0x367771, tex: null, fascia: grey, rake: true });
+}
+
+export function marshMarker(k: Paint, kind: 'cairn' | 'mast') {
+  if (kind === 'mast') {
+    k.grounded(-.081, .081, -.081, .081, 7.65, 0xa8a89f, null, true);
+    return;
+  }
+  // The marker tapers towards a small bronze plaque at the top.
+  k.grounded(-.86, .86, -.78, .78, .22, 0x736d61, null, true);
+  const levels = k.low ? 3 : 9;
+  for (let row = 0; row < levels; row++) {
+    const x = .84 - .43 * row / levels, y = .21 + 2.4 * row / levels;
+    k.box(x * 2, 2.4 / levels + .012, x * 1.86, 0, y + 1.2 / levels, 0,
+      [0x8e8471, 0xa49a83, 0x988973, 0x8b8479][row % 4]);
+  }
+  k.box(.69, .53, .18, 0, 2.14, .53, 0x8d753f);
+}

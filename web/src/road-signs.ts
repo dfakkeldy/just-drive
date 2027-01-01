@@ -979,6 +979,33 @@ function paintPanel(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, pad:
       break;
     }
     case 'highway-guide': {
+      // The two guide boards across Highway 19 have small white route
+      // panels. The destinations and arrows differ on each approach.
+      if (entry.exact && (entry.road === 'Shore Road' || entry.road === 'Hillsdale Road') &&
+          text.startsWith('19 ')) {
+        panel('#189c72', white);
+        const rows = text.split('\n'), step = (h - 7) / (rows.length - .6);
+        let y = 3.5;
+        for (const row of rows) {
+          if (row === '-') {
+            ctx.fillRect(2, y + step * .2 - .6, 96, 1.2);
+            y += step * .4;
+            continue;
+          }
+          if (row.startsWith('19 ')) {
+            ctx.fillRect(22, y, 12, step);
+            ctx.fillRect(58, y, 23, step);
+            ctx.fillStyle = black;
+            label('19', y + step * .54, step * .85, 28, 11);
+            label(row.slice(3), y + step * .54, step * .65, 69.5, 21);
+            ctx.fillStyle = white;
+          } else {
+            label(row, y + step * .54, step * .81, 50, 92);
+          }
+          y += step;
+        }
+        break;
+      }
       panel('#0d6840', white);
       const lines = text.split('\n');
       const step = (h - 10) / (lines.length - 0.65);
@@ -1285,6 +1312,22 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       }
       // Green blades use the original guide layout.
     case 'guide': {
+      if (entry.road === 'Highway 19' && entry.exact && entry.text === 'Celtic Shores\nCoastal Trail\nP →') {
+        const [coast, trail, parking] = entry.text.split('\n');
+        ctx.fillStyle = '#277b87';
+        ctx.fillRect(pad, pad, w, h);
+        ctx.fillStyle = '#f2efe5';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold ' + Math.round(h * .18) + 'px Arial, sans-serif';
+        ctx.fillText(coast, cx, cy - h * .23, w - 12);
+        ctx.fillText(trail, cx, cy + h * .02, w - 12);
+        ctx.fillRect(pad, pad + h * .69, w, h * .31);
+        ctx.fillStyle = '#245582';
+        ctx.font = 'bold ' + Math.round(h * .23) + 'px Arial, sans-serif';
+        ctx.fillText(parking, cx, cy + h * .35, w - 12);
+        break;
+      }
       if (entry.unnamedRoad === 815 && entry.text === "Christy's Look-Off\nCeilidh Coastal Trail") {
         const [title, trail] = entry.text.split('\n');
         ctx.fillStyle = '#f3f1e9';

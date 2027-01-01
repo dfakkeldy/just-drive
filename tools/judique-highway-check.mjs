@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { png } from './quarry-height-read.mjs';
 import { RoadPaint } from '../web/src/road-paint.ts';
 import { readFileSync } from 'node:fs';
+import { judiqueTurns } from '../web/src/judique-turns.ts';
 import { judiqueHighway, judiqueGuardrails, highway19Signs, shoreSigns, inlandSigns, judiqueVerges, paintLocalBridges, shoreArmour } from '../web/src/judique-highway.ts';
 import { OBSERVED_ROAD_SIGNS, resolveObservedSigns } from '../web/src/road-signs.ts';
 import { Matrix4, Texture, TextureLoader, Vector3 } from '../web/node_modules/three/build/three.module.js';
+import { Streams } from '../web/src/streams.ts';
 import { Terrain, paintSiteSurface } from '../web/src/terrain.ts';
 import { nearestPoint } from '../web/src/cemetery-rules.ts';
 import { railOffset, railPoint, roadLength } from '../web/src/guardrail-rules.ts';
@@ -31,6 +33,10 @@ assert.equal(lookoff.roadId, 815);
 assert.equal(lookoff.entry.text, "Christy's Look-Off\nCeilidh Coastal Trail");
 assert.ok(lookoff.twoPost && Math.hypot(lookoff.x - lookoff.cx, lookoff.z - lookoff.cz) > 5.5);
 assert.equal(guides.length, 25);
+const trail = guides.filter(s => s.roadId === 39 && s.entry.text.includes('Coastal Trail'));
+assert.equal(trail.length, 1);
+assert.deepEqual(trail[0].entry.at, [617537.1, 5083693.15]);
+assert.equal(trail[0].entry.bearing, 221);
 for (const sign of guides) {
   assert.equal(road(sign.roadId).name, 'Highway 19');
   const dx = sign.x - sign.cx, dz = sign.z - sign.cz;
@@ -76,6 +82,16 @@ const inland = resolveObservedSigns(world, village, true, all.concat(shoreSigns,
 assert.deepEqual(inland.slice(0, signed.length), signed);
 const panels = inland.slice(signed.length);
 assert.equal(panels.length, inlandSigns.length);
+const eastGuide = shorePanels.find(s => s.entry.kind === 'highway-guide');
+const westGuide = panels.find(s => s.roadId === 49 && s.entry.kind === 'highway-guide');
+assert.ok(westGuide.entry.text.startsWith('19 SOUTH\n← Judique') && westGuide.entry.text.endsWith('Margaree Forks →'));
+assert.ok(eastGuide.entry.text.startsWith('19 NORTH\n← Port Hood') && eastGuide.entry.text.includes('← Mabou'));
+assert.ok(Math.cos(westGuide.yaw - eastGuide.yaw) < -.95 && westGuide.twoPost && eastGuide.twoPost);
+assert.ok(!resolveObservedSigns(world.filter(r => r.id !== 49), village, true, [westGuide.entry]).length);
+const intervalGuide = panels.find(s => s.roadId === 91 && s.entry.kind === 'highway-guide');
+assert.ok(intervalGuide.twoPost && intervalGuide.entry.text === westGuide.entry.text);
+assert.ok(Math.cos(intervalGuide.yaw - westGuide.yaw) > .82);
+assert.ok(!resolveObservedSigns(world.filter(r => r.id !== 91), village, true, [intervalGuide.entry]).length);
 const highwayBoards = panels.filter(s => s.entry.road === 'Highway 105');
 assert.equal(highwayBoards.length, 17);
 assert.equal(highwayBoards.filter(s => s.entry.reverseChevron).length, 3);
@@ -210,7 +226,7 @@ for (const low of [false, true]) {
   const routed = applyObservedGuardrails(roads, true, judiqueGuardrails);
   const prior = routed.slice();
   plan.applyToRoads(routed);
-  assert.deepEqual(routed.filter((r, i) => r !== prior[i]).map(r => r.id).sort(), [33, 34, 35, 36, 37]);
+  assert.deepEqual(routed.filter((r, i) => r !== prior[i]).map(r => r.id).sort((a,b) => a-b), [13, 28, 33, 34, 35, 36, 37, 40, 55, 111, 1000]);
   assert.deepEqual(routed.filter(r => r.throughLanes && [33,34,35,36,37].includes(r.id)).map(r => r.id).sort(), [33, 34]);
   for (const id of [35,37,33,36,34]) {
     const r = routed.find(p => p.id === id);
@@ -242,6 +258,205 @@ for (const low of [false, true]) {
   assert.ok(approach, 'southbound fork on the installed road');
   assert.equal(approach.approachLane(approach.length - 25), 0);
   assert.ok(approach.throughLane(approach.length - 25) > 3.5);
+
+  const junctions = plan.turns;
+  assert.equal(junctions.sites.length, 21);
+  // The two tracks are already connected. Check across each join on both sides of the track,
+  // including the approach before the crossing and the curve back out to Shore Road.
+  const openings=[[919,0,104,926],[919,22,104,917],[583,0,104,108],[583,32,1002,78]];
+  for (const [index,[id,i,j,k]] of openings.entries()) {
+    const site = junctions.sites[16+index], {pts} = road(id);
+    assert.equal(site.surface(...local(road(j).pts[k]))?.kind, road(j).kind);
+    for (const next of [pts[i-1], pts[i+1]].filter(Boolean)) {
+      const [e,n]=pts[i], length=Math.hypot(next[0]-e,next[1]-n);
+      const dx=(next[0]-e)/length, dy=(next[1]-n)/length;
+      for(let d=0;d<=3.25;d+=.25)for(const off of [-1,0,1]){
+        const p=[e+dx*d+dy*off,n+dy*d-dx*off], s=site.surface(...local(p));
+        if (s) assert.ok(s.replaceRoad && s.dist <= s.half-.35,'keep the shared driving surface on '+id);
+        else assert.ok(d>2.4,'the opening has no gap');
+      }
+    }
+    for(const [victim,change] of [[id,{name:'named'}],[id,{halfWidth:2}],[j,{bridge:true}],[j,{pts:road(j).pts.slice(1)}]]){
+      const input=[road(j),road(id)].map(q=>q.id===victim?{...q,...change}:q);
+      assert.equal(judiqueTurns(input,village).sites.length,0,'skip an updated opening');
+    }
+  }
+  // The Flyer follows the outer edge of a lawn. A straight line puts the path through the trees.
+  const flyer = routed.find(r => r.id === 1000), bend = junctions.sites.at(-1), originalTrail = road(1000);
+  assert.deepEqual(flyer.pts.slice(0,11), originalTrail.pts.slice(0,11));
+  assert.deepEqual(flyer.pts.slice(-25), originalTrail.pts.slice(-25));
+  assert.equal(flyer.kind, 5);
+  assert.equal(flyer.halfWidth, 1.6);
+  assert.ok(!flyer.tourRoute);
+  assert.equal(bend.surface(...local([617426,5083562.94])).kind,0,'remove the old strip');
+  assert.equal(bend.surface(...local([617425,5083585])).kind,5);
+  for (const [i, p] of flyer.pts.entries()) {
+    if (i<=10 || i>=flyer.pts.length-24) {
+      if (i!==10 && i!==flyer.pts.length-25) assert.equal(bend.surface(...local(p)),null);
+      continue;
+    }
+    const a=flyer.pts[i-1], dx=p[0]-a[0], dy=p[1]-a[1], len=Math.hypot(dx,dy);
+    for (let k=0; k<=10; k++) {
+      const e=a[0]+dx*k/10, n=a[1]+dy*k/10;
+      const contact=bend.surface(...local([e,n]));
+      assert.ok(contact?.kind===5 && contact.replaceRoad && contact.dist<.001 && contact.half===1.6);
+      assert.ok(junctions.excludesTree(e,n));
+      if (k===5) for (const side of [-1,1]) {
+        const s=bend.surface(...local([e+dy/len*side,n-dx/len*side]));
+        assert.ok(Math.abs(s.signedDist-side)<.001, 'keep the two sides of the bend distinct');
+      }
+    }
+  }
+  const bent = originalTrail.pts.map((q,i)=>i===26?[q[0]+.7,q[1]]:q);
+  for(const edit of [{bridge:true},{pts:bent},{kind:4},{name:'Changed trail'},{openRange:[0,41]},
+    {halfWidth:2},{pts:[...originalTrail.pts].reverse()},{correction:'survey'},{taper:[1.6,1.5]}]) {
+    const stale={...originalTrail,...edit},lines=[stale],plan=judiqueTurns(lines,village);
+    assert.ok(!plan.sites.length);
+    plan.update(lines);
+    assert.equal(lines[0],stale,'leave an updated trail alone');
+  }
+  const changedRoads = routed.map(r => ({ ...r, pts: r.pts.map(local) }));
+  const corners = resolveObservedSigns(changedRoads, village, true, junctions.stops);
+  assert.deepEqual(corners.map(p => p.roadId), [13, 111, 28, 55, 9, 74, 91, 24, 6]);
+  assert.equal(junctions.bars.length, 11);
+  for (const [j, s] of junctions.sites.slice(0, 4).entries()) {
+    const id = [13, 111, 28, 55][j], highway = id === 28 ? 38 : 42;
+    const updated = routed.find(r => r.id === id), old = road(id);
+    const end = [13, 11, 9, 6][j];
+    assert.deepEqual(updated.pts.slice(end - old.pts.length), old.pts.slice(end), 'keep the rest of the road');
+    for (const p of updated.pts.slice(2,5)) {
+      const contact = s.surface(...local(p));
+      assert.ok(contact && contact.half > contact.dist + 2, 'drive to the existing line');
+      assert.ok(junctions.excludesTree(...p));
+    }
+    const m = [3396, 3401, 5.5, 1163][j];
+    for (let i = Math.max(0,m-18); i < m+18; i++) for (const d of [-3.55,0,3.55]) {
+      const through = s.surface(...local(at(highway,i,d)));
+      if (through) {
+        assert.ok(through.plainPaint && through.kind===1 && through.half===3.6, 'only break the white stripe');
+        assert.ok(Math.sign(through.signedDist)===Math.sign(d) && through.dist<=Math.abs(d)+.06 &&
+          through.dist>2 && Math.abs(d)>2, 'the apron overlaps the highway without narrowing either lane');
+      }
+    }
+    const sign = corners[j];
+    const post = s.surface(sign.x,sign.z);
+    assert.ok(!post || post.dist - post.half > .55, 'stop post outside the apron');
+    if (j < 2) {
+      const [a,b] = junctions.bars[j];
+      for (let t=0; t<=1; t+=.125) {
+        const p = [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+        const q = s.surface(...local(p));
+        assert.ok(q && q.kind===2 && q.half>q.dist, 'stop bar on asphalt');
+      }
+    }
+    for (const p of [...fixtures.mailboxes,...fixtures.poles]) {
+      const [x,z]=local([p.x,p.y]), [x0,z0,x1,z1]=s.box;
+      if (x<x0 || x>x1 || z<z0 || z>z1) continue;
+      const q=s.surface(x,z);
+      assert.ok(!q || q.dist-q.half>.8, 'keep mail and poles off the turn on road '+id);
+    }
+    const stale = roads.map(r => r.id===id ? { ...r, pts:r.pts.slice(1) } : r);
+    const skip=judiqueHighway(stale,village,low).turns;
+    assert.equal(skip.sites.length,j<2 ? 19 : 20);
+    const lines=stale.slice();
+    skip.update(lines);
+    assert.equal(lines.find(r=>r.id===id),stale.find(r=>r.id===id));
+    assert.ok(!skip.stops.some(q => q.road===old.name));
+    if (j<2) assert.ok(skip.bars.length === 9 && skip.stops.length === 7, 'apply both sides of the staggered junction together');
+  }
+  // Both loops and all of the side roads use the original driving graph.
+  const sources = all.concat(shoreSigns, inlandSigns), saved = structuredClone(sources);
+  const posted = resolveObservedSigns(changedRoads, village, true, junctions.withStops(sources));
+  assert.deepEqual(sources, saved);
+  const joins = [
+    [9, 43, 0, 2], [5, 43], [74, 38], [61, 39, 1, 3], [97, 39, 0, 4],
+    [61, 39, 0, 5], [62, 39, 0, 6], [49, 39, 0, 7], [105, 39, 1, 8], [91, 39], [24, 34, 0, 9], [6, 34, 0, 10],
+  ];
+  for (const [j, [id, trunk, reverse, bar]] of joins.entries()) {
+    const r = road(id), t = junctions.sites[4+j];
+    const pt = (m, d) => local(at(id, reverse ? roadLength(r)-m : m, reverse ? -d : d));
+    const sample = (m,d=0) => t.surface(...pt(m,d));
+    assert.equal(routed.find(line => line.id === id).pts,r.pts);
+    for (const d of [-3.24,3.24]) {
+      const edge = sample(8, d);
+      assert.ok(edge && edge.half>edge.dist && edge.replaceRoad, 'round both corners at ' + id);
+    }
+    assert.equal(sample(8).kind,id===9 || id===6 ? 2 : r.kind);
+    assert.equal(sample(19).kind,r.kind);
+    if (trunk===34) {
+      const m=id===6 ? 1230 : 427;
+      for (let q=m-16;q<=m+16;q+=.5) for (const d of [-4.15,-3.6,0,3.6]) {
+        assert.equal(t.surface(...local(at(34,q,d))),null,'keep the trunk surface and its paint');
+      }
+      for (const changed of [{...r,pts:r.pts.slice(1)}, {...r,taper:[3,3]}]) {
+        const skip=judiqueHighway([road(34),changed],village,low);
+        assert.equal(skip.turns.sites.length,0);
+        assert.deepEqual(skip.turns.withStops(sources),sources);
+      }
+      const stale=judiqueHighway([road(33),{...road(34),pts:road(34).pts.slice(1)},r],village,low);
+      assert.equal(stale.turns.sites.length,0);
+      assert.deepEqual(stale.turns.withStops(sources),sources);
+    }
+    assert.equal(sample(26),null,'stop at the unchanged section');
+    assert.ok(junctions.excludesTree(...at(id,reverse ? roadLength(r)-7 : 7)));
+    const [x,z] = local(r.pts.at(reverse ? -1 : 0));
+    const near = posted.filter(p => p.entry.kind === 'stop' && p.roadId===id && Math.hypot(p.x-x,p.z-z)<26);
+    assert.equal(near.length,1,'one post at the turn off ' + id);
+    const post = t.surface(near[0].x,near[0].z);
+    assert.ok(!post || post.dist > post.half + .75,'stop clear of the turning lane on ' + id);
+    if (bar) {
+      const [a,b] = junctions.bars[bar];
+      for (let n=0; n<=20; n++) {
+        const q = t.surface(...local(a.map((x,k) => x + (b[k]-x)*n/20)));
+        assert.ok(q && q.kind===2 && q.half > q.dist,'white bar on asphalt for ' + id);
+      }
+    }
+    for (const p of [...fixtures.poles, ...fixtures.mailboxes]) {
+      const [x,z] = local([p.x,p.y]), [a,b,u,v] = t.box;
+      if (x<a || z<b || x>u || z>v) continue;
+      const q=t.surface(x,z);
+      assert.ok(!q || q.dist > q.half + .8, 'clear the pole and box at ' + id);
+    }
+    // A detached or updated side road cannot move its stop or paint over the highway.
+    const outdated = { ...r, pts: reverse ? r.pts.slice(0,-1) : r.pts.slice(1) };
+    for (const rows of [[outdated,road(trunk)],[r,{...road(trunk),halfWidth:4}],[r,{...road(trunk),pts:[]}],
+      [r, {...road(trunk),bridge:true}], [{...r,correction:'updated'},road(trunk)]]) {
+      const stale=judiqueTurns(rows,village);
+      const expected = id===61 && rows[0]===outdated ? 1 : 0;
+      assert.equal(stale.sites.length,expected);
+      if (!expected) assert.deepEqual(stale.withStops(sources),sources);
+    }
+  }
+  for (const [j,[a,b,w]] of junctions.bars.entries()) {
+    const spans=junctions.paint.filter(s=>s.street==='Judique turn '+j);
+    const length=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    assert.equal(spans.length,Math.ceil(length/1.5));
+    for (const [n,s] of spans.entries()) {
+      const [u,v,r,t]=s.points;
+      assert.ok(s.colour==='white' && Math.abs(Math.hypot(u[0]-t[0],u[1]-t[1])-w)<1e-6);
+      if(n) assert.deepEqual([u,t],spans[n-1].points.slice(1,3),'one continuous stop bar');
+      assert.ok((v[0]-u[0])*(r[1]-u[1]) > (v[1]-u[1])*(r[0]-u[0]),'paint faces upwards');
+      for(const p of s.points) assert.ok(junctions.sites.some(site=>{
+        const q=site.surface(...local(p));
+        return q && q.kind===2 && q.dist < q.half;
+      }),'all four corners sit on asphalt');
+    }
+  }
+  const shoreBar=junctions.bars[8];
+  assert.ok(Math.hypot(shoreBar[0][0]-shoreBar[1][0],shoreBar[0][1]-shoreBar[1][1])>13);
+  const shoreEnd = changedRoads.find(r => r.id === 105), opening = junctions.sites[12];
+  const lastRail = shoreEnd.guardrailRuns.find(g => g.side===-1 && g.end>220);
+  for (let m=lastRail.end; m>lastRail.start; m-=.25) {
+    const p=railPoint(shoreEnd,m,railOffset(shoreEnd,-1,m)), q=opening.surface(p.x,p.z);
+    assert.ok(!q || q.dist > q.half + .8, 'the existing north rail stays on the verge');
+  }
+  const connection = (lines) => {
+    const net = buildTourGraph(lines);
+    return net.nodes.map(n => n.outEdges.map(i => net.edges[i].roadId));
+  };
+  assert.deepEqual(connection(changedRoads), connection(world), 'preserve the existing tour connections');
+  const mouths = [13,111].map(id=>routed.find(r=>r.id===id).pts[0]);
+  assert.ok(Math.hypot(mouths[0][0]-mouths[1][0],mouths[0][1]-mouths[1][1])>5, 'stagger the entrances');
 
   const moved = plan.roadside(props);
   const posts = moved.poles.map(p => local([p.x, p.y]));
@@ -285,6 +500,61 @@ for (const low of [false, true]) {
   }
   assert.deepEqual(moved.poles.filter(p=>p.road===34&&p.light).map(p=>p.n),[15,16,17,18,19]);
   assert.deepEqual(moved.poles.filter(p=>p.road===33&&p.light).map(p=>p.n),[4]);
+  for (const id of [43,38]) {
+    const line=moved.poles.filter(p=>p.road===id);
+    assert.equal(line.length,id===43?27:24);
+    for (const [j,p] of line.entries()) {
+      if(j) assert.ok(Math.hypot(p.x-line[j-1].x,p.y-line[j-1].y)<80, 'continuous wire on '+id);
+      const [x,z]=local([p.x,p.y]);
+      for (const s of junctions.sites) {
+        const [a,b,u,v]=s.box;
+        if (x<a||x>u||z<b||z>v) continue;
+        const pad=s.surface(x,z);
+        assert.ok(!pad || pad.dist-pad.half>1, 'turn clear of the high line');
+      }
+    }
+    const stale={...props,poles:props.poles.filter(p=>p.road!==id||p.n!==10)};
+    assert.deepEqual(plan.roadside(stale).poles.filter(p=>p.road===id),stale.poles.filter(p=>p.road===id));
+  }
+  const east = moved.poles.filter(p => p.road === 42);
+  assert.equal(east.length, 82);
+  for (const [j,p] of east.entries()) {
+    const old = props.poles.find(x => x.road === 42 && x.n === p.n);
+    assert.ok(Math.hypot(old.x-p.x, old.y-p.y) >= 15.3 && Math.hypot(old.x-p.x,old.y-p.y)<18.3);
+    if (j) assert.ok(Math.hypot(p.x-east[j-1].x,p.y-east[j-1].y) < 66);
+    for (const r of roads) for (let k = 1; k < r.pts.length; k++) {
+      if (Math.abs(r.pts[k][0]-p.x)>25 || Math.abs(r.pts[k][1]-p.y)>25) continue;
+      const [x,y] = nearestPoint([p.x,p.y],r.pts[k-1],r.pts[k]);
+      assert.ok(Math.hypot(x-p.x,y-p.y)>r.halfWidth+2.8, 'keep each track open');
+    }
+  }
+  const gap = { ...props, poles:props.poles.filter(p => p.road !== 42 || p.n !== 15) };
+  assert.deepEqual(plan.roadside(gap).poles.filter(p=>p.road===42),gap.poles.filter(p=>p.road===42),
+    'keep the entire source line if a support changes');
+  const line40 = moved.poles.filter(p => p.road === 40);
+  for (const p of line40) {
+    if (p.n >= 2 && p.n <= 16) {
+      const m = road(40).pts;
+      assert.ok(m.slice(1).some((a,i) => {
+        const [x,y] = nearestPoint([p.x,p.y],m[i],a);
+        const d = Math.hypot(p.x-x,p.y-y);
+        return d >= 8 && d < 9 && (p.x-x)*(a[1]-m[i][1]) < (p.y-y)*(a[0]-m[i][0]);
+      }), 'seaward side of the rail at post ' + p.n);
+    }
+    if (p.n >= 1 && p.n <= 19) {
+      const q = line40[p.n-1];
+      assert.ok(Math.hypot(p.x-q.x,p.y-q.y) < 75, 'retain the power line');
+    }
+  }
+  const coast = routed.find(r => r.id === 40);
+  for (const m of [205, 370, 456, 712, 959, 1030, 4039]) {
+    const rail = coast.guardrailRuns.some(r => r.side === -1 && m >= r.start && m <= r.end);
+    assert.equal(rail, ![456,959].includes(m), 'coast rail, drive gaps and bridge join at ' + m);
+  }
+  const changed = structuredClone(props);
+  changed.poles.find(p => p.road === 40 && p.n === 8).y++;
+  const replacement = plan.roadside(changed).poles.filter(p => p.road === 40 && p.n <= 18);
+  assert.deepEqual(replacement, changed.poles.filter(p => p.road === 40 && p.n <= 18), 'guard the full coastal run');
   assert.equal(moved.serviceDrops, props.serviceDrops);
   assert.equal(moved.communityBoxes, props.communityBoxes);
   for (const type of ['mailboxes', 'poles']) {
@@ -301,7 +571,11 @@ for (const low of [false, true]) {
         assert.deepEqual(p, { ...was, x: p.x, y: p.y }, 'keep the same delivery order');
         assert.ok(Math.hypot(p.x - was.x, p.y - was.y) < 4.6);
       } else {
-        assert.ok([33,34,35,102].includes(was.road));
+        assert.ok([13,28,33,34,35,38,40,42,43,102,111].includes(was.road));
+        if ([13,28,111].includes(was.road)) {
+          assert.equal(was.n, 0);
+          assert.deepEqual(p, { ...was, x:p.x, y:p.y, light:was.road===28 || was.light });
+        }
         if (was.road === 102) {
           assert.ok(was.n === 0 && p.transformer);
           assert.deepEqual(p, { ...was, x:p.x, y:p.y });
@@ -335,7 +609,7 @@ for (const low of [false, true]) {
           assert.ok(Math.hypot(box.x-x,box.y-y)>track.halfWidth+.9,'keep the farm entrance clear');
         }
       }
-    } else assert.equal(indices.length, 119);
+    } else assert.equal(indices.length, 276);
   }
   assert.deepEqual(plan.roadside(moved), moved);
 }
@@ -409,10 +683,32 @@ assert.equal(localRuns[0].guardrailRuns.length,common[0].guardrailRuns.length+2)
 assert.equal(localRuns[1].guardrailRuns.length,(common[1].guardrailRuns?.length??0)+1);
 const railsInPlace = applyObservedGuardrails(roads, true, judiqueGuardrails);
 const shore = structuredClone(railsInPlace);
-paintLocalBridges(shore);
+const boards = paintLocalBridges(shore);
+const marked = resolveObservedSigns(world,village,true,all.concat(shoreSigns,inlandSigns,boards));
+const cornerBoards = marked.slice(inland.length);
+assert.equal(cornerBoards.length,20,'two markers on each end of all five highway bridges');
+for (let i = 0; i < cornerBoards.length; i += 4) {
+  const [a,b,c,d]=cornerBoards.slice(i,i+4);
+  assert.ok(a.roadId===b.roadId && c.roadId===d.roadId && a.roadId!==c.roadId);
+  assert.ok(Math.cos(a.yaw-c.yaw)<-.93,'face both directions');
+  for(const sign of [a,b,c,d]){
+    assert.equal(sign.entry.kind,sign.entry.side<0?'hazard-left':'hazard-right');
+    for(const r of world) for(let k=1;k<r.pts.length;k++){
+      const [x,z]=nearestPoint([sign.x,sign.z],r.pts[k-1],r.pts[k]);
+      assert.ok(Math.hypot(x-sign.x,z-sign.z)>r.halfWidth+.45,'clear both the deck and the approaches');
+    }
+  }
+}
+for(const id of [40,46,42]) {
+  const altered=[40,46,42].map(j=>j===id?{...road(j),pts:[...road(j).pts].reverse()}:road(j));
+  const before=structuredClone(altered);
+  assert.deepEqual(paintLocalBridges(altered),[]);
+  assert.deepEqual(altered,before,'check both abutments before marking the bridge');
+}
 for (const r of shore) {
   const prior = railsInPlace.find(p => p.id === r.id);
-  assert.deepEqual(r, [14,15,16,104,105,106].includes(r.id) ? { ...prior, pavement: 'double-yellow' } : prior,
+  assert.deepEqual(r, [14,15,16,104,105,106].includes(r.id) ? { ...prior, pavement: 'double-yellow' }
+    : [44,45,46,47,48].includes(r.id) ? { ...prior, bridgeEdge: 3.33 } : prior,
     'keep the guardrails and every other road and deck');
 }
 assert.ok(shore.find(r => r.id === 14).guardrailRuns.some(g => g.side === 1 && g.start > 1686 && g.end > 1697));
@@ -520,9 +816,9 @@ for (const level of [7,8]) {
 // next piece. Never borrow a paint height from kilometres down the road.
 for (const low of [false,true]) {
   const h = judiqueHighway(roads,village,low);
-  const paint = RoadPaint.forArea(roads,'judique',village,low,'today',h.paint);
+  const paint = RoadPaint.forArea(roads,'judique',village,low,'today',h.paint.concat(h.turns.paint));
   const spans = paint.chunks.flatMap(c=>c.spans);
-  assert.ok(spans.length>120);
+  assert.ok(spans.length>330);
   for (const {box:[x,z,u,v]} of spans)
     assert.ok(Math.hypot(u-x,v-z)<70,'one local 50 m paint interval');
   let probes=0;
@@ -549,8 +845,78 @@ for (const [m,side] of [[1057,-1],[1451,1],[2577,-1]]) {
 }
 const isolated = ids => judiqueVerges(roads.map(r => ids.includes(r.id) ? r : { ...r, name:null }), village, []).planting;
 const riverTrees = isolated([97,98,99]), shoreTrees = isolated([104,105]), trunkTrees = isolated([33,34,35]);
-const inlandTrees = isolated([13,14,15,17,58,197]);
-assert.equal(forest.planting.length, riverTrees.length + shoreTrees.length + trunkTrees.length + inlandTrees.length);
+const inlandTrees = isolated([13,14,15,17,58,197]), coastTrees = isolated([40]), brookTrees = isolated([42]);
+const approachTrees=isolated([38,43,55,28]), bankTrees=isolated([44,45,46,47,48]);
+const sideTrees=isolated([6,111]), villageTrees=isolated([39]), northTrees=isolated([41]), hillsdaleTrees=isolated([49]);
+assert.equal(forest.planting.length, riverTrees.length + shoreTrees.length + trunkTrees.length + inlandTrees.length +
+  coastTrees.length + brookTrees.length + approachTrees.length + bankTrees.length + villageTrees.length + northTrees.length + hillsdaleTrees.length + sideTrees.length);
+assert.ok(sideTrees.length > 175 && sideTrees.length < 310);
+for (const [id,m,d] of [[111,44,11],[111,61,-15],[111,102,11],[6,23,-11],[6,65,11],[6,120,-12]]) {
+  const [x,z] = local(at(id,m,d));
+  assert.ok(sideTrees.some(t => Math.hypot(x-t.x,z-t.z) < 9), 'wood beyond turn on '+id);
+}
+for (const [id,m,d] of [[111,19,-14],[6,191,-11],[6,197,14]]) {
+  const [x,z] = local(at(id,m,d));
+  assert.ok(sideTrees.every(t => Math.hypot(x-t.x,z-t.z) > 9), 'open field on '+id);
+}
+assert.ok(hillsdaleTrees.length > 1450 && hillsdaleTrees.length < 2120);
+for (const [m,d] of [[49,11],[178,-11],[344,12],[758,-12],[1030,10],[1052,-11],[1786,10],[1823,-11],[1941,12]]) {
+  const [x,z] = local(at(49,m,d));
+  assert.ok(hillsdaleTrees.some(t=>Math.hypot(t.x-x,t.z-z)<11), 'keep the wood by Hillsdale at '+m);
+}
+for (const [m,d] of [[77,-11],[281,9],[410,13],[483,14],[585,-10],[690,15],[845,-13],[1340,14],
+  [1413,16],[1525,11],[1607,14],[1659,-12],[1706,-14],[2079,-10],[2197,11]]) {
+  const [x,z]=local(at(49,m,d));
+  assert.ok(hillsdaleTrees.every(t=>Math.hypot(t.x-x,t.z-z)>7), 'keep the clearing open at '+m);
+}
+assert.ok(villageTrees.length>1200 && villageTrees.length<1850 && northTrees.length>120 && northTrees.length<300);
+for (const [id,m,d] of [[39,1905,18],[39,2150,21],[39,2397,-9],[39,2604,-15],[39,2624,-33],[39,2817,21],[39,2906,28],
+  [39,2917,-27],[39,3050,24],[39,4210,-26],[39,4598,16],[39,5007,-10],
+  [41,268,-25],[41,382,28],[41,679,-24]]) {
+  const [x,z]=local(at(id,m,d));
+  assert.ok(inCut(x+village[0],village[1]-z),'open field or water at '+[id,m,d]);
+  assert.ok(forest.planting.every(p=>p.height<3 || Math.hypot(p.x-x,p.z-z)>10),'preserve the road view at '+[id,m,d]);
+}
+for (const m of [965,982,996,1008]) for (const d of [-11,0,11]) {
+  const p = at(41,m,d), [x,z]=local(p);
+  assert.ok(!inCut(...p) && northTrees.every(t=>Math.hypot(t.x-x,t.z-z)>19),'keep the Port Hood approach');
+}
+for (const [id,m,d] of [[39,999,-14],[39,2975,-14],[39,3768,-17],[39,4893,-14],[41,112,-12],[41,690,14]]) {
+  const [x,z]=local(at(id,m,d));
+  assert.ok(forest.planting.filter(t=>Math.hypot(t.x-x,t.z-z)<16).length>=3,'regrowth along '+[id,m]);
+}
+assert.ok(approachTrees.length>600 && approachTrees.length<960 && bankTrees.length>90 && bankTrees.length<145);
+const water = new Streams(read('streams'), village);
+const dry = judiqueVerges(roads, village, [], water).planting;
+assert.ok(dry.length < forest.planting.length && dry.length > forest.planting.length*.94, 'keep the banks, leave the channel open');
+const brook = {};
+for (const p of dry) if (water.at(p.x,p.z,brook))
+  assert.ok(Math.hypot(brook.dx,brook.dz)>brook.half + p.radius + .44, 'no crown inside the channel');
+for (const id of [46,47,48,44,45]) {
+  const r=road(id),m=roadLength(r)/2;
+  for(const side of [-1,1]){
+    const [x,z]=local(at(id,m,side*15));
+    assert.ok(dry.filter(p=>Math.hypot(p.x-x,p.z-z)<15).length>=3, 'plant both banks at '+id);
+  }
+}
+for(const [id,m,d] of [[43,284,-15],[43,796,-24],[38,207,-13],[38,505,24],[38,959,-19]]){
+  const [x,z]=local(at(id,m,d));
+  assert.ok(approachTrees.every(p=>p.height<3 || Math.hypot(p.x-x,p.z-z)>12),'open across farm fields');
+}
+assert.ok(brookTrees.length > 1600 && brookTrees.length < 2150);
+for(const [m,d] of [[1240,18],[1240,-21],[2153,20],[2858,23],[2972,25]]) {
+  const [x,z] = local(at(42,m,d));
+  assert.ok(brookTrees.every(p=>p.height<3||Math.hypot(x-p.x,z-p.z)>10),'leave the cut and field openings clear');
+}
+assert.ok(coastTrees.length > 1200 && coastTrees.length < 1600);
+for (const m of [696,856,904,948]) {
+  const [x,z] = local(at(40,m,-12));
+  assert.ok(coastTrees.every(p => p.height < 3 || Math.hypot(p.x-x,p.z-z)>12),'see water above the brush');
+}
+for (const m of [960,1024,1071,1130]) {
+  const [x,z] = local(at(34,m,-16));
+  assert.ok(trunkTrees.some(p => p.kind === 0 && p.height > 8 && Math.hypot(p.x-x,p.z-z)<4),'spruce windbreak across from the church');
+}
 assert.ok(inlandTrees.length > 3500 && inlandTrees.length < 4900);
 for (const [id,m,side] of [[14,200,26],[15,734,-22],[15,744,22],[13,1830,21],[197,259,11]]) {
   const [x,z] = local(at(id,m,side));

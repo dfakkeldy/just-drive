@@ -1,10 +1,12 @@
-// Modern Highway 105 in Judique. Distances follow the game road in metres.
+// Modern highways in Judique. Distances follow the game road in metres.
 // The aerial road markings locate the extra lanes. The approach tapers keep the
 // surveyed bridge decks and both crossings into West Bay at their original width.
+import { judiqueTurns } from './judique-turns';
 import { OBSERVED_GUARDRAILS, type ObservedGuardrail } from './observed-guardrails';
-import { railPoint } from './guardrail-rules';
+import { railPoint, roadLength } from './guardrail-rules';
 import { StreetField, edgesAt, type Profile, type Section } from './hawkesbury-road-field';
 import { paintShapes, type PaintShape } from './road-paint-rules';
+import type { ObservedRoadSign } from './road-signs';
 import type { Road } from './roads';
 import type { Site } from './terrain';
 export { highway19Signs, shoreSigns, inlandSigns } from './judique-guides';
@@ -24,6 +26,42 @@ export const judiqueGuardrails: readonly ObservedGuardrail[] = [
 export function paintLocalBridges(roads: Road[]) {
   stripe(104, 106, 105, 'Shore Road', [617648.13, 5084616.93], [617663.19, 5084614.24]);
   stripe(14, 16, 15, 'Chisholm-MacLean Road', [619488.41, 5074548.94], [619481.34, 5074554.82]);
+
+  const boards: ObservedRoadSign[] = [];
+  // Highway 19 already has a double centre. Carry the white edges over
+  // the five brook decks and mark each corner on the approach side.
+  crossing(40, 46, 42, [618174.52, 5074274.25], [618185.11, 5074296.43]);
+  crossing(42, 47, 43, [617557.9, 5078459.96], [617551.64, 5078473.69]);
+  crossing(43, 48, 38, [617104.62, 5079695.36], [617104.21, 5079716.94]);
+  crossing(38, 44, 39, [617177.21, 5080885.84], [617178.92, 5080901.9]);
+  crossing(39, 45, 41, [617954.43, 5085877.89], [617957.91, 5085906.83]);
+  return boards;
+
+  function crossing(from: number, id: number, to: number, a: Point, b: Point) {
+    const valid = (r: Road) => r.name === 'Highway 19' && r.kind === 1 && r.halfWidth === 3.6
+      && !r.deckSection && !r.pavement && !r.correction && !r.taper && r.pts.length >= 2;
+    const i = roads.findIndex(r => r.id === id && r.bridge && valid(r));
+    const deck = roads[i];
+    if (!deck || deck.bridgeEdge !== undefined || distance(deck.pts[0], a) > .1 || distance(deck.pts.at(-1)!, b) > .1) return;
+    const inbound = roads.find(r => r.id === from && !r.bridge && valid(r) && distance(r.pts.at(-1)!, a) < .1);
+    const outbound = roads.find(r => r.id === to && !r.bridge && valid(r) && distance(r.pts[0], b) < .1);
+    if (!inbound || !outbound || roadLength(inbound) < 4 || roadLength(outbound) < 4) return;
+    roads[i] = { ...deck, bridgeEdge: deck.halfWidth - .27 };
+    for (const r of [inbound, outbound]) {
+      // Graham Road begins five metres beyond the north rail of the Graham River bridge.
+      const setback = r === outbound && id === 48 ? .35 : 2.7;
+      const p = railPoint(r, r === inbound ? roadLength(r) - setback : setback);
+      const bearing = (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI + (r === inbound ? 360 : 540)) % 360;
+      for (const side of [-1, 1] as const) {
+        if (id === 48 && r === outbound && side === -1) {
+          // The east marker stands out by the end of the abutment, clear of turning trucks.
+          boards.push({ road: 'Highway 19', at: [617112.25, 5079715.7], bearing, side, exact: true, kind: 'hazard-left' });
+        } else {
+          boards.push({ road: 'Highway 19', at: [p.x, p.z], bearing, side, kind: side < 0 ? 'hazard-left' : 'hazard-right' });
+        }
+      }
+    }
+  }
 
   function stripe(from: number, id: number, to: number, name: string, a: Point, b: Point) {
     const i = roads.findIndex(r => r.id === id && r.bridge && r.kind === 2 && r.name === name);
@@ -258,6 +296,43 @@ interface Wires {
   lights: number[];
 }
 const wires: Wires[] = [
+  // The high line crosses at Campbell Road and follows the west side past the stand.
+  { id: 43, first: 0, supports: [
+    [12, 19, 8.5], [75, 75, 8.25], [130, 130, 8.25], [185, 185, 8.25], [240, 240, 8.25],
+    [295, 295, 8.25], [350, 350, 8.25], [405, 403, 7.8], [444.82, 439, 8.1], [468.82, 476, -8.4],
+    [515, 524, -8.2], [570, 570, -8.45], [625, 604, -8.75], [680, 681, -8], [735, 735, -8.45],
+    [790, 790, -8.45], [845, 845, -8.45], [907.28, 894, -8.35], [931.28, 941, -8.35], [955, 991, -8.25],
+    [1010, 1041, -8.35], [1065, 1098, -8.35], [1120, 1152, -8.05], [1175, 1192, -9], [1230, 1236, -8.75],
+    [1285, 1283, -8.5], [1324.65, 1328, -8.65],
+  ], extra: { 8: 0.48, 9: 0.48, 13: 0.45, 14: 0.5, 24: 0.64, 25: 0.62 }, lights: [8] },
+  // A lower line serves the opposite bank at Graham. The high line continues to Rory Brook.
+  { id: 38, first: 0, supports: [
+    [12, 16, -8.6], [75, 70, -8.8], [130, 121, -8.7], [185, 173, -8.2], [240, 230, -8.3],
+    [295, 282, -8.4], [350, 344, -8.4], [405, 401, -8.9], [460.12, 461, -8.1], [515, 519, -8.4],
+    [570, 568, -8.65], [625, 628, -8.3], [680, 689, -8.75], [735, 742, -8.25], [790, 788, -7.3],
+    [845, 837, -7.53], [886.55, 885, -8.35], [910.55, 940, -8.4], [955, 982, -8.5], [1010, 1018, -8.5],
+    [1065, 1051, -9.2], [1120, 1099, -8.4], [1175, 1151, -8.3], [1202.25, 1200, -8.68],
+  ], extra: { 4: 0.57, 5: 0.95, 6: 1.1, 7: 1.22, 8: 0.65, 10: 1, 11: 0.8, 13: 0.82, 21: 1.38, 22: 0.68 }, lights: [3, 8, 16, 23] },
+  // Between the two brooks the through line follows the east ditch.
+  // Keep the gaps at the two tracks and raise the leads to the west houses.
+  { id: 42, first: 0, supports: [
+    12, 75, 130, 185, 240, 295, 350, 411.21, 435.21, 460, 515, 570, 625, 680, 715.93, 739.94,
+    790, 845, 900, 955, 1010, 1065, 1120, 1151.47, 1175.47,
+    ...Array.from({ length: 56 }, (_, i) => 1230 + 55 * i), 4281.41,
+  ].map((m, i): PoleChange => [m, i === 14 ? 707 : i === 64 ? 3368 : i === 74 ? 3916 : m, 8.6]),
+    extra: { 6: 1.32, 15: 3, 19: 2.26, 28: .79, 32: 1.99, 35: .45 }, lights: [6, 27] },
+  // On the sea approach the line runs outside the west rail, with a
+  // pair of services up the bank. It crosses back before the turnout.
+  { id: 40, first: 1, supports: [
+    [75, 75, 6.8], [130, 134, -8.8], [185, 198, -8.8], [240, 246, -8.6], [295, 304, -8.7],
+    [350, 352, -8.6], [405, 401, -8.4], [460, 463, -8.65], [515, 513, -8.17], [570, 573, -8.2],
+    [625, 619, -8.44], [680, 665, -8.2], [735, 712, -8.6], [790, 762, -8.7], [845, 819, -8.9],
+    [900, 863, -8.6], [955, 927, 8.9], [1010, 994, 8.2],
+  ], extra: { 1: .8, 2: .8, 16: .7, 17: .7 }, lights: [] },
+  // Extra height for service drops across the highway, preserving the original pole numbers.
+  { id: 40, first: 25, supports: [[1395, 1395, 6.8]], extra: { 25: 1.65 }, lights: [] },
+  { id: 40, first: 27, supports: [[1505, 1505, 6.8]], extra: { 27: .8 }, lights: [] },
+  { id: 40, first: 51, supports: [[2825, 2825, 6.8]], extra: { 51: .9 }, lights: [] },
   // Keep the last span behind the metal barrier before the west bridge.
   { id: 35, first: 6, supports: [[410, 410, -8.5], [432.36, 432.36, -8.5]], extra: {}, lights: [] },
   {
@@ -294,10 +369,10 @@ const wires: Wires[] = [
   },
 ];
 
-function positionLine(poles: Fixture[], verges: Verge[]) {
+function positionLine(poles: Fixture[], lines: Map<number, Road>) {
   const result = poles.slice();
   for (const { id, first, supports, extra, lights } of wires) {
-    const road = verges.find(v => v.road.id === id)?.road;
+    const road = lines.get(id);
     if (!road) continue;
     const run = new Map<number, number>();
     for (const [i, p] of poles.entries()) {
@@ -305,7 +380,9 @@ function positionLine(poles: Fixture[], verges: Verge[]) {
     }
     // A changed land survey wins. Never move only half a line at a junction.
     const matches = supports.every(([s], j) => {
-      const point = railPoint(road, s, id === 34 && first + j === 6 ? -6.2 : 6.2);
+      const offset = id === 40 || id === 43 || id === 38 && j > 0 ? -6.8
+        : id === 42 || id === 38 ? 6.8 : id === 34 && first + j === 6 ? -6.2 : 6.2;
+      const point = railPoint(road, s, offset);
       const p = poles[run.get(first + j) ?? -1];
       return p && Math.hypot(p.x - point.x, p.y - point.z) < .14;
     });
@@ -316,9 +393,10 @@ function positionLine(poles: Fixture[], verges: Verge[]) {
       const q = railPoint(road, m, -right);
       const light = lights.includes(n);
       const heading = Math.atan2(Math.sin(q.heading), -Math.cos(q.heading)) * 180 / Math.PI;
-      result[i] = { ...p, x: q.x, y: q.z,
+      const preserve = id === 40 && right === 6.8 && m === s;
+      result[i] = { ...p, x: preserve ? p.x : q.x, y: preserve ? p.y : q.z,
         ...(extra[n] && { extension: extra[n] }),
-        ...(light && { light, heading: heading - 90, wireHeading: heading }) };
+        ...(light && { light, heading: heading - Math.sign(right) * 90, wireHeading: heading }) };
     }
   }
   return result;
@@ -377,21 +455,47 @@ export function judiqueHighway(roads: readonly Road[], village: readonly [number
     for (const shape of shapes) paint.push(shape);
   }
   if (!paint.length) return null;
+  const poleRoads = new Map(verges.map(v => [v.road.id, v.road]));
+  function addCoast(id: number, a: Point, b: Point, length: number) {
+    const line = roads.find(r => r.id === id && r.name === 'Highway 19' && r.kind === 1 && !r.bridge
+      && r.halfWidth === 3.6 && !r.correction && !r.taper && r.pts.length > 2
+      && distance(r.pts[0], a) < .1 && distance(r.pts.at(-1)!, b) < .1
+      && Math.abs(roadLength(r) - length) < .2);
+    if (line) poleRoads.set(id, line);
+    return line;
+  }
+  const coast = addCoast(40, [618582.09, 5070564], [618174.52, 5074274.25], 4041.99);
+  addCoast(42, [618185.11, 5074296.43], [617557.9, 5078459.96], 4293.41);
+  addCoast(43, [617551.64, 5078473.69], [617104.62, 5079695.36], 1336.65);
+  addCoast(38, [617104.21, 5079716.94], [617177.21, 5080885.84], 1214.25);
   const entrance = verges.some(v => v.run.passing)
     ? mountainEntrance(roads.find(r => r.id === 95), village, field) : undefined;
   const riverside = verges.some(v => v.run.turn)
     ? riversideEntrance(roads.find(r => r.id === 102), village, field, low) : undefined;
   if (riverside) paint.push(...riverside.shapes);
+  const turns = judiqueTurns(roads, village, poleRoads.get(34));
   return {
-    field, paint, entrance: entrance?.site, riverside: riverside?.site,
+    field, paint, turns, entrance: entrance?.site, riverside: riverside?.site,
     excludesTree(e: number, n: number) {
-      return field.excludesTree(e, n) || entrance?.side.excludesTree(e, n) || riverside?.side.excludesTree(e, n);
+      return turns.excludesTree(e, n) || field.excludesTree(e, n) || entrance?.side.excludesTree(e, n) || riverside?.side.excludesTree(e, n);
     },
     // The tour normally follows a two-lane road. Keep it in the outside
     // lane through the extra lanes, except when turning into Riverside.
     applyToRoads(lines: Road[]) {
+      turns.update(lines);
       deckPaint(lines, verges);
       roadsideRails(lines, verges);
+      if (coast) {
+        const i = lines.findIndex(r => r.id === coast.id && r.pts === coast.pts);
+        if (i >= 0) {
+          const runs = [...(lines[i].guardrailRuns ?? [])];
+          for (const [start, end] of [[123, 224], [355, 398], [513, 941], [982, 1041]]) {
+            if (!runs.some(r => r.side === -1 && r.end >= start && r.start <= end))
+              runs.push({ start, end, side: -1, posts: 'timber' });
+          }
+          lines[i] = { ...lines[i], guardrailRuns: runs };
+        }
+      }
       for (const { road, run, profile } of verges) {
         if (!run.passing && !run.turn) continue;
         const i = lines.findIndex(r => r.id === road.id && r.pts === road.pts);
@@ -408,7 +512,8 @@ export function judiqueHighway(roads: readonly Road[], village: readonly [number
       }
     },
     roadside<T extends {poles?: Fixture[]; mailboxes?: Fixture[]}>(data: T): T {
-      const poles = data.poles && positionLine(data.poles, verges);
+      const poles = data.poles && positionLine(data.poles, poleRoads);
+      if (poles) turns.move(poles);
       if (riverside && poles) {
         // Keep the transformer and its wire number, outside the stop bar.
         const i = poles.findIndex(p => p.road === 102 && p.n === 0);

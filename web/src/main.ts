@@ -1019,12 +1019,13 @@ if (shoreArmour) {
 }
 // Lane lines and turn arrows on streets whose real width is in the land.
 const roadPaint = RoadPaint.forArea(roadData.roads, AREA.id, manifest.village, LOW, ERA.modern ? 'today' : '1884',
-  townStreets?.surfaces ?? highway105?.paint, townStreets?.replacedApproaches, townStreets?.replacedEnd, townStreets?.replacedLines);
+  townStreets?.surfaces ?? highway105?.paint.concat(highway105.turns.paint),
+  townStreets?.replacedApproaches, townStreets?.replacedEnd, townStreets?.replacedLines);
 if (roadPaint) scene.add(roadPaint.group);
 const novemberRoads = ERA.modern && AREA.november
   ? new NovemberRoadDetails(roadData.roads, AREA.id, manifest.village) : null;
 if (novemberRoads) {
-  if (highway105) novemberRoads.sites.push(highway105.field);
+  if (highway105) novemberRoads.sites.push(highway105.field, ...highway105.turns.sites);
   if (highway105?.entrance) novemberRoads.sites.push(highway105.entrance);
   if (highway105?.riverside) novemberRoads.sites.push(highway105.riverside);
   terrain.sites.push(...novemberRoads.sites); scene.add(novemberRoads.group);
@@ -1074,7 +1075,7 @@ const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite
   ? (e: number, n: number) => !!novemberRoads?.excludesTree(e, n) || !!stockpiles?.excludes(e, n) || !!waterTowers?.excludesCanopy(e, n) || !!causewaySite?.excludesCanopy(e, n) || !!canalLockSite?.excludesCanopy(e, n) || !!troyTrailheadSite?.excludesTree(e, n) || !!futureInterchange?.excludesTree(e, n)
     || !!townStreets?.streetFinish?.excludesTree(e, n) || !!highway105?.excludesTree(e, n)
   : undefined;
-const verges = villageSite && manifest.trees ? judiqueHighways?.judiqueVerges(roadData.roads, manifest.village, terrain.clear) : null;
+const verges = villageSite && manifest.trees ? judiqueHighways?.judiqueVerges(roadData.roads, manifest.village, terrain.clear, terrain.streams) : null;
 if (verges) for (const box of verges.clear) terrain.addTreeClear(box);
 const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, fullTrees, treeExcludes, calendarWinter,
   autumn ? autumnTrees(LOW, sunColor, skyColor, summerLeaves, !!villageSite || !!townStreets) : undefined,
@@ -1138,7 +1139,7 @@ if (troyTrailheadSite?.added.length) roadLines.push(...troyTrailheadSite.added);
 roadLines.splice(0, roadLines.length, ...applyObservedGuardrails(roadLines, ERA.modern, judiqueHighways?.judiqueGuardrails));
 if (townStreets) townStreets.applyToRoads(roadLines);
 highway105?.applyToRoads(roadLines);
-judiqueHighways?.paintLocalBridges(roadLines);
+const bridgeMarkers = judiqueHighways?.paintLocalBridges(roadLines) ?? [];
 const bridgeDecks = (manifest.streams && !terrain.streams) ? null : await bridgeDecksReady;
 const roads = new Roads({ ...roadData, roads: novemberRoads?.added.length ? [...roadLines, ...novemberRoads.added] : roadLines }, manifest.village, terrain, bridgeDecks);
 const highway19 = highwayStudy && !nightLook && !winter && !mood && !dynamicWeather
@@ -1309,8 +1310,10 @@ const props = await (async () => {
   catch (e) { console.warn('props', e); return null; }
 })();
 if (props) { scene.add(props.group); roads.guardrails?.setObstacles(props.railObstacles); }
+const judiqueSigns = judiqueHighways && OBSERVED_ROAD_SIGNS.concat(judiqueHighways.highway19Signs,
+  judiqueHighways.shoreSigns, judiqueHighways.inlandSigns, bridgeMarkers);
 const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
-  judiqueHighways ? OBSERVED_ROAD_SIGNS.concat(judiqueHighways.highway19Signs, judiqueHighways.shoreSigns, judiqueHighways.inlandSigns)
+  judiqueSigns ? highway105?.turns.withStops(judiqueSigns) ?? judiqueSigns
     : townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS), props) : null;
 if (import.meta.env.DEV) expose({ roadSigns }, false);
 if (roadSigns) scene.add(roadSigns.group);

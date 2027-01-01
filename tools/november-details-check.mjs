@@ -170,8 +170,40 @@ for (const {a, b, side} of added) {
   const dir = 'areas/judique', { village } = read(dir, 'manifest'), data = read(dir, 'roads');
   const [east, north] = village, world = ([e, n]) => [e - east, north - n];
   const details = new NovemberRoadDetails(data.roads, 'judique', village);
-  assert.deepEqual([details.bars.length, details.added.length, details.sites.length], [1, 0, 7], 'harbour, lane, basin, two inland turns and rest stop');
-  const [lot, lane, gravel, basin, triangle, mouth, turn] = details.sites;
+  assert.deepEqual([details.bars.length, details.added.length, details.sites.length], [1, 0, 8], 'harbour, lane, basin, two inland turns and both pull-offs');
+  const [lot, lane, gravel, basin, triangle, mouth, turn, parking] = details.sites;
+  const flyer = data.roads.find(r => r.id === 998), northRoad = data.roads.find(r => r.id === 39);
+  // The two arms straddle the edge. The straight line used for paint follows
+  // the installed road to within a hand's breadth for the entire pull-off.
+  let spans = 0;
+  for (const pt of northRoad.pts) {
+    const [x,z] = world(pt);
+    if (z <= -2353 || z >= -2267 || Math.abs(x - 431) > 30) continue;
+    assert.ok(Math.abs((431.44 - x - .3476 * (z + 2310)) * .9445) < .1);
+    spans++;
+  }
+  assert.ok(spans > 20);
+  for (const [x,z] of [[418.5, -2282.8], [438.4, -2339.5]]) {
+    const edge = parking.surface(x,z);
+    assert.ok(edge?.kind === 1 && edge.plainPaint && edge.signedDist < 0 && edge.dist < edge.half);
+  }
+  for (const p of [[552,3705], [539,3718], [543,3741], [549,3755], [557,3761], [569,3761]]) {
+    const [x,z]=world([617000+p[0],5080000+p[1]]), s=parking.surface(x,z);
+    assert.ok(s?.gravelDrive && s.dist < s.half && s.replaceRoad, 'gravel under the turn at '+p);
+    assert.equal(parking.height(x,z,3.1),3.1);
+  }
+  for (const p of [[555,3731], [565,3732], [533.34,3748.33], [522.38,3729.83], [537.1,3693.15]]) {
+    assert.equal(parking.surface(...world([617000+p[0],5080000+p[1]])), null, 'keep island and trail clear at '+p);
+  }
+  for(const p of [...northRoad.pts,...flyer.pts]) {
+    if(Math.hypot(p[0]-617566,p[1]-5083732)<100) assert.equal(parking.surface(...world(p)),null);
+  }
+  for(const change of [{name:null},{id:997},{kind:3},{pts:flyer.pts.slice(1)}]){
+    const stale=new NovemberRoadDetails([northRoad,{...flyer,...change}],'judique',village);
+    assert.equal(stale.sites.length,2,'do not extend the pull-off over a changed trail');
+  }
+  const shift={...northRoad,pts:northRoad.pts.map(([x,y])=>[x+2,y])};
+  assert.equal(new NovemberRoadDetails([shift,flyer],'judique',village).sites.length,2);
   const chisholm = data.roads.find(r => r.id === 14), mill = data.roads.find(r => r.id === 197);
   const trunk = data.roads.find(r => r.id === 40);
   for (const [site, main, spur, extra, outside] of [

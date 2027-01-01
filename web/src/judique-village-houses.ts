@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { Face, type Kit, v } from './site-kit';
+import { shoreHouses } from './judique-village-shore';
+import { highwayHouses } from './judique-village-highway';
 import { buildGlendaleChurch, buildGlendaleHall } from './judique-village-glendale';
-import { buildShelter, lookoffItem } from './judique-village-lookoff';
+import { buildKiosk, buildShelter, lookoffItem, marshMarker } from './judique-village-lookoff';
 import { HALL_POLE, HOUSES, YARDS, mapPoint, type House, type Item, type YardName } from './judique-village-yards';
 
 // These small groups share the village paint material. All trim is flat, including at high detail.
@@ -116,8 +118,21 @@ function splitEntry(k: Paint, id: 'split' | 'greenRoof'): void {
   flue(k, green ? -5.45 : 3.66, 5.86, -1.15, green ? 0x96614c : 0x705952);
 }
 
+const roadside: Partial<Record<House, (k: Paint) => void>> = { ...highwayHouses, ...shoreHouses };
+
 function buildHouse(k: Paint, id: House): void {
+  const draw = roadside[id];
+  if (draw) {
+    k.at(HOUSES[id], 0);
+    draw(k);
+    return;
+  }
   switch (id) {
+    case 'marshKiosk':
+      k.at(HOUSES[id], 0);
+      buildKiosk(k);
+      break;
+    case 'marshShelter':
     case 'shelter':
       k.at(HOUSES[id], 0);
       buildShelter(k);
@@ -130,6 +145,23 @@ function buildHouse(k: Paint, id: House): void {
       k.at(HOUSES[id], 0);
       buildGlendaleHall(k);
       break;
+    case 'fieldShed': {
+      k.at(HOUSES[id], 0);
+      const red = 0xa83436, weathered = 0x7c7b75;
+      k.grounded(-3.4, 3.4, -2.9, 2.9, 2.91, weathered, null, 'sides');
+      k.roof({ a0: -3.4, a1: 3.4, w: 2.9, eave: 2.91, rise: 1.14, alongX: true,
+        color: 0x4c4f52, over: .24, tex: null, fascia: white, rake: true });
+      const front = new Face('x-', -3.4);
+      k.gable(front, 0, 2.9, 2.91, 1.14, red);
+      k.gable(new Face('x+', 3.4), 0, 2.9, 2.91, 1.14, weathered);
+      k.onWall(front, 0, 1.36, 5.8, 3.1, 0, .03, red);
+      k.onWall(front, 0, 1.18, 2.83, 2.36, .04, .04, white);
+      if (!k.low) for (const y of [.59, 1.18, 1.77]) k.onWall(front, 0, y, 2.8, .04, .09, .02, 0xb9bec2);
+      const side = new Face('z+', 2.9);
+      k.onWall(side, -1.9, 1.04, .98, 2.08, 0, .04, 0xbabdb8);
+      if (!k.low) for (let u = -.92; u <= 3.3; u += .41) k.onWall(side, u, 1.42, .044, 2.84, 0, .025, 0x665f5a);
+      break;
+    }
     case 'loopHouse': {
       // The dark upper storey has white window trim and a projecting centre bay.
       const upper = 0x535955, cap = 0x676768;
@@ -316,6 +348,31 @@ function buildHouse(k: Paint, id: House): void {
       k.onWall(end, 0, 1.23, 5.45, 2.46, 0, 0.03, white);
       k.onWall(end, 0, 1.19, 5.21, 2.38, 0.05, 0.03, 0x9a5b3d);
       light(k, face, 2.7, 1.76, 1.18);
+      break;
+    }
+    case 'highLawn': {
+      const wall = 0xabaeab, roof = 0x62676b;
+      const front = shell(k, id, wall, roof, .66, 5.89, 8.09);
+      for (const x of [-4.85, -2.33]) {
+        light(k, front, x, 4.46, 1.17, 1.49);
+        light(k, front, x, 1.97, 1.45, 1.39);
+      }
+      // Front gable. Extend its ridge into the taller pitched roof.
+      k.grounded(-1.03, 4.43, 5, 7.06, 5.52, wall, null, 'sides');
+      k.roof({ a0: .71, a1: 7.06, w: 2.73, c: 1.7, eave: 5.52, rise: 1.74,
+        alongX: false, color: roof, tex: null, over: .23, fascia: white, rake: !k.low });
+      const bay = new Face('z+', 7.06);
+      k.gable(bay, 1.7, 2.73, 5.52, 1.74, wall);
+      light(k, bay, 1.7, 4.45, 1.94, 1.37);
+      light(k, bay, 2.52, 2.02, 2.18, 1.43);
+      door(k, bay, .37, .48, 0x595b56);
+      const wing = new Face('z+', 4.52);
+      k.grounded(6.15, 14.17, -4.8, 4.52, 3.03, 0xc2c0b5, null, 'sides');
+      k.roof({ a0: 6.08, a1: 14.17, w: 4.66, c: -.14, eave: 3.03, rise: 2.04, alongX: true,
+        color: 0x686865, tex: null, over: .29, fascia: white, rake: !k.low });
+      k.gable(new Face('x+', 14.17), -.14, 4.66, 3.03, 2.04, wall);
+      for (const x of [8, 11.47]) light(k, wing, x, 1.78, 1.46, 1.13);
+      flue(k, 8.4, 5.78, .66, 0xb9b2a7);
       break;
     }
     case 'cedarHome': {
@@ -736,7 +793,9 @@ function buildHouse(k: Paint, id: House): void {
 function fixture(k: Paint, p: Item, bare: boolean): void {
   const { kind, half: a, width: b } = p;
   k.point(...mapPoint(p.e, p.n), p.az);
-  if (kind === 'splitRail' || kind === 'picnic' || kind === 'lectern' || kind === 'trailMap' || kind === 'bench') {
+  if (kind === 'mast' || kind === 'cairn') {
+    marshMarker(k, kind);
+  } else if (kind === 'splitRail' || kind === 'picnic' || kind === 'lectern' || kind === 'trailMap' || kind === 'bench') {
     lookoffItem(k, kind, a);
   } else if (kind === 'panels') {
     for (const x of [-5.4, 0, 5.4]) k.grounded(x - 0.06, x + 0.06, -0.08, 0.08, 1.54, 0x646b71, null, true);
@@ -821,6 +880,13 @@ function fixture(k: Paint, p: Item, bare: boolean): void {
   } else if (kind === 'hydrant') {
     k.cylinder(0.14, 0.14, 1.07, 0, -0.17, 0, 0xa7312a, 6, {}, true);
     k.box(0.53, 0.16, 0.19, 0, 0.57, 0, 0x952f27);
+  } else if (kind === 'gardenPost') {
+    k.grounded(-.078, .078, -.085, .085, 1.62, 0x764532, null, true);
+    k.box(.29, .47, .29, 0, .79, -.09, 0xedeee9);
+    k.box(.3, .17, .31, 0, .55, -.09, 0x993b2f);
+    k.box(.22, .065, .48, 0, 1.58, -.1, 0x8b4e34);
+  } else if (kind === 'yardPole') {
+    k.cylinder(.145, .098, 8.72, 0, -.29, 0, 0x796555, 7, {}, true);
   } else if (kind === 'post') {
     k.cylinder(0.135, 0.093, 8.2, 0, -0.3, 0, 0x796247, 6, {}, true);
     const [e, n] = mapPoint(p.e, p.n);

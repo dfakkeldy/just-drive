@@ -27,7 +27,7 @@
       ]
     },
     "judique-side-roads": {
-      "label": "Keltic Drive, Chisholm-MacLean, Baxters Cove, Lauchlin, Rear Intervale, Hillsdale & Studebaker",
+      "label": "Keltic Drive, Chisholm-MacLean, Baxters Cove, Lauchlin, Rear Intervale, Hillsdale, Studebaker & Graham",
       "roads": [
         "Keltic Drive",
         "Chisholm-MacLean Road",
@@ -35,7 +35,8 @@
         "Lauchlin Drive",
         "Rear Intervale Road",
         "Hillsdale Road",
-        "Studebaker Lane"
+        "Studebaker Lane",
+        "Graham Road"
       ]
     },
     "centennial-chisholm": {
@@ -2758,6 +2759,15 @@
       "at": [
         618013.6,
         5085681.6
+      ],
+      "gone": true
+    },
+    "471": {
+      "group": "judique-side-roads",
+      "road": "Graham Road",
+      "at": [
+        617131,
+        5079731.46
       ],
       "gone": true
     },

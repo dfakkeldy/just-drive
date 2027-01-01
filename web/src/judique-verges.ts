@@ -4,22 +4,212 @@ import { highway19Signs, inlandSigns, shoreSigns } from './judique-guides';
 import { railPoint, roadLength } from './guardrail-rules';
 import type { Road } from './roads';
 import type { PlantedTree } from './trees';
+import type { Streams } from './streams';
 import { seeded } from './yard-kit';
 import { segmentDistance } from './yard-props-rules';
 
 type Point = [number, number];
-type Cover = 'fir' | 'mixed' | 'birch' | 'scrub' | 'low' | '-';
+type Cover = 'fir' | 'mixed' | 'birch' | 'scrub' | 'low' | 'spruceRow' | '-';
 type Edge = [from: number, to: number, left: Cover, right: Cover];
 type Cutting = [from: number, to: number, side: 'left' | 'right' | 'both', depth: number];
 interface Section {
   id: number; name: string; kind: number; first: Point; length: number;
   edges: Edge[];
+  // Where young growth forms a continuous screen below the overstorey.
+  dense?: boolean;
   cut?: Cutting[];
   // Service line by station and side. Keep the crown behind the crossarms.
   poles?: [from: number, to: number, side: number, offset: number][];
 }
 const river = 'River Denys Road';
 const sections: Section[] = [
+  {
+    id: 40, name: 'Highway 19', first: [618582.09, 5070564], kind: 1, length: 4041.99,
+    poles: [[0, 917, 1, 6.9], [918, 1008, 1, 9], [1009, 4042, 1, 6.9], [83, 929, -1, 9], [3840, 3908, -1, 7.4]],
+    edges: [
+      [124, 159, 'scrub', 'fir'], [159, 226, 'fir', 'fir'], [226, 353, 'mixed', 'mixed'],
+      [353, 399, 'fir', 'mixed'], [399, 435, 'scrub', 'mixed'], [452, 509, 'low', 'scrub'],
+      // Low gaps in the seaward trees give a long view across the water.
+      [509, 546, 'fir', 'scrub'], [547, 581, 'low', 'scrub'], [581, 630, 'scrub', 'scrub'],
+      [630, 734, 'low', 'low'], [735, 777, 'scrub', 'low'], [777, 842, 'low', 'scrub'],
+      [842, 920, 'low', 'mixed'], [951, 983, '-', 'mixed'], [983, 1044, 'scrub', 'mixed'],
+      [1044, 1101, 'fir', 'mixed'], [1126, 1169, 'mixed', 'birch'], [1169, 1201, 'scrub', 'low'],
+      [1236, 1293, '-', 'low'], [1316, 1344, 'mixed', 'scrub'], [1431, 1454, '-', 'scrub'],
+      [1584, 1675, 'fir', 'low'], [1690, 1754, 'low', 'low'], [1790, 1810, 'low', '-'],
+      [1840, 1880, 'low', 'mixed'], [1880, 1932, '-', 'fir'], [1956, 1995, '-', 'low'],
+      [2045, 2061, 'scrub', '-'], [2088, 2150, 'mixed', '-'], [2150, 2192, 'scrub', '-'],
+      [2212, 2272, 'mixed', '-'], [2285, 2330, 'scrub', 'mixed'], [2351, 2437, 'fir', 'mixed'],
+      [2437, 2462, '-', 'birch'], [2490, 2510, '-', 'low'], [2514, 2600, 'mixed', 'scrub'],
+      [2600, 2698, 'scrub', '-'], [2738, 2770, 'low', 'low'], [2804, 2818, '-', 'fir'],
+      [2835, 2850, 'fir', 'mixed'], [2850, 2916, 'fir', '-'], [2916, 2945, 'mixed', 'scrub'],
+      [2945, 2970, 'fir', '-'], [3007, 3017, 'low', '-'], [3066, 3071, '-', 'birch'],
+      [3091, 3178, 'mixed', 'birch'], [3178, 3213, 'scrub', 'birch'], [3232, 3283, 'mixed', 'birch'],
+      [3304, 3341, 'fir', 'mixed'], [3341, 3419, 'low', 'spruceRow'], [3419, 3450, 'low', '-'],
+      [3490, 3533, 'fir', 'birch'], [3533, 3557, '-', 'birch'], [3557, 3681, 'fir', 'birch'],
+      [3708, 3752, 'fir', '-'], [3771, 3794, 'fir', 'low'], [3794, 3820, 'mixed', 'scrub'],
+      [3837, 3868, 'spruceRow', 'low'], [3899, 3912, 'mixed', '-'], [3917, 3940, '-', 'spruceRow'],
+      [3968, 3987, 'low', 'scrub'], [3997, 4008, 'mixed', 'fir'], [4026, 4039, 'fir', 'mixed'],
+    ],
+    cut: [[554, 576, 'left', 24], [642, 720, 'left', 23], [776, 964, 'left', 27],
+      [1214, 1307, 'right', 24], [1401, 1515, 'both', 28], [1516, 1580, 'right', 38],
+      [1686, 1823, 'both', 37], [1938, 2043, 'right', 38], [2172, 2272, 'right', 36],
+      [2619, 2751, 'right', 31], [2735, 2792, 'left', 30], [3356, 3435, 'left', 23],
+      [3754, 3838, 'right', 31]],
+  },
+  {
+    id: 42, name: 'Highway 19', first: [618185.11, 5074296.43], kind: 1, length: 4293.41,
+    poles: [[0, 4294, -1, 6.8], [0, 4294, 1, 8.6]],
+    edges: [
+      [0, 32, 'fir', 'mixed'], [33, 94, '-', 'birch'], [94, 143, '-', 'mixed'],
+      [143, 221, 'mixed', 'birch'], [221, 287, 'mixed', 'scrub'], [287, 302, 'birch', '-'],
+      [326, 369, '-', 'scrub'], [391, 412, 'fir', 'birch'], [431, 473, '-', 'mixed'],
+      [473, 490, 'birch', 'mixed'], [503, 531, '-', 'birch'], [531, 610, 'mixed', 'birch'],
+      [610, 703, 'mixed', 'mixed'], [742, 758, '-', 'mixed'], [780, 881, 'fir', 'mixed'],
+      [892, 913, '-', 'fir'], [917, 941, 'fir', '-'], [966, 989, 'mixed', 'low'],
+      [992, 1065, 'mixed', 'fir'], [1065, 1081, 'fir', 'mixed'], [1082, 1116, '-', 'mixed'],
+      [1125, 1149, 'birch', 'mixed'], [1161, 1186, '-', 'mixed'],
+      // The clearing on both sides extends down to the James MacDonald turn.
+      [1187, 1290, 'low', 'low'], [1312, 1341, 'low', 'low'], [1341, 1364, 'fir', 'low'],
+      [1391, 1472, 'mixed', 'birch'], [1472, 1568, 'fir', 'mixed'],
+      [1568, 1643, '-', 'mixed'], [1644, 1714, 'low', 'birch'], [1714, 1741, 'scrub', 'scrub'],
+      [1766, 1799, 'fir', 'mixed'], [1799, 1855, '-', 'mixed'], [1862, 1878, 'spruceRow', 'fir'],
+      [1892, 1906, 'spruceRow', 'mixed'], [1932, 2025, 'scrub', 'birch'],
+      [2047, 2076, 'mixed', 'mixed'], [2110, 2215, 'mixed', 'low'], [2215, 2267, 'mixed', 'scrub'],
+      [2280, 2307, 'fir', 'mixed'], [2307, 2413, 'scrub', 'fir'], [2413, 2506, 'mixed', 'fir'],
+      [2506, 2605, 'mixed', 'birch'], [2633, 2756, 'mixed', 'mixed'], [2756, 2872, 'scrub', 'low'],
+      [2896, 2962, 'mixed', 'low'], [2962, 3056, 'mixed', 'scrub'], [3076, 3085, 'low', 'scrub'],
+      [3109, 3186, 'fir', 'mixed'], [3186, 3208, 'scrub', 'mixed'], [3243, 3354, 'mixed', 'birch'],
+      [3354, 3371, '-', 'mixed'], [3414, 3512, 'scrub', 'mixed'], [3512, 3536, 'scrub', 'fir'],
+      [3570, 3652, 'mixed', 'scrub'], [3652, 3680, 'scrub', 'mixed'], [3700, 3770, 'mixed', 'birch'],
+      [3770, 3841, 'mixed', 'scrub'], [3841, 3910, 'fir', 'birch'], [3939, 3998, 'mixed', 'mixed'],
+      [4000, 4011, 'low', '-'], [4045, 4098, 'low', 'mixed'], [4101, 4140, 'scrub', '-'],
+      [4168, 4191, 'fir', 'scrub'], [4191, 4206, 'fir', 'scrub'], [4227, 4262, 'mixed', 'birch'], [4263, 4293, 'mixed', 'mixed'],
+    ],
+    cut: [[56, 132, 'left', 33], [1177, 1276, 'both', 46], [1277, 1326, 'right', 51],
+      [1587, 1678, 'left', 26], [1811, 1843, 'left', 34], [2081, 2205, 'right', 49],
+      [2778, 3071, 'right', 54], [3370, 3390, 'left', 29], [3771, 3820, 'right', 33]],
+  },
+  {
+    id: 43, name: 'Highway 19', first: [617551.64, 5078473.69], kind: 1, length: 1336.65,
+    poles: [[0, 452, 1, 8.5], [453, 1337, 1, 6.8], [454, 1337, -1, 8.8]],
+    edges: [
+      [1, 58, 'birch', 'scrub'], [58, 158, 'mixed', 'fir'], [158, 174, 'scrub', 'mixed'],
+      [174, 313, '-', 'fir'], [313, 373, '-', 'mixed'], [385, 412, 'low', 'fir'],
+      [414, 447, 'fir', 'mixed'], [464, 484, 'mixed', 'spruceRow'], [484, 498, 'mixed', '-'],
+      [498, 516, '-', 'low'], [546, 573, 'birch', '-'], [620, 634, '-', 'scrub'],
+      [685, 700, '-', 'low'], [704, 779, '-', 'mixed'], [779, 848, '-', 'fir'],
+      [861, 902, '-', 'mixed'], [921, 957, '-', 'fir'], [976, 1022, '-', 'mixed'],
+      [1027, 1058, 'scrub', '-'], [1060, 1118, 'scrub', 'scrub'], [1125, 1155, '-', 'low'],
+      [1172, 1192, 'low', 'scrub'], [1192, 1226, '-', 'low'], [1247, 1258, 'fir', 'mixed'],
+      [1269, 1302, 'birch', 'mixed'], [1302, 1335, 'mixed', 'fir'],
+    ],
+    cut: [[183, 367, 'left', 42], [517, 537, 'both', 35], [584, 615, 'both', 39],
+      [644, 686, 'both', 43], [710, 851, 'left', 48], [928, 1012, 'left', 47],
+      [1053, 1108, 'left', 20], [1060, 1198, 'right', 31], [1135, 1236, 'left', 29]],
+  },
+  {
+    id: 28, name: 'Graham Road', first: [617104.11, 5079722.44], kind: 3, length: 416.53,
+    poles: [[0, 38, -1, 9.6]],
+    // Only the entry is visible from the public road.
+    edges: [[17, 37, 'mixed', 'scrub'], [37, 55, 'scrub', 'mixed']],
+  },
+  {
+    id: 111, name: 'Walkers Cove Road', first: [617906.21, 5077645.44], kind: 2, length: 127.88, dense: true,
+    // The left bank starts beyond the grass triangle. A wire angles back to the road there.
+    poles: [[23, 49, -1, 12.8], [49, 71, -1, 10.6], [71, 86, -1, 7.9], [86, 127, -1, 5.8]],
+    edges: [[23, 34, '-', 'fir'], [34, 61, 'scrub', 'birch'], [61, 93, 'mixed', 'fir'], [93, 126, 'fir', 'mixed']],
+  },
+  {
+    id: 55, name: 'James MacDonald Road', first: [618202.61, 5075438.84], kind: 2, length: 95.97,
+    poles: [[0, 40, 1, 6.5]],
+    edges: [[15, 32, 'fir', 'mixed'], [32, 48, 'birch', 'scrub']],
+  },
+  {
+    id: 38, name: 'Highway 19', first: [617104.21, 5079716.94], kind: 1, length: 1214.25,
+    poles: [[0, 1215, -1, 9.2], [0, 1215, 1, 7]],
+    edges: [
+      [2, 16, 'scrub', '-'], [23, 49, 'birch', 'mixed'], [51, 80, '-', 'fir'],
+      [81, 103, 'scrub', 'mixed'], [103, 124, 'fir', '-'], [124, 149, 'mixed', '-'],
+      [165, 195, 'low', 'scrub'], [195, 230, '-', 'low'], [231, 248, 'mixed', 'scrub'],
+      [263, 278, 'spruceRow', 'low'], [281, 290, '-', 'low'], [309, 350, '-', 'scrub'],
+      [365, 406, 'low', 'mixed'], [420, 432, 'low', '-'], [542, 570, '-', 'low'],
+      [574, 587, 'low', 'low'], [605, 632, 'birch', '-'], [634, 651, 'fir', '-'],
+      [651, 681, '-', 'fir'], [711, 736, 'birch', '-'], [750, 760, 'scrub', '-'],
+      [847, 876, '-', 'low'], [902, 935, '-', 'mixed'], [935, 1031, '-', 'scrub'],
+      [1038, 1047, 'birch', 'low'], [1055, 1091, '-', 'low'], [1102, 1113, '-', 'birch'],
+      [1113, 1157, '-', 'birch'], [1170, 1180, '-', 'scrub'], [1199, 1213, 'low', 'mixed'],
+    ],
+    cut: [[41, 78, 'left', 31], [114, 139, 'right', 40], [169, 227, 'left', 43],
+      [272, 340, 'left', 35], [446, 540, 'both', 45], [548, 639, 'right', 35],
+      [655, 710, 'left', 18], [712, 897, 'right', 39], [760, 820, 'left', 33],
+      [833, 1030, 'left', 48], [1068, 1081, 'left', 19], [1106, 1198, 'left', 45]],
+  },
+  {
+    id: 39, name: 'Highway 19', first: [617178.92, 5080901.9], kind: 1, length: 5144.64,
+    poles: [[0, 362, -1, 8.5], [0, 5145, 1, 6.8]],
+    // Low growth in the ditch continues under the power line. Leave both
+    // cemetery entrances and the open lawns around the hall and church.
+    edges: [
+      [10, 41, 'scrub', 'mixed'], [44, 50, 'low', 'low'], [102, 125, 'low', '-'],
+      [156, 187, 'scrub', 'low'], [222, 232, 'scrub', 'low'], [248, 282, 'scrub', '-'],
+      [303, 323, 'scrub', '-'], [380, 402, 'scrub', '-'], [402, 412, 'fir', '-'],
+      [880, 908, '-', 'birch'], [938, 961, '-', 'mixed'], [961, 1002, 'mixed', 'fir'],
+      [1002, 1075, 'mixed', 'mixed'], [1078, 1088, 'low', 'mixed'], [1095, 1139, '-', 'birch'],
+      [1175, 1220, 'fir', 'scrub'], [1220, 1291, 'scrub', 'low'], [1292, 1336, 'mixed', 'scrub'],
+      [1336, 1348, 'fir', 'mixed'], [1371, 1385, '-', 'fir'], [1418, 1437, '-', 'scrub'],
+      [1447, 1475, '-', 'fir'], [1480, 1533, 'scrub', 'mixed'], [1533, 1575, 'mixed', 'birch'],
+      [1595, 1638, 'mixed', 'mixed'], [1671, 1683, '-', 'fir'], [1695, 1716, '-', 'scrub'],
+      [1779, 1812, 'birch', '-'], [1874, 1919, 'mixed', '-'], [1919, 1975, 'fir', 'low'],
+      [1975, 2028, 'mixed', '-'], [2041, 2054, 'scrub', '-'], [2102, 2174, 'mixed', '-'], [2174, 2190, 'birch', '-'],
+      [2196, 2242, 'fir', 'low'], [2242, 2281, 'birch', '-'], [2311, 2339, 'spruceRow', '-'],
+      [2474, 2503, '-', 'mixed'], [2522, 2552, 'scrub', 'scrub'], [2554, 2581, 'mixed', 'mixed'],
+      [2581, 2644, '-', 'mixed'],
+      [2645, 2671, 'fir', 'scrub'], [2671, 2694, 'birch', 'low'], [2728, 2751, '-', 'low'],
+      // Water is visible through the poles all the way to the trail stop.
+      [2755, 2780, '-', 'low'], [2948, 2992, 'birch', '-'], [2993, 3040, 'mixed', '-'],
+      [3040, 3105, 'birch', '-'], [3105, 3164, 'mixed', '-'], [3165, 3195, 'scrub', 'low'],
+      [3197, 3230, 'low', 'scrub'], [3233, 3283, 'mixed', 'mixed'], [3291, 3330, 'birch', '-'],
+      [3332, 3374, 'fir', 'scrub'], [3377, 3387, 'mixed', 'low'], [3407, 3463, 'mixed', 'scrub'],
+      [3463, 3530, 'birch', 'mixed'], [3551, 3591, 'fir', 'mixed'], [3592, 3612, 'mixed', 'fir'],
+      [3613, 3660, '-', 'mixed'], [3707, 3764, 'birch', 'mixed'], [3764, 3799, 'scrub', 'fir'],
+      [3799, 3812, 'birch', 'mixed'], [3814, 3838, '-', 'scrub'], [3844, 3873, 'low', 'birch'],
+      [3877, 3940, 'birch', '-'], [3940, 3977, 'mixed', 'scrub'], [3981, 4025, 'scrub', 'mixed'],
+      [4025, 4079, 'low', 'scrub'], [4079, 4126, 'birch', 'low'], [4167, 4202, '-', 'low'],
+      [4203, 4250, '-', 'scrub'], [4250, 4307, 'low', 'mixed'], [4309, 4376, 'scrub', 'fir'],
+      [4377, 4436, 'birch', 'scrub'], [4436, 4452, 'fir', '-'], [4477, 4530, 'mixed', '-'],
+      [4547, 4568, 'low', '-'], [4572, 4623, '-', 'low'], [4648, 4683, 'scrub', 'fir'],
+      [4683, 4773, 'fir', 'mixed'], [4774, 4811, 'mixed', '-'], [4816, 4892, 'mixed', 'scrub'],
+      [4892, 4940, 'birch', 'mixed'], [4940, 4964, 'fir', 'scrub'], [4965, 4998, 'mixed', '-'],
+      [5019, 5035, 'scrub', '-'], [5035, 5073, 'fir', '-'], [5073, 5106, 'mixed', 'low'],
+      [5111, 5130, 'scrub', 'low'],
+    ],
+    cut: [[61, 148, 'both', 54], [151, 289, 'right', 47], [431, 532, 'right', 35],
+      [578, 759, 'right', 38], [866, 925, 'left', 35], [1098, 1157, 'left', 32],
+      [1363, 1461, 'left', 39], [1654, 1757, 'left', 43], [1727, 1885, 'right', 52],
+      [1892, 1980, 'right', 25], [1980, 2200, 'right', 50], [2200, 2267, 'right', 23],
+      [2308, 2464, 'both', 43], [2580, 2646, 'left', 49],
+      [2686, 2763, 'right', 34], [2780, 2930, 'both', 70],
+      [2936, 3160, 'right', 48], [3299, 3322, 'right', 30], [3614, 3690, 'left', 29],
+      [3817, 3833, 'both', 25], [3876, 3930, 'right', 46], [4054, 4111, 'left', 36],
+      [4157, 4294, 'left', 51], [4297, 4334, 'left', 32], [4468, 4610, 'right', 27],
+      [4550, 4620, 'left', 37], [4965, 5024, 'right', 44], [5000, 5016, 'left', 18],
+      [5035, 5110, 'right', 21]],
+  },
+  {
+    id: 41, name: 'Highway 19', first: [617957.91, 5085906.83], kind: 1, length: 1137.85,
+    // The Port Hood gate and its approaches retain the common land.
+    poles: [[0, 940, 1, 6.8]],
+    edges: [
+      [9, 64, 'mixed', 'scrub'], [64, 134, 'birch', 'low'], [134, 151, 'scrub', 'low'],
+      [169, 193, '-', 'low'], [242, 314, '-', 'low'], [348, 378, 'mixed', '-'],
+      [378, 421, 'scrub', '-'], [431, 486, 'low', '-'], [512, 550, 'scrub', '-'],
+      [556, 603, 'low', 'fir'], [604, 656, '-', 'mixed'], [656, 732, '-', 'fir'],
+      [733, 767, '-', 'scrub'], [768, 800, '-', 'mixed'], [831, 864, 'birch', '-'],
+      [865, 917, 'scrub', 'mixed'], [917, 938, '-', 'fir'],
+    ],
+    cut: [[167, 312, 'left', 45], [194, 259, 'right', 24], [348, 525, 'right', 50],
+      [607, 799, 'left', 43], [808, 844, 'right', 39], [897, 911, 'left', 32]],
+  },
   {
     id: 14, name: 'Chisholm-MacLean Road', first: [618078.91, 5074145.44], kind: 2, length: 1697.98,
     poles: [[0, 1698, -1, 6.2]],
@@ -131,7 +321,7 @@ const sections: Section[] = [
       [267, 299, 'scrub', 'low'], [324, 392, 'scrub', 'mixed'], [455, 519, 'scrub', 'fir'],
       [519, 653, 'mixed', '-'], [681, 784, 'fir', 'scrub'], [804, 908, 'mixed', 'fir'],
       // The church tower and the hall are visible together across the field.
-      [914, 1092, 'fir', '-'], [1092, 1194, 'mixed', '-'], [1195, 1255, '-', 'low'],
+      [914, 926, 'fir', '-'], [946, 1147, 'spruceRow', '-'], [1150, 1194, 'low', '-'], [1195, 1255, '-', 'low'],
       [1261, 1423, 'mixed', 'mixed'], [1423, 1628, 'scrub', 'mixed'], [1628, 1670, 'low', 'birch'],
       [1700, 1855, 'scrub', 'low'], [1883, 1968, 'scrub', '-'], [1970, 2035, 'low', 'low'],
       [2085, 2229, '-', 'scrub'], [2264, 2308, 'low', 'mixed'], [2308, 2344, 'low', '-'], [2344, 2380, 'low', 'mixed'], [2380, 2495, 'birch', 'fir'],
@@ -145,6 +335,38 @@ const sections: Section[] = [
     ],
     cut: [[190, 375, 'right', 30], [947, 1188, 'right', 53], [1782, 1943, 'right', 33],
       [2014, 2234, 'left', 42], [3206, 3236, 'right', 28], [3325, 3350, 'right', 24]],
+  },
+  {
+    id: 6, name: 'Cameron Mountain Road', first: [630222.21, 5074337.54], kind: 3, length: 216.61, dense: true,
+    poles: [[0, 212, -1, 5.8]],
+    edges: [[14, 25, 'scrub', '-'], [25, 39, 'mixed', 'low'], [39, 99, 'mixed', 'fir'],
+      [99, 152, 'birch', 'mixed'], [152, 172, '-', 'low']],
+  },
+  {
+    id: 49, name: 'Hillsdale Road', dense: true, first: [617395.91, 5083247.14], kind: 2, length: 2224.41,
+    poles: [[44, 126, 1, 6.2], [123, 2190, -1, 6.2]],
+    // The roadside growth opens out at the loop drive and the two fields.
+    // Keep the sightlines to the white gables, the barn and the next junction.
+    edges: [
+      [25, 45, '-', 'birch'], [45, 61, 'birch', 'scrub'], [69, 80, '-', 'low'],
+      [99, 107, 'scrub', '-'], [116, 134, '-', 'birch'], [134, 239, 'mixed', 'mixed'],
+      [239, 258, 'scrub', 'mixed'], [258, 296, 'scrub', '-'], [296, 325, 'mixed', 'low'],
+      [325, 398, 'mixed', 'fir'], [398, 435, 'mixed', '-'], [435, 460, 'scrub', 'low'],
+      [460, 474, 'birch', '-'], [490, 540, 'mixed', 'mixed'], [540, 565, 'scrub', 'fir'],
+      [568, 618, '-', 'low'], [618, 655, 'mixed', 'birch'], [655, 701, 'birch', '-'],
+      [701, 775, 'mixed', 'mixed'], [775, 807, 'fir', 'fir'], [807, 825, 'birch', 'mixed'],
+      [825, 860, '-', 'fir'], [860, 931, 'birch', 'mixed'], [931, 971, 'mixed', 'scrub'],
+      [971, 995, 'mixed', '-'], [995, 1119, 'mixed', 'mixed'], [1119, 1151, 'scrub', 'fir'],
+      [1151, 1235, 'birch', 'mixed'], [1235, 1261, 'scrub', 'birch'], [1261, 1310, 'mixed', 'fir'],
+      [1310, 1355, 'mixed', '-'], [1355, 1396, 'birch', 'low'], [1396, 1432, 'mixed', '-'],
+      [1432, 1496, 'scrub', 'mixed'], [1496, 1543, 'mixed', '-'], [1543, 1596, 'mixed', 'birch'],
+      [1596, 1614, 'mixed', '-'], [1614, 1651, 'mixed', 'mixed'], [1651, 1668, '-', 'fir'],
+      [1668, 1693, 'fir', 'mixed'], [1693, 1718, '-', 'fir'], [1718, 1737, 'scrub', '-'],
+      [1737, 1815, 'fir', 'mixed'], [1815, 1883, 'mixed', 'fir'], [1883, 1967, 'mixed', 'mixed'],
+      [1967, 1984, 'scrub', 'fir'], [1984, 2006, 'low', 'mixed'], [2006, 2067, 'birch', 'mixed'],
+      [2067, 2089, '-', 'mixed'], [2089, 2141, 'fir', 'mixed'], [2141, 2182, 'mixed', 'low'],
+      [2182, 2205, 'scrub', '-'],
+    ],
   },
   {
     id: 104, name: 'Shore Road', first: [615296.17, 5086948], kind: 2, length: 3876.73,
@@ -234,7 +456,7 @@ const sections: Section[] = [
 type Box = [number, number, number, number];
 // Check the crowns against *all* roads, including unnamed accesses across the ditch.
 // Bucket the new plants so the second pass visits only the segments beside them.
-function keepClear(plants: PlantedTree[], roads: readonly Road[], village: Point, lots: number[][]) {
+function keepClear(plants: PlantedTree[], roads: readonly Road[], village: Point, lots: number[][], water: Streams | null) {
   const cells = new Map<number, PlantedTree[]>(), blocked = new Set<PlantedTree>();
   const cell = (x: number, z: number) => Math.floor(x / 32) * 65536 + Math.floor(z / 32);
   function reserve(x: number, z: number, u: number, v: number, margin: number, lot = false) {
@@ -275,10 +497,52 @@ function keepClear(plants: PlantedTree[], roads: readonly Road[], village: Point
       reserve(a[0] - village[0], village[1] - a[1], b[0] - village[0], village[1] - b[1], road.halfWidth + 1.3);
     }
   }
+  if (water) {
+    // Check every segment. A tributary can be closer than the channel under the deck.
+    const s = water.segments;
+    for (let i = 0; i < s.length; i += 5) reserve(s[i], s[i+1], s[i+2], s[i+3], s[i+4] + .45);
+    for (const p of water.mouths) reserve(p.x, p.z, p.x, p.z, p.dia * .5 + .7, true);
+  }
   return plants.filter(p => !blocked.has(p));
 }
 
-export function judiqueVerges(roads: readonly Road[], village: Point, lots: number[][]) {
+// Chainage of the channel on each side of a bridge, sampled 10, 14, 18 and 22 m from the centre line.
+// The bends are different at each abutment. Leave the bed and the stone at the feet of the rails open.
+const banks: [id: number, start: Point, length: number, west: number[], east: number[]][] = [
+  [46, [618174.52, 5074274.25], 24.58, [13, 15, 16, 17], [6, 4, 3, 1]],
+  [47, [617557.9, 5078459.96], 15.09, [13, 13, 14, 14], [4, 0, -6, -10]],
+  [48, [617104.62, 5079695.36], 21.58, [13, 13, 13, 13], [9, 10, 8, 4]],
+  [44, [617177.21, 5080885.84], 16.16, [9, 12, 14, 17], [9, 10, 11, 11]],
+  [45, [617954.43, 5085877.89], 29.15, [20, 20, 19, 19], [22, 23, 23, 23]],
+];
+
+function lineBanks(plants: PlantedTree[], roads: readonly Road[], village: Point) {
+  for (const [id, start, length, west, east] of banks) {
+    const r = roads.find(p => p.id === id && p.name === 'Highway 19' && p.kind === 1 && p.bridge &&
+      p.halfWidth === 3.6 && p.pts.length > 1);
+    if (!r || Math.hypot(r.pts[0][0] - start[0], r.pts[0][1] - start[1]) > .1 ||
+        Math.abs(roadLength(r) - length) > .1) continue;
+    const [e,n] = r.pts.at(-1)!, u = (e-start[0])/length, v = (n-start[1])/length;
+    const random = seeded(371*id);
+    for (const side of [-1,1]) for (const [j,mid] of (side < 0 ? west : east).entries()) {
+      for (const shore of [-1,1]) {
+        const m = mid + shore * (5.9 + random()), d = side * (10 + j*4);
+        const point = (s: number, t: number) => ({
+          x: start[0] + u*s + v*t - village[0], z: village[1] - start[1] - v*s + u*t,
+        });
+        const seed = Math.floor(random()*256);
+        plants.push({ ...point(m,d), height: 3.3 + random()*1.7, radius: 2.53,
+          kind: 4, seed, yard:true, colour: 0x567440 });
+        if (j === 0 || (id === 44 && side < 0) || (id === 48 && side > 0 && shore > 0)) continue;
+        const spruce = random() < .57;
+        plants.push({ ...point(m+shore*3.8, d+side*1.34), height: 9.2 + random()*4.1, radius: spruce ? 2.34 : 3.2,
+          kind: spruce ? 0 : 2, seed, yard:true, colour: spruce ? 0x44644e : 0x7e974e });
+      }
+    }
+  }
+}
+
+export function judiqueVerges(roads: readonly Road[], village: Point, lots: number[][], water: Streams | null = null) {
   const plants: PlantedTree[] = [], clear: Box[] = [];
   for (const section of sections) {
     const road = roads.find(r => r.id === section.id);
@@ -302,10 +566,21 @@ export function judiqueVerges(roads: readonly Road[], village: Point, lots: numb
         const cover = side < 0 ? left : right;
         if (cover === '-') continue;
         const random = seeded(road.id * 100000 + start * 2 + side);
+        if (cover === 'spruceRow') {
+          // A planted windbreak has a common setback, with daylight at its ends.
+          const offset = road.id === 34 ? 16 : 13.4;
+          for (let m = start + 1; m < end; m += 3.2 + random() * 1.5) {
+            const height = 8.5 + random() * 4.3;
+            plants.push({ ...at(m, side * (offset + random() * 1.3)), height, radius: height * .225,
+              kind: 0, seed: Math.floor(random() * 256), yard: true, colour: 0x49674e });
+          }
+          continue;
+        }
         const short = cover === 'low', regrowth = cover === 'scrub';
         const fir = cover === 'fir' ? .88 : cover === 'birch' ? .12 : .49;
-        for (let m = start + random() * 3; m < end; m += (short ? 6 : 3.2) + random() * 4) {
-          const height = short ? .95 + random() * 1.4 : (regrowth ? 2.5 : 1.9) + random() * 2.3;
+        const dense = section.dense && !short;
+        for (let m = start + random() * 3; m < end; m += dense ? 2.3 + random() * 2 : (short ? 6 : 3.2) + random() * 4) {
+          const height = short ? .95 + random() * 1.4 : (dense ? 2.9 : regrowth ? 2.5 : 1.9) + random() * 2.3;
           const radius = Math.min(3.7, height * (.65 + random() * .26));
           const line = section.poles?.find(([a, b, s]) => side === s && a <= m && m <= b);
           const d = radius + Math.max(road.halfWidth + 1.55 + random() * 2.65, (line?.[3] ?? 0) + 1.4);
@@ -323,5 +598,6 @@ export function judiqueVerges(roads: readonly Road[], village: Point, lots: numb
       }
     }
   }
-  return { planting: keepClear(plants, roads, village, lots), clear };
+  lineBanks(plants, roads, village);
+  return { planting: keepClear(plants, roads, village, lots, water), clear };
 }

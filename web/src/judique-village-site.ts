@@ -2,7 +2,7 @@ import type { PlantedTree } from './trees';
 import type { Building } from './buildings';
 import type { Solid } from './parked';
 import type { LotPaint } from './paved';
-import { HALL_POLE, HOUSES, YARDS, approachTrees, mapPoint, outerYards, treeForm, yardBuildings, yardDrives, type YardName } from './judique-village-yards';
+import { HALL_POLE, HOUSES, YARDS, approachTrees, mapPoint, yardNames, treeForm, yardBuildings, yardDrives, type YardName } from './judique-village-yards';
 
 interface SitePole {
   x: number; y: number; light: boolean; transformer: boolean; road?: number; n?: number;
@@ -297,17 +297,26 @@ export class JudiqueVillageSite {
   constructor(readonly village: readonly [number, number]) {
     this.hillsdale = this.world(HOUSES.hillsdale.e, HOUSES.hillsdale.n);
     this.north = this.world(617172, 5082644);
-    // The last drive on the field side also extends past the central contact radius.
-    for (const name of [...outerYards, 'eastLawns', 'shoreDrive', 'lookoff', 'cornerSpruce',
-      'glendaleParish', 'glendaleField', 'glendaleLoop', 'riversideBank'] as const) {
+    this.centre = { x: 617110 - village[0], z: village[1] - 5081560 };
+    // Use the same corner and fixture probes for streamed drawings and outlying contacts.
+    for (const name of yardNames) {
       const points = yardPoints(name).map(([e, n]) => this.world(e, n));
+      if (points.every(p => Math.hypot(p.x - this.centre.x, p.z - this.centre.z) < this.reach - 15)) continue;
       const xs = points.map(p => p.x), zs = points.map(p => p.z);
       this.outerBounds.push([Math.min(...xs) - 15, Math.min(...zs) - 15, Math.max(...xs) + 15, Math.max(...zs) + 15]);
     }
-    this.centre = { x: 617110 - village[0], z: village[1] - 5081560 };
     const structures: Pick<VillagePlace, 'e' | 'n' | 'az' | 'rects'>[] = [...Object.values(VILLAGE_PLACES), ...yardBuildings];
     for (const p of structures) for (const r of p.rects) {
-      this.solids.push(this.rect(p, ...r));
+      // Run the strips through the full length of the side wing. A seam
+      // at the end of the main block pushed a car back between the two.
+      if (p === HOUSES.loopDormers) {
+        const [main, rear, wing] = p.rects;
+        if (r === main) this.solids.push(
+          this.rect(p, ...rear),
+          this.rect(p, main[0], wing[1], wing[2], wing[3]),
+          this.rect(p, main[0], main[1], main[2], wing[2]),
+          this.rect(p, main[0], main[1], wing[3], main[3]));
+      } else this.solids.push(this.rect(p, ...r));
       const corners = [[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]].map(([x, z]) => this.world(...toMap(p, x, z)));
       const xs = corners.map(c => c.x), zs = corners.map(c => c.z);
       this.clear.push([Math.min(...xs) - 2, Math.min(...zs) - 2, Math.max(...xs) + 2, Math.max(...zs) + 2]);
@@ -399,7 +408,7 @@ export class JudiqueVillageSite {
     const south = matchesRun(data.poles?.filter(p => p.n !== undefined && p.n < SOUTH_PINS.length), 39, SOUTH_PINS);
     // Keep the order of the source poles so any sidewalk moves still refer to the same indices.
     const poles = data.poles?.map(p => {
-      if (junction && p.road === 40 && p.n === 70) return { ...p, x: 618071.3, y: 5074125.4 };
+      if (junction && p.road === 40 && p.n === 70) return { ...p, x: 618071.3, y: 5074125.4, extension: .35 };
       if (junction && p.road === 14 && p.n === 0) {
         return { ...p, x: 618110.8, y: 5074154.8, light: true, heading: 218, wireHeading: 90 };
       }
@@ -443,6 +452,12 @@ export class JudiqueVillageSite {
       }
     }
     const serviceDrops = data.serviceDrops?.map(d => {
+      // The service crosses a turnout before the house. Fix it to the high
+      // gable face instead of the low outside corner beside the track.
+      if (d.road === 38 && d.n === 7 && Math.hypot(d.groundX - 616944.1, d.groundY - 5080102.64) < .15 &&
+          Math.hypot(d.x - 616953.035, d.y - 5080098.164) < .1 && d.height === 2.5) {
+        return { ...d, x: 616951.17, y: 5080104.67, height: 4.44 };
+      }
       // Two spans would cut through a neighbouring roof. Use the new pole beside each entrance.
       if (keltic && d.road === 61 && d.n === 3 && Math.hypot(d.groundX - 617073.29, d.groundY - 5081389.38) < 0.5) {
         return { ...d, n: 3.5 };
