@@ -245,6 +245,36 @@ for (const [street, e, n, heading, toE, toN] of [
   console.log('PASS', street, Math.round(driver.result.metres), 'm in', driver.result.seconds.toFixed(1), 's');
 }
 
+// A precise pin between nearby junctions belongs to the through road.
+// Stop on a safe adjacent stretch or decline a tight reach.
+for (const [area,street,e,n] of [
+  ['pointtupper','Trainor Drive',629166.64,5052132.35],
+  ['mabou','Highway 19',624336.53,5103286.67],
+  ['mabou','Highway 252',627060.80,5103570.81],
+]) {
+  const map = maps.get(area), pin = {area,label:'Map pin',x:e-map.village[0],z:map.village[1]-n};
+  const ride = await previewRide(map,starts.get(area),half,load,[pin],[],'regular',()=>true);
+  assert.equal(ride.legs[0].stop.street,street);
+  assert.equal(ride.stops[0].east,e);
+  assert.equal(ride.stops[0].north,n);
+  assert.deepEqual(curbsNear(map.net,{...pin,reach:10},half),[]);
+}
+
+// Adding a restricted track must leave room to turn on the wider street.
+for (const [area,street] of [['mabou','Glenora Falls Road'],['judique','MacIntyre Mountain Road']]) {
+  const {net} = maps.get(area);
+  const road = net.graph.edges.find(e=>e.roadName===street && e.length>1500 &&
+    (area==='judique' ? e.id>e.twin : e.id<e.twin));
+  if (area==='judique') assert.ok(!net.graph.edges.some(e=>e.kind===4 && e.roadName===street));
+  const at = sampleEdge(road,road.length-500,1.6,{});
+  const to = {...sampleEdge(road,road.length-200,-1.6,{}),street,reach:12,side:'same'};
+  const route = planRoute(net,at,to,half);
+  assert.ok(route.legs.some(l=>l.round) && route.legs.every(l=>net.graph.edges[l.edge].kind!==4));
+  const late = sampleEdge(road,road.length-6,1.6,{});
+  const back = planRoute(net,late,{...at,street,reach:12},half,{speed:2});
+  assert.ok(back.legs[0].round && back.legs.every(l=>net.graph.edges[l.edge].kind!==4));
+}
+
 // Drive the newly connected approaches both ways on the loaded terrain.
 // Start on each side of the short Trainor link. The other drives use
 // the actual narrow lanes, including the uphill restart at Whiteside.
@@ -263,7 +293,8 @@ for (const [area, main, e, n, heading, street, targetE, targetN, lane] of [
   const land = readMap(area,landDir(area)), world = openLand(land), {net} = loaded.get(area);
   const start = land.at(e,n), goal = land.at(targetE,targetN);
   const walls = street === 'Hannahs Way' ? JSON.parse(readFileSync(land.dir+'/buildings.json')).buildings
-    .filter(b=>Math.hypot(b.x-targetE,b.y-targetN)<120).map(b=>b.footprint) : [];
+    .map(b=>b.footprint).filter(w=>w.some(([x])=>x>targetE-120) && w.some(([x])=>x<targetE+120) &&
+      w.some(([,y])=>y>targetN-120) && w.some(([,y])=>y<targetN+120)) : [];
   if (street === 'Hannahs Way') assert.ok(walls.length);
   await world.load(start.x,start.z);
   for (const crazy of [false,true]) {
@@ -274,25 +305,26 @@ for (const [area, main, e, n, heading, street, targetE, targetN, lane] of [
       if (lane) assert.ok(path.some(e=>e.kind===4 && e.roadName===lane),street);
       else if (want.street===street || street==='Hannahs Way') assert.ok(path.every(e=>e.roadName===main || e.roadName===street),street);
       const ids = new Set(path.map(e=>e.roadId));
-      let stopped = false, climbed = false, clearance = Infinity;
+      let stopped, climbed = false, clearance = Infinity;
       for (let i=0;i<180000 && d.state==='driving';i++) {
         if (i%60===0) await world.load(v.x,v.z);
         const input = d.drive(1/60,v,{bodies:[],signal:Infinity,held:false,signalled:()=>false});
-        if (d.doing==='Giving way' && Math.abs(v.speed)<.2) stopped = true;
-        if (stopped && input.throttle===1 && v.pitch>.16) climbed = true;
+        if (d.doing==='Giving way' && Math.abs(v.speed)<.2) stopped = { x:v.x, z:v.z };
+        if (!crazy && input.throttle>.75) assert.ok(v.speed<2 && v.pitch>.16 && !input.handbrake);
+        if (stopped && Math.hypot(v.x-stopped.x,v.z-stopped.z)<2 && Math.abs(v.speed)<.5 &&
+            input.throttle===1 && v.pitch>.16) climbed = true;
         v.update(1/60,input);
         if (walls.length) for (const offset of CAB_SPEC.envelope.circles) {
           const x = land.manifest.village[0]+v.x+offset*Math.sin(v.heading);
           const y = land.manifest.village[1]-v.z+offset*Math.cos(v.heading);
           for (const wall of walls) {
-            if (Math.hypot(wall[0][0]-x,wall[0][1]-y)>50) continue;
             assert.ok(!inFootprint(x,y,wall));
             for (const [j,a] of wall.entries())
               clearance = Math.min(clearance, pointSegment(x,y,a,wall[(j+1)%wall.length])-CAB_SPEC.envelope.radius);
           }
         }
         const hit = world.roads.nearest(v.x,v.z,12,r=>ids.has(r.id) || r.bridge && r.name===lane);
-        assert.ok(hit && hit.dist <= hit.road.halfWidth + (lane ? 1.1 : 0),street);
+        assert.ok(hit && hit.dist <= hit.road.halfWidth + (hit.road.kind===4 ? 1.1 : 0),street);
       }
       assert.equal(d.state,'arrived',street);
       assert.equal(d.result.street,want.street);

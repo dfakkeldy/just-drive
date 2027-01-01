@@ -1,5 +1,5 @@
 import { insidePlayable, type Bounds } from '../playable-bounds';
-import type { TourRoad } from '../tour-rules';
+import type { TourEdge, TourRoad } from '../tour-rules';
 
 // The same approaches appear on both sides of the Canso map overlap. IDs differ.
 // Check the ordered endpoints in local metres and vertex count before using the
@@ -110,12 +110,33 @@ export function serves(name: string | null): readonly string[] {
   return street === 'Walkerville Road' ? [street, 'Orion Cres'] : street ? [street] : [];
 }
 
+export function onApproach(origin: TourEdge, streets: readonly string[]) {
+  return origin.roadName !== null && streets.includes(origin.roadName) ||
+    origin.kind === 4 && serves(origin.roadName).some(s => streets.includes(s));
+}
+
+function signature(r: TourRoad) {
+  const pts = r.pts, last = pts.at(-1);
+  if (!last || r.kind !== 4 || r.halfWidth !== 1.5 || r.startDirection !== undefined || r.tourRoute !== undefined) return;
+  return access.find(([name, , count, dx, dz]) => name === r.name && count === pts.length &&
+    Math.hypot(last[0] - pts[0][0] - dx, last[1] - pts[0][1] - dz) < .03);
+}
+
+// Judique has only part of the MacIntyre approach. Do not turn a
+// clipped track into a dead end that traps a cab on the narrow part.
+export function completeApproaches(roads: readonly TourRoad[]) {
+  const present = new Set(roads.map(signature));
+  const missing = new Set<string>(tracks.filter(row => !present.has(row)).map(row => row[1]));
+  return (r: TourRoad) => {
+    if (r.kind !== 4) return true;
+    const row = signature(r);
+    return row && !missing.has(row[1]);
+  };
+}
+
 export function accessRoad<T extends TourRoad>(r: T): T[] {
   if (r.kind !== 4) return [r];
-  const pts = r.pts, last = pts.at(-1);
-  if (!last || r.halfWidth !== 1.5 || r.startDirection !== undefined || r.tourRoute !== undefined) return [];
-  const match = access.find(([name, , count, dx, dz]) => name === r.name && count === pts.length &&
-    Math.hypot(last[0] - pts[0][0] - dx, last[1] - pts[0][1] - dz) < .03);
+  const pts = r.pts, match = signature(r);
   if (!match) return [];
   if (!match[5]) return [r];
   let remain: number = match[5];

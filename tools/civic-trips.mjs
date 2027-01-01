@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { CivicIndex, civicStop, searchCivics } from '../web/src/civics.ts';
 import { addressPicker, connectedCivics } from '../web/src/cab/addresses.ts';
+import { sampleEdge } from '../web/src/tour-rules.ts';
 import { findTrip } from '../web/src/cab/trip.ts';
 import { curbsNear, planRoute } from '../web/src/cab/route.ts';
 
@@ -44,6 +45,18 @@ export async function checkCivicTrips(maps, starts, half) {
   const here = await findTrip(maps.get(point.area), parked, civicStop(point), half, load);
   assert.equal(here.metres, 0);
   assert.equal(here.stop.distance, Math.hypot(parked.x - point.x, parked.z - point.z));
+  // A takeover on the unnamed part of the Walkerville approach
+  // must still show destinations beyond the named part and Whiteside.
+  const town = maps.get('pointtupper'), {edges} = town.net.graph;
+  const lane = edges.find(e=>e.kind===4 && !e.roadName &&
+    town.net.links[e.id].some(l=>edges[l.to].roadName==='RI0522 - Walkerville Road'));
+  const midway = sampleEdge(lane,lane.length/2,0,{});
+  const fromLane = await connectedCivics(town,midway,half,load);
+  for (const street of ['Whiteside Road','Reeves Street']) {
+    const target = points.find(p=>p.area==='pointtupper' && p.street===street && !p.access);
+    assert.ok(target && fromLane(target),street);
+    assert.equal(typeof planRoute(town.net,midway,civicStop(target),half),'object');
+  }
   let first;
   for (const [area, start] of maps) {
     const at = starts.get(area), can = await connectedCivics(start, at, half, load);

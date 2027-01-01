@@ -1,7 +1,7 @@
 import { crossingsForArea, shoreAfterCrossingFor } from '../area-crossings-rules';
 import { civicStop, exactAddress, searchCivics, type Civic, type CivicIndex } from '../civics';
 import { cabAreas } from './maps';
-import { serves } from './approaches';
+import { onApproach, serves } from './approaches';
 import { curbsNear, locate, planRoute, type CabNetwork } from './route';
 import { approach, arrival, gateKey, localStop, type MapLoader, type TripMap } from './trip';
 
@@ -25,7 +25,7 @@ class Reach {
       if (edge.kind === 4) {
         const streets = serves(edge.roadName);
         for (const street of streets) this.spurs.add(street);
-        if (origin.roadName !== edge.roadName && !streets.some(s => s === origin.roadName)) return;
+        if (!onApproach(origin, streets)) return;
       }
       edges.add(id); pending.push(id);
     };

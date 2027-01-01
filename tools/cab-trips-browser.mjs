@@ -118,6 +118,7 @@ async function hannahsWay() {
   await page.send('Input.insertText',{text:'Hannahs Way'});
   assert.equal(await read("cabPick.querySelector('[data-kind=corner] span').textContent"),'Hannahs Way at Trainor Drive');
   await read("cabMode.value='regular';cabMode.dispatchEvent(new Event('change'));cabPick.querySelector('[data-kind=street]').click()");
+  await wait(s=>s.state==='driving' && s.mode==='regular');
   await drive('pointtupper',null,'regular',0,30);
   assert.equal(await read('mmm.cab.driver.result.street'),'Hannahs Way');
 }
@@ -198,7 +199,8 @@ async function planner(phone, mode) {
   const pickup = point('porthood', r => Math.abs(r[5] - 619562.9) < .1);
   const repeat = point('glencoe', r => Math.abs(r[5] - 620965) < .1);
   const home = point('judique', r => Math.abs(r[5] - 618796.6) < .1);
-  const refused = point('pointtupper', r => r[0] === 40800024);
+  const recovered = point('pointtupper', r => r[0] === 40800024);
+  const refused = point('pointtupper', r => r[0] === 400153228);
   async function address(button, text) {
     await press(button);
     await until("document.activeElement===ridePlanner.querySelector('input')");
@@ -252,6 +254,9 @@ async function planner(phone, mode) {
   await until('!cabWhere.hidden');
   await press('#cabWhere'); await press('#cabPlan');
   await address('#rideAdd', pickup);
+  await address('#rideTo', recovered);
+  await until('!rideStart.disabled');
+  assert.equal(await read('mmm.cab.driver.trip.id'), kept);
   await address('#rideTo', refused);
   await until('!!ridePlanner.querySelector(".failed")');
   assert.ok(await read('rideStart.disabled && ridePlanner.querySelectorAll(".leg")[1].classList.contains("failed")'));

@@ -103,7 +103,8 @@ export async function checkMap(page, base) {
   await key('KeyM');
   assert.ok(await read("mapAddress.value==='' && mapCard.hidden"));
   await choose('39 Walkerville Road');
-  await wait("!!mapCard.querySelector('#mapRide')");
+  await wait("document.getElementById('mapRide')?.ariaBusy==='false'");
+  assert.match(await read('mapRide.textContent'), /Ride here/);
   assert.equal(await read('mmm.cab.driver.trip.id'), id);
   await choose('1998 Highway 104, Evanston');
   await wait("mapCard.innerText.includes('No connected road')");
