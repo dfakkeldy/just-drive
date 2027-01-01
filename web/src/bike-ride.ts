@@ -285,7 +285,12 @@ export class BikeRide implements Ride {
     }
     this.stopInWater();
   }
-  onSolidImpact(speed: number): void { if (this.damageActive) this.damage?.hit('impact', speed); if (speed > 7 && !this.crashTime) this.crash(); }
+  crashDrive?: import('./gameplay/crash-drive').CrashDrive;
+  onSolidImpact(speed: number): void {
+    if (this.damageActive) this.damage?.hit('impact', speed);
+    if (this.crashDrive?.invincible) return;   // the rider stays on through a hit; a bad landing can still throw them
+    if (speed > 7 && !this.crashTime) this.crash();
+  }
   private crash(): void {
     if (this.crashTime) return;
     this.crashes++; this.crashTime = BIKE_STEP; this.crashHeading = this.heading;

@@ -22,6 +22,7 @@ export class DamageDisplay {
       @media(max-height:480px){body.tcOn #crashStatus{left:31%;top:calc(var(--safe-top,0px) + 38px)}}
       body:has(#sprint19:not([hidden])) #crashStatus:not([data-wrecked]) {display:none}
       body:has(#crashStatus[data-wrecked]:not([hidden])) #sprint19 {visibility:hidden}
+      #crashStatus[data-invincible]{box-shadow:0 0 0 2px var(--paint)}
       body.indoorOn #crashStatus{display:none}
     `;
     this.label=document.createElement('strong');
@@ -30,18 +31,20 @@ export class DamageDisplay {
     panel.append(this.label,this.detail,this.fill);
     document.head.append(style);document.body.append(panel);
   }
-  show(visible:boolean,damage:number,count:number,message:string) {
+  show(visible:boolean,damage:number,count:number,message:string,invincible=false) {
     this.element.hidden=!visible;
     if (!visible) return;
     const percent=damage>=1?100:Math.min(99,Math.round(damage*100));
-    const status=damage>=1 ? '100% · WRECKED' : percent+'% DAMAGE';
+    const shield=invincible && damage<1;
+    const status=damage>=1 ? '100% · WRECKED' : shield ? 'INVINCIBLE'+(percent ? ' · '+percent+'% DAMAGE' : '') : percent+'% DAMAGE';
     const reset=document.body.classList.contains('tcOn')?'Reset to repair':'R to repair';
     const detail=damage>=1 ? reset : message || (count ? count+' smashed' : '');
     if (this.last===status+detail)return;
     this.last=status+detail;
     this.element.toggleAttribute('data-wrecked',damage>=1);
     this.label.textContent=status; this.detail.textContent=detail;
-    this.fill.style.width=percent+'%';
-    this.element.style.setProperty('--paint',percent>=75?'#ff977e':percent>=35?'#ffd075':'#a3e6c9');
+    this.element.toggleAttribute('data-invincible',shield);
+    this.fill.style.width=(shield?100:percent)+'%';
+    this.element.style.setProperty('--paint',shield?'#8fd0ff':percent>=75?'#ff977e':percent>=35?'#ffd075':'#a3e6c9');
   }
 }
