@@ -1,3 +1,4 @@
+import { joined } from './areas/destructible';
 /**
  * The kit for hand-built sites (Judique village, Port Hawkesbury): boxes, roofs, wall facets and patterned canvases,
  * placed in a site's local frame and baked into world coordinates, then merged into one mesh per surface pattern.
@@ -208,6 +209,7 @@ export function mergeKit<T extends string>(kit: Kit<T>, name: string, material: 
   for (const [tex, parts] of kit.parts) {
     const geometry = mergeGeometries(parts);
     if (!geometry) throw new Error(`${name}: geometry could not be merged`);
+    joined(parts, geometry);
     for (const p of parts) p.dispose();
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, material(tex));

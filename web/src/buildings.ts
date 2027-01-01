@@ -435,6 +435,7 @@ export class Buildings {
           quadN(x0, base + tankFoot, z0, x1, base + tankFoot, z1, x1, base + b.eave, z1, x0, base + b.eave, z0, shell, 0.8 + 0.2 * Math.cos((i + 0.5) * Math.PI * 2 / segments));
           triN(x0, base + b.eave, z0, x1, base + b.eave, z1, cx, topY, cz, cap);
         }
+        spans?.set(b,{first:firstVertex,end:pos.length/3,base});
         this.clear.push(...clearBoxes(b, village, 2.5));
         continue;
       }

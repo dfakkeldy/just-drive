@@ -1,3 +1,4 @@
+import { Destructible, YardParts } from './areas/destructible';
 import * as THREE from 'three';
 import { DrLaneDog } from './drlane-dog';
 import { BED, type DrLaneSite } from './drlane-site';
@@ -49,6 +50,9 @@ export class DrLaneHouse implements HandBuiltPlace {
   readonly group = new THREE.Group();
   private local = new THREE.Group();   // the house's own axes: x is u, z is v
   private solids: Solid[] = [];
+  private readonly yardParts = new YardParts();
+  private readonly structure = new Destructible();
+  private readonly outbuilding = new Destructible();
   private built = false; private fine = -1; private near = false;
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private probes: { x: number; z: number }[];
@@ -126,15 +130,22 @@ export class DrLaneHouse implements HandBuiltPlace {
     m.noSnow();
     this.deck(m, y);
     m.snowBase(y, 'normal');
+    const shedStart=m.pos.length/3;
     this.shed(m, y);
+    const shedEnd=m.pos.length/3;
     m.noSnow();
     this.yard(m, rnd);
-    this.local.add(new THREE.Mesh(m.geometry(), this.material));
+    const mesh=new THREE.Mesh(m.geometry(), this.material);
+    this.yardParts.attach(mesh.geometry,this.solids);
+    this.local.add(mesh);
     this.triangles = m.triangles;
+    const first=this.solids.length;
     this.solid(MAIN.u0, TALL.u0, -MAIN.half, MAIN.half);
     this.solid(TALL.u0, TALL.u1, TALL.v0, TALL.v1);
     this.solid(DECK.u0, DECK.u1, DECK.v0, DECK.v1);
+    this.structure.bind(this.solids.slice(first)).replace(mesh.geometry,0,shedStart);
     this.solid(SHED.u0, SHED.u1, SHED.v0, SHED.v1);
+    this.outbuilding.bind(this.solids.slice(-1)).replace(mesh.geometry,shedStart,shedEnd);
   }
 
   /** A roof with two slopes over a part whose ridge runs along local z. Its ends are white, like the real rake boards. */
@@ -315,6 +326,7 @@ export class DrLaneHouse implements HandBuiltPlace {
 
   /** A pine: a bare trunk, then layers of needles that narrow toward the top. */
   private pine(m: Mesher, u: number, v: number, height: number, radius: number, from: number, rnd: () => number, round = false): void {
+    const start0=m.pos.length/3;
     const y = this.g(u, v);
     m.at(u, y, v, rnd() * 6.3);
     m.cyl(0, height * 0.42, 0, 0.24 * radius / 3.5, height * 0.84, round ? BARK : PINE_BARK, 'y', 7, 0.08);
@@ -337,6 +349,7 @@ export class DrLaneHouse implements HandBuiltPlace {
       m.cyl(0, height - 0.6, 0, radius * 0.35, 1.2, NEEDLES, 'y', 7, radius * 0.12, shade(NEEDLES, 0.8));
     }
     this.solid(u - 0.3, u + 0.3, v - 0.3, v + 0.3);
+    this.yardParts.record(this.solids.length-1,'tree',start0,m.pos.length/3);
   }
 
   /** A bush: a few rounded clumps around a point. */
@@ -382,6 +395,7 @@ export class DrLaneHouse implements HandBuiltPlace {
     this.bush(m, -0.6, 13.6, 0.7, 1.0, BOX, rnd, 2);               // a shrub on the lawn
 
     // The woodpile past the drive: split wood in a long stack, half of it under a green tarp.
+    const start1=m.pos.length/3;
     const [wu, wv] = WOODPILE, wy = this.g(wu, wv);
     m.at(wu, wy, wv);
     m.box(0, 0.6, 0, 3.8, 1.2, 1.0, WOOD_ENDS);
@@ -391,8 +405,10 @@ export class DrLaneHouse implements HandBuiltPlace {
     m.box(-1.0, 0.75, -0.56, 1.95, 1.0, 0.04, TARP);
     m.box(1.6, 0.25, 0.9, 0.5, 0.5, 0.5, hex(0xe6e6e0));           // a white bag
     this.solid(wu - 1.9, wu + 1.9, wv - 0.5, wv + 0.5);
+    this.yardParts.record(this.solids.length-1,'lumber',start1,m.pos.length/3);
 
     // The flagpole by the apron, its flag hanging still.
+    const start2=m.pos.length/3;
     const fu = 7.3, fv = 24.6, fy = this.g(fu, fv);
     m.at(fu, fy, fv);
     m.cyl(0, 3.3, 0, 0.07, 6.6, POST, 'y', 6, 0.05);
@@ -401,10 +417,13 @@ export class DrLaneHouse implements HandBuiltPlace {
     m.box(0.045, 5.55, 0.18, 0.01, 0.16, 0.12, FLAG_RED);
     m.box(0.04, 5.1, 0.18, 0.01, 0.42, 0.24, FLAG_RED);
     this.solid(fu - 0.1, fu + 0.1, fv - 0.1, fv + 0.1);
+    this.yardParts.record(this.solids.length-1,'pole',start2,m.pos.length/3);
     // A plain post at the mouth of the drive, and the orange snow stakes along it and at the apron.
+    const start3=m.pos.length/3;
     m.at(-7.2, this.g(-7.2, 24.7), 24.7, 0.2);
     m.box(0, 0.62, 0, 0.11, 1.24, 0.11, POST);
     this.solid(-7.26, -7.14, 24.64, 24.76);
+    this.yardParts.record(this.solids.length-1,'post',start3,m.pos.length/3);
     for (const [u, v] of [[-7.5, 27.6], [-7.6, 15.4], [-7.4, 11.8], [6.6, 26.2]]) {
       m.at(u, this.g(u, v), v);
       m.box(0, 0.35, 0, 0.025, 0.7, 0.025, hex(0xd8c040));

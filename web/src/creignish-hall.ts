@@ -1,3 +1,4 @@
+import { DamageGroups, joined, startParts } from './areas/destructible';
 /**
  * Creignish Community Centre in the Canso Causeway area (replacing baked building 387 and lidar box 910).
  * Hand-built two-part hall: pale grey horizontal siding, white trim, low curved roof, small gabled entrance porch
@@ -458,7 +459,8 @@ function addPlayground(k: Kit): void {
   });
 }
 
-function buildCreignishModel(k: Kit, village: readonly [number, number]): { signMatrix: THREE.Matrix4 } {
+function buildCreignishModel(k: Kit, village: readonly [number, number], damage: DamageGroups): { signMatrix: THREE.Matrix4 } {
+  let done=startParts(k,damage.get(CREIGNISH_HALL));
   const f = CREIGNISH_HALL.frame;
   const sidingTex: Tex | null = k.low ? null : 'siding';
 
@@ -584,6 +586,7 @@ function buildCreignishModel(k: Kit, village: readonly [number, number]): { sign
     k.grounded(-10.8, -7.45, wz0 - 1.05, wz0 - 0.02, 2.05, C.enclosure);
   });
 
+  done();
   // ---- 3. Yellow parking curbs around the hall (grounded below any slope dip and rising cleanly above the gravel) ----
   k.withSnow('none', () => {
     const curb = (x0: number, x1: number, z0: number, z1: number) => {
@@ -608,10 +611,12 @@ function buildCreignishModel(k: Kit, village: readonly [number, number]): { sign
   });
 
   // ---- 4. Fenced playground toward the sea ----
+  done=startParts(k,damage.get(CREIGNISH_HALL.playground,'fence'));
   addPlayground(k);
 
   // ---- 6. Outbuildings: pale storage trailer (replacing 910), blue-grey shed, white bin, green container, red shed ----
   const tr = CREIGNISH_HALL.trailer;
+  done(); done=startParts(k,damage.get(tr,'trailer'));
   k.point(tr.e, tr.n, tr.az);
   k.grounded(-tr.len / 2, tr.len / 2, -tr.wid / 2, tr.wid / 2, 0.28, C.poleDark);
   k.span(-tr.len / 2, tr.len / 2, 0.28, 0.28 + tr.h, -tr.wid / 2, tr.wid / 2, C.trailer, sidingTex);
@@ -621,21 +626,25 @@ function buildCreignishModel(k: Kit, village: readonly [number, number]): { sign
   for (const wu of [0.2, 3.1]) framedWindow(k, trFront, wu, 1.45, 0.72, 0.86, 1, 1);
 
   const sh = CREIGNISH_HALL.smallShed;
+  done(); done=startParts(k,damage.get(sh,'building'));
   k.point(sh.e, sh.n, sh.az);
   k.grounded(-sh.len / 2, sh.len / 2, -sh.wid / 2, sh.wid / 2, sh.h, C.shedBlueGrey);
   k.span(-sh.len / 2 - 0.08, sh.len / 2 + 0.08, sh.h, sh.h + 0.1, -sh.wid / 2 - 0.08, sh.wid / 2 + 0.08, C.trim);
   k.onWall(new Face('z+', sh.wid / 2), 0, 1.45, 0.7, 0.55, 0, 0.03, C.signPanel);
 
   const wb = CREIGNISH_HALL.whiteBin;
+  done(); done=startParts(k,damage.get(wb,'bin'));
   k.point(wb.e, wb.n, wb.az);
   k.grounded(-wb.len / 2, wb.len / 2, -wb.wid / 2, wb.wid / 2, wb.h, C.whiteBin);
 
   const gc = CREIGNISH_HALL.greenContainer;
+  done(); done=startParts(k,damage.get(gc,'container'));
   k.point(gc.e, gc.n, gc.az);
   k.grounded(-gc.len / 2, gc.len / 2, -gc.wid / 2, gc.wid / 2, gc.h, C.containerGreen);
 
   // Small red shed north of the entrance lane
   const rs = CREIGNISH_HALL.redShed;
+  done(); done=startParts(k,damage.get(rs,'building'));
   k.point(rs.e, rs.n, rs.az);
   k.grounded(-rs.len / 2, rs.len / 2, -rs.wid / 2, rs.wid / 2, rs.eave, C.redShed);
   for (const s of [-1, 1]) {
@@ -646,6 +655,7 @@ function buildCreignishModel(k: Kit, village: readonly [number, number]): { sign
     over: 0.25, alongX: true, color: C.redShedRoof, tex: null, fascia: C.trim,
   });
 
+  done();
   // ---- 7. Tall poles and propane tank cluster behind concrete barriers ----
   k.withSnow('none', () => {
     for (const [pe, pn] of [CREIGNISH_HALL.tallPoleW, CREIGNISH_HALL.yardPoleSW]) {
@@ -665,6 +675,7 @@ function buildCreignishModel(k: Kit, village: readonly [number, number]): { sign
 
   // ---- 8. Framed highway entrance sign board ("CREIGNISH" header, blank panels) ----
   const sg = CREIGNISH_HALL.hwySign;
+  done=startParts(k,damage.get(sg,'sign'));
   k.point(sg.e, sg.n, sg.az);
   k.withSnow('none', () => {
     for (const sx of [-1.36, 1.36]) {
@@ -680,12 +691,14 @@ function buildCreignishModel(k: Kit, village: readonly [number, number]): { sign
   );
   const signMatrix = sgMat.clone().multiply(new Face('z-', 0).at(0, 2.38, 0.08));
 
+  done();
   return { signMatrix };
 }
 
 export class CreignishHall {
   readonly group = new THREE.Group();
   readonly solids: Solid[];
+  private damage=new DamageGroups();
   readonly centre: { x: number; z: number };
   built = false;
   triangles = 0;
@@ -701,7 +714,11 @@ export class CreignishHall {
     private readonly low: boolean,
   ) {
     this.group.name = 'creignish-community-centre';
-    this.solids = creignishHallSolids(village);
+    this.solids = creignishHallSolids(village,(key,solids)=>{
+      if(key!==CREIGNISH_HALL.propaneTanks && key!==CREIGNISH_HALL.tallPoleW && key!==CREIGNISH_HALL.yardPoleSW)
+        this.damage.get(key,key===CREIGNISH_HALL.hwySign?'sign':key===CREIGNISH_HALL.playground?'fence':
+          key===CREIGNISH_HALL.trailer?'trailer':key===CREIGNISH_HALL.greenContainer?'container':key===CREIGNISH_HALL.whiteBin?'bin':'building').bind(solids);
+    });
     const f = CREIGNISH_HALL.frame;
     this.centre = { x: f.e - village[0], z: village[1] - f.n };
     const pt = (e: number, n: number) => ({ x: e - village[0], z: village[1] - n });
@@ -754,7 +771,7 @@ export class CreignishHall {
     };
     const cover = this.terrain.uniforms?.winterCover;
     const kit: Kit = new SiteKit(this.low, this.village, yardGroundAt, !!cover);
-    const { signMatrix } = buildCreignishModel(kit, this.village);
+    const { signMatrix } = buildCreignishModel(kit, this.village, this.damage);
     this.baseY = groundAt(this.centre.x, this.centre.z) + 0.05;
 
     const sidingTex = this.low ? null : makeSidingTexture();
@@ -763,6 +780,7 @@ export class CreignishHall {
       if (!parts.length) continue;
       const geometry = mergeGeometries(parts);
       if (!geometry) throw new Error('creignish-hall: geometry could not be merged');
+      joined(parts,geometry);
       for (const p of parts) p.dispose();
       geometry.computeBoundingSphere();
       const mat = new THREE.MeshLambertMaterial({
@@ -817,6 +835,7 @@ export class CreignishHall {
       const signMesh = new THREE.Mesh(signGeo, signMat);
       signMesh.name = 'creignish-hall-sign';
       this.group.add(signMesh);
+      this.damage.get(CREIGNISH_HALL.hwySign).group(signMesh);
       this.disposables.push(signTex, signGeo, signMat);
       this.triangles += 4;
     }
