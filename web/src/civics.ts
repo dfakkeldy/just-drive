@@ -5,10 +5,17 @@ export interface Civic {
   readonly id: string; readonly area: string; readonly label: string;
   readonly number: string; readonly street: string; readonly community: string;
   readonly east: number; readonly north: number; readonly x: number; readonly z: number;
+  /** Absent on nearby HUD points. Null means the address has no verified approach here. */
+  readonly access?: { street: string; along?: number; via?: string } | null;
   readonly roadId: number; readonly frontX: number; readonly frontZ: number;
 }
 type Row = [number, string, number, number, number, number, number];
+type Access = [roadId: number, east: number, north: number, street: string,
+  along?: number, via?: string, frontageEast?: number, frontageNorth?: number];
+type Extra = [number, string, number, number, Access | null];
 export interface CivicPack {
+  updated?: Record<string, string>;
+  additional?: [string, string, Extra[]][];
   area: string; village: [number, number]; groups: [string, string, Row[]][];
 }
 const aliases: Record<string, string> = {
@@ -32,20 +39,34 @@ export class CivicIndex {
   constructor(pack: CivicPack) {
     this.area = pack.area;
     const [e, n] = pack.village;
-    for (const [street, community, rows] of pack.groups) {
+    const add = (street: string, community: string, rows: Extra[], nearby: boolean) => {
       const list: Civic[] = [];
-      for (const [pid, number, roadId, east, north, fe, fn] of rows) {
-        if (!pid || !street || !community || !/^[1-9]\d*(?:[A-Z]|-\d+)?$/.test(number) ||
-            ![east, north, fe, fn, e, n, roadId].every(Number.isFinite)) continue;
-        const p = { id: 'ns:' + pid + ':' + number, area: pack.area, number, street, community,
-          label: number + ' ' + street, east, north, x: east - e, z: n - north, roadId, frontX: fe - e, frontZ: n - fn };
+      for (const [pid, number, east, north, entry] of rows) {
+        if (!Number.isSafeInteger(pid) || pid <= 0 || !street || !community || !/^[1-9]\d*(?:[A-Z]|-\d+)?$/.test(number) ||
+            ![east, north, e, n].every(Number.isFinite)) continue;
+        const [rid, x, y, name, along, via, fx, fy] = entry ?? [];
+        // An entrance cannot be farther from the source frontage than the
+        // traced lane plus the 10 m map fit and rounding to tenths of a metre.
+        const valid = entry && Number.isSafeInteger(rid) && Number.isFinite(x) && Number.isFinite(y) && name &&
+          (along === undefined ? name === street : Number.isFinite(along) && along >= 0 &&
+            typeof via === 'string' && Number.isFinite(fx) && Number.isFinite(fy) &&
+            Math.hypot(x! - fx!, y! - fy!) <= along + 10.2);
+        if (nearby && !valid) continue;
+        const [roadId, fe, fn] = valid ? entry : [-1, east, north];
+        const p: Civic = { id: 'ns:' + pid + ':' + number, area: pack.area, number, street, community,
+          label: number + ' ' + street, east, north, x: east - e, z: n - north, roadId, frontX: fe - e, frontZ: n - fn,
+          access: nearby ? undefined : valid ? { street: name, along, via: via || street } : null };
         this.ids.add(p.id); list.push(p);
+        if (!nearby) continue;
         const key = cell(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
-        const nearby = this.cells.get(key) ?? [];
-        nearby.push(p); this.cells.set(key, nearby);
+        const cellPoints = this.cells.get(key) ?? [];
+        cellPoints.push(p); this.cells.set(key, cellPoints);
       }
       this.groups.push({ terms: words(street + ' ' + community), list });
-    }
+    };
+    for (const [street, community, rows] of pack.groups)
+      add(street, community, rows.map(([id, num, rid, x, y, fx, fy]) => [id, num, x, y, [rid, fx, fy, street]]), true);
+    for (const [street, community, rows] of pack.additional ?? []) add(street, community, rows, false);
   }
 
   *matches(number: string, terms: string[]): Generator<Civic> {
@@ -82,6 +103,8 @@ export async function loadCivics(loaders: Record<string, () => Promise<CivicPack
     if (area && path !== './civics/' + area + '.json') return;
     try {
       const pack = await load();
+      // An older cached pack cannot answer a negative lookup for the full map.
+      if (pack.updated && !Array.isArray(pack.additional)) return;
       if (path !== './civics/' + pack.area + '.json' || village && (village[0] !== pack.village[0] || village[1] !== pack.village[1])) return;
       return new CivicIndex(pack);
     } catch { return; }
@@ -104,7 +127,7 @@ export function searchCivics(indexes: readonly CivicIndex[], query: string, area
   const number = leading ? leading[1] + (leading[2] ?? (leading[3] ? '-' + leading[3] : '')) : '';
   const terms = words(text.slice(leading?.[0].length ?? 0));
   if (!number && terms.join('').length < 3) return [];
-  const found = new Map<string, Civic>();
+  const found = new Map<string, Civic>(), exact = new Map<string, Civic>();
   // A separated letter can also be the first initial of a street name.
   const variants = [{ number, terms, initial: '' }];
   if (leading?.[2] && leading[0].includes(' ')) variants.push({ number: leading[1], terms, initial: leading[2] });
@@ -112,11 +135,17 @@ export function searchCivics(indexes: readonly CivicIndex[], query: string, area
     if (area && area !== index.area) continue;
     for (const p of index.matches(variant.number, variant.terms)) {
       if (variant.initial && !p.street.toUpperCase().startsWith(variant.initial + ' ')) continue;
-      if ((!accept || accept(p)) && !found.has(p.id)) found.set(p.id, p);
-      if (found.size === LIMIT) return [...found.values()];
+      // A single full address can refer to more than twelve different points.
+      // Cap suggestions only. Filter each map copy before deduplicating.
+      if (found.has(p.id) || exact.has(p.id)) continue;
+      const full = number && terms.length && exactAddress(text, p);
+      if ((!full && found.size >= LIMIT) || (accept && !accept(p))) continue;
+      if (full) exact.set(p.id, p);
+      else found.set(p.id, p);
+      if (!terms.length && found.size === LIMIT) return [...found.values()];
     }
   }
-  return [...found.values()];
+  return exact.size ? [...exact.values()] : [...found.values()];
 }
 
 export class CivicHud {
@@ -133,11 +162,16 @@ export class CivicHud {
   }
 }
 
+export function civicCurb(access: NonNullable<Civic['access']>, stop: { street: string | null; distance: number }) {
+  const entrance = access.along === undefined ? '' : ' · Entrance via ' + access.via;
+  return 'Stop on ' + stop.street + entrance + ' · ' + Math.round(stop.distance) + ' m straight to the address.';
+}
+
 /** Aim just to the address side of the centre line. Do not let a cheaper route pick a neighbouring street. */
 export function civicStop(civic: Civic) {
   const dx = civic.x - civic.frontX, dz = civic.z - civic.frontZ;
   const fraction = Math.min(1, 3 / (Math.hypot(dx, dz) || 1));
   // A fitted junction can move the centre line by nearly 27 m. The cab still requires the same road ID and name.
   const { area, label, east, north } = civic;
-  return { civic, area, label, east, north, x: civic.frontX + dx * fraction, z: civic.frontZ + dz * fraction, reach: 27 };
+  return { civic, area, label, east, north, x: civic.frontX + dx * fraction, z: civic.frontZ + dz * fraction, reach: civic.access === null ? 0 : 27 };
 }

@@ -11,6 +11,7 @@ import { cruiseSpeed, limitAt, speedProfiles, travelTime, type SpeedProfile, typ
 import { accessRoad, atWalls, carriageways, directed, serves } from './approaches';
 import { cabLanes } from './lanes';
 import { railwayRoad } from '../railway-road';
+import type { Civic } from '../civics';
 import type { Bounds } from '../playable-bounds';
 import type { ThroughLanes } from '../through-lanes';
 
@@ -191,7 +192,7 @@ export interface StopRequest {
   /** A through lane at the wall. Never a passenger stop. */
   readonly exit?: { readonly heading: number; readonly road: string };
   readonly street?: string;
-  readonly civic?: { readonly area: string; readonly roadId: number; readonly street: string; readonly x: number; readonly z: number; readonly east: number; readonly north: number };
+  readonly civic?: Pick<Civic, 'access' | 'area' | 'roadId' | 'street' | 'x' | 'z' | 'east' | 'north'>;
   readonly x: number; readonly z: number;
   /** 'same': only a curb on the point's own side of the street. 'any' (the default) prefers it. */
   readonly side?: 'same' | 'any';
@@ -232,6 +233,7 @@ function nearby(e: TourEdge, x: number, z: number, reach: number) {
 
 /** Every curb near a point, nearest first. */
 export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): Curb[] {
+  if (want.civic?.access === null) return [];
   const reach = want.reach ?? CURB_REACH, out: Curb[] = [], p: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
   for (const e of net.graph.edges) {
     if (e.kind === 4 || !nearby(e, want.x, want.z, reach)) continue;
@@ -241,7 +243,7 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
       out.push({ edge: e.id, s: p.s, x: p.x, z: p.z, heading: p.heading, distance: p.dist, street: e.roadName, sameSide: true, exit: true });
       continue;
     }
-    if (want.civic && (e.roadId !== (net.joinedIds?.get(want.civic.roadId) ?? want.civic.roadId) || e.roadName !== want.civic.street)) continue;
+    if (want.civic && (e.roadId !== (net.joinedIds?.get(want.civic.roadId) ?? want.civic.roadId) || e.roadName !== (want.civic.access?.street ?? want.civic.street))) continue;
     if (want.street && e.roadName !== want.street) continue;
     if (e.wrongWay || e.bridge || e.length < 16 || projectOnEdge(e, want.x, want.z, p).dist > reach) continue;
     const room = Math.min(CORNER_CLEAR, e.length * .4), s = Math.max(room, Math.min(e.length - room, p.s));

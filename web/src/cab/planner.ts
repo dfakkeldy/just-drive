@@ -1,4 +1,4 @@
-import { civicStop, searchCivics, type CivicIndex } from '../civics';
+import { civicCurb, civicStop, searchCivics, type CivicIndex } from '../civics';
 import { CRAZY_SPEED } from './crazy';
 import { REFUSAL, REST_TIME, type TripAnswer } from './driver';
 import { cabAreas } from './maps';
@@ -209,14 +209,19 @@ export class RidePlanner {
         if (!leg) {
           if (i === plan.legs.length && plan.failure) {
             note.classList.add('failed');
-            note.textContent = plan.failure === 'not-ready' ? 'Road map unavailable. Try again.' : REFUSAL[plan.failure];
+            const civic = fields[i].civic;
+            note.textContent = plan.failure === 'not-ready' || civic && this.indexes.length < cabAreas.length
+              ? 'Map data unavailable. Try again.'
+              : civic && plan.failure === 'no-street' ? 'No verified road entrance for this address.' : REFUSAL[plan.failure];
           } else note.textContent = 'Waiting for the previous leg.';
           continue;
         }
         const time = REST_TIME + (mode === 'crazy' ? leg.metres / CRAZY_SPEED : leg.seconds);
         metres += leg.metres; seconds += time;
         const via = leg.sections!.slice(1, -1).map(s => areaName(s.map.area));
-        const offset = leg.stop.distance > 5 ? ' · curb ' + Math.round(leg.stop.distance) + ' m away' : '';
+        const civic = plan.stops[i].civic;
+        const offset = civic?.access ? ' · ' + civicCurb(civic.access, leg.stop)
+          : leg.stop.distance > 5 ? ' · curb ' + Math.round(leg.stop.distance) + ' m away' : '';
         note.textContent = distanceText(leg.metres) + ' · ~' + duration(time) + (via.length ? ' via ' + via.join(' → ') : '') + offset;
       }
       if (plan.legs.length) preview.append(routeView(plan.legs, [map.village[0] + at.x, map.village[1] - at.z]));
