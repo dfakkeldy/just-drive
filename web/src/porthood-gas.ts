@@ -1,7 +1,7 @@
 import { Destructible } from './areas/destructible';
 import * as THREE from 'three';
 import {
-  PARKED_COLOURS, ParkedVehicles, parkedSolid, pushOut,
+  PARKED_COLOURS, ParkedVehicles, pushOut,
   type Parked, type Pushable, type Solid,
 } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -390,7 +390,7 @@ export class PortHoodGas implements HandBuiltPlace {
     this.solid(5.1, 6.6, -6.5, -5.5);   // stacked tires beside east service bay
     this.parts[0].bind([this.solids[0],this.solids[1],this.solids[7]]);
     for(let i=1;i<this.parts.length;i++)this.parts[i].bind([this.solids[i+1]]);
-    for (const p of this.parkedList) this.solids.push(parkedSolid(p));
+    this.solids.push(...this.parked.solids);
   }
 
   private build(): void {

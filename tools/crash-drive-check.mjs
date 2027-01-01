@@ -188,9 +188,12 @@ for (let type=0;type<6;type++) {
   aim(27);pushOut(player,[parked]);
   assert.deepEqual(moved.map(e=>e.type),['parked']);
   assert.equal(player.speed,27);
+  const probe={...player,crashDrive:undefined};
+  pushOut(probe,[parked]);assert.equal(probe.speed,27);
   assert.notDeepEqual(batch.instanceMatrix.array,saved);
   drive.onDestruction=undefined;
   drive.reset();
+  pushOut(probe,[parked]);assert.ok(Math.abs(probe.speed)<.001);
   assert.ok(effects.every(m=>!m.visible),'repair hides crash effects');
   assert.deepEqual(batch.instanceMatrix.array,saved);
   assert.equal(scene.getObjectByName('Struck parked vehicle'),undefined);

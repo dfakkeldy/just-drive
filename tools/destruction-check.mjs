@@ -1,5 +1,8 @@
 import { ParkFixtures } from '../web/src/hawkesbury-park-fixtures.ts';
-import { PortHawkesburySite } from '../web/src/port-hawkesbury-site.ts';
+import { PortHawkesburyPostOffice } from '../web/src/ph-post-office.ts';
+import { PortHawkesbury, buildGroup } from '../web/src/port-hawkesbury.ts';
+import { PH_POST_OFFICE, poToMap } from '../web/src/port-hawkesbury-mail.ts';
+import { PortHawkesburySite, PH_PLACES } from '../web/src/port-hawkesbury-site.ts';
 import { TroyTrailhead, TroyTrailheadSite, TROY_TRAILHEAD } from '../web/src/troy-trailhead.ts';
 // Run with node tools/run-node-check.mjs tools/destruction-check.mjs. No land needed.
 import assert from 'node:assert/strict';
@@ -37,6 +40,14 @@ function visit(low){
     for(let i=0;i<25;i++){drive.step(1/60);drive.draw(true);}
   }
   return {aim,car,drive,events,session,finish};
+}
+function matches(s){
+  const bounds=new THREE.Box3(), point=new THREE.Vector3();
+  for(const {geometry,first,end} of targetOf(s).pieces){
+    for(let i=first;i<end;i++)bounds.expandByPoint(point.fromBufferAttribute(geometry.attributes.position,i));
+  }
+  assert.ok(s.x>=bounds.min.x-.55 && s.x<=bounds.max.x+.55 && s.z>=bounds.min.z-.55 && s.z<=bounds.max.z+.55,
+    targetOf(s).type+' at '+[s.x,s.z]+' outside '+JSON.stringify(bounds));
 }
 function flat(array,first,end){
   return array.subarray(first*3,end*3).every((n,i)=>n===array[first*3+i%3]);
@@ -169,10 +180,57 @@ for(const low of [false,true]){
   assert.ok(park.group.children.every(collapsed));
   session.reset();assert.ok(!park.group.children.some(collapsed));
 
+  park.update(new THREE.Vector3(275,0,0),ground,1500);
+  assert.equal(park.meshFence.visible,false);
+  park.update(near,ground,2000);assert.equal(park.meshFence.visible,true);
+  const island=new ParkFixtures([629095,5052190],low,'island');
+  island.gillis();island.update(near,ground,0);
+  const play=new Set(island.contacts.map(targetOf));
+  for(const kind of ['slide','swings','climber','sign'])assert.ok([...play].some(t=>t.type===kind));
+  const splash=new ParkFixtures(at,low);
+  splash.splash((x,z)=>[at[0]+x,at[1]+z]);splash.update(near,ground,0);
+  assert.equal(new Set(splash.contacts.map(targetOf)).size,splash.contacts.length);
+
+  const office=new PortHawkesburyPostOffice(origin,ground,low);
+  for(const [key,kind] of [['flagpole','pole'],['letterBox','mailbox']]){
+    const [e,n]=poToMap(...PH_POST_OFFICE[key]);
+    const strips=office.solids.filter(s=>Math.hypot(s.x-e+origin[0],s.z+n-origin[1])<.4);
+    assert.ok(strips.length);
+    assert.ok(strips.every(s=>targetOf(s).type===kind));
+    assert.equal(new Set(strips.map(targetOf)).size,1);
+    aim(strips[0]);pushOut(car,strips,true);
+    assert.equal(events.at(-1).type,kind);
+    assert.ok(!office.structure.down);session.reset();
+  }
+  // The plaza's LOW texture averaging needs a browser canvas. Test the same contact layout here.
+  buildGroup('plaza',site,()=>0,false,[],[],()=>false);
+  const roof=site.damage.get(site.pumps.gasBar);
+  assert.equal(roof.type,'canopy');
+  const column=site.solids.find(s=>targetOf(s)===roof);
+  matches(column);aim(column);pushOut(car,[column],true);
+  assert.ok(roof.down && !site.damage.get(PH_PLACES.gasBar).down);
+  session.reset();
+
+  // Exercise both the baked mobile batch and the instanced desktop row.
+  const parkingSite=new PortHawkesburySite(origin);
+  parkingSite.bays=[[0,6,12,18].map(x=>({x,z:0,heading:0,type:0,colour:0xffffff}))];
+  const town=new PortHawkesbury(parkingSite,{exag:1,seaLevel:0,levelAt:()=>8,constructionHeightAt:()=>0},true,[],[]);
+  town.low=low;
+  const cluster=town.cluster('west');
+  town.showNear('west',near);
+  const parked=town.solids.find(s=>targetOf(s)?.type==='parked');
+  aim(parked);pushOut(car,[parked],true);
+  const hidden=()=>low?flat(cluster.vehicles.geometry.attributes.position.array,0,targetOf(parked).pieces[0].end):
+    cluster.parked.displaced.has(parkingSite.bays[0][0]);
+  assert.ok(hidden());
+  town.showNear('west',{x:3000,z:0});town.showNear('west',near);
+  assert.ok(hidden());session.reset();assert.ok(!hidden());
+
   const center=TROY_TRAILHEAD.lotCenter;
   const troy=new TroyTrailhead(new TroyTrailheadSite(center),ground,center,low);
   troy.update(near);
   assert.ok(troy.solids.every(s=>targetOf(s)?.pieces.length));
+  troy.solids.forEach(matches);
   const post=troy.solids.at(-4);
   aim(post);pushOut(car,[post],true);assert.equal(targetOf(post).down,true);
   ground.dataRevision++;troy.update(near);
@@ -188,7 +246,7 @@ for(const low of [false,true]){
     for(const type of name==='judique'?['fence','container','sign','shelter']:['lamp','box','traps','building']){
       assert.ok(kinds.has(type),name+' '+type);
     }
-    for(const s of lots.solids)if(targetOf(s))assert.ok(targetOf(s).pieces.length);
+    for(const s of lots.solids)if(targetOf(s))matches(s);
   }
   console.log('Destruction, ' +(low?'LOW':'desktop')+' passed');
 }

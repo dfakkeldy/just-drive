@@ -1,4 +1,4 @@
-import { joined, ownParts } from './areas/destructible';
+import { joined, ownParts, type Destructible } from './areas/destructible';
 import { drawPartsDisplay } from './hawkesbury-motorvan';
 import { drawFleet } from './hawkesbury-haulage';
 import { centreBlocks } from './hawkesbury-building-centre';
@@ -25,7 +25,7 @@ import type { Facing } from './areas/wall-opening';
 import { measureFronts } from './hawkesbury-facings';
 import { hiramFronts, churchFronts, neighbourhoodFronts, campusFronts, blockFronts, reevesFronts } from './hawkesbury-shopfronts';
 import type { Building } from './buildings';
-import { ParkedVehicles, bakeParked, parkedMatrix, parkedSolid, pushOut, type Parked, type Pushable, type Solid } from './parked';
+import { ParkedVehicles, bakeParked, bakedCarVertices, parkedSlots, parkedMatrix, parkedSolid, pushOut, type Parked, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
 import type { Terrain } from './terrain';
 import { Face, Kit as SiteKit, canvas, grey } from './site-kit';
@@ -490,11 +490,14 @@ function dealerB(k: Kit, site: PortHawkesburySite): void {
 function gasBar(k: Kit, site: PortHawkesburySite, name: 'gasBar'|'eastGas', kiosk: [number, number, number, number]): void {
   const p=PH_PLACES[name];
   k.at(p, 0.1);
-  const top = 5.3;
-  k.span(-9, 9, top - 0.75, top, 0.5, 11.5, C.white);
-  k.span(-8.9, 8.9, top - 0.78, top - 0.75, 0.6, 11.4, 0xd5d7d8);
-  k.span(-9.05, 9.05, top - 0.55, top - 0.15, 0.45, 11.55, C.emblem);
-  for (const [x, z] of GAS_COLUMNS) k.box(0.45, top - 0.75, 0.45, x, (top - 0.75) / 2, z, C.white);
+  ownParts(k, site.damage.get(site.pumps[name]), () => {
+    const top = 5.3;
+    k.span(-9, 9, top - 0.75, top, 0.5, 11.5, C.white);
+    k.span(-8.9, 8.9, top - 0.78, top - 0.75, 0.6, 11.4, 0xd5d7d8);
+    k.span(-9.05, 9.05, top - 0.55, top - 0.15, 0.45, 11.55, C.emblem);
+    for (const [x, z] of GAS_COLUMNS) k.box(0.45, top - 0.75, 0.45, x, (top - 0.75) / 2, z, C.white);
+    if (!k.low) for (const x of [-6.8, -2.3, 2.3, 6.8]) k.span(x - 0.5, x + 0.5, top - 0.8, top - 0.78, 1.5, 10.5, 0xf6f6ee);
+  });
   k.withSnow('none', () => {
     for (const pump of site.pumps[name]) ownParts(k,site.damage.get(pump),()=>{
       const {x}=pump;
@@ -505,7 +508,6 @@ function gasBar(k: Kit, site: PortHawkesburySite, name: 'gasBar'|'eastGas', kios
       }
     });
   });
-  if (!k.low) for (const x of [-6.8, -2.3, 2.3, 6.8]) k.span(x - 0.5, x + 0.5, top - 0.8, top - 0.78, 1.5, 10.5, 0xf6f6ee);
   const [x0, x1, z0, z1] = kiosk, front = new Face('z+', z1);
   k.grounded(x0, x1, z0, z1, 4.0, C.kiosk, 'panel');
   k.span(x0 - 0.1, x1 + 0.1, 3.4, 4.3, z0 - 0.1, z1 + 0.1, C.emblem);
@@ -707,7 +709,7 @@ function bigBoxPylon(k: Kit, sign: Sign): void {
  */
 export const PH_CLUSTER: Record<GroupName, 'west' | 'east'> = { reeves: 'west', plaza: 'west', garage: 'west', eastNorth: 'east', eastSouth: 'east' };
 type ClusterName = (typeof PH_CLUSTER)[GroupName];
-interface Cluster { models: Map<Tex | null, THREE.Mesh>; decal: THREE.Mesh; vehicles: THREE.Mesh; parked: ParkedVehicles | null; near: string }
+interface Cluster { parking: Destructible[]; models: Map<Tex | null, THREE.Mesh>; decal: THREE.Mesh; vehicles: THREE.Mesh; parked: ParkedVehicles | null; near: string }
 
 /** Each group builds once, when the camera comes within reach and the finest land under it is in memory. */
 export class PortHawkesbury implements HandBuiltPlace {
@@ -740,21 +742,25 @@ export class PortHawkesbury implements HandBuiltPlace {
       metal: new Set<Tex | null>(['seam']),
     });
     this.solids.push(...site.solids, ...frontBoxSolids(site, walls));
+    const hall=site.trades.provincialHouse(walls);
     for(const b of [...site.trades.shopWalls(walls),...site.trades.provincialWalls(walls),...site.trades.partsWalls(walls),
       ...site.trades.rearWalls(walls),...site.trades.campusWalls(walls)]){
       this.tradeWalls.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
         half:b.length/2,halfWidth:b.width/2});
+      // The hall entry is an extra rectangle without its own survey ID.
+      const owner=walls.find(wall=>wall===b) ?? hall;
+      if(owner)site.property(owner).bind(this.tradeWalls.slice(-1));
     }
     for(const b of site.trades.provincialSteps(walls)){
       this.civicSteps.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
         half:b.length/2,halfWidth:b.width/2});
     }
-    const hall=site.trades.provincialHouse(walls);
     if(hall)site.property(hall).bind(this.civicSteps);
     const centre=centreBlocks(walls);
     if(centre)for(const b of [centre.main,centre.porch]) {
       this.centreWalls.push({...site.world(b.x,b.y),heading:b.axisDeg*Math.PI/180,
         half:b.length/2,halfWidth:b.width/2});
+      site.property(b).bind(this.centreWalls.slice(-1));
     }
     this.pending = (Object.keys(PH_GROUPS) as GroupName[]).map(name => {
       const pts = groupPoints(name), xs = pts.map(p => p[0]), ns = pts.map(p => p[1]);
@@ -888,6 +894,7 @@ export class PortHawkesbury implements HandBuiltPlace {
       this.built.set(item.name, built);
       const [e0, n0, e1, n1] = item.box, a = this.site.world(e0, n1), b = this.site.world(e1, n0);
       this.boxes.set(item.name, [a.x, a.z, b.x, b.z]);
+      built.cars.forEach((car,i)=>this.site.damage.get(car,'parked').bind([built.parkedSolids[i]]));
       this.solids.push(...built.solids, ...built.parkedSolids);
       this.pending.splice(this.pending.indexOf(item), 1);
       // The models join their cluster's mesh per pattern; the paint and vehicles are shown with the cluster's near groups.
@@ -931,7 +938,7 @@ export class PortHawkesbury implements HandBuiltPlace {
     const decal = mesh('decal', mats.get('decal')!); decal.receiveShadow = true;
     // The trucks and LOW's other parked vehicles share one paint material.
     const vehicles = mesh('vehicles', mats.get(null)!);
-    this.clusters.set(name, c = { models, decal, vehicles, parked: null, near: '' });
+    this.clusters.set(name, c = { parking: [], models, decal, vehicles, parked: null, near: '' });
     return c;
   }
   // The visitor lots are separate from the five large lots. Each row
@@ -959,7 +966,11 @@ export class PortHawkesbury implements HandBuiltPlace {
         if (vehicles && this.winter) ensureSnowHeight(vehicles);
         built = {cars,ground,vehicles};
         this.bayRows.set(row,built);
-        this.solids.push(...cars.map(parkedSolid));
+        for(const car of cars){
+          const solid=parkedSolid(car);
+          this.site.damage.get(car,'parked').bind([solid]);
+          this.solids.push(solid);
+        }
       }
       active.set(key,built);
     }
@@ -992,17 +1003,30 @@ export class PortHawkesbury implements HandBuiltPlace {
       mesh.geometry = parts.length ? merged(parts) : new THREE.BufferGeometry();
       mesh.visible = parts.length > 0;
     }
-    if (this.low) return;
+    // The original contacts outlive near/far swaps. LOW parks the same
+    // cars in a vertex batch, followed by the separate industrial trucks.
+    for(const target of c.parking)target.unseat();
+    const cars = near.flatMap(g => this.built.get(g)!.cars);
+    for(const lot of bays.values())cars.push(...lot.cars);
+    c.parking = cars.map(car=>this.site.damage.get(car,'parked'));
+    if (this.low) {
+      let first=0;
+      cars.forEach((car,i)=>{
+        const end=first+bakedCarVertices.get(car)!;
+        c.parking[i].add(c.vehicles.geometry,first,end);
+        first=end;
+      });
+      return;
+    }
     // Desktop: one instanced mesh per vehicle type for the cluster's near groups.
     if (c.parked) {
       this.group.remove(c.parked.group);
       c.parked.group.traverse(o => { if (o instanceof THREE.InstancedMesh) { o.geometry.dispose(); o.dispose(); } });
     }
     c.parked = null;
-    const cars = near.flatMap(g => this.built.get(g)!.cars), ground = new Map<Parked, (x: number, z: number) => number>();
+    const ground = new Map<Parked, (x: number, z: number) => number>();
     for (const g of near) for (const car of this.built.get(g)!.cars) ground.set(car, this.built.get(g)!.ground);
     for (const lot of bays.values()) for (const car of lot.cars) {
-      cars.push(car);
       ground.set(car,lot.ground);
     }
     if (!cars.length) return;
@@ -1010,6 +1034,7 @@ export class PortHawkesbury implements HandBuiltPlace {
     const parked = new ParkedVehicles(cars, (x, z, car) => ground.get(car)!(x, z), this.carMaterial);
     parked.group.name = `ph-${name}-instanced`;
     parked.seat();
+    c.parking.forEach((target,i)=>target.toggle(parkedSlots.get(parked.solids[i])!.hide));
     this.group.add(parked.group);
     c.parked = parked;
   }
@@ -1019,7 +1044,7 @@ export class PortHawkesbury implements HandBuiltPlace {
   private readonly tradeWalls:Solid[]=[];
   private readonly centreWalls:Solid[]=[];
   resolveSolids(car: Pushable): void {
-    // The low concrete ramps and stairs stay solid even in Smash.
+    // Stairs use the same owner as the building they serve.
     if(this.civicSteps.length)pushOut(car,this.civicSteps,true);
     if(!car.crashDrive && this.tradeWalls.length)pushOut(car,this.tradeWalls,true);
     // The player can breach either section in Smash. In normal driving

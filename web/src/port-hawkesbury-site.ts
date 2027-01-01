@@ -1097,7 +1097,7 @@ export class PortHawkesburySite {
       const p = PH_PLACES[name];
       const start=this.solids.length;
       for (const [x, z] of GAS_COLUMNS) this.solids.push(this.rect(p, x - 0.3, x + 0.3, z - 0.3, z + 0.3));
-      this.damage.get(p).bind(this.solids.slice(start));
+      this.damage.get(this.pumps[name],'canopy').bind(this.solids.slice(start));
       for (const pump of this.pumps[name]) {
         this.solids.push(this.rect(p, pump.x - 0.6, pump.x + 0.6, 3, 9));
         this.damage.get(pump,'pump').bind(this.solids.slice(-1));

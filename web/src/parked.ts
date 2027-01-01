@@ -19,11 +19,13 @@ export interface Solid { x: number; z: number; half: number; halfWidth: number; 
 
 // Do not put draw objects into the contact probes or their snapshots.
 export interface ParkedSlot {
+  hidden?:boolean;
   geometry: THREE.BufferGeometry;
   type: ParkedType;
   colour: number;
   hide(hidden:boolean):void;
 }
+export const bakedCarVertices=new WeakMap<Parked,number>();
 export const parkedSlots=new WeakMap<Solid,ParkedSlot>();
 
 /** Body colours, weighted toward what stands in a rural lot: white, silver, grey, black, with some blue and red.
@@ -197,6 +199,7 @@ export function bakeParked(list: Parked[], ground: ParkedGround): THREE.BufferGe
     if (!parkedMatrix(p, ground, o)) throw new Error('bakeParked: the ground under a parked vehicle has not loaded');
     const g = shape.clone().applyMatrix4(o.matrix), col = g.attributes.color, c = new THREE.Color(p.colour);
     for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * c.r, col.getY(i) * c.g, col.getZ(i) * c.b);
+    bakedCarVertices.set(p,col.count);
     parts.push(g);
   }
   const merged = mergeGeometries(parts);
@@ -423,7 +426,7 @@ export function pushOut(car: Pushable, solids: readonly Solid[], coupled = false
     const reach = coupled ? Math.hypot(s.half, s.halfWidth) + far + radius : s.half + env.reach;
     if (Math.abs(s.x - car.x) > reach || Math.abs(s.z - car.z) > reach) continue;
     // AI traffic uses the same contact lists but cannot cause destruction.
-    if (targetOf(s)?.down || car.crashDrive?.displace(car,s)) continue;
+    if (targetOf(s)?.down || parkedSlots.get(s)?.hidden || car.crashDrive?.displace(car,s)) continue;
     const ax = Math.sin(s.heading), az = -Math.cos(s.heading);   // along the rectangle
     for (let circle=0;circle<env.circles.length;circle++) {
       const off=env.circles[circle],side=env.circleSides?.[circle];

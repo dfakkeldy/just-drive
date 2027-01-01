@@ -25,6 +25,12 @@ export class Destructible {
   down = false;
   onBreak?: () => void;
   private pieces: Span[] = [];
+  // A parking cluster replaces its active batch as the camera moves.
+  // Drop every reference to the old GPU resources, keeping only hit state.
+  unseat() {
+    this.pieces = [];
+    this.switches = [];
+  }
   private switches: ((down: boolean) => void)[] = [];
   constructor(readonly type = 'building') {}
   bind(solids: readonly Solid[]) {

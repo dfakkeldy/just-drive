@@ -1,7 +1,7 @@
 import { Destructible } from './areas/destructible';
 import * as THREE from 'three';
 import {
-  PARKED_COLOURS, ParkedVehicles, parkedSolid, pushOut,
+  PARKED_COLOURS, ParkedVehicles, pushOut,
   type Parked, type Pushable, type Solid,
 } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -490,7 +490,7 @@ export class BrookVillage implements HandBuiltPlace {
     this.church.bind(this.solids.slice(first,first+4));
     this.pole.bind(this.solids.slice(-2,-1));
     this.board.bind(this.solids.slice(-1));
-    for (const p of this.parkedList) this.solids.push(parkedSolid(p));
+    this.solids.push(...this.parked.solids);
   }
 
   private clearGroup(g: THREE.Group): void {

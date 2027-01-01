@@ -209,7 +209,6 @@ export class ParkFixtures {
     }
   }
   splash(f:(x:number,z:number)=>Point) {
-    this.finishSection('sprayer');
     // Use the same local axes as the concrete pad. The short nozzles,
     // two leaves, tipping buckets and high spray heads are distinct fixtures.
     type Head='frog'|'jet'|'rabbit'|'bird'|'leaf'|'bell'|'bucket';
@@ -221,6 +220,7 @@ export class ParkFixtures {
       [4.61,-3.15,1.12,green,'jet'],[5.17,.06,1.12,green,'jet'],[6.64,3.18,1.1,blue,'jet'],
     ];
     for(const [x,z,h,tint,head] of sprays){
+      this.finishSection('sprayer');
       const p=f(x,z);
       this.probes.push(p);
       this.solid(f(x-.142,z),f(x+.142,z),.14);
@@ -265,6 +265,7 @@ export class ParkFixtures {
       });
     }
     for(const [x,z,back] of [[-.4,9,1],[5.9,8.2,0],[-5.51,8.31,0],[-9.8,5.74,1],[-11.72,-1.69,1]]){
+      this.finishSection('bench');
       const p=f(x,z);
       const t=Math.atan2(z/8.47,x/11.8);
       const atSeat=(u:number,v:number)=>f(x+u*Math.sin(t)+v*Math.cos(t),z-u*Math.cos(t)+v*Math.sin(t));
@@ -365,17 +366,13 @@ export class ParkFixtures {
     const origin=p(98.69,82.67);
     const slide=(x:number,z:number)=>p(98.69+x*.978+z*.208,82.67-x*.208+z*.978);
     const start=p(95.82,82.92),end=p(96.87,86.38);
-    this.probes.push(origin,first,last,start,end,slide(0,2.92));
+    const equipment=(draw:(at:Parameters<Builder>[0],s:ParkBatch,pole:(a:Point,b:Point,h:number,k:number,r:number,c:number)=>void)=>void)=>{
+      this.pieces.push((at,s)=>draw(at,s,(a,b,h,k,r,c)=>s.pole(at(a,h),at(b,k),r,c,this.low?4:6)));
+    };
+    this.finishSection('slide');
+    this.probes.push(origin,slide(0,2.92));
     this.solid(slide(0,-1.1),slide(0,2.98),.54);
-    this.solid(start,end,.57);
-    for(const t of [0,.5,1]) {
-      const post=lerp(first,last,t);
-      this.solid(post,post,.105);
-    }
-    this.solid(p(102.36,86.55),p(102.36,86.55),.07);
-    this.pieces.push((at,s)=>{
-      const sides=this.low?4:6;
-      const pole=(a:Point,b:Point,h:number,k:number,r:number,c:number)=>s.pole(at(a,h),at(b,k),r,c,sides);
+    equipment((at,s,pole)=>{
       for(const x of [-.48,.48]) {
         pole(slide(x,-.44),slide(x,-.44),-.23,2.64,.051,red);
         pole(slide(x,.4),slide(x,.4),-.23,2.64,.051,sky);
@@ -393,6 +390,11 @@ export class ParkFixtures {
         s.slope(at(slide(0,(a+b)/2),(y+h)/2),.77,Math.hypot(b-a,y-h)+.037,-.21,Math.atan2(h-y,b-a),sky);
         for(const x of [-.383,.383])pole(slide(x,a),slide(x,b),y+.09,h+.09,.087,0x83a9eb);
       }
+    });
+    this.finishSection('climber');
+    this.probes.push(start,end);
+    this.solid(start,end,.57);
+    equipment((_at,_s,pole)=>{
       // The blue climbing rails are low in the middle.
       const rail=(i:number,side:number):Point=>{
         const [x,z]=lerp(start,end,i/12);
@@ -403,6 +405,14 @@ export class ParkFixtures {
         for(const side of [-1,1])if(i)pole(rail(i-1,side),rail(i,side),level(i-1),level(i),.042,sky);
         if(i>0&&i<12)pole(rail(i,-1),rail(i,1),level(i),level(i),.044,sky);
       }
+    });
+    this.finishSection('swings');
+    this.probes.push(first,last);
+    for(const t of [0,.5,1]) {
+      const post=lerp(first,last,t);
+      this.solid(post,post,.105);
+    }
+    equipment((at,s,pole)=>{
       pole(first,last,2.83,2.83,.068,red);
       for(const t of [0,.5,1])pole(lerp(first,last,t),lerp(first,last,t),-.23,2.83,.064,red);
       for(const t of [.13,.37,.63,.87]){
@@ -413,7 +423,12 @@ export class ParkFixtures {
           pole(chain,chain,.63,2.8,.018,silver);
         }
       }
-      const sign=p(102.36,86.55);
+    });
+    this.finishSection('sign');
+    const sign=p(102.36,86.55);
+    this.probes.push(sign);
+    this.solid(sign,sign,.07);
+    equipment((at,s,pole)=>{
       pole(sign,sign,-.23,1.55,.066,dark);
       s.box(at(sign,1.282),.71,.67,.079,-1.31,blue);
       for(const h of [1.074,1.26,1.36])s.box(at(sign,h),.5,.056,.09,-1.31,white);
@@ -520,6 +535,7 @@ export class ParkFixtures {
     // At a distance the fine, repeating mesh shrinks below a pixel.
     // Keep the rail silhouette and contacts. Use the nearest loaded edge
     // so approaching a court at either end of the park shows the mesh.
+    if (this.meshFence && !this.meshFence.geometry.boundingBox) this.meshFence.geometry.computeBoundingBox();
     const box = this.meshFence?.geometry.boundingBox;
     if (this.meshFence && box) {
       const dx = Math.max(box.min.x-camera.x, 0, camera.x-box.max.x);

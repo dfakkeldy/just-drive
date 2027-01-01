@@ -302,10 +302,11 @@ export class PortHawkesburyPostOffice {
 
   constructor(private readonly village: readonly [number, number], private readonly terrain: Terrain, private readonly low: boolean) {
     this.group.name = 'port-hawkesbury-post-office';
-    this.solids = postOfficeSolids(village);
-    this.structure.bind(this.solids.slice(0,-2));
-    this.pole.bind(this.solids.slice(-2,-1));
-    this.box.bind(this.solids.slice(-1));
+    this.solids = postOfficeSolids(village, (building, pole, box) => {
+      this.structure.bind(building);
+      this.pole.bind([pole]);
+      this.box.bind([box]);
+    });
     this.clear = postOfficeClear(village);
     const f = PH_POST_OFFICE.frame;
     this.centre = { x: f.e - village[0], z: village[1] - f.n };

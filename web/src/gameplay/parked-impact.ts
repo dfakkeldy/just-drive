@@ -16,7 +16,7 @@ export class ParkedImpact {
   private cleared=new Map<Solid,ParkedSlot>();
   private moved=new Map<Solid,Loose>();
   constructor(private scene:THREE.Scene,private ground:(x:number,z:number)=>number|null,
-    private hit:(p:Hit,speed:number,wood:boolean)=>void,private onMove?:(p:Hit,speed:number)=>void){}
+    private hit:(p:Hit,speed:number,wood:boolean)=>void,private onMove?:(p:Hit,speed:number)=>void,private trial=false){}
   get count(){return this.moved.size;}
 
   displace(v:Vehicle,s:Solid) {
@@ -34,7 +34,7 @@ export class ParkedImpact {
     const loose:Loose={slot,mesh,panels:new BodyPanels(mesh,s.halfWidth,s.half,1.6),pose:{...s},
       vx:0,vz:0,spin:0,mass:[1,1.12,1.38,.48,2.2,.18][slot.type]};
     this.moved.set(s,loose);
-    slot.hide(true);this.scene.add(mesh);
+    slot.hidden=true;slot.hide(true);this.scene.add(mesh);
     this.onMove?.(p,-v.vx*p.nx-v.vz*p.nz);
     this.bump(v,loose,p);
     return true;
@@ -56,7 +56,8 @@ export class ParkedImpact {
       const s=o.pose;
       if(Math.abs(v.x-s.x)>260 || Math.abs(v.z-s.z)>260){
         this.release(o);
-        this.cleared.set(original,o.slot);
+        if(this.trial)this.restore(o.slot);
+        else this.cleared.set(original,o.slot);
         this.moved.delete(original);continue;
       }
       const p=contact(v,s);
@@ -74,9 +75,10 @@ export class ParkedImpact {
     }
   }
   private release(o:Loose){o.panels.reset();this.scene.remove(o.mesh);o.mesh.material.dispose();}
+  private restore(slot:ParkedSlot){slot.hidden=false;slot.hide(false);}
   reset(){
-    for(const o of this.moved.values()){this.release(o);o.slot.hide(false);}
-    for(const slot of this.cleared.values())slot.hide(false);
+    for(const o of this.moved.values()){this.release(o);this.restore(o.slot);}
+    for(const slot of this.cleared.values())this.restore(slot);
     this.moved.clear();this.cleared.clear();
   }
 }

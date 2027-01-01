@@ -61,7 +61,7 @@ export class CrashDrive implements CrashResponse {
     this.player=this.panels(vehicle);
     this.debris=new Debris(low ? 28 : 76);
     this.steam=new Steam(low);
-    this.parked=new ParkedImpact(scene,ground,this.hit,(p,speed)=>this.destroyedAt('parked',p,speed));
+    this.parked=new ParkedImpact(scene,ground,this.hit,(p,speed)=>this.destroyedAt('parked',p,speed),trial);
     scene.add(this.debris.mesh,this.steam.mesh);
     if(hud)this.panel=new DamageDisplay();
   }

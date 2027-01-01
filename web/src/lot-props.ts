@@ -194,7 +194,7 @@ export class LotProps {
     for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) {
       const vl = this.vehicleCells.get(cellKey(i, j));
       if (!vl) continue;
-      for (let k = 0; k < vl.length; k++) visit(vl[k].id, vl[k].solid);
+      for (const {id, solid} of vl) if (!parkedSlots.get(solid)?.hidden) visit(id,solid);
     }
   }
 
