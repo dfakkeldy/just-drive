@@ -180,6 +180,7 @@ export class CabDriver {
   moved(at: CabMotion): void { if (this.trip) this.finish('moved', at); this.clear('idle'); this.tell(); }
 
   private clear(state: TripState): void {
+    this.pass = undefined;
     this.state = state; this.route = null; this.line = null; this.lines = []; this.index = 0; this.round = null; this.doing = ''; this.there = false;
     this.rest = this.held = this.stalled = this.heldBack = this.reverse = this.waited = this.lost = this.scrapes = 0; this.gaveWay.clear();
   }
@@ -307,8 +308,10 @@ export class CabDriver {
     // the two left arrows. The separated slip has its own yield.
     for (const merge of line.merges) {
       const gap = merge.at - this.along - 20 - L;
-      if (gap < -2 || gap > 50) continue;
-      if (!this.clearWay(merge, around, 7)) { brakeTo(gap); why ||= 'Giving way'; }
+      if (gap > 50 || this.gaveWay.has(merge.at)) continue;
+      // Stay behind the crossing even after a small stopping overshoot.
+      if (!this.clearWay(merge, around, 10)) { brakeTo(gap); why ||= 'Giving way'; }
+      else if (gap <= 0) this.gaveWay.add(merge.at);
     }
     const way = line.giveWays.find(g => g.at > this.along - 2 && g.at < this.along + 45 && !this.gaveWay.has(g.at));
     if (way && !around.signalled(way.x, way.z)) {
@@ -436,7 +439,7 @@ export class CabDriver {
       const speed = Math.hypot(b.vx, b.vz);
       if (speed < 1) continue;
       const dx = way.x - b.x, dz = way.z - b.z, d = Math.hypot(dx, dz);
-      if (d > 90) continue;
+      if (d > Math.max(90, speed * seconds)) continue;
       const toward = (dx * b.vx + dz * b.vz) / (d * speed || 1);
       if (toward > .6 && d / speed < seconds || d < 9) return false;
     }

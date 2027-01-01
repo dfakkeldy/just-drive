@@ -2,14 +2,15 @@ import { projectOnEdge, type TourEdge } from '../tour-rules';
 import type { CabMotion, RoadBody, Surroundings } from './driver';
 import { heading, type DriveLine, type LinePoint } from './line';
 
-const RAMP = 45;
-const smooth = (m: number) => { const t = Math.max(0, Math.min(1, m / RAMP)); return t * t * (3 - 2 * t); };
+const RAMP = 45, SLOW_RAMP = 20;
+const smooth = (m: number, ramp = RAMP) => { const t = Math.max(0, Math.min(1, m / ramp)); return t * t * (3 - 2 * t); };
 
 /** One lane change and its return. Keep the original line until the
  * merge is clear. A moving leader may be much further on by then. */
 export class Overtake {
   private home: LinePoint[];
   private returning = Infinity;
+  private ramp = RAMP;
   private constructor(private line: DriveLine, private edge: TourEdge, private first: number,
     last: number, private start: number, private end: number) {
     this.home = line.pts.slice(first, last + 1);
@@ -25,21 +26,24 @@ export class Overtake {
     // Reserve both ramps, room to gain a full car length and a buffer
     // before any junction (including priority roads), lane drop or curb.
     const need = 2 * RAMP + (gap + 22) * p.speed / (p.speed - speed) + 28;
-    let last = first;
-    while (last + 1 < line.pts.length && line.along[last + 1] < line.end - 40) {
+    // Reserve at normal speed. If the leader changes pace we may
+    // finish more slowly within the same dashed section.
+    let last = first, reserve = Infinity;
+    while (last + 1 < line.pts.length && line.along[last + 1] < line.end - 8) {
       const q = line.pts[last + 1];
-      if (q.edge !== p.edge || !q.across || q.speed < speed + 3 || q.across * p.across <= 0) break;
+      if (q.edge !== p.edge || !q.across || q.across * p.across <= 0) break;
+      if (q.speed < speed + 3) reserve = Math.min(reserve, line.along[last]);
       last++;
     }
-    const end = line.along[last] - 18;
-    if (end - m < need || !clear(edge, v, around.bodies, true, leader, need)) return;
+    const end = line.along[last] - 8;
+    if (Math.min(reserve, end, line.end - 40) - m < need + 10 || !clear(edge, v, around.bodies, true, leader, need)) return;
     return new Overtake(line, edge, first, last, m, end);
   }
 
   /** Limit speed on the ramps. If the old lane is occupied, wait short
    * of its taper with room left for the complete return. */
   update(m: number, v: CabMotion, around: Surroundings): number | null {
-    if (m >= this.returning + RAMP) return null;
+    if (m >= this.returning + this.ramp) return null;
     // A car can come into view during the outward move. Abandon it
     // while still in the original lane. Do not steer across a neighbour.
     if (this.returning === Infinity && m - this.start < RAMP / 2 &&
@@ -49,19 +53,20 @@ export class Overtake {
     }
     if (this.returning === Infinity && m >= this.start + RAMP &&
         clear(this.edge, v, around.bodies, false, null, RAMP + 20)) {
+      this.ramp = Math.max(SLOW_RAMP, Math.min(RAMP, this.end - m));
       this.returning = m;
       this.shift();
     }
     if (this.returning === Infinity) return Math.min(m < this.start + RAMP ? 12 : Infinity,
-      Math.sqrt(3.4 * Math.max(0, this.end - RAMP - m)));
-    return this.returning < this.start + RAMP ? 8 : 13;
+      Math.sqrt(3.4 * Math.max(0, this.end - SLOW_RAMP - m)));
+    return this.returning < this.start + RAMP ? 8 : 13 * this.ramp / RAMP;
   }
 
   private shift() {
     const { pts, along } = this.line;
     for (let k = 0; k < this.home.length; k++) {
       const i = this.first + k, p = this.home[k], m = along[i];
-      const by = p.across! * smooth(Math.min(m, this.returning) - this.start) * (1 - smooth(m - this.returning));
+      const by = p.across! * smooth(Math.min(m, this.returning) - this.start) * (1 - smooth(m - this.returning, this.ramp));
       pts[i] = { ...p, x: p.x + Math.cos(p.heading) * by, z: p.z + Math.sin(p.heading) * by, side: p.side + by };
     }
     for (let i = this.first; i < this.first + this.home.length; i++) pts[i].heading = heading(pts, i);
@@ -87,7 +92,8 @@ function clear(edge: TourEdge, v: CabMotion, bodies: readonly RoadBody[], out: b
     // the cab on the way back also occupies the passing lane.
     const seconds = out ? 15 : 5;
     const closing = Math.max(0, speed - Math.min(v.speed, out ? 12 : 8));
-    if (gap < -16 - b.halfLength - closing * seconds ||
+    const tail = !out && Math.abs(speed) < .4 ? 6 : 16;
+    if (gap < -tail - b.halfLength - closing * seconds ||
         gap > ahead + b.halfLength + Math.max(0, -speed) * seconds) continue;
     if (Math.abs(side) <= width || side * across < 0 && Math.abs(side) < width + Math.abs(across) * 4) return false;
     // Do not pull out to pass a queue.
