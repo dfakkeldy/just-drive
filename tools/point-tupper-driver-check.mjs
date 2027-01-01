@@ -148,7 +148,6 @@ const narrow={kind:2,halfWidth:2.9,pts:[[400,-300],[400,300]]};
  }
  fleet.mount(GARAGE.find(e=>e.id==='car'));
  assert.ok(fleet.eligible(arterial[0]));
-
 }
 built.length=0;
 // The narrow road admits the side by side (half width .915 + 1.8) but not the pickup (1.22 + 1.8).

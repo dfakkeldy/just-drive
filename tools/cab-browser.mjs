@@ -105,7 +105,16 @@ if (parts.includes('desktop')) {
     if (!v.place(p.x,p.z,p.heading)) throw Error('cab placement');
     const own={throttle:0,steer:0,handbrake:false};
     cab.input(0,own);
+    const road=mmm.roads.roads.find(r=>r.id===e.roadId);
+    for (const rig of GARAGE.filter(e=>e.id.startsWith('sxs'))) {
+      ai.mount(rig);
+      if (ai.eligible(road) || !ai.paths.length || ai.paths.some(p=>p.points.includes(road.pts[0])))
+        throw Error(rig.id+' starts on Reeves or has no local roads');
+    }
     ai.mount(GARAGE.find(e=>e.id==='truck'));
+    const path=ai.paths.find(p=>p.points===road.pts), spawn={};
+    path.at(42,1.6,spawn);
+    if (Math.hypot(l.x-spawn.x,l.z-spawn.z)>.05) throw Error('pickup starts outside its lane');
     const truck=ai.vehicle;
     if (!truck.place(l.x,l.z,l.heading)) throw Error('truck placement');
     truck.speed=8; truck.vx=Math.sin(l.heading)*8; truck.vz=-Math.cos(l.heading)*8; ai.show();

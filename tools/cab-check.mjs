@@ -67,7 +67,7 @@ async function madeUp() {
 
 // Same geometry in both directions. A 30 m lead at 8 m/s used to
 // hold the cab at 28.8 km/h for the entire minute.
-for (const dir of [1, -1]) for (const test of ['clear','leader','boxed','behind','oncoming','drop','junction','single','pocket','queue','merge']) {
+for (const dir of [1, -1]) for (const test of ['clear','leader','boxed','behind','oncoming','drop','junction','single','pocket','queue','merge','catch','late','released','accelerate']) {
   const way = dir * Math.PI / 2, lane = 1.8 * dir, other = 5.4 * dir;
   const road = street(1, 'Main', [[-1600,0],[1600,0]], {
     kind: 1, halfWidth: test === 'single' ? 3.6 : 7.55,
@@ -79,32 +79,75 @@ for (const dir of [1, -1]) for (const test of ['clear','leader','boxed','behind'
   const {world,v,driver} = start(roads,0,lane,way);
   assert.ok(driver.request(v,{x:1450*dir,z:lane,side:'same'},test).ok);
   let high = 0, changes = 0, outside = false, clearance = Infinity, endSpeed = 0, samples = 0;
+  let leaderX = 30;
   const traffic = t => {
-    const x = (30 + t*8)*dir, bodies = test === 'clear' ? [] : [body(x,lane,way,8)];
-    if (test === 'boxed') bodies.push(body(v.x,other,way,v.speed));
+    const elapsed = test === 'accelerate' ? Math.max(0,t-10) : 0, ramp = Math.min(elapsed,18/3.4);
+    const x = (30 + t*8 + 3.4*ramp*(elapsed-ramp/2))*dir;
+    leaderX = x;
+    const bodies = test === 'clear' ? [] : [body(x,lane,way,8+3.4*ramp)];
+    if (test === 'catch') bodies.push(body((-145+24*t)*dir,other,way,24));
+    if (test === 'late' && 330-18*t-v.x*dir < 260) bodies.push(body((330-18*t)*dir,other,-way,18));
+    if (test === 'boxed' || test === 'released' && t < 17) bodies.push(body(v.x,other,way,v.speed));
     if (test === 'behind') bodies.push(body(v.x-dir*42,other,way,26));
     if (test === 'oncoming') bodies.push(body(v.x+dir*120,other,-way,16));
     if (test === 'queue') bodies.push(body(x+dir*55,lane,way,8));
     if (test === 'merge' && t > 8 && t < 16) bodies.push(body(v.x,lane,way,v.speed));
+    for (const b of bodies) {
+      const side = Math.abs(b.z-v.z), along = Math.abs(b.x-v.x);
+      assert.ok(along > 4.6 || side > 2.3, test + ' collision at ' + t);
+    }
     return { ...quiet(), bodies };
   };
-  const duration = ['leader','clear'].includes(test) ? 60 : test === 'junction' ? 10 : 24;
+  const duration = ['leader','clear','catch','late','released','accelerate'].includes(test) ? 60 : test === 'junction' ? 10 : 24;
   await ride(world, driver, v, traffic, { limit: duration, each(t) {
     const side = v.z*dir, offset = Math.abs(Math.sin(v.heading-way));
     assert.ok(side - W - offset*2.1 > .18, test + ': stays right of yellow');
-    if (test !== 'clear' && Math.abs(v.x*dir - (30+t*8)) < 4.5) clearance = Math.min(clearance, side-1.8-W-.9-offset*2.1);
+    if (test !== 'clear' && Math.abs(v.x - leaderX) < 4.5) clearance = Math.min(clearance, side-1.8-W-.9-offset*2.1);
     high = Math.max(high,side);
     if (outside !== (side > 3.6)) { changes++; outside = !outside; }
     if (test === 'merge' && t > 13 && t < 16) assert.ok(side > 4.9, 'stays out while the return is occupied');
     if (t > duration-6) { endSpeed += v.speed*3.6; samples++; }
   }});
-  const pass = test === 'leader' || test === 'merge';
+  const pass = ['leader','merge','catch','late','released','accelerate'].includes(test);
   assert.equal(changes,pass?2:0,test+' lane changes');
   assert.ok(pass ? high > 5 && clearance > .75 && clearance < 3 : high < 2.1, test+' '+JSON.stringify({high,clearance}));
   if (duration === 60) {
     assert.ok(endSpeed/samples > 64);
     console.log('four lanes',dir,test,(endSpeed/samples).toFixed(1),'km/h',changes,'lane changes');
   }
+}
+
+// At a fitted stop, the cab must not cross an occupied outer lane.
+{
+  const r = street(1,'Main',[[-800,0],[1600,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[2400,1.8,1.8]]});
+  const {world,v,driver} = start([r],0,1.8,Math.PI/2);
+  let other;
+  assert.ok(driver.request(v,{x:400,z:9,side:'same'},'stop').ok);
+  await ride(world,driver,v,()=>{
+    if (v.x<300) return quiet();
+    other = (other ?? v.x-20) + 13*DT;
+    assert.ok(Math.abs(v.x-other)>4.6 || 5.4-v.z>2.3);
+    return {...quiet(),bodies:[body(other,5.4,Math.PI/2,13)]};
+  });
+  arrived(driver);
+  assert.ok(v.z<2.5);
+}
+
+// The leader accelerates and stops ahead of the initially expected
+// merge. Use the available dashed lane until its rear is clear.
+{
+  const r = street(1,'Main',[[-400,0],[900,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[1300,1.8,1.8]]});
+  const {world,v,driver} = start([r],0,1.8,Math.PI/2);
+  assert.ok(driver.request(v,{x:800,z:2,side:'same'},'delayed merge').ok);
+  let x=30, speed=8, passed=false;
+  await ride(world,driver,v,t=>{
+    if (t>5) speed = Math.min(speed+1.5*DT,19,Math.sqrt(Math.max(0,6*(320-x))));
+    x += speed*DT;
+    if (Math.abs(x-v.x)<4.6) { assert.ok(v.z>4.2); passed=true; }
+    return {...quiet(),bodies:[body(x,1.8,Math.PI/2,speed)]};
+  },{limit:90});
+  assert.ok(passed);
+  assert.equal(arrived(driver).recoveries,0);
 }
 
 // ---- The graph ----
@@ -541,6 +584,24 @@ else {
     assert.equal(arrived(d).recoveries,0);
   }
 
+  // Through traffic on Industrial Park has priority over the slip,
+  // even with a signal nearby. Hold the cab outside the shared lane.
+  for (const signalled of [true,false]) {
+    const p = sampleEdge(townEnd, townEnd.length-150,4,{}), b = edges[industrial.twin];
+    const q = sampleEdge(b,b.length-15,5,{}), v = car(world,CAB_SPEC,p.x,p.z,p.heading);
+    const d = new CabDriver(net,CAB_SPEC), h = 222*Math.PI/180, o = at(629035.91,5052262.14);
+    assert.ok(d.request(v,{...q,side:'same'},'slip').ok);
+    let wait = 0;
+    await ride(world,d,v,t=>{
+      const along = (t-21)*12;
+      const x = o.x+along*Math.sin(h)+5.1*Math.cos(h), z = o.z-along*Math.cos(h)+5.1*Math.sin(h);
+      assert.ok(Math.hypot(x-v.x,z-v.z)>5, 'yield to through traffic');
+      if (d.doing==='Giving way' && v.speed<.3) wait+=DT;
+      return {...quiet(),bodies:[body(x,z,h,12)],signalled:()=>signalled};
+    },{outside});
+    assert.ok(wait>1,'waited for through traffic');
+    arrived(d);
+  }
   // Starts four metres from the end of real dead ends, facing the end: turn round, and no wheel past the end.
   const ends = town.filter(e => net.links[e.id].some(l => l.round) && e.length < 400).slice(0, 12);
   assert.ok(ends.length >= 8, 'real dead ends');

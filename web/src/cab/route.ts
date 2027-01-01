@@ -188,7 +188,8 @@ export const curbOffset = (half: number, carHalf: number): number => Math.max(ha
 /** The same on a street with surveyed lanes: its edges are not the same distance from the map line, so follow the lane. */
 export function curbAt(e: TourEdge, s: number, carHalf: number): number {
   const lane = e.throughLane?.(s), curb = curbOffset(e.halfWidth, carHalf);
-  return lane === undefined || e.parallelLane ? curb : lane + .25;
+  // Keep the fitted stop when another through lane intervenes.
+  return lane === undefined || e.curbAtEdge && e.parallelLane?.(s) === undefined ? curb : lane + .25;
 }
 
 /** Every curb near a point, nearest first. */

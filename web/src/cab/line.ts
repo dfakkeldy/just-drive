@@ -1,8 +1,8 @@
-import { fitReeves } from './lanes';
 /**
  * The line that the self-driving cab follows: one point for each metre of road, in the right lane, with the speed for it.
  * A route (route.ts) becomes one line for each stretch between two turns round. No DOM and no three.js.
  */
+import { fitReeves } from './lanes';
 import { TourPlanner, sampleEdge, type Pose2D, type TourEdge } from '../tour-rules';
 import { curbAt, type CabNetwork, type Leg, type Route } from './route';
 
@@ -25,6 +25,7 @@ export interface DriveLine {
   readonly end: number;
   readonly finish: 'curb' | 'round';
   readonly giveWays: GiveWay[];
+  readonly merges: { at: number; x: number; z: number }[];
   /** The leg (index in the route) below each point. */
   readonly legs: readonly Leg[];
 }
@@ -94,7 +95,7 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
       }
     }
   }
-  fitReeves(pts, net.graph);
+  const slips = fitReeves(pts, net.graph);
   pts = ease(pts);
   const end = pts[pts.length - 1], aim = heading(pts, pts.length - 1);
   const along = measure(pts), stop = along[along.length - 1];
@@ -102,7 +103,10 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
   for (let i = 0; i < pts.length; i++) pts[i].heading = heading(pts, i);
   place(net, pts);
   limits(pts, along, stop);
-  return { pts, along, end: stop, finish, legs, giveWays: giveWays.map(g => ({ ...g.way, at: along[Math.min(g.i, along.length - 1)] })) };
+  const merges = slips.map(({ index }) => ({ at: along[index], x: pts[index].x, z: pts[index].z }));
+  const ordinary = giveWays.filter(g => !slips.some(s => s.node === g.way.node));
+  return { pts, along, end: stop, finish, legs, merges,
+    giveWays: ordinary.map(g => ({ ...g.way, at: along[Math.min(g.i, along.length - 1)] })) };
 }
 
 /** Who goes first where the route leaves `from` for `to`. Null: the cab has the road. */

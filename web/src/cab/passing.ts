@@ -19,14 +19,14 @@ export class Overtake {
   static begin(line: DriveLine, edge: TourEdge, first: number, m: number, v: CabMotion,
     leader: RoadBody, gap: number, speed: number, around: Surroundings) {
     const p = line.pts[first];
-    if (!p.across || gap > 40 || gap < 3 || speed < 1 || v.speed < 6 ||
+    if (!p.across || gap > 40 || gap < 3 || speed < 1 || v.speed < 1 ||
         speed > p.speed - 4 || Math.cos(leader.heading - p.heading) < .94 ||
         gap < (v.speed - speed) * 3 + 2 || around.signal < 220) return;
     // Reserve both ramps, room to gain a full car length and a buffer
     // before any junction (including priority roads), lane drop or curb.
     const need = 2 * RAMP + (gap + 22) * p.speed / (p.speed - speed) + 28;
     let last = first;
-    while (last + 1 < line.pts.length && line.along[last + 1] < Math.min(m + 360, line.end - 40)) {
+    while (last + 1 < line.pts.length && line.along[last + 1] < line.end - 40) {
       const q = line.pts[last + 1];
       if (q.edge !== p.edge || !q.across || q.speed < speed + 3 || q.across * p.across <= 0) break;
       last++;
@@ -40,6 +40,13 @@ export class Overtake {
    * of its taper with room left for the complete return. */
   update(m: number, v: CabMotion, around: Surroundings): number | null {
     if (m >= this.returning + RAMP) return null;
+    // A car can come into view during the outward move. Abandon it
+    // while still in the original lane. Do not steer across a neighbour.
+    if (this.returning === Infinity && m - this.start < RAMP / 2 &&
+        !clear(this.edge, v, around.bodies, true, null, Math.min(220, this.end - m))) {
+      this.returning = m;
+      this.shift();
+    }
     if (this.returning === Infinity && m >= this.start + RAMP &&
         clear(this.edge, v, around.bodies, false, null, RAMP + 20)) {
       this.returning = m;
@@ -47,14 +54,14 @@ export class Overtake {
     }
     if (this.returning === Infinity) return Math.min(m < this.start + RAMP ? 12 : Infinity,
       Math.sqrt(3.4 * Math.max(0, this.end - RAMP - m)));
-    return 13;
+    return this.returning < this.start + RAMP ? 8 : 13;
   }
 
   private shift() {
     const { pts, along } = this.line;
     for (let k = 0; k < this.home.length; k++) {
       const i = this.first + k, p = this.home[k], m = along[i];
-      const by = p.across! * smooth(m - this.start) * (1 - smooth(m - this.returning));
+      const by = p.across! * smooth(Math.min(m, this.returning) - this.start) * (1 - smooth(m - this.returning));
       pts[i] = { ...p, x: p.x + Math.cos(p.heading) * by, z: p.z + Math.sin(p.heading) * by, side: p.side + by };
     }
     for (let i = this.first; i < this.first + this.home.length; i++) pts[i].heading = heading(pts, i);
@@ -67,19 +74,24 @@ function clear(edge: TourEdge, v: CabMotion, bodies: readonly RoadBody[], out: b
   const hit = { s: 0, dist: 0, side: 0, x: 0, z: 0, heading: 0 };
   const here = projectOnEdge(edge, v.x, v.z, hit).s;
   for (const b of bodies) {
-    if (b === leader || Math.hypot(b.x - v.x, b.z - v.z) > reach + 120) continue;
+    if (b === leader) continue;
     const p = projectOnEdge(edge, b.x, b.z, hit), sin = Math.sin(p.heading), cos = Math.cos(p.heading);
     const gap = p.s - here + (b.x - p.x) * sin - (b.z - p.z) * cos;
     const speed = b.vx * sin - b.vz * cos, across = b.vx * cos + b.vz * sin;
-    const lane = (out ? edge.parallelLane : edge.throughLane)?.(p.s)
-      ?? (out ? edge.parallelLane : edge.throughLane)?.(here)!;
+    const guide = out ? edge.parallelLane : edge.throughLane;
+    const lane = guide?.(p.s) ?? guide?.(here);
+    if (lane === undefined) return false;
     const side = p.side - lane, width = 1.45 + b.halfWidth + b.halfLength * Math.abs(Math.sin(b.heading - p.heading));
     const ahead = out ? reach : RAMP + 14;
-    if (gap < -12 - b.halfLength - Math.max(0, speed - v.speed) * 5 ||
-        gap > ahead + b.halfLength + Math.max(0, -speed) * 5) continue;
+    // Allow for braking on both ramps. A car fast enough to catch
+    // the cab on the way back also occupies the passing lane.
+    const seconds = out ? 15 : 5;
+    const closing = Math.max(0, speed - Math.min(v.speed, out ? 12 : 8));
+    if (gap < -16 - b.halfLength - closing * seconds ||
+        gap > ahead + b.halfLength + Math.max(0, -speed) * seconds) continue;
     if (Math.abs(side) <= width || side * across < 0 && Math.abs(side) < width + Math.abs(across) * 4) return false;
     // Do not pull out to pass a queue.
-    if (out && gap > 0 && gap < reach && Math.abs(p.side - edge.throughLane!(p.s)!) < width) return false;
+    if (leader && gap > 0 && gap < reach && Math.abs(p.side - (edge.throughLane?.(p.s) ?? 0)) < width) return false;
   }
   return true;
 }

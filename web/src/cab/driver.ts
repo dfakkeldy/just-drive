@@ -303,6 +303,13 @@ export class CabDriver {
     // A stop line or a body is a place to stop: metres from the front bumper.
     const brakeTo = (gap: number, moving = 0) => { const s = Math.sqrt(moving * moving + 2 * EASY * Math.max(0, gap)); if (s < target) target = s; return s; };
     if (Number.isFinite(around.signal)) { brakeTo(around.signal - L - .8); if (around.signal < 60) why = 'Waiting for the light'; }
+    // Yield before entering the shared lane. The adjacent lights control
+    // the two left arrows. The separated slip has its own yield.
+    for (const merge of line.merges) {
+      const gap = merge.at - this.along - 20 - L;
+      if (gap < -2 || gap > 50) continue;
+      if (!this.clearWay(merge, around, 7)) { brakeTo(gap); why ||= 'Giving way'; }
+    }
     const way = line.giveWays.find(g => g.at > this.along - 2 && g.at < this.along + 45 && !this.gaveWay.has(g.at));
     if (way && !around.signalled(way.x, way.z)) {
       // After a long wait it takes a shorter gap, like any driver. It never goes without one.
@@ -318,12 +325,11 @@ export class CabDriver {
     let block = this.nearestBody(around.bodies, i);
     if (!this.pass && block && this.state === 'driving' && p.across) {
       this.pass = Overtake.begin(line, this.net.graph.edges[p.edge], i, this.along, at, block.body, block.gap, block.speed, around);
-      if (this.pass) block = this.nearestBody(around.bodies, i);
     }
     if (this.pass && this.state === 'driving') {
       const cap = this.pass.update(this.along, at, around);
       if (cap === null) this.pass = undefined;
-      else { target = Math.min(target, cap); why ||= 'Passing traffic'; }
+      else { block = this.nearestBody(around.bodies, i); target = Math.min(target, cap); why ||= cap < 1 ? 'Waiting to merge' : 'Passing traffic'; }
     }
     // A queue at a light, or a car that only now stops, keeps the short gap. The cab never backs up just for the long one.
     // A stop behind somebody at the curb is planned: go right up to it.
@@ -338,7 +344,9 @@ export class CabDriver {
     // A stop is a stop, also behind something that stands before the chosen place.
     if (this.state === 'stopping' && this.rest > REST_TIME) { this.line = null; this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }
     if (this.held > 2 && block && this.behindParked(line, block, L)) return this.hold(at);
-    if (this.held > PASS_AFTER && block) { const done = this.goPast(at, block, around); if (done) return done; }
+    if (this.held > PASS_AFTER && block) {
+      if (!this.pass) { const done = this.goPast(at, block, around); if (done) return done; }
+    }
 
     if (remain < .3 || remain < .7 && v < .15) {
       if (this.rest > REST_TIME) return this.arrive(at);
@@ -423,7 +431,7 @@ export class CabDriver {
   /** The street that the line enters at a junction. */
   private nextEdge(at: number): number { const line = this.line!; return line.pts[Math.min(line.pts.length - 1, this.at(at + 3))].edge; }
   /** Nobody who moves reaches the junction before the cab is across. */
-  private clearWay(way: { x: number; z: number; left: boolean; stop: boolean }, around: Surroundings, seconds: number): boolean {
+  private clearWay(way: { x: number; z: number }, around: Surroundings, seconds: number): boolean {
     for (const b of around.bodies) {
       const speed = Math.hypot(b.vx, b.vz);
       if (speed < 1) continue;

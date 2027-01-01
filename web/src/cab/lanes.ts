@@ -1,6 +1,5 @@
 import type { TourGraph } from '../tour-rules';
 import type { LinePoint } from './line';
-
 import type { CabRoad } from './route';
 import type { ThroughLanes } from '../through-lanes';
 
@@ -19,14 +18,14 @@ export function cabLanes(r: CabRoad): CabRoad {
     };
     // The outside lane becomes a right turn at the south end of this run.
     if (Math.abs(length - 825.41) < 1) return {
-      ...r, throughLanes: [[0,1.82,1.85],[125,1.89,1.78],[415,1.73,1.98],[559,1.8,1.9],
+      ...r, curbAtEdge: true, throughLanes: [[0,1.82,1.85],[125,1.89,1.78],[415,1.73,1.98],[559,1.8,1.9],
         [590,1.8,1.9],[626,1.8,5.5],[703,2.06,5.5],[774,2.12,5.4],[831,2.94,4.36]],
       parallelLanes: [[12,5.42,5.42],[440,5.42,5.42]],
     };
     // South of the lights the centre alternates between opposing turn
     // pockets. The two continuous lanes run outside both sets of arrows.
     if (Math.abs(length - 981.19) < 1) return {
-      ...r, throughLanes: [[0,2.94,4.36],[35,4.45,4.6],[70,4.5,4.2],[145,3.95,4.15],
+      ...r, curbAtEdge: true, throughLanes: [[0,2.94,4.36],[35,4.45,4.6],[70,4.5,4.2],[145,3.95,4.15],
         [840,3.95,4.15],[900,4.9,4.15],[981.3,6.5,3.65]],
     };
     return r;
@@ -43,6 +42,7 @@ export function cabLanes(r: CabRoad): CabRoad {
 // x follows Trunk 4, z points down Reeves. The map's slip-road ends lie
 // between lanes. Fit the cab's whole turn between the painted tangents.
 export function fitReeves(pts: LinePoint[], graph: TourGraph) {
+  const merges: { index: number; node: number }[] = [];
   const h = 42 * Math.PI / 180, s = Math.sin(h), c = Math.cos(h);
   for (let i = 1; i < pts.length; i++) {
     if (pts[i-1].edge === pts[i].edge) continue;
@@ -62,8 +62,8 @@ export function fitReeves(pts: LinePoint[], graph: TourGraph) {
     const radius = right ? 26 : 16, u = (right ? -9.25 : 2.36) - radius, v = (right ? -5.15 : 3.15) - radius;
     const arc = Math.PI * radius / 2;
     let lo = i - 1, hi = i;
-    while (lo > 0 && local(pts[lo])[right ? 1 : 0] > (right ? -155 : -150)) lo--;
-    while (hi + 1 < pts.length && local(pts[hi])[right ? 0 : 1] > (right ? -155 : -100)) hi++;
+    while (lo > 0 && graph.edges[pts[lo-1].edge].roadName === a.roadName && local(pts[lo])[right ? 1 : 0] > (right ? -155 : -150)) lo--;
+    while (hi + 1 < pts.length && graph.edges[pts[hi+1].edge].roadName === b.roadName && local(pts[hi])[right ? 0 : 1] > (right ? -155 : -100)) hi++;
     const start = local(pts[lo])[right ? 1 : 0] - (right ? v : u);
     const end = arc + (right ? u : v) - local(pts[hi])[right ? 0 : 1];
     if (start > 0 || end < arc) continue;
@@ -79,6 +79,10 @@ export function fitReeves(pts: LinePoint[], graph: TourGraph) {
       p.x += mix * (x + px*s + pz*c - p.x);
       p.z += mix * (z - px*c + pz*s - p.z);
     }
+    // Traffic from Trunk 4 has priority here, even when the nearby
+    // signal is green. The first shared pavement is before the map node.
+    if (right) merges.push({ index: Math.round(lo + (arc-start)/(end-start)*(hi-lo)), node: a.to });
     i = hi;
   }
+  return merges;
 }
