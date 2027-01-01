@@ -2,6 +2,7 @@
  * The line that the self-driving cab follows: one point for each metre of road, in the right lane, with the speed for it.
  * A route (route.ts) becomes one line for each stretch between two turns round. No DOM and no three.js.
  */
+import { fitReeves } from './lanes';
 import { TourPlanner, sampleEdge, type Pose2D, type TourEdge } from '../tour-rules';
 import { curbAt, type CabNetwork, type Leg, type Route } from './route';
 
@@ -11,6 +12,8 @@ export interface LinePoint {
   speed: number;
   /** The edge below, and metres right of its centre line. */
   readonly edge: number; readonly half: number; side: number;
+  /** Signed step to a second through lane, where the divider is dashed. */
+  readonly across?: number;
 }
 /** A junction where the cab gives way. `stop`: it comes to rest first (a stop sign, or the end of a side street). */
 export interface GiveWay { readonly at: number; readonly x: number; readonly z: number; readonly stop: boolean; readonly left: boolean; readonly node: number }
@@ -20,8 +23,9 @@ export interface DriveLine {
   readonly along: number[];
   /** Where the cab stops on this line, metres. The points after it only aim the wheels. */
   readonly end: number;
-  readonly finish: 'curb' | 'round';
+  readonly finish: 'curb' | 'round' | 'exit';
   readonly giveWays: GiveWay[];
+  readonly merges: { at: number; x: number; z: number }[];
   /** The leg (index in the route) below each point. */
   readonly legs: readonly Leg[];
 }
@@ -53,10 +57,10 @@ class LanePlanner extends TourPlanner {
 export function driveLines(net: CabNetwork, route: Route, body: CabBody): DriveLine[] {
   const parts: Leg[][] = [[]];
   for (const leg of route.legs) { parts[parts.length - 1].push(leg); if (leg.round) parts.push([]); }
-  return parts.filter(p => p.length).map((legs, i, all) => driveLine(net, legs, body, i === all.length - 1 ? 'curb' : 'round'));
+  return parts.filter(p => p.length).map((legs, i, all) => driveLine(net, legs, body, i < all.length - 1 ? 'round' : route.curb.exit ? 'exit' : 'curb'));
 }
 
-export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, finish: 'curb' | 'round'): DriveLine {
+export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, finish: 'curb' | 'round' | 'exit'): DriveLine {
   const { edges } = net.graph, ids = legs.map(l => l.edge), planner = new LanePlanner(net, ids);
   let pts: LinePoint[] = [];
   const giveWays: { i: number; way: Omit<GiveWay, 'at'> }[] = [];
@@ -73,11 +77,13 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
         // Leave the lane for the curb over the last metres.
         const t = smooth(1 - (leg.to - 4 - s) / Math.min(PULL_IN, Math.max(8, leg.to - leg.from - 4)));
         if (t > 0) {
-          const q = sampleEdge(e, s, curbAt(e, s, body.halfWidth), { x: 0, z: 0, heading: 0 });
+          const q = sampleEdge(e, s, curbAt(e, e.curbAtEdge && e.parallelLane ? leg.to : s, body.halfWidth), { x: 0, z: 0, heading: 0 });
           p = { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, heading: p.heading };
         }
       }
-      pts.push({ ...p, speed: net.speed[e.id], edge: e.id, half: e.halfWidth, side: 0 });
+      const lane = e.throughLane?.(s), parallel = e.parallelLane?.(s);
+      const across = parallel !== undefined && lane !== undefined && Math.abs(parallel - lane) >= 3 ? parallel - lane : undefined;
+      pts.push({ ...p, across, speed: net.speed[e.id], edge: e.id, half: e.halfWidth, side: 0 });
     }
     if (k) {
       const before = edges[legs[k - 1].edge], turn = wrap(e.startHeading - before.endHeading);
@@ -89,14 +95,20 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
       }
     }
   }
+  const slips = fitReeves(pts, net.graph);
   pts = ease(pts);
   const end = pts[pts.length - 1], aim = heading(pts, pts.length - 1);
   const along = measure(pts), stop = along[along.length - 1];
   for (let m = 1; m <= OVERRUN; m++) { pts.push({ ...end, x: end.x + Math.sin(aim) * m, z: end.z - Math.cos(aim) * m }); along.push(stop + m); }
   for (let i = 0; i < pts.length; i++) pts[i].heading = heading(pts, i);
   place(net, pts);
-  limits(pts, along, stop);
-  return { pts, along, end: stop, finish, legs, giveWays: giveWays.map(g => ({ ...g.way, at: along[Math.min(g.i, along.length - 1)] })) };
+  // The existing crossing detector owns navigation. Aim through the gate without braking for a curb.
+  const through = finish === 'exit';
+  limits(pts, along, through ? Infinity : stop);
+  const merges = slips.map(({ index }) => ({ at: along[index], x: pts[index].x, z: pts[index].z }));
+  const ordinary = giveWays.filter(g => !slips.some(s => s.node === g.way.node));
+  return { pts, along, end: through ? stop + OVERRUN : stop, finish, legs, merges,
+    giveWays: ordinary.map(g => ({ ...g.way, at: along[Math.min(g.i, along.length - 1)] })) };
 }
 
 /** Who goes first where the route leaves `from` for `to`. Null: the cab has the road. */
@@ -113,7 +125,7 @@ function priority(net: CabNetwork, from: TourEdge, to: TourEdge, turn: number): 
   return left || through ? { stop: false, left } : null;
 }
 
-const heading = (pts: readonly LinePoint[], i: number): number => {
+export const heading = (pts: readonly LinePoint[], i: number): number => {
   const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
   return Math.hypot(b.x - a.x, b.z - a.z) < 1e-6 ? a.heading : Math.atan2(b.x - a.x, a.z - b.z);
 };
@@ -216,13 +228,38 @@ function ease(pts: LinePoint[]): LinePoint[] {
 
 /** Keep each point's distance right of its street's centre line, for the room beside it. */
 function place(net: CabNetwork, pts: LinePoint[]): void {
+  // Bound groups of segments once. Start with the last match, then
+  // discard only boxes that cannot contain a nearer segment. This also
+  // works at hairpins and when a route uses the same edge twice.
+  const size = 24;
+  let edge = -1, last = 1;
+  const boxes: number[][] = [];
   for (const p of pts) {
     const e = net.graph.edges[p.edge];
+    if (edge !== e.id) {
+      edge = e.id; last = 1; boxes.length = 0;
+      for (let i = 1; i < e.pts.length; i += size) {
+        const box = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let j = i - 1; j < Math.min(i + size, e.pts.length); j++) {
+          const [x, z] = e.pts[j];
+          box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z);
+          box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z);
+        }
+        boxes.push(box);
+      }
+    }
     let best = Infinity;
-    for (let i = 1; i < e.pts.length; i++) {
+    const test = (i: number) => {
       const [ax, az] = e.pts[i - 1], [bx, bz] = e.pts[i], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
       const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / (l * l))), ex = p.x - ax - dx * t, ez = p.z - az - dz * t, d = ex * ex + ez * ez;
-      if (d < best) { best = d; p.side = (ex * -dz + ez * dx) / l; }
+      if (d < best || d === best && i < last) { best = d; last = i; p.side = (ex * -dz + ez * dx) / l; }
+    };
+    test(last);
+    for (let j = 0; j < boxes.length; j++) {
+      const b = boxes[j];
+      const dx = Math.max(0, b[0] - p.x, p.x - b[2]), dz = Math.max(0, b[1] - p.z, p.z - b[3]);
+      if (dx * dx + dz * dz > best + 1e-9) continue;
+      for (let i = j * size + 1; i < Math.min((j + 1) * size + 1, e.pts.length); i++) test(i);
     }
   }
 }

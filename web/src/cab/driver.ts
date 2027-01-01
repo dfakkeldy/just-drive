@@ -4,6 +4,7 @@
  *
  * The calls for a taxi job are `request`, `stop`, `resume`, `cancel`, `state` and `onResult` (see cab/README.md).
  */
+import { Overtake } from './passing';
 import { canPass, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
 import { CURB_REACH, curbAt, curbsNear, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
 
@@ -91,6 +92,8 @@ export class CabDriver {
   private next = 1;
   private rest = 0;
   private held = 0;
+  private pass?: Overtake;
+  private mergeWait = 0;
   private stalled = 0;
   /** Backing up: metres still to go, and seconds left for it. */
   private reverse = 0;
@@ -111,6 +114,14 @@ export class CabDriver {
   /** The cab stands at the requested curb already. */
   private there = false;
   constructor(readonly net: CabNetwork, readonly spec: CabSpec) {}
+
+  /** A pending map lookup must not replace a newer trip or a reset. */
+  get revision(): number { return this.next; }
+  progress() { return { ...this.count }; }
+  continueRide(progress: typeof this.count, control: 'manual' | 'stopped' | 'driving'): void {
+    this.count = { ...progress };
+    if (control !== 'driving') this.clear(control);
+  }
 
   /** True while the cab holds the wheel. */
   get engaged(): boolean { return this.state === 'driving' || this.state === 'stopping' || this.state === 'stopped' || this.state === 'blocked' || this.state === 'arrived'; }
@@ -144,7 +155,7 @@ export class CabDriver {
   }
   /** At rest within a car's length of a good curb for the point: the cab is there. */
   private curbHere(at: CabMotion, want: StopRequest): Route | null {
-    if (Math.abs(at.speed) > .5) return null;
+    if (want.exit || Math.abs(at.speed) > .5) return null;
     const curbs = curbsNear(this.net, want, this.spec.halfWidth), best = curbs[0];
     const curb = curbs.find(c => c.distance < best.distance + 6 && Math.hypot(c.x - at.x, c.z - at.z) < 5 && Math.cos(c.heading - at.heading) > .9);
     return curb ? { legs: [], startRound: false, curb, metres: 0, seconds: REST_TIME } : null;
@@ -152,6 +163,7 @@ export class CabDriver {
   /** Pull over soon and wait. The destination stays. */
   stop(at: CabMotion): void {
     if (this.state !== 'driving' && this.state !== 'blocked') return;
+    this.there = false;
     if (this.round || this.state === 'blocked' || Math.abs(at.speed) < .5 || !this.line) { this.state = 'stopping'; this.round = null; this.line = null; return; }
     this.state = 'stopping'; this.pullOver(at);
   }
@@ -178,12 +190,13 @@ export class CabDriver {
   moved(at: CabMotion): void { if (this.trip) this.finish('moved', at); this.clear('idle'); this.tell(); }
 
   private clear(state: TripState): void {
+    this.pass = undefined; this.mergeWait = 0;
     this.state = state; this.route = null; this.line = null; this.lines = []; this.index = 0; this.round = null; this.doing = ''; this.there = false;
     this.rest = this.held = this.stalled = this.heldBack = this.reverse = this.waited = this.lost = this.scrapes = 0; this.gaveWay.clear();
   }
   private finish(end: TripEnd, at: CabMotion): void {
     const trip = this.trip!;
-    const { curb, want } = trip, c = this.count;
+    const { curb } = trip, want = trip.want.civic ?? trip.want, c = this.count;
     this.result = {
       id: trip.id, label: trip.label, end, x: at.x, z: at.z, heading: at.heading,
       distance: Math.hypot(at.x - want.x, at.z - want.z), curbError: Math.hypot(at.x - curb.x, at.z - curb.z),
@@ -201,6 +214,7 @@ export class CabDriver {
     else this.take(0, at);
   }
   private take(index: number, at: CabMotion): void {
+    this.pass = undefined; this.mergeWait = 0;
     this.index = index; this.line = this.lines[index]; this.gaveWay.clear(); this.waited = 0; this.lost = 0;
     this.along = joinLine(this.line, at.x, at.z);
   }
@@ -300,6 +314,15 @@ export class CabDriver {
     // A stop line or a body is a place to stop: metres from the front bumper.
     const brakeTo = (gap: number, moving = 0) => { const s = Math.sqrt(moving * moving + 2 * EASY * Math.max(0, gap)); if (s < target) target = s; return s; };
     if (Number.isFinite(around.signal)) { brakeTo(around.signal - L - .8); if (around.signal < 60) why = 'Waiting for the light'; }
+    // Yield before entering the shared lane. The adjacent lights control
+    // the two left arrows. The separated slip has its own yield.
+    for (const merge of line.merges) {
+      const gap = merge.at - this.along - 20 - L;
+      if (gap > 50 || this.gaveWay.has(merge.at)) continue;
+      // Stay behind the crossing even after a small stopping overshoot.
+      if (!this.clearWay(merge, around, 10)) { brakeTo(gap); why ||= 'Giving way'; }
+      else if (gap <= 0) this.gaveWay.add(merge.at);
+    }
     const way = line.giveWays.find(g => g.at > this.along - 2 && g.at < this.along + 45 && !this.gaveWay.has(g.at));
     if (way && !around.signalled(way.x, way.z)) {
       // After a long wait it takes a shorter gap, like any driver. It never goes without one.
@@ -312,7 +335,27 @@ export class CabDriver {
       } else if (!way.stop && gap > v * v / 7 + 1.5) { brakeTo(gap - 3, 6.5);
       } else if (gap < 2 || !way.stop) { this.gaveWay.add(way.at); this.waited = 0; }
     }
-    const block = this.nearestBody(around.bodies, i);
+    let block = this.nearestBody(around.bodies, i);
+    if (!this.pass && block && this.state === 'driving' && p.across) {
+      this.pass = Overtake.begin(line, this.net.graph.edges[p.edge], i, this.along, at, block.body, block.gap, block.speed, around);
+    }
+    if (this.pass && this.state === 'driving') {
+      const cap = this.pass.update(this.along, at, around);
+      const outside = this.trip && this.pass.finishOutside(this.along, this.trip);
+      if (outside && this.trip) {
+        this.trip = { ...this.trip, curb: outside };
+        this.pass = undefined;
+      } else if (cap === null) this.pass = undefined;
+      else {
+        block = this.nearestBody(around.bodies, i);
+        target = Math.min(target, cap);
+        why ||= cap < 1 ? 'Waiting to merge' : 'Passing traffic';
+        // A queue reaches the actual lane drop. Try another road when
+        // there is no safe return, even if our own lane is still clear.
+        this.mergeWait = cap < .5 && v < .5 ? this.mergeWait + dt : 0;
+        if (this.mergeWait > REROUTE_AFTER) return this.reroute(at, p.edge) ?? this.giveUp(at);
+      }
+    }
     // A queue at a light, or a car that only now stops, keeps the short gap. The cab never backs up just for the long one.
     // A stop behind somebody at the curb is planned: go right up to it.
     const keep = block && remain < block.gap ? 1.5 : block && Math.abs(block.speed) < .4 && !Number.isFinite(around.signal) && block.gap > KEEP_BACK - 1 ? KEEP_BACK : KEEP;
@@ -321,12 +364,15 @@ export class CabDriver {
       if (block.gap < keep + 12 && Math.abs(block.speed) < .4 && !why) why = 'Waiting for the road to clear';
       else if (block.speed > 1 && block.gap < 30) why ||= 'Following traffic';
     }
-    const standing = block && Math.abs(block.speed) < .4 && block.gap < keep + 4;
+    const standing = block && Math.abs(block.speed) < .4 && block.gap < (this.held > PASS_AFTER ? Math.max(keep + 4, SWING + 1) : keep + 4);
     this.held = standing && v < .6 && !Number.isFinite(around.signal) ? this.held + dt : standing ? this.held : 0;
     // A stop is a stop, also behind something that stands before the chosen place.
     if (this.state === 'stopping' && this.rest > REST_TIME) { this.line = null; this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }
     if (this.held > 2 && block && this.behindParked(line, block, L)) return this.hold(at);
-    if (this.held > PASS_AFTER && block) { const done = this.goPast(at, block, around); if (done) return done; }
+    if (this.held > PASS_AFTER && block) {
+      if (this.pass?.returningHome) this.pass = undefined;
+      if (!this.pass) { const done = this.goPast(at, block, around); if (done) return done; }
+    }
 
     if (remain < .3 || remain < .7 && v < .15) {
       if (this.rest > REST_TIME) return this.arrive(at);
@@ -411,12 +457,12 @@ export class CabDriver {
   /** The street that the line enters at a junction. */
   private nextEdge(at: number): number { const line = this.line!; return line.pts[Math.min(line.pts.length - 1, this.at(at + 3))].edge; }
   /** Nobody who moves reaches the junction before the cab is across. */
-  private clearWay(way: { x: number; z: number; left: boolean; stop: boolean }, around: Surroundings, seconds: number): boolean {
+  private clearWay(way: { x: number; z: number }, around: Surroundings, seconds: number): boolean {
     for (const b of around.bodies) {
       const speed = Math.hypot(b.vx, b.vz);
       if (speed < 1) continue;
       const dx = way.x - b.x, dz = way.z - b.z, d = Math.hypot(dx, dz);
-      if (d > 90) continue;
+      if (d > Math.max(90, speed * seconds)) continue;
       const toward = (dx * b.vx + dz * b.vz) / (d * speed || 1);
       if (toward > .6 && d / speed < seconds || d < 9) return false;
     }
@@ -471,14 +517,16 @@ export class CabDriver {
       const d = Math.hypot(b.x - at.x, b.z - at.z), toward = (at.x - b.x) * b.vx + (at.z - b.z) * b.vz, road = block.end - this.along + 16;
       return toward > 0 && d - road < Math.hypot(b.vx, b.vz) * (road / 4 + 2.5);
     });
-    if (!oncoming && canPass(line, block.start - L - BESIDE, block.end + L + BESIDE, block.lean, this.spec)) {
+    const first = this.at(this.along), edge = this.net.graph.edges[line.pts[first].edge];
+    const by = edge.parallelLane ? Overtake.parked(line, edge, first, at, block.body, around, block.end + L) : block.lean;
+    if (!oncoming && by !== undefined && canPass(line, block.start - L - BESIDE, block.end + L + BESIDE, by, this.spec)) {
       const behind = around.bodies.some(b => this.behind(at, b));
       if (block.gap < SWING && !behind) {
         // Too close to swing out: back up straight first.
         this.out.throttle = at.speed < -1.2 ? 0 : -.5; this.out.steer = 0; this.out.handbrake = false; this.doing = 'Backing up';
         return this.out;
       }
-      if (block.gap >= SWING) { passLine(line, block.start - L - BESIDE, block.end + L + BESIDE, block.lean, Math.max(5, block.gap - BESIDE)); this.held = 0; this.count.recoveries++; return null; }
+      if (block.gap >= SWING) { passLine(line, block.start - L - BESIDE, block.end + L + BESIDE, by, Math.max(5, block.gap - BESIDE)); this.held = 0; this.count.recoveries++; return null; }
     }
     if (this.held > REROUTE_AFTER && this.held < REROUTE_AFTER + .5) { this.held += .5; const other = this.reroute(at, line.pts[this.at(block.start)].edge); if (other) return other; }
     if (this.held > GIVE_UP_AFTER) return this.giveUp(at);
@@ -545,6 +593,7 @@ export class CabDriver {
       this.turnRound(at, next, edge);
       return this.hold(at);
     }
+    if (line.finish === 'exit') { this.state = 'blocked'; return this.hold(at); }
     this.finish('arrived', at);
     this.clear('arrived'); this.doing = 'Arrived';
     this.tell();

@@ -34,6 +34,10 @@ export function readTour(params: URLSearchParams): TourConfig | null {
 }
 
 export interface TourRoad {
+  /** A fitted driving line on a road whose original shoulder is still the stop. */
+  readonly curbAtEdge?: boolean;
+  readonly parallelLanes?: ThroughLanes;
+  readonly startDirection?: -1 | 0 | 1;
   readonly tourRoute?: false | { pts: readonly (readonly [number, number])[]; throughLanes?: ThroughLanes };
   readonly throughLanes?: ThroughLanes;
   readonly turnLanes?: ThroughLanes;
@@ -43,11 +47,14 @@ export interface TourRoad {
 }
 export interface TourBuilding { readonly id: number; readonly x: number; readonly z: number; readonly kind: 'house' | 'barn' | 'shed' | 'large'; }
 export interface TourGraphOptions {
-  readonly minHalfWidth?: number; readonly boundsMargin?: number; readonly isNight?: boolean;
+  readonly directedRoads?: boolean; readonly minHalfWidth?: number; readonly boundsMargin?: number; readonly isNight?: boolean;
   readonly decoratedIds?: ReadonlySet<number>; readonly showcaseIds?: ReadonlySet<number>; readonly preferLights?: boolean;
 }
 export interface TourNode { readonly id: number; readonly x: number; readonly z: number; readonly outEdges: number[]; }
 export interface TourEdge {
+  readonly curbAtEdge?: boolean;
+  readonly parallelLane?: (s: number) => number | undefined;
+  readonly wrongWay?: boolean;
   readonly throughLane?: (s: number) => number | undefined;
   /** The road continues beyond this graph cut, inside a turn pocket. */
   readonly pocketSplit?: boolean;
@@ -110,16 +117,18 @@ export function buildTourGraph(
 ): TourGraph {
   const minW = options.minHalfWidth ?? 2.2, margin = options.boundsMargin ?? BOUNDS_MARGIN;
   const isNight = options.isNight ?? false, preferLights = options.preferLights ?? true, decIds = options.decoratedIds, scIds = options.showcaseIds;
-  const pieces: { road: TourRoad; start: number; pts: [number, number][]; cum: number[]; len: number; box: [number, number, number, number]; splits: number[] }[] = [];
+  const pieces: { road: TourRoad; start: number; pts: [number, number][]; cum: number[]; len: number; box: [number, number, number, number]; splits: number[]; spacing: number }[] = [];
   const pushRun = (road: TourRoad, pts: [number, number][], start = 0) => {
     if (pts.length < 2) return;
     const cum = cumLen(pts), len = cum[cum.length - 1];
-    if (len >= MIN_EDGE_LEN) pieces.push({ road, pts, start, cum, len, box: bbox(pts), splits: [0, len] });
+    if (len >= MIN_EDGE_LEN) pieces.push({ road, pts, start, cum, len, box: bbox(pts), splits: [0, len], spacing: options.directedRoads && road.startDirection && road.name === 'Highway 105 Rotary' ? 5 : SPLIT_MERGE });
   };
   for (const source of roads) {
     if (source.tourRoute===false) continue;
     const r=source.tourRoute ? { ...source, ...source.tourRoute } : source;
-    if (r.kind < 1 || r.kind > 3 || r.halfWidth < minW || r.pts.length < 2 || ONE_WAY.test(r.name ?? '')) continue;
+    const access = options.directedRoads && r.kind === 4 && r.halfWidth === 1.5;
+    if (!access && (r.kind < 1 || r.kind > 3 || r.halfWidth < minW)) continue;
+    if (r.pts.length < 2 || !options.directedRoads && ONE_WAY.test(r.name ?? '')) continue;
     if (!bounds) { pushRun(r, r.pts.map(([x, z]) => [x, z])); continue; }
     let cur: [number, number][] = [];
     // Preserve the original station of each clipped run. A boundary
@@ -142,7 +151,13 @@ export function buildTourGraph(
       if (opi === pi || pieces[opi].road.bridge) continue;
       const o = pieces[opi], snap = Math.min(JOIN_DIST, pw + o.road.halfWidth + 2), [x0, x1, z0, z1] = o.box;
       if (ex < x0 - snap || ex > x1 + snap || ez < z0 - snap || ez > z1 + snap) continue;
-      if (projectPts(o.pts, o.cum, ex, ez, tmpP).dist <= snap && tmpP.s > SPLIT_MERGE && tmpP.s < o.len - SPLIT_MERGE) o.splits.push(tmpP.s);
+      if (projectPts(o.pts, o.cum, ex, ez, tmpP).dist > snap) continue;
+      // Two River Denys junctions are closer than 16 m to another cut.
+      // Keep their short approaches only at the surveyed ground-level joins.
+      if (options.directedRoads && !pieces[pi].road.bridge && tmpP.dist < .5 &&
+        (o.road.name === 'Northside River Denys Road' && pieces[pi].road.name === 'Barren Road' ||
+         o.road.name === 'Big Brook Road' && pieces[pi].road.name === 'Southside River Denys Road')) o.spacing = 10;
+      if (tmpP.s > o.spacing && tmpP.s < o.len - o.spacing) o.splits.push(tmpP.s);
     }
   }
 
@@ -182,7 +197,9 @@ export function buildTourGraph(
     p.splits.sort((a, b) => a - b);
     const cuts = [p.splits[0]];
     for (let i = 1; i < p.splits.length; i++) {
-      if (p.splits[i] - cuts[cuts.length - 1] >= SPLIT_MERGE) cuts.push(p.splits[i]);
+      // Keep a short unsplit bridge at a boundary even when it is shorter than the junction spacing.
+      const gap = options.directedRoads && p.splits.length === 2 ? MIN_EDGE_LEN : p.spacing;
+      if (p.splits[i] - cuts[cuts.length - 1] >= gap) cuts.push(p.splits[i]);
       else if (i === p.splits.length - 1) cuts[cuts.length - 1] = p.splits[i];
     }
     for (let ci = 0; ci < cuts.length - 1; ci++) {
@@ -193,7 +210,7 @@ export function buildTourGraph(
       if (Math.hypot(b[0] - last[0], b[1] - last[1]) > 0.25) fPts.push([b[0], b[1]]);
       if (fPts.length < 2) continue;
       const fCum = cumLen(fPts), len = fCum[fCum.length - 1];
-      if (len < MIN_EDGE_LEN) continue;
+      if (len < Math.min(MIN_EDGE_LEN, p.spacing)) continue;
       const u = nodeOf(fPts[0][0], fPts[0][1], p.road.halfWidth), v = nodeOf(fPts[fPts.length - 1][0], fPts[fPts.length - 1][1], p.road.halfWidth);
       if (u === v && len < 60) continue;
       const rPts = [...fPts].reverse(), rCum = cumLen(rPts), info = scoreArc(fPts, fCum, len);
@@ -216,12 +233,15 @@ export function buildTourGraph(
       const anchored=anchor>=0 && Math.abs(p.start+(atStart ? s0 : s1)-anchor)<.01;
       const mk = (id: number, twin: number, from: number, to: number, pts: [number, number][], cum: number[], hs: -1 | 0 | 1, rev: boolean): TourEdge => ({
         id, twin, from, to, roadId: p.road.id, roadName: p.road.name, kind: p.road.kind, halfWidth: p.road.halfWidth,
+        curbAtEdge: p.road.curbAtEdge,
+        wrongWay: p.road.startDirection !== undefined && p.road.startDirection !== (rev ? -1 : 1),
+        parallelLane: p.road.parallelLanes ? s=>laneAt(p.road.parallelLanes!,p.start+(rev ? s1-s : s0+s),rev) : undefined,
         entrance: (rev ? leave : enter)?.roads, exit: (rev ? enter : leave)?.roads,
         pocketSplit: split(rev ? s0 : s1,rev),
         approachLane: approach(rev ? enter : leave,rev),
         turnAt: anchored ? (atStart!==rev ? 'start' : 'end') : undefined,
         turnLane: turns ? s=>laneAt(turns,p.start+(rev ? s1-s : s0+s),rev) : undefined,
-        throughLane: lanes ? s=>laneAt(lanes,p.start+(rev ? s1-s : s0+s),rev) : undefined,
+        throughLane: options.directedRoads && p.road.kind === 4 ? () => 0 : lanes ? s=>laneAt(lanes,p.start+(rev ? s1-s : s0+s),rev) : undefined,
         bridge: !!p.road.bridge, washboard: !!p.road.washboard, pts, cum, length: len,
         startHeading: hdg(pts[0][0], pts[0][1], pts[1][0], pts[1][1]),
         endHeading: hdg(pts[pts.length - 2][0], pts[pts.length - 2][1], pts[pts.length - 1][0], pts[pts.length - 1][1]),

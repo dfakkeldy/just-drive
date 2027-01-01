@@ -118,7 +118,7 @@ export class LotProps {
         level: (p) => this.terrain.levelAt(p.x, p.z), pose: (p, o) => this.pose(p, o),
         shown: (p: Item) => !p.away });
       if (type!==undefined) for(const item of items) if(item.solid) {
-        parkedSlots.set(item.solid,{geometry,type,colour:item.colour,hide:hidden=>{item.away=hidden;}});
+        parkedSlots.set(item.solid,{geometry,type,colour:item.colour,hide(hidden){this.hidden=item.away=hidden;}});
       }
     }
     this.near = new NearInstances(kinds, this.material);
