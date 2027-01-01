@@ -47,11 +47,13 @@ export interface TourRoad {
 }
 export interface TourBuilding { readonly id: number; readonly x: number; readonly z: number; readonly kind: 'house' | 'barn' | 'shed' | 'large'; }
 export interface TourGraphOptions {
+  readonly onDeck?: (x: number, z: number) => boolean;
   readonly directedRoads?: boolean; readonly minHalfWidth?: number; readonly boundsMargin?: number; readonly isNight?: boolean;
   readonly decoratedIds?: ReadonlySet<number>; readonly showcaseIds?: ReadonlySet<number>; readonly preferLights?: boolean;
 }
 export interface TourNode { readonly id: number; readonly x: number; readonly z: number; readonly outEdges: number[]; }
 export interface TourEdge {
+  readonly closeLink?: boolean;
   readonly curbAtEdge?: boolean;
   readonly parallelLane?: (s: number) => number | undefined;
   readonly wrongWay?: boolean;
@@ -117,7 +119,7 @@ export function buildTourGraph(
 ): TourGraph {
   const minW = options.minHalfWidth ?? 2.2, margin = options.boundsMargin ?? BOUNDS_MARGIN;
   const isNight = options.isNight ?? false, preferLights = options.preferLights ?? true, decIds = options.decoratedIds, scIds = options.showcaseIds;
-  const pieces: { road: TourRoad; start: number; pts: [number, number][]; cum: number[]; len: number; box: [number, number, number, number]; splits: number[]; spacing: number }[] = [];
+  const pieces: { road: TourRoad; start: number; pts: [number, number][]; cum: number[]; len: number; box: [number, number, number, number]; splits: number[]; close?: number[]; spacing: number }[] = [];
   const pushRun = (road: TourRoad, pts: [number, number][], start = 0) => {
     if (pts.length < 2) return;
     const cum = cumLen(pts), len = cum[cum.length - 1];
@@ -157,6 +159,17 @@ export function buildTourGraph(
       if (options.directedRoads && !pieces[pi].road.bridge && tmpP.dist < .5 &&
         (o.road.name === 'Northside River Denys Road' && pieces[pi].road.name === 'Barren Road' ||
          o.road.name === 'Big Brook Road' && pieces[pi].road.name === 'Southside River Denys Road')) o.spacing = 10;
+      // These three surveyed side streets meet the ground road less
+      // than 16 m from another turn. Keep the existing cuts first.
+      const side = pieces[pi], main = o.road.name;
+      if (options.directedRoads && tmpP.dist < .5 && !side.road.bridge && !side.road.startDirection && !o.road.startDirection &&
+          (main === 'Trainor Drive' && side.road.name === 'Hannahs Way' ||
+           main === 'Highway 19' && side.road.name === 'Highland Street Extension' ||
+           main === 'Highway 252' && side.road.name === 'Smithville Road')) {
+        const [x, z] = side.pts[ex === side.pts[0][0] && ez === side.pts[0][1] ? 1 : side.pts.length - 2];
+        if (Math.abs(Math.cos(hdg(ex, ez, x, z) - tmpP.heading)) < .5 && !options.onDeck?.(tmpP.x, tmpP.z))
+          (o.close ??= []).push(tmpP.s);
+      }
       if (tmpP.s > o.spacing && tmpP.s < o.len - o.spacing) o.splits.push(tmpP.s);
     }
   }
@@ -202,6 +215,13 @@ export function buildTourGraph(
       if (p.splits[i] - cuts[cuts.length - 1] >= gap) cuts.push(p.splits[i]);
       else if (i === p.splits.length - 1) cuts[cuts.length - 1] = p.splits[i];
     }
+    // Smithville has 9.86 m of pavement before the bridge. No other
+    // junction inherits that shorter minimum, even on the same road.
+    const minimum = p.road.name === 'Highway 252' ? 9.5 : MIN_EDGE_LEN;
+    for (const s of p.close ?? []) {
+      const i = cuts.findIndex(m => m > s);
+      if (i > 0 && s - cuts[i - 1] >= minimum && cuts[i] - s >= minimum) cuts.splice(i, 0, s);
+    }
     for (let ci = 0; ci < cuts.length - 1; ci++) {
       const s0 = cuts[ci], s1 = cuts[ci + 1], a = ptAt(p.pts, p.cum, s0), b = ptAt(p.pts, p.cum, s1);
       const fPts: [number, number][] = [[a[0], a[1]]];
@@ -210,7 +230,8 @@ export function buildTourGraph(
       if (Math.hypot(b[0] - last[0], b[1] - last[1]) > 0.25) fPts.push([b[0], b[1]]);
       if (fPts.length < 2) continue;
       const fCum = cumLen(fPts), len = fCum[fCum.length - 1];
-      if (len < Math.min(MIN_EDGE_LEN, p.spacing)) continue;
+      const close = p.close?.includes(s0) || p.close?.includes(s1);
+      if (len < Math.min(close ? minimum : MIN_EDGE_LEN, p.spacing)) continue;
       const u = nodeOf(fPts[0][0], fPts[0][1], p.road.halfWidth), v = nodeOf(fPts[fPts.length - 1][0], fPts[fPts.length - 1][1], p.road.halfWidth);
       if (u === v && len < 60) continue;
       const rPts = [...fPts].reverse(), rCum = cumLen(rPts), info = scoreArc(fPts, fCum, len);
@@ -232,6 +253,7 @@ export function buildTourGraph(
       const anchor=turns?.length ? (atStart ? turns[0][0] : turns[turns.length-1][0]) : -1;
       const anchored=anchor>=0 && Math.abs(p.start+(atStart ? s0 : s1)-anchor)<.01;
       const mk = (id: number, twin: number, from: number, to: number, pts: [number, number][], cum: number[], hs: -1 | 0 | 1, rev: boolean): TourEdge => ({
+        ...(close && len < SPLIT_MERGE ? { closeLink:true } : {}),
         id, twin, from, to, roadId: p.road.id, roadName: p.road.name, kind: p.road.kind, halfWidth: p.road.halfWidth,
         curbAtEdge: p.road.curbAtEdge,
         wrongWay: p.road.startDirection !== undefined && p.road.startDirection !== (rev ? -1 : 1),

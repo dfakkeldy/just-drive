@@ -313,6 +313,27 @@ for (const park of [277,292]) {
 }
 
 // ---- The graph ----
+// Close turns survive even when the side road comes first. Keep the
+// earlier junction and the main road's original station coordinates.
+{
+  const trainor = street(1, 'Trainor Drive', [[0,0],[180,0]], {
+    throughLanes: [[0,1,1],[180,2,2]],
+  });
+  const first = street(2, 'Malcolm Ave', [[60,0],[60,70]]);
+  const side = street(3, 'Hannahs Way', [[75.64,0],[75.64,-36]]);
+  const graph = (r, main = trainor, deck) => cabNetwork([r,first,main],null,null,[],deck).graph;
+  const connected = g => g.nodes.some(n=>n.outEdges.length === 3 && n.outEdges.some(i=>g.edges[i].roadId===3));
+  const g = graph(side);
+  assert.ok(connected(g));
+  const link = g.edges.find(e=>e.roadId===1 && e.id<e.twin && e.pts[0][0]===60);
+  assert.ok(Math.abs(link.length-15.64)<.001 && link.halfWidth===trainor.halfWidth);
+  assert.ok(Math.abs(link.throughLane(6)-(1+66/180))<.001);
+  for (const bad of [{bridge:true}, {startDirection:1}, {name:'Other'}, {pts:[[75.64,0],[130,12]]},
+    {pts:[[75.64,-1],[75.64,-36]]}]) assert.ok(!connected(graph({...side,...bad})));
+  assert.ok(!connected(graph(side, {...trainor,startDirection:-1})));
+  assert.ok(!connected(graph(side, trainor, x=>x>70)));
+}
+
 {
   // A short bridge, a taper of very short pieces, and a crossroads with no shared end: the tour's graph breaks at each.
   const taper = Array.from({ length: 7 }, (_, i) => street(20 + i, 'Main Street', [[200 + i * 5, 0], [205 + i * 5, 0]], { kind: 1, halfWidth: 7 - i * .4 }));

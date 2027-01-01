@@ -8,7 +8,7 @@
  */
 import { buildTourGraph, projectOnEdge, sampleEdge, FORWARD_TURN_COS, type EdgeProjection, type TourEdge, type TourGraph, type TourRoad } from '../tour-rules';
 import { cruiseSpeed, limitAt, speedProfiles, travelTime, type SpeedProfile, type SpeedSources } from '../speed-profile';
-import { accessRoad, atWalls, carriageways, directed, serves } from './approaches';
+import { accessRoad, atWalls, carriageways, completeApproaches, directed, entranceLane, onApproach, serves } from './approaches';
 import { cabLanes } from './lanes';
 import { railwayRoad } from '../railway-road';
 import type { Civic } from '../civics';
@@ -38,7 +38,7 @@ function moved(road: CabRoad, pts: readonly Pt[], by: number): CabRoad {
 
 /** Public roads a cab may use, with the short pieces joined and the crossroads cut, so the graph links every street. */
 export function cabRoads(roads: readonly CabRoad[], deck: (x: number, z: number) => boolean = () => false): CabRoad[] {
-  const open = roads.flatMap(accessRoad).flatMap(carriageways).map(directed).filter(r =>
+  const open = roads.filter(completeApproaches(roads)).flatMap(accessRoad).flatMap(carriageways).map(directed).filter(r =>
     r.startDirection !== 0 && r.tourRoute !== false && r.pts.length > 1
     && (r.kind === 4 || r.kind >= 1 && r.kind <= 3 && r.halfWidth >= 2.2)
     && !railwayRoad(r) && (r.startDirection || !ONE_WAY.test(r.name ?? '')))
@@ -159,7 +159,7 @@ export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = nu
   buildings: Parameters<typeof buildTourGraph>[1] = [], deck?: (x: number, z: number) => boolean, sources?: SpeedSources): CabNetwork {
   const open = cabRoads(roads, deck), joinedIds = new Map<number, number>();
   for (const r of open) for (const id of r.joinedIds ?? []) joinedIds.set(id, r.id);
-  const graph = buildTourGraph(open.map(r => atWalls(r, bounds, extension)), buildings, bounds, extension, { boundsMargin: 0, directedRoads: true });
+  const graph = buildTourGraph(open.map(r => atWalls(r, bounds, extension)), buildings, bounds, extension, { boundsMargin: 0, directedRoads: true, onDeck: deck });
   const links = graph.edges.map(e => {
     if (e.wrongWay) return [];
     const end = e.pts[e.pts.length - 1], out: Link[] = [];
@@ -172,7 +172,9 @@ export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = nu
       out.push({ to: id, round: false, cost: turn < -.5 ? 6 : turn > .5 ? 3 : 0 });
     }
     if (graph.edges[e.twin].wrongWay || e.kind === 4) return out;
-    if (!out.length) out.push({ to: e.twin, round: true, cost: ROUND_TIME });
+    // A destination-only approach does not take away the last
+    // chance to turn on the wider road.
+    if (out.every(l => graph.edges[l.to].kind === 4)) out.push({ to: e.twin, round: true, cost: ROUND_TIME });
     return out;
   });
   return { graph, links, joinedIds, profiles: speedProfiles(graph, sources) };
@@ -262,6 +264,10 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
     arms.every(name => n.outEdges.some(id => net.graph.edges[id].roadName === name)));
   if (arms && !corner) return [];
   const reach = want.reach ?? CURB_REACH, out: Curb[] = [], p: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
+  // A short link between turns has no safe stopping room. A pin
+  // on it still belongs to this road, not the closer side-street curb.
+  const pin = !corner && !want.street && !want.frontage && !want.civic && !want.exit;
+  let closest = Infinity, short: TourEdge | undefined;
   for (const e of net.graph.edges) {
     if (e.kind === 4 || !nearby(e, want.x, want.z, reach)) continue;
     if (want.exit) {
@@ -275,7 +281,12 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
     if (corner && e.from !== corner.id && e.to !== corner.id) continue;
     if (want.frontage && (e.roadName !== want.frontage.street ||
       projectOnEdge(e, want.frontage.x, want.frontage.z, p).dist > .5)) continue;
-    if (e.wrongWay || e.bridge || e.length < 16 || projectOnEdge(e, want.x, want.z, p).dist > reach) continue;
+    if (e.wrongWay || e.bridge || projectOnEdge(e, want.x, want.z, p).dist > reach) continue;
+    if (pin && p.dist < closest) {
+      closest = p.dist;
+      short = e.closeLink && p.s > 0 && p.s < e.length && p.dist <= e.halfWidth ? e : undefined;
+    }
+    if (e.length < 16) continue;
     const room = Math.min(CORNER_CLEAR, e.length * .4), s = Math.max(room, Math.min(e.length - room, p.s));
     const sameSide = p.side >= 0;
     if (want.side === 'same' && !sameSide) continue;
@@ -295,7 +306,7 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
   // the walk from the original pin. Explicit reach and address limits stand.
   if (!out.length && !corner && !want.frontage && !want.exit && !want.street && !want.civic && want.reach === undefined && want.side !== 'same') {
     const { edges, nodes } = net.graph;
-    const lane = edges.find(e => e.kind === 4 && serves(e.roadName) && projectOnEdge(e, want.x, want.z, p).dist <= e.halfWidth + 2);
+    const lane = edges.find(e => e.kind === 4 && entranceLane(e.roadName) && projectOnEdge(e, want.x, want.z, p).dist <= e.halfWidth + 2);
     if (lane) for (const e of edges) {
       if (e.kind !== 4 || e.roadName !== lane.roadName) continue;
       const node = nodes[e.to];
@@ -310,7 +321,11 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
   // At a bridge crossing both requested arms can forbid stopping. Only
   // then use another curb at that very node, never a nearby junction.
   const named = arms && out.filter(c => c.street && arms.includes(c.street));
-  const choices = named?.length ? named : out;
+  const choices = short ? out.filter(c => {
+    const road = net.graph.edges[c.edge];
+    return road.roadId === short.roadId && (road.from === short.from || road.from === short.to ||
+      road.to === short.from || road.to === short.to);
+  }) : named?.length ? named : out;
   const lock = want.accepted;
   return (lock ? choices.filter(c => Math.hypot(c.x - lock.x, c.z - lock.z) < .001 &&
     Math.cos(c.heading - lock.heading) > .99) : choices).sort((a, b) => a.distance - b.distance);
@@ -388,12 +403,12 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   const START = -2, ROUND = -3;
   const relax = (edge: number, cost: number, by: number) => {
     if (edges[edge].kind === 4) {
-      const street = serves(edges[edge].roadName);
-      // A pin can have curbs on the main road and on the spur. A trip
-      // that entered for the latter must not come back out as a shortcut.
-      if (here.roadName !== street && here.roadName !== edges[edge].roadName) {
-        if (by >= 0 && edges[by].roadName === street) return;
-        if (!curbs.some(c => c.street === street)) return;
+      const lane = edges[edge], streets = serves(lane.roadName);
+      if (!onApproach(here, streets) && !curbs.some(c => c.street && streets.includes(c.street))) return;
+      // Do not enter for a possible stop and come back out to another
+      // curb. A lane and the wide street beyond it can share a name.
+      if (done[lane.twin]) {
+        for (let i = by; i >= 0; i = from[i]) if (i === lane.twin) return;
       }
     }
     if (avoid?.has(edge) || cost >= time[edge]) return;
@@ -415,9 +430,9 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
     return approach / cruiseSpeed(twin, limitAt(net.profiles[here.id], roundAt).kmh) + duration(twin, post, to);
   };
   const leave = (e: TourEdge, start: number, cost: number, by: number, links = net.links[e.id]) => {
-    const end = links[0]?.round ? roundStation(e) : e.length;
-    const arrival = cost + (by === ROUND ? reverseTime(end) : duration(e, start, end));
     for (const l of links) {
+      const end = l.round ? roundStation(e) : e.length;
+      const arrival = cost + (by === ROUND ? reverseTime(end) : duration(e, start, end));
       const toPost = Math.max(0, entry(l.to) - startAt(l.to, e.id));
       relax(l.to, arrival + l.cost + toPost / cruiseSpeed(edges[l.to], limitAt(net.profiles[e.id], end).kmh), by);
     }
@@ -428,7 +443,8 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
     const slip = place.dist > 7 ? slipFrom(net,here) : undefined;
     const straight = out.filter(l => slip === undefined ? !l.cost : l.to === slip);
     const close = (slip !== undefined || hard + 4 > room) && straight.length > 0;
-    if (!late) leave(here, place.s, 0, START, close ? straight : out);
+    const choices = close ? straight : out;
+    leave(here, place.s, 0, START, late ? choices.filter(l => !l.round) : choices);
   }
   if (mayRound) leave(twin, back, roundTime + rollingTime, ROUND);
   while (heap.size) {
@@ -446,7 +462,7 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
       const e = edges[curb.edge];
       // Just after a turn round at the end of this street, the cab needs room to pull over.
       const first = afterRound(e, net);
-      if (!want.exit && (from[e.id] === e.twin || e.id === twin.id && from[e.id] === START && net.links[here.id][0]?.round) && curb.s < first) {
+      if (!want.exit && (from[e.id] === e.twin || e.id === twin.id && from[e.id] === START && deadEnd) && curb.s < first) {
         if (want.accepted || first > e.length - 4) continue;
         const pose = sampleEdge(e, first, curbAt(e, first, carHalf), { x: 0, z: 0, heading: 0 });
         curb = { ...curb, ...pose, s: first, distance: Math.hypot(pose.x - want.x, pose.z - want.z) };

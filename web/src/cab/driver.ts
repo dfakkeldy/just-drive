@@ -11,7 +11,7 @@ import { CURB_REACH, besideEntrance, curbAt, stoppedCurb, locate, planRoute, typ
 import type { Guide } from '../vehicle';
 import { CrazyLine, CRAZY_SPEED, connector, continuous } from './crazy';
 
-export interface CabMotion { readonly x: number; readonly z: number; readonly heading: number; readonly speed: number; readonly surfaceName: string }
+export interface CabMotion { readonly pitch?: number; readonly x: number; readonly z: number; readonly heading: number; readonly speed: number; readonly surfaceName: string }
 export interface CabSpec extends CabBody { readonly gripLock: number; readonly cornering: number }
 export interface Pedals { guide?: Guide; throttle: number; steer: number; handbrake: boolean }
 /** Another vehicle, a person's car or anything solid on the road. */
@@ -459,6 +459,10 @@ export class CabDriver {
     const aim = Math.atan2(2 * this.spec.wheelbase * Math.sin(err), d), slow = clamp((8.5 - v) / 3, 0, 1);
     this.out.steer = this.wheel(slow ? aim + (this.trace(at, v) - aim) * slow : aim, at);
     this.pedal(target, at.speed, target < .25);
+    // After yielding on a steep dirt ramp the comfort cap can leave
+    // the cab rolling backwards. Use the remaining pedal only to pull away.
+    if (this.out.throttle === .75 && v < 2 && (at.pitch ?? 0) > .16 && this.net.graph.edges[p.edge].kind === 4)
+      this.out.throttle = 1;
     this.doing = why || (this.state === 'stopping' ? 'Pulling over' : remain < 40 && line.finish === 'curb' ? 'Pulling over' : '');
 
     // The pedal is down and the cab does not move: something holds it.
