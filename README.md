@@ -70,6 +70,24 @@ usual traffic, places and start. The ordinary car handles as before and is still
 In a shared room, other players see it as the ordinary car. Mail shifts keep the mail car, and 1884
 keeps its own rides.
 
+## The electric sports car
+
+Choose **Electric sports car** in the ride picker, or open `?mode=explore&vehicle=ev`. It is the Suete EV,
+named for the southeast winds of western Cape Breton. It is low and violet, with the glass far forward, two
+pale sails behind it and one red line around the tail. You sit in the middle. Press **V** for that view.
+
+It pulls at once, with no gears and no clutch. Lift off and the motors brake the car by themselves, and the
+tail light comes on. On a winding road you can often drive with one pedal. It holds still on a hill. Ease
+the pedal to creep in a parking lot. It grips through a bend and does not slide under power as the racing
+car does. Above about 150 km/h the racing car pulls harder, and it has the higher top speed.
+
+Like the racing car, it is on every modern map, stays with you over a map border and is an ordinary car to
+other players in a room. Mail shifts, Crash Drive, the Highway 19 race and 1884 keep their own rides.
+
+`node tools/run-node-check.mjs tools/ev-check.mjs` prints a table of the ordinary car, the racing car and
+this one: acceleration, slowing down, cornering and a drive on a winding road. Add `--real` for two Mabou
+roads on the baked land.
+
 ## The self-driving cab
 
 Choose **Self-driving cab** in the ride picker, on every modern map of Just Drive, or open
@@ -157,7 +175,7 @@ penalties out of the driving model. The LS5 simulator has its own build and cont
 
 In Point Tupper, open **Places** (L on a keyboard) and choose **Port Hawkesbury Airport**.
 Select **Stage** in the left lane and wait for green. Enter or Y / Triangle also stages the car.
-Race the pace car over 402 m in the car, racing car, pickup, side by side or dirt bike. The result shows reaction time,
+Race the pace car over 402 m in the car, racing car, electric sports car, pickup, side by side or dirt bike. The result shows reaction time,
 elapsed time and trap speed. The game saves the best elapsed time for each vehicle on this device.
 
 To start there from a link, use `?area=pointtupper&start=airport-drag`.

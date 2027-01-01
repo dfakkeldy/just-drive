@@ -1,6 +1,6 @@
 import { insidePlayable } from './playable-bounds';
 import { readSite } from './site';
-import { CAB, GARAGE, RACING_CAR, VEHICLE_KEY, isPickerCar, periodRides } from './garage';
+import { CAB, EV, GARAGE, RACING_CAR, VEHICLE_KEY, isPickerCar, periodRides } from './garage';
 import { isSxsKind } from './ride-kinds';
 import type { Ride } from './ride';
 const POSE = 'mmm.vehicle.pose';
@@ -42,8 +42,8 @@ const SXS_CHOICES = [
 ] as const;
 export function vehicleButtons(choice: VehicleChoice, id = 'vehicleChoice'): HTMLElement {
   const group = document.createElement('div'); group.id = id; group.setAttribute('role', 'group'); group.setAttribute('aria-label', 'Ride');
-  // Today's picker offers car, racing car, self-driving cab, side by side, dirt bike and drone; the 1884 era puts the
-  // horse in front and has no racing car and no cab.
+  // Today's picker offers car, racing car, electric sports car, self-driving cab, side by side, dirt bike and drone; the
+  // 1884 era puts the horse in front and has none of the three picker cars.
   // Selecting Side by side reveals the four generic side-by-side models directly beneath.
   const period = periodRides(new URLSearchParams(location.search));
   const sxsActive = isSxsKind(choice.kind);
@@ -56,7 +56,7 @@ export function vehicleButtons(choice: VehicleChoice, id = 'vehicleChoice'): HTM
     b.addEventListener('click', onClick);
     return b;
   };
-  for (const [kind, name] of [...(period ? [['horse', 'Horse']] as const : []), ['car', 'Car'], ...(period ? [] : [[RACING_CAR, 'Racing car'], [CAB, 'Self-driving cab']] as const), ['sxs', 'Side by side'], ['bike', 'Dirt bike'], ['drone', 'Drone']] as const) {
+  for (const [kind, name] of [...(period ? [['horse', 'Horse']] as const : []), ['car', 'Car'], ...(period ? [] : [[RACING_CAR, 'Racing car'], [EV, 'Electric sports car'], [CAB, 'Self-driving cab']] as const), ['sxs', 'Side by side'], ['bike', 'Dirt bike'], ['drone', 'Drone']] as const) {
     const isSxsBtn = kind === 'sxs';
     const pressed = isSxsBtn ? sxsActive : kind === choice.kind;
     const b = makeBtn(name, pressed, () => { if (!isSxsBtn || !sxsActive) choice.choose(kind); });

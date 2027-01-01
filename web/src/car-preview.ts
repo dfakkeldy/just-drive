@@ -51,7 +51,9 @@ const makeCab = async () => {
   for (let i = 0; i < 90; i++) cab.animate?.(1 / 60, 0, () => 0);
   return Object.assign(cab, { setDirt() {}, beacon: new THREE.Mesh() }) as unknown as ReturnType<typeof createCar>;
 };
-const car = model === 'blender' ? await makeBlender() : model === 'cab' ? await makeCab() : createCar(); scene.add(car.root);
+// ?model=ev shows the electric sports car, and ?model=gt the racing car beside which it is judged.
+const makePlain = async () => Object.assign(model === 'ev' ? (await import('./ev/model')).buildEV(low) : (await import('./gameplay/gt')).buildGT(low), { setDirt() {}, beacon: new THREE.Mesh() }) as unknown as ReturnType<typeof createCar>;
+const car = model === 'blender' ? await makeBlender() : model === 'cab' ? await makeCab() : model === 'ev' || model === 'gt' ? await makePlain() : createCar(); scene.add(car.root);
 const cars = [car];
 const shadows = [shadow];
 // ?boss=oxblood|bottle|mustard: the left car is the Boss's car in that colour, the right one the mail car beside it.
