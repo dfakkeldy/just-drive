@@ -3,7 +3,7 @@
  *
  * The sky is a short formula in the material's own shader: a bright horizon, a band of cloud, blue above and dark
  * ground below. An environment picture (as on the truck, truck-reflections.ts) costs three textures and up to five
- * shader programs, which is too much for a phone. The formula costs no texture.
+ * shader programs, which is too much for a phone. The formula costs no texture, and on the mail car no program.
  *
  * It takes its colour and its strength from the scene's sky light (main.ts `skyFill`). So it is grey under cloud and
  * dark at night, and it needs no word from the game when the light changes. It adds the mirror part only: the sky
@@ -29,9 +29,10 @@ vec3 skyMirror(vec3 d) {
 }
 #endif
 `;
+/** A matte part (roughness 0.9 or more) mirrors nothing: it can share the paint's shader program and look as before. */
 const MIRROR = /* glsl */ `
 #if NUM_HEMI_LIGHTS > 0
-  radiance += skyMirror(inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix));
+  radiance += skyMirror(inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix)) * (1.0 - smoothstep(0.6, 0.9, material.roughness));
 #endif
 `;
 
@@ -47,14 +48,16 @@ export function reflectSky(...materials: THREE.MeshStandardMaterial[]): void {
   }
 }
 
-/** The mail car's shiny parts by name. Its lamps, signs, mud and cabin stay as they are. */
-const MAIL_CAR = new Set(['Body paint', 'Front glass', 'Rear tint']);
+/**
+ * The mail car, either body: every part that has no picture on it. The signs, plates, head lamps and mud are left alone.
+ * The matte parts are in so that the whole car keeps to the shader programs it had before. They look the same.
+ */
 export function reflectMailCar<T extends { root: THREE.Object3D }>(car: T): T {
-  const shiny = new Set<THREE.MeshStandardMaterial>();
+  const plain = new Set<THREE.MeshStandardMaterial>();
   car.root.traverse(part => {
     const own = (part as THREE.Mesh).material;
-    for (const m of Array.isArray(own) ? own : own ? [own] : []) if (MAIL_CAR.has(m.name)) shiny.add(m as THREE.MeshStandardMaterial);
+    for (const m of Array.isArray(own) ? own : own ? [own] : []) if (m instanceof THREE.MeshStandardMaterial && !m.map) plain.add(m);
   });
-  reflectSky(...shiny);
+  reflectSky(...plain);
   return car;
 }

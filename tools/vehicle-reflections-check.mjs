@@ -35,12 +35,13 @@ for (const low of [false, true]) for (const [name, build] of [['cab', buildCab],
 }
 const mail = () => {
   const root = new THREE.Group();
-  for (const name of ['Body paint', 'Front glass', 'Rear tint', 'Matte metal', 'Sign atlas', 'Head lamp', 'Mud overlay', 'Brake red']) {
-    const m = new THREE.MeshStandardMaterial(); m.name = name; root.add(new THREE.Mesh(new THREE.BufferGeometry(), m));
+  for (const name of ['Body paint', 'Front glass', 'Matte metal', 'Brake red', 'Sign atlas', 'Mud overlay']) {
+    const m = new THREE.MeshStandardMaterial(/Sign|Mud/.test(name) ? { map: new THREE.Texture() } : {}); m.name = name; root.add(new THREE.Mesh(new THREE.BufferGeometry(), m));
   }
   return { root };
 };
-assert.deepEqual(shiny(reflectMailCar(mail()).root).map(m => m.name), ['Body paint', 'Front glass', 'Rear tint'], 'mail car: paint and glass only');
+assert.deepEqual(shiny(reflectMailCar(mail()).root).map(m => m.name), ['Body paint', 'Front glass', 'Matte metal', 'Brake red'], 'mail car: not its signs or its mud');
+assert.match(shader.fragmentShader, /radiance \+= skyMirror\(.*\* \(1\.0 - smoothstep\(0\.6, 0\.9, material\.roughness\)\);/, 'a matte part mirrors nothing');
 
 // ---- an art style keeps its own light
 artTags.on = true;
