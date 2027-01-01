@@ -5,15 +5,13 @@
  * Another mode (a taxi job) uses `cab.driver` for its trips. See README.md in this folder.
  */
 import type { Input, Vehicle } from '../vehicle';
-import type { Roads } from '../roads';
-import type { Bounds } from '../playable-bounds';
 import type * as THREE from 'three';
 import type { Place } from '../places';
 import { placePosition } from '../places';
 import { signalGap, type SignalHook } from '../traffic-signal-rules';
 import type { Solid } from '../parked';
 import { CabDriver, type RoadBody, type TripAnswer } from './driver';
-import { cabNetwork, CURB_REACH, type CabNetwork } from './route';
+import { CURB_REACH, type CabNetwork } from './route';
 import type { CabRig } from './model';
 import { drawScreen } from './screen';
 import { CabUI, type Destination } from './ui';
@@ -21,9 +19,8 @@ export { buildCab, CAB_SPEC, CAB_ENGINE, type CabRig } from './model';
 
 type MovingCar = { readonly active: boolean; readonly speed: number; readonly solid: Solid };
 export interface CabWorld {
-  readonly vehicle: Vehicle; readonly rig: CabRig; readonly roads: Roads;
-  readonly bounds: Bounds | null; readonly extension: Bounds | null; readonly village: readonly [number, number];
-  readonly houses: readonly { id: number; x: number; z: number; kind: 'house' | 'barn' | 'shed' | 'large' }[];
+  readonly vehicle: Vehicle; readonly rig: CabRig;
+  readonly network: CabNetwork; readonly village: readonly [number, number];
   places(): readonly Place[];
   readonly signals: (SignalHook & { readonly stops: readonly { readonly x: number; readonly z: number }[] }) | null;
   /** The highway traffic. */
@@ -65,7 +62,6 @@ export class CabRide {
   /** The reason of the last refusal, for the screen. */
   message = '';
   private messageTime = 0;
-  private net: CabNetwork | undefined;
   private list: Destination[] | null = null;
   private readonly bodies: RoadBody[] = [];
   private readonly around: { bodies: RoadBody[]; signal: number; held: false | 'animal' | 'screen'; signalled(x: number, z: number): boolean };
@@ -80,7 +76,6 @@ export class CabRide {
   private asked = 0;
   constructor(private readonly world: CabWorld) {
     const { vehicle, signals } = world;
-    // The graph takes about half a second. Build it now, behind the title card, and not at the first question.
     this.driver = new CabDriver(this.network, vehicle.spec);
     this.around = { bodies: this.bodies, signal: Infinity, held: false,
       signalled: (x, z) => !!signals?.stops.some(s => Math.hypot(s.x - x, s.z - z) < 32) };
@@ -92,15 +87,7 @@ export class CabRide {
       ...(world.town ? { shift: { start: (auto: boolean) => { void this.work(auto); }, press: (id: Parameters<NonNullable<CabRide['fares']>['press']>[0]) => this.press(id), main: () => this.working && (this.fares!.main(), true), refuse: () => world.refuse() } } : {}),
     });
   }
-  get network(): CabNetwork {
-    // A span is known from the map before its deck is built.
-    const runs = this.world.roads.bridgeRuns(), onSpan = (x: number, z: number) => runs.some(r => r.pts.some((b, i) => {
-      if (!i) return false;
-      const a = r.pts[i - 1], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-      return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < r.halfWidth + 1;
-    }));
-    return this.net ??= cabNetwork(this.world.roads.roads, this.world.bounds, this.world.extension, this.world.houses, onSpan);
-  }
+  get network(): CabNetwork { return this.world.network; }
   /** The player changed to another vehicle on the road: the cab is gone, with its trip and its panel. */
   dispose(): void { this.asked++; this.fares?.dispose(); this.fares = null; this.driver.cancel(this.world.vehicle); this.world.vehicle.canDrift = true; this.ui.dispose(); }
   /** A cab shift is on. */

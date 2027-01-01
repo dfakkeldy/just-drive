@@ -77,3 +77,41 @@ a curb where the cab stands already is an arrival after that second. The cab the
 - It gives way by the shape of a junction, not by the drawn stop signs.
 - It sees vehicles. A person or a prop on the road is not in `bodies`. When something solid stops it, it backs up
   and takes a wider line, and after four tries it looks for another street.
+
+## Speed limits
+
+The modern road signs and the regular cab share a network. Each direction has a list of speeds in km/h,
+with distances in metres from the start of that edge. The travel time covers just the part of each zone the
+route uses. It includes turn costs. It cannot predict traffic, braking or the wait at a light.
+A turn keeps its approach speed limit until the first board on the new street. The driver can always go
+slower for a bend, a stop, rough ground or another vehicle. Manual driving has no new speed cap.
+
+These are **game limits**. The actual extent of each zone is uncertain.
+
+* `posted` marks the position of a speed board in the game catalogue. The town and Judique have extra
+  fitted boards. A warning with a curve speed, an advance warning and a school plaque do not set the limit.
+  The board facing the driver wins over a nearby mapped change. For example, the two signs on Industrial
+  Park Road are about 32 m apart. The northbound cab meets 60 and the southbound cab meets 70.
+* `osm` means a nearby named way has a numeric speed tag for this direction. The profile keeps the way ID.
+  [Way 626390420](https://www.openstreetmap.org/way/626390420) and
+  [way 295033946](https://www.openstreetmap.org/way/295033946) cover different parts of Reeves Street.
+  The [town study, sections 2.1.1 and 2.1.2](https://townofporthawkesbury.ca/wp-content/uploads/2023/11/1438272316Reeves-St.-Report.pdf#page=5)
+  also describes a 70 approach and a 50 urban section. The study is historical.
+* `inferred` carries a local speed through a gap, or aligns a zone with the sign on that approach.
+  In particular the south end of Industrial Park Road lacks continuous tag coverage.
+* `fallback` means a game choice of 70 on a highway, 50 on other pavement or 35 on gravel.
+  The [provincial network](https://data.novascotia.ca/api/views/484g-adjn) has road classes and directions.
+  It has no speed column. A national road segment speed of −1 means unknown.
+
+The tagged lines are © OpenStreetMap contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright).
+The public extract URL and its SHA-256 are in [speed-ways.json](../speed-ways.json).
+To refresh, select road ways that intersect a playable box or extension and have `maxspeed`,
+`maxspeed:forward` or `maxspeed:backward`. Export a gzipped GeoJSON FeatureCollection with
+`source`, `source_sha256`, `attribution` and `licence`. Each feature has a numeric way ID,
+`properties.tags` and a LineString in original order. Run
+`node tools/run-node-check.mjs tools/speed-ways.mjs ways.geojson.gz` at the repository root.
+The converter keeps named ways and rounds the projected vertices to metres.
+The matcher checks name, distance and heading in intervals up to 6 m long.
+Run `tools/check-all.sh --only speed-profile speed-profile-land speed-profile-drive speed-signs-browser`.
+The land check counts both directions, including each area's share of overlaps. It reports the distance
+without a matching tag. A point observation alone does not prove a length of surveyed road.

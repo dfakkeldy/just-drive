@@ -3778,12 +3778,12 @@ if (bigMap && placesUI) {
   placesUI.mapButton(() => bigMap.open(null));
   placesUI.onPlaceAdded = place => bigMap.addPlace(place);
 }
-if (cabPart && cabRig) {
+if (cabPart && cabRig && roadSigns?.network) {
   const others: { x: number; z: number; heading: number; speed: number; spec: { halfLength: number; halfWidth?: number } }[] = [];
   const none: never[] = [];
   cab = cabPart.createCab({
-    vehicle, rig: cabRig, roads, bounds: vehicle.bounds, extension: vehicle.boundsExtension, village: manifest.village, touch: touchDevice,
-    houses: properties.map(b => ({ id: b.buildingId ?? b.id, x: b.x - manifest.village[0], z: manifest.village[1] - b.y, kind: b.kind })), places: () => placesUI?.places ?? placeList, signals: trafficSignals,
+    vehicle, rig: cabRig, network: roadSigns.network, village: manifest.village, touch: touchDevice,
+    places: () => placesUI?.places ?? placeList, signals: trafficSignals,
     cars: () => ambientTraffic?.cars ?? none,
     drivers: () => {
       others.length = 0;

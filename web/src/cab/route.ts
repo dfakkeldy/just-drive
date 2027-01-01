@@ -7,6 +7,7 @@
  * a place to turn round instead of a place to avoid.
  */
 import { buildTourGraph, projectOnEdge, sampleEdge, FORWARD_TURN_COS, type EdgeProjection, type TourEdge, type TourGraph, type TourRoad } from '../tour-rules';
+import { limitAt, speedProfiles, travelTime, type SpeedProfile, type SpeedSources } from '../speed-profile';
 import { railwayRoad } from '../railway-road';
 import type { Bounds } from '../playable-bounds';
 import type { ThroughLanes } from '../through-lanes';
@@ -126,14 +127,17 @@ function cutCrossings(roads: readonly CabRoad[], deck: (x: number, z: number) =>
 
 /** A turn from one edge to the next. `round` is a turn round, back along the same street. */
 interface Link { readonly to: number; readonly cost: number; readonly round: boolean }
-export interface CabNetwork { readonly graph: TourGraph; readonly links: readonly (readonly Link[])[]; readonly speed: readonly number[] }
+export interface CabNetwork {
+  readonly graph: TourGraph;
+  readonly links: readonly (readonly Link[])[];
+  readonly profiles: readonly SpeedProfile[];
+  /** Metres to the first post beyond a junction. Keep the approach limit up to the post. */
+  readonly entryAt?: ReadonlyMap<number, number>;
+}
 
-/** Legal speed on an edge, m/s: 50 km/h in town, 70 km/h on an open highway, 30 km/h past a row of houses. */
-export function edgeSpeed(e: Pick<TourEdge, 'kind' | 'washboard' | 'halfWidth' | 'houseCount' | 'length'>): number {
-  if (e.washboard) return 7;
-  const houses = e.houseCount / Math.max(e.length / 100, .6);
-  const open = e.kind === 1 ? 19.4 : e.kind === 2 ? 13.9 : 10;
-  return houses >= 3 ? Math.min(open, e.kind === 1 ? 13.9 : 9.7) : houses >= 1.2 ? Math.min(open, e.kind === 1 ? 13.9 : 11.1) : open;
+export function approachSpeed(net: CabNetwork, previous: number, edge: number, s: number): number {
+  if (previous >= 0 && s < (net.entryAt?.get(edge) ?? 0)) return limitAt(net.profiles[previous], Infinity).kmh;
+  return limitAt(net.profiles[edge], s).kmh;
 }
 
 /** Seconds that a turn round takes at a dead end, and on a street where there is no dead end. */
@@ -141,8 +145,8 @@ export const ROUND_TIME = 22, START_ROUND_TIME = 30, HIGHWAY_ROUND_TIME = 150;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = null, extension: Bounds | null = null,
-  buildings: Parameters<typeof buildTourGraph>[1] = [], deck?: (x: number, z: number) => boolean): CabNetwork {
-  const graph = buildTourGraph(cabRoads(roads, deck), buildings, bounds, extension), speed = graph.edges.map(edgeSpeed);
+  buildings: Parameters<typeof buildTourGraph>[1] = [], deck?: (x: number, z: number) => boolean, sources?: SpeedSources): CabNetwork {
+  const graph = buildTourGraph(cabRoads(roads, deck), buildings, bounds, extension);
   const links = graph.edges.map(e => {
     const end = e.pts[e.pts.length - 1], out: Link[] = [];
     for (const id of graph.nodes[e.to].outEdges) {
@@ -156,7 +160,7 @@ export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = nu
     if (!out.length) out.push({ to: e.twin, round: true, cost: ROUND_TIME });
     return out;
   });
-  return { graph, links, speed };
+  return { graph, links, profiles: speedProfiles(graph, sources) };
 }
 
 /** A place to stop at the right-hand side of a street. */
@@ -250,6 +254,7 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   // Just before a junction there is little room for it.
   const roundTime = (here.kind === 1 && !deadEnd ? HIGHWAY_ROUND_TIME : START_ROUND_TIME) + (!deadEnd && here.length - place.s < 14 ? 45 : 0);
   const roll = speed > 1 ? brake + 5 : 0, roundAt = Math.min(place.s + roll, late && roll ? Math.max(place.s + 1, here.length - 3) : Infinity), back = here.length - roundAt;
+  const rollingTime = travelTime(net.profiles[here.id], place.s, roundAt);
   const mayRound = !roll || facing && (late || roundAt < here.length - 6);
   // At rest by the curb it only has to roll on a little.
   const pullOver = speed < 1 ? 7 : Math.max(PULL_OVER, brake + 8);
@@ -259,18 +264,27 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
     if (avoid?.has(edge) || cost >= time[edge]) return;
     time[edge] = cost; from[edge] = by; heap.push(cost, edge);
   };
-  const leave = (e: TourEdge, cost: number, by: number) => { for (const l of net.links[e.id]) relax(l.to, cost + l.cost + (l.round ? (e.length - roundStation(e)) / 6 : 0), by); };
+  // Compare arrivals at the first post on the outgoing street. The
+  // incoming limit applies up to that point, so all costs stay positive.
+  const entry = (edge: number) => net.entryAt?.get(edge) ?? 0;
+  const enter = (e: TourEdge, l: Link) => l.cost + (l.round ? 0 :
+    entry(l.to) * 3.6 / limitAt(net.profiles[e.id], Infinity).kmh);
+  const previous = (edge: number) => from[edge] === START ? here.id : from[edge] === ROUND ? twin.id : from[edge];
+  const begin = (edge: number) => previous(edge) === edges[edge].twin ? 0 : entry(edge);
+  const leave = (e: TourEdge, cost: number, by: number) => {
+    for (const l of net.links[e.id]) relax(l.to, cost + enter(e, l) + (l.round ? (e.length - roundStation(e)) / 6 : 0), by);
+  };
   if (facing && !avoid?.has(here.id)) {
     // Too fast for the next corner: only the way straight on, when there is one.
     const room = here.length - place.s, out = net.links[here.id], straight = out.filter(l => !l.cost), close = hard + 4 > room && straight.length > 0;
-    for (const l of late ? [] : close ? straight : out) relax(l.to, room / net.speed[here.id] + l.cost, START);
+    for (const l of late ? [] : close ? straight : out) relax(l.to, travelTime(net.profiles[here.id], place.s, here.length) + enter(here, l), START);
   }
-  if (mayRound) leave(twin, roundTime + (twin.length - back) / net.speed[twin.id], ROUND);
+  if (mayRound) leave(twin, roundTime + rollingTime + travelTime(net.profiles[twin.id], back, twin.length), ROUND);
   while (heap.size) {
     const u = heap.pop();
     if (done[u]) continue;
     done[u] = 1;
-    leave(edges[u], time[u] + edges[u].length / net.speed[u], u);
+    leave(edges[u], time[u] + travelTime(net.profiles[u], begin(u), edges[u].length), u);
   }
   // The nearest curb decides the street. Among curbs that are about as near, the quickest trip wins.
   const near = curbs[0].distance + 15;
@@ -287,7 +301,11 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
         curb = { ...curb, ...pose, s: first, distance: Math.hypot(pose.x - want.x, pose.z - want.z) };
         if (curb.distance > (want.reach ?? CURB_REACH)) continue;
       }
-      const run = curb.s / net.speed[e.id], walk = curb.distance * 1.2 + (curb.sameSide ? 0 : 25);
+      const firstPost = begin(e.id);
+      const run = curb.s < firstPost && previous(e.id) >= 0
+        ? (curb.s - firstPost) * 3.6 / limitAt(net.profiles[previous(e.id)], Infinity).kmh
+        : travelTime(net.profiles[e.id], firstPost, curb.s);
+      const walk = curb.distance * 1.2 + (curb.sameSide ? 0 : 25);
       const consider = (seconds: number, by: number) => {
         if (!Number.isFinite(seconds)) return;
         connected = true;
@@ -296,8 +314,8 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
       };
       if (!avoid?.has(e.id)) consider(time[e.id] + run, e.id);
       // Further along the street where the cab stands now. It needs room to pull over.
-      if (facing && e.id === here.id && curb.s > place.s + pullOver && !avoid?.has(e.id)) consider((curb.s - place.s) / net.speed[e.id], START);
-      if (mayRound && e.id === twin.id && curb.s > back + PULL_OVER + ROUND_ROOM) consider(roundTime + (curb.s - back) / net.speed[e.id], ROUND);
+      if (facing && e.id === here.id && curb.s > place.s + pullOver && !avoid?.has(e.id)) consider(travelTime(net.profiles[e.id], place.s, curb.s), START);
+      if (mayRound && e.id === twin.id && curb.s > back + PULL_OVER + ROUND_ROOM) consider(roundTime + travelTime(net.profiles[e.id], back, curb.s), ROUND);
     }
     if (best) break;
   }

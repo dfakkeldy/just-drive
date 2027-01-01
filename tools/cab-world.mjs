@@ -7,9 +7,13 @@ import { Terrain } from '../web/src/terrain.ts';
 import { Roads } from '../web/src/roads.ts';
 import { Vehicle } from '../web/src/vehicle.ts';
 import { townStreets } from '../web/src/hawkesbury-streets.ts';
+import { OBSERVED_ROAD_SIGNS, resolveObservedSigns } from '../web/src/road-signs.ts';
+import { highway19Signs } from '../web/src/judique-guides.ts';
+import { signedNetwork } from '../web/src/speed-signs.ts';
 import { cabNetwork } from '../web/src/cab/route.ts';
 
 const EDGE = 120, SEA = -.2;
+const maps = new WeakMap();
 function decodePng(bytes) {
   const chunks = []; let w = 0, h = 0, ch = 0;
   for (let o = 8; o < bytes.length;) {
@@ -52,6 +56,7 @@ export function openLand(map, read = readFileSync) {
   terrain.low = true;
   if (town) terrain.sites.push(...town.sites);
   const roads = new Roads(map.data, manifest.village, terrain);
+  maps.set(roads, map);
   const have = new Set(), [e, n] = manifest.village;
   const levels = Object.fromEntries(Object.entries(manifest.levels).map(([k, v]) => [k, new Set(v)]));
   const load = async (x, z, reach = 260) => {
@@ -86,7 +91,15 @@ export function flatLand(list, { half = 3000 } = {}) {
   const surfaceAt = (x, z) => { const r = nearest(x, z, 60); return { ground: 10, canopy: 0, level: 8, kind: r && r.dist <= r.road.halfWidth ? r.road.kind : 0, roadDist: r?.dist ?? 99, halfWidth: r?.road.halfWidth ?? 0 }; };
   return { terrain: { surfaceAt, heightAt: () => 10, drawnHeightAt: () => 10, withGroundContact: (_, run) => run(), withContactHeight: (_, run) => run(), contactRevision: 0 }, roads: { roads, nearest, deckHeight: () => null }, load: async () => {}, bounds: [-half, -half, half, half] };
 }
-export const network = (roads, bounds) => cabNetwork(roads.roads, bounds, null, [], roads.bridgeRuns ? (x, z) => roads.deckHeight(x, z) !== null : undefined);
+export function mapSigns(map, roads) {
+  const entries = map.town?.withRoadSigns(OBSERVED_ROAD_SIGNS) ??
+    (map.area === 'judique' ? OBSERVED_ROAD_SIGNS.concat(highway19Signs) : OBSERVED_ROAD_SIGNS);
+  return resolveObservedSigns(roads.roads, map.manifest.village, true, entries);
+}
+export function network(roads, bounds) {
+  const map = maps.get(roads);
+  return map ? signedNetwork(roads, map.manifest, mapSigns(map, roads)) : cabNetwork(roads.roads, bounds);
+}
 export function car(world, spec, x, z, heading) {
   const v = new Vehicle(rig(), world.terrain, world.roads, SEA, spec);
   v.canDrift = false; v.assist = 0;

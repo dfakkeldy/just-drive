@@ -3,7 +3,7 @@
  * A route (route.ts) becomes one line for each stretch between two turns round. No DOM and no three.js.
  */
 import { TourPlanner, sampleEdge, type Pose2D, type TourEdge } from '../tour-rules';
-import { curbAt, type CabNetwork, type Leg, type Route } from './route';
+import { approachSpeed, curbAt, type CabNetwork, type Leg, type Route } from './route';
 
 export interface LinePoint {
   x: number; z: number; heading: number;
@@ -77,7 +77,7 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
           p = { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, heading: p.heading };
         }
       }
-      pts.push({ ...p, speed: net.speed[e.id], edge: e.id, half: e.halfWidth, side: 0 });
+      pts.push({ ...p, speed: Math.min(e.washboard ? 7 : Infinity, approachSpeed(net, legs[k-1]?.edge ?? -1, e.id, s) / 3.6), edge: e.id, half: e.halfWidth, side: 0 });
     }
     if (k) {
       const before = edges[legs[k - 1].edge], turn = wrap(e.startHeading - before.endHeading);
