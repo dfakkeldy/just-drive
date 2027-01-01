@@ -1,6 +1,6 @@
 // Run with node tools/run-node-check.mjs tools/cab-trips.mjs
 import assert from 'node:assert/strict';
-import { readMap, landDir, car, openLand } from './cab-world.mjs';
+import { readMap, landDir, car, openLand, flatLand } from './cab-world.mjs';
 import { cabAreas, remoteMap } from '../web/src/cab/maps.ts';
 import { CabDriver } from '../web/src/cab/driver.ts';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
@@ -47,6 +47,29 @@ for (const c of gates) {
   const dx = Math.sin(end.heading), dz = -Math.cos(end.heading);
   const event = evaluateCrossing({prevX:q.x-3*dx,prevZ:q.z-3*dz,x:q.x-2*dx,z:q.z-2*dz,vx:dx*10,vz:dz*10,speed:10,heading:end.heading},src.village,gates.filter(g=>g.from===c.from),'auto');
   assert.equal(event?.crossing,c,gateKey(c));
+
+  // Drive the actual gate geometry on a level surface. A single render
+  // frame covers more than a short overlap between the maps.
+  const v = car(flatLand([], { half: 1e6 }), CAB_SPEC, from.x, from.z, from.heading);
+  const d = new CabDriver(src.net, CAB_SPEC), [e,n] = src.village;
+  assert.ok(d.request(v,q,c.road,true).ok,gateKey(c));
+  v.beforeClamp = (prevX,prevZ,x,z,vx,vz,heading,speed) => {
+    if (d.crossing) return;
+    const hit = evaluateCrossing({prevX,prevZ,x,z,vx,vz,heading,speed},src.village,gates.filter(g=>g.from===c.from),'auto');
+    if (!hit) return;
+    assert.equal(hit.crossing,c);
+    d.cross(v,{x:c.arriveE-e,z:n-c.arriveN,heading:c.arriveHeading*Math.PI/180});
+  };
+  let x=v.x,z=v.z,ticks=0,total=0;
+  for(let frame=0; frame<250 && !d.crossed && d.state==='driving'; frame++){
+    v.update(.2,d.drive(.2,v,{bodies:[],signal:0,held:false,signalled:()=>true}),()=>{
+      const step=Math.hypot(v.x-x,v.z-z);
+      if(!d.crossed) assert.ok(Math.abs(step*120*3.6-200)<1e-6,gateKey(c));
+      total+=step;ticks++;x=v.x;z=v.z;
+    });
+  }
+  assert.ok(d.crossed && Math.hypot(v.x+e-c.arriveE,n-v.z-c.arriveN)<.001,gateKey(c));
+  assert.ok(total>=Math.hypot(v.x-from.x,v.z-from.z)-.001 && Math.abs(total-ticks*200/3.6/120)<.463);
   if (typeof planRoute(src.net,starts.get(c.from),q,half) === 'string') isolatedOut++;
   if (typeof planRoute(dst.net,p,starts.get(c.to),half) === 'string') isolatedIn++;
 }
