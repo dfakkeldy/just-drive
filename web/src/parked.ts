@@ -18,6 +18,7 @@ export interface Solid { x: number; z: number; half: number; halfWidth: number; 
 
 // Do not put draw objects into the contact probes or their snapshots.
 export interface ParkedSlot {
+  hidden?:boolean;
   geometry: THREE.BufferGeometry;
   type: ParkedType;
   colour: number;
@@ -232,7 +233,8 @@ export class ParkedVehicles {
     for (const p of list) {
       const solid=parkedSolid(p), {mesh,index}=slots.get(p)!;
       this.solids.push(solid);
-      parkedSlots.set(solid,{geometry:mesh.geometry,type:p.type,colour:p.colour,hide:hidden=>{
+      const slot: ParkedSlot = {geometry:mesh.geometry,type:p.type,colour:p.colour,hide:hidden=>{
+        slot.hidden = hidden;
         if (hidden) {
           this.displaced.add(p);
           mesh.setMatrixAt(index,new THREE.Matrix4().makeScale(0,0,0));
@@ -241,7 +243,8 @@ export class ParkedVehicles {
           if (parkedMatrix(p,this.ground,this.dummy)) mesh.setMatrixAt(index,this.dummy.matrix);
         }
         mesh.instanceMatrix.needsUpdate=true;
-      }});
+      }};
+      parkedSlots.set(solid, slot);
     }
     this.group.visible = false;
   }

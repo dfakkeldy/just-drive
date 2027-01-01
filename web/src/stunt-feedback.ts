@@ -1,6 +1,7 @@
 // What stunt scoring looks like on screen and how it reads the world: a light pill matching drift-feedback.ts
 // (#stuntMeter), written only when its rounded text changes, with zero 3D draws and zero per-step allocations.
 
+import { parkedSlots } from './parked';
 import { setHud } from './hud-text';
 import { ScoreStream, type ScoreEvent } from './score-events';
 import { scores } from './score-rules';
@@ -548,7 +549,7 @@ export function createStuntScore(src: StuntSources, hud: boolean): StuntScore {
           const cache = siteCaches[s];
           for (let i = 0; i < list.length; i++) {
             const p = list[i];
-            if ((p.x - x) ** 2 + (p.z - z) ** 2 <= TARGET_SCAN_R2) {
+            if ((p.x - x) ** 2 + (p.z - z) ** 2 <= TARGET_SCAN_R2 && !parkedSlots.get(p)?.hidden) {
               sink.push(cachedId(cache.ids, cache.prefix, i), 'parked', p.x, parkedY(p.x, p.z), p.z, p.heading, p.half, p.halfWidth, 0);
             }
           }
