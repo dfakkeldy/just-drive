@@ -135,7 +135,7 @@ for (const dir of [1, -1]) for (const test of ['clear','leader','boxed','behind'
 
 // The leader accelerates and stops ahead of the initially expected
 // merge. Use the available dashed lane until its rear is clear.
-for (const [stop,park] of [[380,320],[400,320],[420,320],[800,320],[800,700],[800,720],[800,740]]) {
+for (const [stop,park] of [[380,320],[400,320],[420,320],[800,320],[800,700],[800,720],[800,740],[400,366],[400,370],[400,378],[400,384],[800,770]]) {
   const r = street(1,'Main',[[-400,0],[900,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[1300,1.8,1.8]]});
   const {world,v,driver} = start([r],0,1.8,Math.PI/2);
   assert.ok(driver.request(v,{x:stop,z:2,side:'same'},'delayed merge').ok);
@@ -143,6 +143,7 @@ for (const [stop,park] of [[380,320],[400,320],[420,320],[800,320],[800,700],[80
   await ride(world,driver,v,t=>{
     if (t>5) speed = Math.min(speed+1.5*DT,19,Math.sqrt(Math.max(0,6*(park-x))));
     x += speed*DT;
+    assert.ok(v.z>1.2 && v.z<6.25, 'stay inside the marked pavement');
     if (Math.abs(x-v.x)<4.6) { assert.ok(v.z>4.2); passed=true; }
     return {...quiet(),bodies:[body(x,1.8,Math.PI/2,speed)]};
   },{limit:90});
@@ -173,6 +174,19 @@ for (const x of [442,445,450]) {
   assert.ok(driver.request(v,{x,z:9,side:'same'},'last dash').ok);
   await ride(world,driver,v,()=>({...quiet(),bodies:[body(v.x-3,5.4,Math.PI/2,v.speed)]}),
     {each:()=>assert.ok(v.z<2.5)});
+  arrived(driver);
+}
+
+// A stopped car right before a junction leaves no safe return. Wait
+// behind it and then continue, without crossing yellow or the junction.
+for (const park of [277,292]) {
+  const r = street(1,'Main',[[0,0],[1000,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[1000,1.8,1.8]]});
+  const {world,v,driver} = start([r,street(2,'Side',[[300,0],[300,200]])],20,1.8,Math.PI/2);
+  assert.ok(driver.request(v,{x:600,z:2},'wait at junction').ok);
+  await ride(world,driver,v,t=>{
+    if (t<48) assert.ok(v.x<park-5 && v.z>1.2 && v.z<2.5);
+    return {...quiet(),bodies:t<48?[body(park,1.8,Math.PI/2)]:[]};
+  },{limit:130});
   arrived(driver);
 }
 

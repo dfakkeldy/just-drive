@@ -332,7 +332,11 @@ export class CabDriver {
     }
     if (this.pass && this.state === 'driving') {
       const cap = this.pass.update(this.along, at, around);
-      if (cap === null) this.pass = undefined;
+      const outside = this.trip && this.pass.finishOutside(this.along, this.trip);
+      if (outside && this.trip) {
+        this.trip = { ...this.trip, curb: outside };
+        this.pass = undefined;
+      } else if (cap === null) this.pass = undefined;
       else {
         block = this.nearestBody(around.bodies, i);
         target = Math.min(target, cap);

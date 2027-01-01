@@ -1,5 +1,6 @@
 import { projectOnEdge, type TourEdge } from '../tour-rules';
-import type { CabMotion, RoadBody, Surroundings } from './driver';
+import type { CabMotion, RoadBody, Surroundings, Trip } from './driver';
+import { CURB_REACH } from './route';
 import { heading, type DriveLine, type LinePoint } from './line';
 
 const RAMP = 45, SLOW_RAMP = 20;
@@ -26,8 +27,9 @@ export class Overtake {
     for (let i = first; i < line.pts.length && line.along[i] < until + 20; i++) {
       if (line.pts[i].edge !== edge.id || !line.pts[i].across) return;
     }
-    const p = line.pts[first], lane = edge.parallelLane?.(projectOnEdge(edge, p.x, p.z, { s:0, dist:0, x:0, z:0, side:0, heading:0 }).s);
-    return lane === undefined ? undefined : p.side - lane;
+    const p = line.pts[first], hit = projectOnEdge(edge, p.x, p.z, { s:0, dist:0, x:0, z:0, side:0, heading:0 });
+    const lane = edge.parallelLane?.(hit.s);
+    return lane === undefined ? undefined : hit.side - lane;
   }
 
   static begin(line: DriveLine, edge: TourEdge, first: number, m: number, v: CabMotion,
@@ -73,6 +75,28 @@ export class Overtake {
     if (this.returning === Infinity) return Math.min(m < this.start + RAMP ? 12 : Infinity,
       Math.sqrt(3.4 * Math.max(0, this.end - SLOW_RAMP - m)));
     return this.returning < this.start + RAMP ? 8 : 13 * this.ramp / RAMP;
+  }
+
+  /** The leader parked near our destination. If this lane goes all
+   * the way to the stop, finish here instead of trying to merge back. */
+  finishOutside(m: number, trip: Trip) {
+    const { line, edge } = this, { curb, want } = trip;
+    if (this.returningHome || line.finish !== 'curb' || curb.edge !== edge.id ||
+        m < this.end - RAMP || line.end - m > 80) return;
+    const lane = edge.parallelLane?.(curb.s);
+    const home = edge.throughLane?.(curb.s);
+    if (lane === undefined || home === undefined || lane <= home) return;
+    // The first part is already shifted. Extend the same offset through
+    // the last metres and the steering points beyond the stop.
+    const tail = line.pts.slice(this.first + this.home.length);
+    if (tail.some(p => p.edge !== edge.id || !p.across || p.across < 0)) return;
+    const by = lane - home;
+    const x = curb.x + Math.cos(curb.heading)*by, z = curb.z + Math.sin(curb.heading)*by;
+    const distance = Math.hypot(x-want.x,z-want.z);
+    if (distance > (want.reach ?? CURB_REACH)) return;
+    this.home.push(...tail);
+    this.shift();
+    return { ...curb, x, z, distance };
   }
 
   /** If the cab has stopped during a return, keep the planned line
