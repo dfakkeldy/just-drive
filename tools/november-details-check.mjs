@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { Buildings, buildingSites } from '../web/src/buildings.ts';
 import { baxtersCoveBuildingArt, littleMabouBuildingArt, NovemberBuildings, novemberFootprints, TRAILHEAD_FENCE } from '../web/src/november-buildings.ts';
-import { BAXTERS_COVE_LOT, littleMabouMarshRail, NovemberRoadDetails } from '../web/src/november-road-details.ts';
+import { BAXTERS_COVE_LOT, FARM_DRIVE, littleMabouMarshRail, NovemberRoadDetails } from '../web/src/november-road-details.ts';
+import { finlayWharfSites, WHARF_EDGE } from '../web/src/finlay-wharf.ts';
 import { littleMabouPonyTruss, mabouRoadOverrides, PONY_TRUSS, ponyTrussHeight, registerRailContacts } from '../web/src/november-bridges.ts';
 import { AreaContacts } from '../web/src/world-contacts.ts';
 import { pushOut } from '../web/src/parked.ts';
@@ -92,10 +93,12 @@ for (const area of ['mabou', 'porthood']) {
   for (const low of [true, false]) {
     const models = new NovemberBuildings(area, mapped, village, 1.5, 0, low);
     assert.ok(models.drawing.pos.every(Number.isFinite));
-    assert.equal(models.solids.length, area === 'mabou' ? 20 : 1);
+    // Mabou: 20 village, valley and park solids, 2 for the farm house and 27 at the Finlay Point wharf.
+    assert.equal(models.solids.length, area === 'mabou' ? 49 : 1);
     const batch = new Buildings([], village, 1.5, 0, {}, models.drawing);
     assert.equal(batch.triangles, models.drawing.triangles, 'built details use the existing building mesh');
-    assert.ok(batch.triangles < 3500, `added details stay within a small triangle envelope: ${batch.triangles}`);
+    // The farm house (about 600) and the wharf with its breakwater stones (about 1,600) raised Mabou's envelope from 3,500.
+    assert.ok(batch.triangles < (area === 'mabou' ? low ? 2700 : 4900 : 3500), `added details stay within a small triangle envelope: ${batch.triangles}`);
     for (const solid of models.solids) {
       const radius = Math.hypot(solid.half,solid.halfWidth);
       const hit = roads.nearest(solid.x,solid.z,radius+8,r => r.kind <= 3);
@@ -117,6 +120,62 @@ for (const area of ['mabou', 'porthood']) {
     // DTM at the harbour-side wall and the uphill bench, in unexaggerated metres.
     assert.ok(foundationBottom <= 62.73*exag, 'foundation reaches the downhill ground at maximum hill height');
     assert.ok(porchBottom <= 64.44*exag, 'porch apron reaches the uphill bench at maximum hill height');
+
+    // The farm house at the top of the lane off Rankinville Road. Its north end stands over a 1.7 m dip (66.29 m).
+    const farm = novemberFootprints.mabou.find(b => b.id === 900024), spin = farm.axisDeg * Math.PI / 180;
+    const [fx, fz] = world([farm.x, farm.y]);
+    assert.ok(!mapped.some(b => b.id === farm.id), 'the farm house id is free');
+    for (const hill of [1, 1.5, 3]) for (const low of [true, false]) {
+      const { pos } = new NovemberBuildings(area, mapped, village, hill, 0, low).drawing;
+      let north = Infinity, south = Infinity, ridge = -Infinity, garage = Infinity;
+      for (let i = 0; i < pos.length; i += 3) {
+        const dx = pos[i] - fx, dz = pos[i+2] - fz, u = dx*Math.sin(spin)-dz*Math.cos(spin), v = dx*Math.cos(spin)+dz*Math.sin(spin);
+        if (Math.abs(u) > 9 || Math.abs(v) > 12) continue;
+        ridge = Math.max(ridge, pos[i+1]);
+        if (Math.abs(u - 7.3) < .01) north = Math.min(north, pos[i+1]);
+        if (Math.abs(u + 7.3) < .01) south = Math.min(south, pos[i+1]);
+        if (Math.abs(v + 10.5) < .01) garage = Math.min(garage, pos[i+1]);
+      }
+      for (const bottom of [north, south, garage]) assert.ok(bottom < 66.29*hill, `no gap under the farm house at hill height ${hill}`);
+      assert.ok(Math.abs(ridge - farm.ground*hill - 7.5) < .01, 'the measured ridge height does not stretch with the hills');
+    }
+
+    // Farm gravel: the drive is a gravel track, the yard is yard gravel, and the lane keeps its own wheel tracks.
+    const farmSites = details.sites.slice(3), lane = data.roads.find(r => Math.hypot(r.pts[0][0] - 626722.81, r.pts[0][1] - 5102889.13) < .5);
+    assert.deepEqual([details.sites.length >= 6, lane?.kind], [true, 4], 'the farm lane is in the land');
+    const [yard, farmDrive, bed] = farmSites;
+    for (const p of FARM_DRIVE.slice(1)) assert.equal(byte(farmDrive.surface(...world(p)), 0)[2], 68, 'the wheels read gravel up to the garage');
+    assert.equal(yard.surface(...world([626730, 5102757]))?.kind, 8, 'gravel between the barns');
+    for (const p of lane.pts.filter(p => p[1] > 5102510 && p[1] < 5102880)) {
+      const overlay = bed.surface(...world(p));
+      assert.equal(overlay?.kind, 11, 'a continuous gravel bed');
+      assert.deepEqual([...byte(overlay, 4)].slice(0, 3), [128, 52, 4], 'the bed is paint only');
+    }
+    assert.equal(bed.surface(...world(lane.pts[0])), null, 'no gravel over the public road');
+    assert.ok(details.excludesTree(626727, 5102740) && !details.excludesTree(626640, 5102600), 'only the false trees under the wires and on the gravel go');
+    assert.equal(new NovemberRoadDetails(data.roads.filter(r => r !== lane), area, village).sites.length, details.sites.length - 3, 'no farm gravel without the lane');
+
+    // Finlay Point wharf: a level slab, open water in the basin, and a mapped road that keeps its surface.
+    for (const hill of [1, 1.5, 3]) {
+      const [base, lot] = finlayWharfSites(village, -.2, hill), slab = -.2 + 1.82*hill + .06;
+      for (let i = 1; i < WHARF_EDGE.length; i++) {
+        const [a, b] = [WHARF_EDGE[i-1], WHARF_EDGE[i]], length = Math.hypot(b[0]-a[0], b[1]-a[1]), ux = (b[0]-a[0])/length, un = (b[1]-a[1])/length;
+        const at = (along, right) => world([a[0]+ux*along+un*right, a[1]+un*along-ux*right]);
+        for (let m = 1; m < length; m += 4) {
+          for (const right of [-4, -2, 0, .5]) {
+            const p = at(m, right);
+            assert.ok(Math.abs(base.groundHeight(...p) - slab) < 1e-9, 'the wheels ride on the visible slab');
+            assert.ok(-.2 + (base.height(...p, 1.62) + .2)*hill < slab, 'the land stays under the slab');
+          }
+          assert.equal(base.groundHeight(...at(m, 1)), null, 'no floor beyond the face');
+          assert.ok(Math.abs(base.height(...at(m, 1.2), 1.4) + .9) < 1e-9, 'the water starts at the face');
+        }
+      }
+      assert.equal(base.height(...world([618770, 5110165]), 1.7), 1.7, 'the lot keeps its surveyed height');
+      assert.equal(lot.surface(...world([618800, 5110146]))?.kind, 8);
+      assert.equal(byte(lot.surface(...world([618872, 5110135])), 3)[2], 3, 'the road paint stays');
+    }
+    assert.ok(details.excludesTree(618845, 5110146) && !details.excludesTree(618780, 5110215), 'no trees under the wharf wires; the cliff top keeps its trees');
   }
 
   const want = area === 'mabou' ? [['coal-mines-valley', 55, 270], ['harbour-wharf-view', 922, 199]] : [['marble-hill-view', 56, 225]];
