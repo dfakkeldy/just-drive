@@ -9,6 +9,7 @@ import { sugarCampStart } from './sugar-camp-start';
 import { driverEnabled, driverLive } from './point-tupper-driver-rules';
 import { KEYS, TOUCH, DRIVING_KEYS, DRIVING_TOUCH, padKeys } from './controls';
 import { PauseGate } from './pause';
+import { mountFullscreen } from './fullscreen';
 import { TrafficSignals } from './traffic-signals';
 import { StreetLanterns } from './street-lanterns';
 import { precipitation, updatePrecipitation } from './precipitation';
@@ -3583,6 +3584,7 @@ if (__PUBLIC_APP__ && !tour) watchGameVersion(SITE.brand === 'just', () => !hasS
 // A ride-along day says so on the start card.
 if (title && rideAlongPart && boss instanceof rideAlongPart.RideAlong) boss.announce(document.getElementById('titleCard'));
 if (title && !bare) mountTitleModeSwitch(document.getElementById('titleCard'), modeSwitchCtx);
+if (!bare) mountFullscreen(!noHud);
 if (title && !bare && showFuturePortHastingsControls(AREA.id, ERA.modern, mailMode, futurePortHastings)) {
   const card = document.getElementById('titleCard');
   if (card) {
