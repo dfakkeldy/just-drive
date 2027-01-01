@@ -3,7 +3,7 @@
 // So the setting loads the page again, as Low detail does.
 //
 //   style=poster | tide | village | vivid   one style for this visit, over the saved choice
-//   style=today                     today's look for this visit
+//   style=today                             today's look for this visit
 //
 // The mail game keeps its own look: a style needs the drive-around mode.
 

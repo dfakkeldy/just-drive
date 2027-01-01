@@ -21,6 +21,9 @@ const {NightShading}=load(read('night.ts'),'night.ts');
 const grassAtNight={fragmentShader:load(read('grass.ts')+'\nexport {FRAG};','grass.ts').FRAG,uniforms:{}};
 new NightShading({},false).applyGrass(grassAtNight);
 const {CAUSEWAY_BOULDER_FRAG}=load(read('causeway-riprap.ts')+'\nexport { CAUSEWAY_BOULDER_FRAG };','causeway-riprap.ts');
+// The looks with the rounded clay light. Each clay case below runs on every one of them.
+const CLAY=Object.keys(STYLES).filter(id=>STYLES[id].clay);
+assert.deepEqual(CLAY,['village','vivid'],'the clay looks');
 const accents=['fieldRelief','etchedSky','taperedWaves','rimOnly','reflectors','snow'];
 function settings(text){
   const {STYLES:s}=load(text,'art-styles.ts');
@@ -141,10 +144,11 @@ function checkOriginal(installArtStyle,THREE,id,low){
   checkInk(THREE,true);
 }
 
-function clayMaterials(text){
+function clayMaterials(text){ for(const id of CLAY)clayMaterial(text,id); }
+function clayMaterial(text,id){
   const {installArtStyle,THREE,artTags,WALLS}=load(text+'\nexport { THREE, artTags, WALLS };','art-style.ts');
   const C=THREE.ShaderChunk,start=C.common.length;
-  checkOriginal(installArtStyle,THREE,'village',false);
+  checkOriginal(installArtStyle,THREE,id,false);
   const opaque=C.opaque_fragment;
   assert.match(opaque,/float sheen = pow\(/,'full detail keeps the original tree shader');
   assert.match(opaque,/gl_FragColor.a = 0\.00000;/,'the full-detail picture pass gets the tree ink');
@@ -162,19 +166,20 @@ function clayMaterials(text){
   assert.match(opaque,/float frost = min\(artM\.w,[^;]+;\s+if \(artTreeHue < 0\.0\) frost \*= smoothstep\([^;]+vColor\.b - vColor\.r\);/,'pale bark stays warm in snow');
   const face=opaque.match(/if \(artKind == 6\.0 && vColor\.g > 0\.80\) \{[^}]*float nightFace = ([\d.]+) \+ [^;]+;\s+outgoingLight = mix\(outgoingLight, diffuseColor\.rgb, mix\(0\.92, nightFace, artM\.y\)\);/);
   assert.ok(face&&+face[1]>=0.45,'a sign face stays readable without headlights while backs and posts stay dark');
-  const rgb=h=>'vec3('+new THREE.Color(h).toArray().map(n=>n.toFixed(5)).join(', ')+')',road=STYLES.village.road;
+  const rgb=h=>'vec3('+new THREE.Color(h).toArray().map(n=>n.toFixed(5)).join(', ')+')',road=STYLES[id].road;
   assert.ok(opaque.includes(`if (artKind == 5.0) paint = paint.b < 0.5 ? ${rgb(road.yellow)} : ${rgb(road.white)};`),'measured lane colours');
   assert.match(opaque,/if \(artKind == 5\.0\) outgoingLight = mix\(outgoingLight, paint \* \(0\.48 \+ 0\.62 \* pool\), artM\.y\);/,'headlights affect stripe brightness only');
 }
 
-function clayPhone(text){
+function clayPhone(text){ for(const id of CLAY)clayOnPhone(text,id); }
+function clayOnPhone(text,id){
   const fresh=()=>load(text+'\nexport { THREE };','art-style.ts');
   const {installArtStyle,THREE}=fresh();
   const C=THREE.ShaderChunk,start=C.common.length,gl={drawingBufferHeight:390},scene={};
   let target=null;
   const renderer={capabilities:{logarithmicDepthBuffer:true},domElement:{height:780},getRenderTarget:()=>target,getContext:()=>gl};
   const live={sunColor:{value:new THREE.Color(1,1,1)},winterCover:{value:0},fogDensity:{value:0.0003}};
-  installArtStyle('village',renderer,()=>live,true).air(scene);
+  installArtStyle(id,renderer,()=>live,true).air(scene);
   const {opaque_fragment:f,color_vertex:v}=C;
   clayVaryings(C.common.slice(start),v,f);
   assert.ok(v.includes('artTreeHue = leafTint > 0.5 ? instanceColor.r / max(instanceColor.g, 0.001) : -(vColor.r + 0.01);')&&f.includes('paint.r = -artTreeHue - 0.01;'),'even black bark stays below zero');
@@ -182,7 +187,7 @@ function clayPhone(text){
   assert.doesNotMatch(C.common,/#define ART_NO_TREE_SNOW/,'a clear live forecast can bring snow later');
   live.winterCover.value=0.7;
   const dry=fresh();
-  dry.installArtStyle('village',renderer,()=>({...live,winterCover:undefined}),true).air({});
+  dry.installArtStyle(id,renderer,()=>({...live,winterCover:undefined}),true).air({});
   assert.ok(dry.THREE.ShaderChunk.common.includes('#define ART_NO_TREE_SNOW')&&f.includes('#ifndef ART_NO_TREE_SNOW\n  float frost'),'skip frost only where snow is impossible');
   assert.ok(f.includes('#if defined(ART_FOLIAGE) && NUM_DIR_LIGHTS == 1 && NUM_SPOT_LIGHTS == 0 && NUM_POINT_LIGHTS == 0 && !defined(USE_SHADOWMAP)'),'only trees under a single unshadowed sun get the shortcut');
   assert.ok(f.includes(`float direct = artLum(artSun) * RECIPROCAL_PI * saturate(dot(normal, key));
@@ -222,7 +227,7 @@ function otherMaterials(text){
 
 function shaders(text){
   const lib=load(text+"\nexport { THREE }; export { Finish } from './finish';",'art-style.ts'),{restyle}=lib;
-  clayShaders(restyle,STYLES.village);
+  for(const id of CLAY)clayShaders(restyle,STYLES[id]);
   for(const [id,style] of Object.entries(STYLES)){
     const body=(source,head)=>{const i=source.indexOf(head);assert.ok(i>=0,`${id}: the shader lost ${head}`);return source.slice(i+head.length,i+head.length+600);};
     const land=restyle(TERRAIN_FRAG,style),sea=restyle(SEA_FRAG,style);

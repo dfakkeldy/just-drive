@@ -146,8 +146,10 @@ const FILM_STYLES = {
 
 export const STYLES: Record<ArtStyleId, ArtStyle> = {
   ...FILM_STYLES,
-  // LS5's own look (dfakkeldy/ls5, web/src/ls5/look-styles.ts `vivid`): Toy village's round light, clouds and waves in
-  // bold colours and clear air. LS5 has midday and a golden evening only, so the night and the grey day were made here.
+  // The sister game LS5's look: Toy village's round light, clouds and waves in bold colours and clear air.
+  // The day air, the palette and the other ground and road colours are LS5's. LS5 has one time of day per look, so the
+  // dusk, night and grey air were made here. Three more values are this game's own: warm gravel, which stands apart from
+  // pavement; brighter gold, for October leaves; and a light haze, because the land here goes on for kilometres.
   vivid: {
     ...FILM_STYLES.village,
     air: {

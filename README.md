@@ -173,8 +173,9 @@ penalties out of the driving model. The LS5 simulator has its own build and cont
 
 `web/src/art-styles.ts` holds the art styles (Poster, Tide, Toy village and Vivid village). One entry
 draws every map in the drive-around mode. Open `?mode=explore&style=vivid` to try one for a single visit.
-LS5 keeps its own copy of the styles, so a new LS5 look does not arrive here by itself. Copy its entry
-over, then add dusk, night and grey weather, because LS5 has one time of day per look.
+LS5 keeps its own copy of the styles, so a new LS5 look does not arrive here by itself. To bring one over,
+start from the nearest style here, as `vivid` does, and put in the LS5 colours. Add dusk, night and grey
+weather, because LS5 has one time of day per look. Then add the name in `web/src/art-style-choice.ts`.
 
 ## Airport drag races
 
