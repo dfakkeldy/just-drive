@@ -388,6 +388,11 @@ export class AmbientTraffic {
     const d=Math.hypot(p.x-player.x,p.z-player.z);
     if (camera ? d<105 || d>610 : d<18 || d>500) return;
     if (this.keepOut?.(p.x,p.z) || this.facesPass(path,along)) return;
+    // A visible dead end can hold one arrival. Do not fill the whole
+    // street behind a parked car while the camera stays on it.
+    const route=this.flow!.routes.get(path)!;
+    if (!route.exits.length && route.length-along<650 &&
+        this.cars.some(o=>o.active && o.path===path && route.length-o.along<650)) return;
     for (const o of this.cars) if (o.active && o.path!==this.partner.get(path) &&
         Math.hypot(o.solid.x-p.x,o.solid.z-p.z)<(o.path===path ? 24 : 10)) return;
     for (const list of [this.others,this.extraOthers]) for (const o of list)

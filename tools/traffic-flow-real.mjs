@@ -46,6 +46,7 @@ for (const [area,id] of Object.entries(stations)) {
     camera.position.set(player.x,2,player.z);
     camera.lookAt(player.x+Math.sin(player.heading),2,player.z-Math.cos(player.heading));
     camera.updateMatrixWorld();
+    const totals=[0,0];
     for (hour of [16,10,2]) {
       t.reset();
       const flows=[t.flow.at(path,at),t.flow.at(back,r.length-at)];
@@ -73,9 +74,11 @@ for (const [area,id] of Object.entries(stations)) {
         expectedTruck:flows.map(f=>f.truckShare),meanVisible:+(visible/samples).toFixed(2),peak};
       console.log(JSON.stringify(row));
       for (const j of [0,1]) {
+        totals[j]+=actual[j];
         assert.ok(Math.abs(actual[j]-target[j])<=Math.max(6,target[j]*.22),JSON.stringify(row));
         if (actual[j]>=80) assert.ok(Math.abs(trucks[j]/actual[j]-flows[j].truckShare)<.07,JSON.stringify(row));
       }
     }
+    assert.ok(totals.every(n=>n>0),area+' missing a direction at '+at);
   }
 }

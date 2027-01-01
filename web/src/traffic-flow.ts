@@ -307,7 +307,10 @@ export class TrafficFlow {
       exit.path.at(exit.at+9,1.65,this.to);
       const conflict=(x:number,z:number,h:number,v:number,half:number)=>{
         const dx=exit.x-x,dz=exit.z-z,d=Math.hypot(dx,dz);
-        if (d<10 || Math.hypot(this.to.x-x,this.to.z-z)<c.solid.half+half+6) return true;
+        const lx=x-this.to.x, lz=z-this.to.z;
+        const across=lx*Math.cos(this.to.heading)+lz*Math.sin(this.to.heading);
+        const width=c.solid.halfWidth+1.3+half*Math.abs(Math.sin(h-this.to.heading));
+        if (d<10 || Math.abs(across)<width && Math.hypot(lx,lz)<c.solid.half+half+6) return true;
         return d<14+Math.abs(v)*5 && (dx*Math.sin(h)-dz*Math.cos(h))*Math.sign(v)>.82*d;
       };
       let blocked=conflict(player.x,player.z,player.heading,player.speed,player.spec?.halfLength ?? 3);

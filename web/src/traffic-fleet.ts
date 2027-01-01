@@ -77,6 +77,7 @@ export class TrafficFleet extends THREE.Group {
     [c.solid.half, c.solid.halfWidth] = size[model];
   }
   override updateMatrixWorld(force?: boolean) {
+    if (!this.visible || this.parent?.visible===false) return;
     let end = 0;
     for (const c of this.cars) {
       const mesh = c.mesh;

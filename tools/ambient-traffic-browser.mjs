@@ -88,7 +88,7 @@ try {
       const active=()=>t.cars.filter(c=>c.active);
       const times=[],max={active:0,visible:0,triangles:0};
       const renderer=m.renderer, gl=renderer.getContext();
-      const draws=[];
+      const submitMs=[];
       const limit=m.area.id==='glencoe' ? 72000 : 1800;
       let moving=false;
       // Run the production traffic step on this map's loaded tiles. Keep
@@ -104,23 +104,23 @@ try {
         max.active=Math.max(max.active,live.length);
         const visible=live.filter(c=>c.mesh.visible && t.inView(c.solid.x,c.y,c.solid.z) && c.mesh.position.distanceTo(cam.position)<410).length;
         max.visible=Math.max(max.visible,visible);
-        if(visible && draws.length<8 && frame%4===0){
+        if(visible && submitMs.length<8 && frame%4===0){
           const before=performance.now();
           renderer.render(t.group,cam);
-          draws.push(performance.now()-before);
+          submitMs.push(performance.now()-before);
           if(gl.getError()) throw Error('traffic draw failed');
         }
-        if(frame>=1800 && draws.length>=8)break;
+        if(frame>=1800 && submitMs.length>=8)break;
         max.triangles=Math.max(max.triangles,t.fleet.children[0].geometry.drawRange.count/3);
       }
       times.sort((a,b)=>a-b);
-      return {draws,area:m.area.id,paths:t.paths.length,slots:t.cars.length,moving,max,p95Per100msSimulation:times[Math.floor(times.length*.95)],error:gl.getError()};
+      return {submitMs,area:m.area.id,paths:t.paths.length,slots:t.cars.length,moving,max,p95Per100msSimulation:times[Math.floor(times.length*.95)],error:gl.getError()};
     })()`);
     console.log('REGIONAL',JSON.stringify(run));
     assert.equal(run.area,area);
     assert.ok(run.paths>0 && run.slots===(low?20:36));
     assert.equal(run.error,0);
-    assert.ok(run.moving && run.max.visible>0 && run.draws.length>0,JSON.stringify(run));
+    assert.ok(run.moving && run.max.visible>0 && run.submitMs.length>0,JSON.stringify(run));
     assert.ok(run.max.triangles<=run.slots*360);
     report.regions.push(run);
   }
