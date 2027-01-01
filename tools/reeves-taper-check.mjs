@@ -227,14 +227,15 @@ try {
       else if (t === '#endif') keep.pop();
       else if (keep.at(-1)) lines.push(line);
     }
-    const js = lines.join('\n').replace(/\b(?:float|bool|int|vec[234])\s+/g, 'let ').replace(/\bint\(/g, 'toInt(');
+    // A GLSL vector assignment copies its value. Width edits must leave the four cached samples alone.
+    const js = lines.join('\n').replace(/vec4 rk = ([^;]+);/, 'vec4 rk = { ...($1) };').replace(/\b(?:float|bool|int|vec[234])\s+/g, 'let ').replace(/\bint\(/g, 'toInt(');
     const mod = (x, y) => x - y * Math.floor(x / y), mix = (a, b, t) => a + (b - a) * t, step = (e, x) => (x < e ? 0 : 1);
     const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), toInt = v => Math.trunc(Number(v));
     const roadCode = b => { const f = Math.floor(b * 255 + 0.5), k = mod(f, 16); return k > 2.5 && k < 4.5 && f >= 128 ? f - 128 : f; };
-    const fn = new Function('qa', 'qb', 'qc', 'qd', 'rw', 'roadZero', 'texel', 'mod', 'mix', 'step', 'clamp', 'floor', 'abs', 'min', 'max', 'sqrt', 'roadCode', 'toInt', 'float', js + '\nreturn { rdist, rhalf };');
+    const fn = new Function('qa', 'qb', 'qc', 'qd', 'rw', 'roadZero', 'texel', 'mod', 'mix', 'step', 'clamp', 'floor', 'abs', 'min', 'max', 'sqrt', 'roadCode', 'toInt', 'float', js + '\nreturn { rdist, rhalf, oneRoad };');
     return (qa, qb, qc, qd, rw, texel) => fn(qa, qb, qc, qd, rw, 128 / 255, texel, mod, mix, step, clamp, Math.floor, Math.abs, Math.min, Math.max, Math.sqrt, roadCode, toInt, Number);
   };
-  const walkEdge = (evalRoad, mpp) => {
+  const walkEdge = (evalRoad, mpp, refine = false) => {
     const ang = -47 * Math.PI / 180, ux = Math.cos(ang), uy = Math.sin(ang), x0 = 80, y0 = 150, L = 40, w0 = 3.6, w1 = 7.55, y1 = 256 * mpp;
     const pieces = Array.from({ length: 7 }, (_, i) => ({
       kind: 1, pavement: 'lane-paint', halfWidth: w0 + (w1 - w0) * (i + 1) / 8,
@@ -242,14 +243,18 @@ try {
       pts: [[x0 + ux * L * i / 7, y0 + uy * L * i / 7], [x0 + ux * L * (i + 1) / 7, y0 + uy * L * (i + 1) / 7]],
     }));
     const grid = rasterField(pieces, 0, y1, null, mpp);
-    const tap = (ix, iy) => { const k = (iy * 257 + ix) * 4; return { r: grid[k] / 255, g: grid[k + 1] / 255, b: grid[k + 2] / 255, a: grid[k + 3] / 255 }; };
+    const raw = (ix, iy) => { const k = (iy * 257 + ix) * 4; return { r: grid[k] / 255, g: grid[k + 1] / 255, b: grid[k + 2] / 255, a: grid[k + 3] / 255 }; };
+    const cells = new Map();
     let maxErr = 0, maxJump = 0;
     for (const side of [-1, 1]) for (let i = 0, prev = null; i <= 800; i++) {
       const s = i * 0.05, cx = x0 + ux * s, cy = y0 + uy * s; let lo = 2, hi = 10;
       for (let it = 0; it < 22; it++) {
         const mid = (lo + hi) * 0.5, rfx = (cx - side * uy * mid) / mpp, rfy = (y1 - (cy + side * ux * mid)) / mpp;
         const r0x = Math.min(Math.floor(rfx), 255), r0y = Math.min(Math.floor(rfy), 255);
-        const { rdist, rhalf } = evalRoad(tap(r0x, r0y), tap(r0x + 1, r0y), tap(r0x, r0y + 1), tap(r0x + 1, r0y + 1), { x: rfx - r0x, y: rfy - r0y }, mpp);
+        const key = r0y * 257 + r0x;
+        if (!cells.has(key)) cells.set(key, refine ? cell(raw, r0x, r0y, mpp)
+          : [raw(r0x, r0y), raw(r0x + 1, r0y), raw(r0x, r0y + 1), raw(r0x + 1, r0y + 1)]);
+        const { rdist, rhalf } = evalRoad(...cells.get(key), { x: rfx - r0x, y: rfy - r0y }, mpp);
         if (rdist < rhalf) lo = mid; else hi = mid;
       }
       const edge = (lo + hi) * 0.5;
@@ -260,6 +265,57 @@ try {
     return { maxErr, maxJump };
   };
   const evalShader = compileRoadEdge(TERRAIN_FRAG), q = (g, b) => ({ r: 168 / 255, g: g / 255, b: b / 255, a: 1 });
+  // Run the corner fit from the shader. Opposite neighbours come from
+  // the texture. The other two are already in the bilinear cell.
+  const body = TERRAIN_FRAG.match(/float roadCorner\([^)]*\) \{([\s\S]*?)\n\}/)[1]
+    .replace(/\b(?:float|vec4) /g, 'let ')
+    .replace(/texelFetch\(tRoad, at \+ ivec2\(([^)]+)\), 0\)/g, 'sample($1)');
+  const corner = new Function('q', 'x', 'y', 'at', 'dx', 'dy', 'sample', 'abs', 'max', body);
+  const prelude = TERRAIN_FRAG.slice(TERRAIN_FRAG.indexOf('float flags = floor(qa.b'), TERRAIN_FRAG.indexOf('  // A sample with no road'))
+    .replace(/\b(?:float|vec4) /g, 'let ').replace(/ri \+ ivec2\(/g, 'offset(');
+  const runCell = new Function('qa', 'qb', 'qc', 'qd', 'ri', 'roadZero', 'texel', 'floor', 'mod', 'vec4', 'offset', 'roadCorner',
+    prelude + '\nreturn [qa, qb, qc, qd];');
+  function cell(sample, x, y, mpp = 1, zero = 128) {
+    const offset = (i, j) => ({ x: x + i, y: y + j });
+    const fit = (q, a, b, at, dx, dy) => corner(q, a, b, at, dx, dy, (i, j) => sample(at.x + i, at.y + j), Math.abs, Math.max);
+    return runCell(sample(x, y), sample(x + 1, y), sample(x, y + 1), sample(x + 1, y + 1),
+      { x, y }, zero / 255, mpp, Math.floor, (a, b) => a % b, (x, y, z, w) => ({ x, y, z, w }), offset, fit);
+  }
+  for (const mpp of [1, 2]) {
+    let before = 0, after = 0;
+    for (const angle of [0.1, 0.27, 0.53, 0.89, 1.17]) {
+      const distance = (x, y) => mpp * ((x - 128) * Math.sin(angle) - (y - 128) * Math.cos(angle));
+      const field = (x, y) => ({ ...q(72, 1), r: (128 + Math.round(10 * distance(x, y))) / 255 });
+      for (let s = -80; s <= 80; s++) for (const offset of [-3.6, -.115, .115, 3.33]) {
+        const x = Math.round(128 + s * Math.cos(angle) + offset * Math.sin(angle) / mpp);
+        const y = Math.round(128 + s * Math.sin(angle) - offset * Math.cos(angle) / mpp);
+        const value = cell(field, x, y, mpp)[0].r;
+        assert.ok(Math.abs(value - cell(field, x - 1, y - 1, mpp)[3].r) < 1e-9, 'adjacent cells share the same corner');
+        assert.ok(Math.abs(value - field(x, y).r) * 25.5 <= .04001, 'within half a distance step');
+        before += ((field(x, y).r * 255 - 128) / 10 - distance(x, y)) ** 2;
+        after += ((value * 255 - 128) / 10 - distance(x, y)) ** 2;
+      }
+    }
+    assert.ok(after < before * .55, 'reduce centre and edge rounding error at ' + mpp + ' m');
+    const sample = (r, g) => ({ ...q(g, 1), r: r / 255 });
+    const left = sample(128 - 5 * mpp, 72), right = sample(128 + 5 * mpp, 73);
+    const step = evalShader(left, right, left, right, { x: .5, y: .5 }, mpp);
+    assert.ok(step.oneRoad && step.rdist < 1e-6 && Math.abs(step.rhalf - 3.625) < 1e-6, 'one width step keeps both yellows');
+    const seam = evalShader(sample(103, 72), sample(153, 73), sample(103, 72), sample(153, 73), { x: .5, y: .5 }, mpp);
+    assert.ok(!seam.oneRoad && seam.rdist > 2, 'no false centre between adjacent roads');
+  }
+  const flat = (x, y) => ({ ...q(72, 1), r: (128 + (x === 11 ? 1 : 0)) / 255 });
+  for (const [x, y, i] of [[0, 10, 0], [255, 10, 1], [10, 0, 0], [10, 255, 2]]) {
+    assert.equal(cell(flat, x, y)[i].r, 128 / 255, 'shared tile border stays exact');
+  }
+  assert.equal(cell(flat, 10, 10, 4)[0].r, 128 / 255, 'coarse tile');
+  assert.equal(cell(flat, 10, 10, 1, 0)[0].r, 128 / 255, 'unsigned tile');
+  for (const flags of [3, 4, 17, 81]) {
+    const offRoad = (x, y) => ({ ...flat(x, y), b: flags / 255 });
+    assert.equal(cell(offRoad, 10, 10)[0].r, 128 / 255, 'leave tracks and bridge samples alone');
+  }
+  const mixed = (x, y) => x === 9 ? { ...flat(x, y), b: 3 / 255 } : flat(x, y);
+  assert.equal(cell(mixed, 10, 10)[0].r, flat(10, 10).r, 'no fit through a junction');
   const evalNearest = (qa, qb, qc, qd, rw) => {
     const s = p => (p.b > 0 ? (p.r - 128 / 255) * 25.5 : 13);
     return { rdist: (Math.abs(s(qa)) * (1 - rw.x) + Math.abs(s(qb)) * rw.x) * (1 - rw.y) + (Math.abs(s(qc)) * (1 - rw.x) + Math.abs(s(qd)) * rw.x) * rw.y, rhalf: (rw.x < 0.5 ? (rw.y < 0.5 ? qa : qc) : (rw.y < 0.5 ? qb : qd)).g * 12.75 };
@@ -267,7 +323,7 @@ try {
   for (const [label, bs] of [['plain-hwy', [1, 1, 1, 1]], ['double-yellow', [66, 66, 66, 66]], ['gravel', [3, 3, 3, 3]], ['mixed-b', [65, 1, 65, 65]], ['mixed-c', [65, 65, 1, 65]], ['mixed-flag', [65, 65, 65, 1]], ['mixed-bridge', [65, 65, 65, 81]]])
     assert.ok(Math.abs(evalShader(q(72, bs[0]), q(100, bs[1]), q(120, bs[2]), q(150, bs[3]), { x: 0.3, y: 0.4 }, 1).rhalf - 3.6) < 1e-6, `${label} must stay nearest`);
   for (const mpp of [1, 2]) {
-    const near = walkEdge(evalNearest, mpp), cur = walkEdge(evalShader, mpp);
+    const near = walkEdge(evalNearest, mpp), cur = walkEdge(evalShader, mpp, true);
     assert.ok(near.maxErr > 0.06 || near.maxJump > 0.03, `nearest-sample control must fail at ${mpp} m/sample`);
     assert.ok(cur.maxErr <= 0.06 && cur.maxJump <= 0.03, `TERRAIN_FRAG taper edge at ${mpp} m/sample: err=${cur.maxErr.toFixed(4)} jump=${cur.maxJump.toFixed(4)}`);
     console.log(`PASS shader taper edge (${mpp} m/sample): err=${cur.maxErr.toFixed(4)} m, jump=${cur.maxJump.toFixed(4)} m (nearest caught: err=${near.maxErr.toFixed(4)}, jump=${near.maxJump.toFixed(4)})`);

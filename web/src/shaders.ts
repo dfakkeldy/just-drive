@@ -747,6 +747,22 @@ uniform float hull;
 // 1: this tile shows forest as a raised surface; 0: single trees stand on it
 uniform vec4 coverRect;      // xmin, zmin, 1/width, 1/depth in world units
 uniform float texel;         // metres per sample of this tile
+/* MODERN_ROAD_PAINT_BEGIN */
+// Recover the signed distance at a grid point from the local road plane.
+// The two neighbours inside the cell are already in hand. Read the two
+// opposite ones. Keep the shared tile border and any break in the plane.
+float roadCorner(vec4 q, vec4 x, vec4 y, ivec2 at, int dx, int dy) {
+  if (at.x == 0 || at.y == 0 || at.x == 256 || at.y == 256) return q.r;
+  vec4 u = texelFetch(tRoad, at + ivec2(dx, 0), 0);
+  vec4 v = texelFetch(tRoad, at + ivec2(0, dy), 0);
+  if (u.b != q.b || v.b != q.b || x.b != q.b || y.b != q.b) return q.r;
+  float ex = (x.r + u.r - 2.0 * q.r) * 255.0;
+  float ey = (y.r + v.r - 2.0 * q.r) * 255.0;
+  // The field rounds to decimetres. Fit only within the rounding interval.
+  if (max(abs(ex), abs(ey)) > 1.1) return q.r;
+  return q.r + (ex + ey) * (0.2 / 255.0);
+}
+/* MODERN_ROAD_PAINT_END */
 varying vec2 vUv;
 varying vec3 vWorld;
 varying float vGround;
@@ -1134,6 +1150,18 @@ void main() {
   ivec2 ri = ivec2(r0);
   vec4 qa = texelFetch(tRoad, ri, 0), qb = texelFetch(tRoad, ri + ivec2(1, 0), 0);
   vec4 qc = texelFetch(tRoad, ri + ivec2(0, 1), 0), qd = texelFetch(tRoad, ri + ivec2(1, 1), 0);
+/* MODERN_ROAD_PAINT_BEGIN */
+  // The curbed drawing codes are 14 and 15. Leave decks and coarse land alone.
+  float flags = floor(qa.b * 255.0 + 0.5), kind = mod(flags, 16.0);
+  if (roadZero > 0.0 && texel <= 2.0 && mod(flags, 32.0) < 16.0 &&
+      (kind == 1.0 || kind == 2.0 || kind >= 14.0) && qa.b == qb.b && qa.b == qc.b && qa.b == qd.b) {
+    vec4 corners = vec4(roadCorner(qa, qb, qc, ri, -1, -1),
+                        roadCorner(qb, qa, qd, ri + ivec2(1, 0), 1, -1),
+                        roadCorner(qc, qd, qa, ri + ivec2(0, 1), -1, 1),
+                        roadCorner(qd, qc, qb, ri + ivec2(1, 1), 1, 1));
+    qa.r = corners.x; qb.r = corners.y; qc.r = corners.z; qd.r = corners.w;
+  }
+/* MODERN_ROAD_PAINT_END */
   // A sample with no road counts as far away.
   float sa = qa.b > 0.0 ? (qa.r - roadZero) * 25.5 : 13.0, sb = qb.b > 0.0 ? (qb.r - roadZero) * 25.5 : 13.0;
   float sc = qc.b > 0.0 ? (qc.r - roadZero) * 25.5 : 13.0, sd = qd.b > 0.0 ? (qd.r - roadZero) * 25.5 : 13.0;
@@ -1208,6 +1236,20 @@ void main() {
   float rhalf = rk.g * 12.75;
   float rflags = floor(rk.b * 255.0 + 0.5);
   float rkind = mod(rflags, 16.0);
+/* MODERN_ROAD_PAINT_BEGIN */
+  // Measured widths change in 5 cm steps. On a continuous paved road
+  // a single step is not a junction. Keep the stripe through it.
+  if (!oneRoad && roadZero > 0.0 && texel <= 2.0 && (rkind == 1.0 || rkind == 2.0) &&
+      mod(rflags, 32.0) < 16.0 && rflags != 65.0 && qa.b == qb.b && qa.b == qc.b && qa.b == qd.b &&
+      max(max(qa.g, qb.g), max(qc.g, qd.g)) - min(min(qa.g, qb.g), min(qc.g, qd.g)) <= 1.1 / 255.0) {
+    float gx = sb - sa, gy = sc - sa;
+    if (abs(sa + sd - sb - sc) < 0.22 && abs(sqrt(gx * gx + gy * gy) - texel) < 0.18) {
+      oneRoad = true;
+      rdist = abs(rsigned);
+      rhalf = mix(mix(qa.g, qb.g, rw.x), mix(qc.g, qd.g, rw.x), rw.y) * 12.75;
+    }
+  }
+/* MODERN_ROAD_PAINT_END */
 #ifdef CAUSEWAY_RIPRAP
 #ifndef SITE_GRAVEL
   // Highway 104 exact signed distance in tRoad.a (1..255, zero at 128, 0.15 m/step covering L8..L5; 0 outside repair span),
