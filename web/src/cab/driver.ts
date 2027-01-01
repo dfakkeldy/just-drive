@@ -321,7 +321,8 @@ export class CabDriver {
         if (!this.crossing) this.express.look(around.bodies);
         this.doing = this.crossing ? 'Crossing to the next map' : 'Crazy Cab';
       }
-      return { steer: 0, throttle: 1, handbrake: false, guide: this.guide };
+      const moving = this.state === 'driving' && !!this.express && !this.express.done;
+      return { steer: 0, throttle: moving ? 1 : 0, handbrake: !moving, guide: this.guide };
     }
     // Also while the player drives: a tow from the water or a jump ends a trip that waits.
     if (this.trip && this.last) {

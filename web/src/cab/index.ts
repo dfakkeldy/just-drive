@@ -377,7 +377,14 @@ export class CabRide {
       // A parked cab simply belongs to the player again. On the way, the trip waits.
       d.takeOver();
     }
-    if (d.engaged && d.state !== 'arrived') { const no = this.world.refuse(); if (no) { d.takeOver(); this.say(no); } }
+    if (d.engaged && d.state !== 'arrived') {
+      const no = this.world.refuse();
+      if (no) {
+        if (d.crossing) d.stop(v);
+        else d.takeOver();
+        this.say(no);
+      }
+    }
     if (!d.engaged) { if (v.assist === 0) v.assist = this.assist; v.canDrift = true; if (dt > 0) d.drive(dt, v, this.around); return own; }
     if (v.assist !== 0) { this.assist = v.assist; v.assist = 0; }   // the cab keeps its own lane
     v.canDrift = false;

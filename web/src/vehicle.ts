@@ -836,6 +836,33 @@ export class Vehicle {
     this.sync(dt);
   }
 
+  private surfaceType(s: Surface, onRoad: boolean) {
+    return this.terrain.cartRoads && onRoad ? (s.washboard ? SURFACES.washboard : s.kind === 4 ? SURFACES.track : SURFACES.gravel) : s.deck && s.kind===9 ? SURFACES.concrete : onRoad ? (s.kind <= 2 || s.kind === 9 || s.kind === 13 ? SURFACES.paved : s.washboard ? SURFACES.washboard : s.rough ? SURFACES.rough : s.kind === 12 ? SURFACES.grass : s.kind === 3 || s.kind >= 8 || s.gravel ? SURFACES.gravel : s.kind === 5 ? SURFACES.trail : SURFACES.track)
+      : s.mineral ? SURFACES.gravel : s.lotAsphalt ? SURFACES.paved : s.lotGravel ? SURFACES.gravel : s.canopy > 1.6 ? SURFACES.brush : SURFACES.grass;
+  }
+
+  private rememberRoad(vf: number) {
+    this.lastGood = { x: this.x, z: this.z, heading: this.heading, y:this.y };
+    const tip = this.trail[this.trail.length - 1];
+    if (!tip || Math.hypot(tip.x - this.x, tip.z - this.z) > 8) {
+      this.trail.push({ x: this.x, z: this.z, heading: vf < 0 ? this.heading + Math.PI : this.heading, y:this.y });
+      if (this.trail.length > 80) this.trail.shift();
+    }
+  }
+
+  private rememberSafe() {
+    if (!this.#hasSafe) {
+      this.#safeNow.x = this.#safeBack.x = this.x;
+      this.#safeNow.z = this.#safeBack.z = this.z;
+      this.#safeNow.heading = this.#safeBack.heading = this.heading;
+      this.#safeNow.y = this.#safeBack.y = this.y;
+      this.#hasSafe = true;
+    } else if (Math.hypot(this.x - this.#safeNow.x, this.z - this.#safeNow.z) >= 12) {
+      this.#safeBack.x = this.#safeNow.x; this.#safeBack.z = this.#safeNow.z; this.#safeBack.heading = this.#safeNow.heading; this.#safeBack.y = this.#safeNow.y;
+      this.#safeNow.x = this.x; this.#safeNow.z = this.z; this.#safeNow.heading = this.heading; this.#safeNow.y = this.y;
+    }
+  }
+
   /** A motor constrained to a path. Gate and contact handlers see every
    * substep and can move struck objects. Their impulses cannot push the
    * motor off its track. Manual input drops the constraint immediately. */
@@ -862,6 +889,15 @@ export class Vehicle {
     afterStep?.();
     this.x = p.x; this.y = p.y; this.z = p.z; this.heading = p.heading;
     this.vx = vx; this.vz = vz; this.speed = p.speed;
+    const surface = this.terrain.surfaceAt(this.x, this.z, this.y);
+    if (surface && this.inside(this.x, this.z, 0)) {
+      const onRoad = surface.deck || surface.kind > 0 && surface.roadDist <= surface.halfWidth + .4;
+      this.surfaceName = this.surfaceType(surface, onRoad).name;
+      if (onRoad && p.speed > 2 && this.isDryPose(this.x, this.z, this.y)) {
+        this.rememberRoad(p.speed);
+        if (this.y >= this.seaLevel + SEA_SURFACE_MARGIN) this.rememberSafe();
+      }
+    }
     return p.endFrame;
   }
 
@@ -958,8 +994,7 @@ export class Vehicle {
       }
       this.#waterStopped = false;
     }
-    const surf = this.terrain.cartRoads && onRoad ? (s.washboard ? SURFACES.washboard : s.kind === 4 ? SURFACES.track : SURFACES.gravel) : siteDeck && s.kind===9 ? SURFACES.concrete : onRoad ? (s.kind <= 2 || s.kind === 9 || s.kind === 13 ? SURFACES.paved : s.washboard ? SURFACES.washboard : s.rough ? SURFACES.rough : s.kind === 12 ? SURFACES.grass : s.kind === 3 || s.kind >= 8 || s.gravel ? SURFACES.gravel : s.kind === 5 ? SURFACES.trail : SURFACES.track)
-      : s.mineral ? SURFACES.gravel : s.lotAsphalt ? SURFACES.paved : s.lotGravel ? SURFACES.gravel : s.canopy > 1.6 ? SURFACES.brush : SURFACES.grass;
+    const surf = this.surfaceType(s, onRoad);
     this.surfaceName = surf.name;
     const roadGripFn = getTerrainRoadGrip(this.terrain);
     const onBridge = !!s.bridge || (onDeck && !helpOff);
@@ -1280,24 +1315,10 @@ export class Vehicle {
     } else {
       this.sunk = 0;
       if (!this.airborne && !this.atEdge && missing === 0 && ground >= this.seaLevel + SEA_SURFACE_MARGIN) {
-        if (!this.#hasSafe) {
-          this.#safeNow.x = this.#safeBack.x = this.x;
-          this.#safeNow.z = this.#safeBack.z = this.z;
-          this.#safeNow.heading = this.#safeBack.heading = this.heading;
-          this.#safeNow.y = this.#safeBack.y = this.y;
-          this.#hasSafe = true;
-        } else if (Math.hypot(this.x - this.#safeNow.x, this.z - this.#safeNow.z) >= 12) {
-          this.#safeBack.x = this.#safeNow.x; this.#safeBack.z = this.#safeNow.z; this.#safeBack.heading = this.#safeNow.heading; this.#safeBack.y = this.#safeNow.y;
-          this.#safeNow.x = this.x; this.#safeNow.z = this.z; this.#safeNow.heading = this.heading; this.#safeNow.y = this.y;
-        }
+        this.rememberSafe();
       }
       if (onRoad && (!onDeck || !this.airborne) && Math.abs(vf) > 2) {
-        this.lastGood = { x: this.x, z: this.z, heading: this.heading, y:this.y };
-        const tip = this.trail[this.trail.length - 1];
-        if (!tip || Math.hypot(tip.x - this.x, tip.z - this.z) > 8) {
-          this.trail.push({ x: this.x, z: this.z, heading: vf < 0 ? this.heading + Math.PI : this.heading, y:this.y });
-          if (this.trail.length > 80) this.trail.shift();
-        }
+        this.rememberRoad(vf);
       }
     }
   }

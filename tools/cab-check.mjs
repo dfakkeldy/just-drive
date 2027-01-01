@@ -91,8 +91,10 @@ await brakingSweep(false);
     v.update(.2,input,()=>{ if(pushOut(v,[post])>0) hits++; });
     if(i===30){
       d.stop(v);
-      v.update(.2,d.drive(.2,v,quiet()));
+      const hold=d.drive(.2,v,quiet());
+      v.update(.2,hold);
       assert.equal(v.speed,0);
+      assert.equal(hold.throttle,0);
       assert.ok(d.resume(v).ok);
     }
   }
@@ -105,6 +107,23 @@ await brakingSweep(false);
   v.update(.1,pedals);
   assert.ok(v.speed<1);
   console.log('Crazy Cab at 5 fps', {steps,clearance,hits});
+}
+
+// Reset uses the most recent dry road, even if the player drove first.
+for (const take of [false,true]) {
+  const {driver:d,v}=start([street(1,'Long Road',[[-500,0],[1500,0]])],0,1.6,Math.PI/2);
+  const own={throttle:1,steer:0,handbrake:false};
+  for(let i=0;i<60;i++) v.update(.1,own);
+  assert.ok(d.request(v,{x:900,z:1.6},'Drop-off',true).ok);
+  for(let i=0;i<300 && d.state==='driving';i++){
+    v.update(.1,d.drive(.1,v,quiet()));
+    if(take && v.x>600) { d.takeOver(); v.update(.1,own); break; }
+  }
+  assert.equal(d.state,take?'manual':'arrived');
+  assert.equal(v.surfaceName,'pavement');
+  const before=v.x;
+  v.respawn();
+  assert.ok(before-v.x>35 && before-v.x<70, 'reset back '+(before-v.x));
 }
 
 // Same geometry in both directions. A 30 m lead at 8 m/s used to

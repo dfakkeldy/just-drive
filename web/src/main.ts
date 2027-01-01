@@ -4861,7 +4861,8 @@ function frame(now: number) {
     else if (bullPaint?.busy) bullPaint.aimCamera(camera);
     else if (driveIn?.screenView) driveIn.aimCamera(camera, vehicle);
     else if (cab?.aim(camera, dt)) camReady = false;
-    else chase(dt, cab?.driver.cameraHeading(vehicle));
+    else if (cab?.driver.trip?.crazy) chase(dt, cab.driver.cameraHeading(vehicle));
+    else chase(dt);
     if (import.meta.env.DEV) frameLap('chase');
   } else {
     if (mode === 'drive' && ride.kind === 'drone') launchDrone();
