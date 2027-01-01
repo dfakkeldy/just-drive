@@ -416,6 +416,26 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
   await ride(world, driver, v, other, { each: (t, c) => { if (c.z > 4 && c.z < 14 && Math.abs(c.speed) < .2) { rest += DT; far.push(c.z); } } });
   arrived(driver); assert.ok(rest > 5, `it waited at the corner: ${rest.toFixed(1)} s`); assert.ok(Math.min(...far) - CAB_SPEC.halfLength > 3.4, 'with its nose outside the other street');
 }
+// Both drivers stop. A left turn waits for an oncoming driver who
+// has started across, even during the first metre of acceleration.
+for (const mode of ['restart','steady','parked']) {
+  const { world, v, driver } = start(grid, -80, 1.6, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 6, z: -115 }, 'left across traffic').ok);
+  let startTime, crossed = false;
+  const traffic = t => {
+    if (startTime === undefined && driver.waited >= .2) startTime = t;
+    const elapsed = startTime === undefined ? 0 : t - startTime;
+    const speed = mode === 'restart' ? 2 * elapsed : mode === 'steady' ? 5 : 0;
+    const x = mode === 'steady' ? 38 - 5 * t : 11 - speed * elapsed / 2;
+    if (x < -5) crossed = true;
+    return { ...quiet(), bodies: [body(x, -1.6, -Math.PI / 2, speed)] };
+  };
+  await ride(world, driver, v, traffic, { limit: 40, each: () => {
+    if (mode !== 'parked' && !crossed) assert.ok(v.x < -4, 'left turn before the ' + mode + ' driver cleared');
+  } });
+  assert.ok(mode === 'parked' || crossed);
+  assert.equal(arrived(driver).reroutes, 0);
+}
 {
   // A red light: the cab stops at the line, goes on green, and never backs up or goes another way.
   const { world, v, driver } = start(grid, -150, 1.6, Math.PI / 2), junction = { ...SIGNAL_JUNCTIONS[0], offset: 0 };

@@ -393,7 +393,7 @@ export class CabDriver {
     const way = line.giveWays.find(g => g.at > this.along - 2 && g.at < this.along + Math.max(45, v * v / (2 * EASY) + 18) && !this.gaveWay.has(g.at));
     if (way && !around.signalled(way.x, way.z)) {
       // After a long wait it takes a shorter gap, like any driver. It never goes without one.
-      const bar = this.bar(way.at), gap = bar - this.along - L, clear = this.clearWay(way, around, this.waited > 20 ? 3.4 : 5.5);
+      const bar = this.bar(way.at), gap = bar - this.along - L, clear = this.clearWay(way, around, this.waited > 20 ? 3.4 : 5.5, way.left ? at.heading : undefined);
       if (way.stop && this.waited < .6 || !clear) {
         brakeTo(gap); why ||= way.left && !way.stop ? 'Waiting to turn left' : 'Giving way';
         if (gap < 1.6 && v < .4) this.waited += dt;
@@ -533,14 +533,18 @@ export class CabDriver {
   /** The street that the line enters at a junction. */
   private nextEdge(at: number): number { const line = this.line!; return line.pts[Math.min(line.pts.length - 1, this.at(at + 3))].edge; }
   /** Nobody who moves reaches the junction before the cab is across. */
-  private clearWay(way: { x: number; z: number }, around: Surroundings, seconds: number): boolean {
+  private clearWay(way: { x: number; z: number }, around: Surroundings, seconds: number, leftFrom?: number): boolean {
     for (const b of around.bodies) {
       const speed = Math.hypot(b.vx, b.vz);
-      if (speed < 1) continue;
+      if (speed < .1) continue;
       const dx = way.x - b.x, dz = way.z - b.z, d = Math.hypot(dx, dz);
       if (d > Math.max(90, speed * seconds)) continue;
       const toward = (dx * b.vx + dz * b.vz) / (d * speed || 1);
-      if (toward > .6 && d / speed < seconds || d < 9) return false;
+      // A driver pulling away opposite us can cover another nine metres
+      // in three seconds at 2 m/s². A parked car keeps its place.
+      if (leftFrom !== undefined && Math.cos(b.heading - leftFrom) < -.8 && toward > .8 &&
+          d < b.halfLength + 3 * speed + 9) return false;
+      if (speed >= 1 && (toward > .6 && d / speed < seconds || d < 9)) return false;
     }
     return true;
   }
