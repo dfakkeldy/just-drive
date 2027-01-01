@@ -1328,6 +1328,14 @@ export class ModernBridges {
       Math.hypot(r.pts[0][0]-ax, r.pts[0][1]-az) < .1 && Math.hypot(r.pts[1][0]-bx, r.pts[1][1]-bz) < .1;
     const pond = trail && r.road.id === 1009 && ends(344.029,-2244.887,342.843,-2241.704);
     const flyer = pond || (trail && r.road.sourceRoad === 1000 && ends(222.746,-2009.297,219.427,-2002.381));
+    // Riverside continues over the brook on unbroken asphalt without
+    // exposed rails. Keep the solved heights, approaches and wheel surface.
+    const riverside = this.terrain.judiqueRoads && r.road.sourceRoad === 102 && r.road.name === 'Riverside Road'
+      && r.road.kind === 2 && r.road.halfWidth === 3 && !r.timber && !r.road.deckSection && !r.road.ponyTruss
+      && !plankRail && !r.narrowRail && r.pts.length === 4
+      && ends(13520.336,10179.343,13523.575,10180.271)
+      && Math.hypot(r.pts[2][0]-13527.425,r.pts[2][1]-10181.361) < .1
+      && Math.hypot(r.pts[3][0]-13529.183,r.pts[3][1]-10181.854) < .1;
     const timbers = pond ? Math.min(4, r.startLength) : 0;
     const stride=columns+1,surface:number[]=[];
     const hasWash=!!(r.road.washboard||r.start?.road.washboard||r.end?.road.washboard);
@@ -1382,7 +1390,7 @@ export class ModernBridges {
       const surfaceCode=onBoards ? 0 : flyer && code===5 ? 5.25 : asphalt && code===0 ? 2 : code;
       const half=r.road.deckSection?r.width:r.narrowRail?1.25:road.halfWidth;
       const uMid=-r.width+2*r.width*(j+.5)/columns;
-      const color:RGB=deck?(r.road.ponyTruss?(Math.abs(uMid)<=PONY_TRUSS.clearHalf?[.16,.165,.17]:[.42,.41,.39]):r.timber?[.31+(i%3)*.012,.225+(i%3)*.008,.14]:[.205,.215,.21]):kind<=2?[.16,.16,.17]:kind===3?[.25,.225,.19]:kind===5?[.34,.32,.28]:[.17,.13,.09];
+      const color:RGB=deck&&!riverside?(r.road.ponyTruss?(Math.abs(uMid)<=PONY_TRUSS.clearHalf?[.16,.165,.17]:[.42,.41,.39]):r.timber?[.31+(i%3)*.012,.225+(i%3)*.008,.14]:[.205,.215,.21]):kind<=2?[.16,.16,.17]:kind===3?[.25,.225,.19]:kind===5?[.34,.32,.28]:[.17,.13,.09];
       if (onBoards) {
         const grey = .43 + (i%3) * .032;
         color[0] = grey;
@@ -1440,7 +1448,7 @@ export class ModernBridges {
       const s0=along(i),s1=along(i+1);
       if(s0>=0&&s1<=r.length)continue;
       const road=(s0<0?r.start?.road:r.end?.road)??r.road;
-      const doubleYellow=road.kind===1||(road.kind===2&&(road.pavement==='double-yellow'||bridgeEdge!==undefined));
+      const doubleYellow=riverside||road.kind===1||(road.kind===2&&(road.pavement==='double-yellow'||bridgeEdge!==undefined));
       if(!doubleYellow && !plankRail)continue;
       const a=this.at(r,s0),b=this.at(r,s1),ya=this.top(r,s0,a.x,a.z)+.008,yb=this.top(r,s1,b.x,b.z)+.008;
       const stripe=(u:number,width:number,color:RGB)=>m.quad([[a.x+a.nx*(u-width/2),ya,a.z+a.nz*(u-width/2)],[b.x+b.nx*(u-width/2),yb,b.z+b.nz*(u-width/2)],[b.x+b.nx*(u+width/2),yb,b.z+b.nz*(u+width/2)],[a.x+a.nx*(u+width/2),ya,a.z+a.nz*(u+width/2)]],color);
@@ -1497,19 +1505,19 @@ export class ModernBridges {
           m.box(side*(r.width-.12),edge+.13,0,.25,.22,run*stretch+.03,boards);
           m.box(side*r.width,edge+.82,0,.12,.14,run*stretch+.03,boards);
           m.box(side*r.width,edge+.48,0,.13,.23,run*stretch+.03,[.54,.55,.53]);
-        }else if (!flyer) {
+        }else if (!flyer && !riverside) {
           m.box(side*(r.width-.12),edge+.11,0,.25,.22,run*stretch+.03,r.timber?wood:concrete);
           m.box(side*(r.width+.08),edge+.82,0,.12,.16,run*stretch+.03,rail);
           m.box(side*(r.width+.08),edge+.43,0,.09,.11,run*stretch+.03,rail);
         }
         if((this.land(p.x,p.z)??-Infinity)<y-.8)m.box(side*r.width*.72,-.8,0,.28,.5,run*stretch+.03,r.timber?wood:steel);
-        if(!section && !flyer){m.at(p.x,y,p.z,p.yaw);
+        if(!section && !flyer && !riverside){m.at(p.x,y,p.z,p.yaw);
           if (plankRail) m.box(side*(r.width+.09),edge+.58,0,.17,1.16,.17,boards);
           else m.box(side*(r.width+.08),edge+.45,0,.14,.9,.14,rail);
           m.at(p.x,y,p.z,p.yaw,pitch);
         }
       }
-      const deckYellow=bridgeEdge!==undefined||(r.start?.road.kind??r.road.kind)===1||r.road.pavement==='double-yellow'||r.start?.road.pavement==='double-yellow'||r.end?.road.pavement==='double-yellow';
+      const deckYellow=riverside||bridgeEdge!==undefined||(r.start?.road.kind??r.road.kind)===1||r.road.pavement==='double-yellow'||r.start?.road.pavement==='double-yellow'||r.end?.road.pavement==='double-yellow';
       if(!section&&!r.timber&&deckYellow&&r.road.halfWidth>=2.8)for(const side of[-1,1]){
         m.box(side*.115,.005,0,.12,.008,run*stretch+.01,[.55,.4,.04]);
         if(bridgeEdge!==undefined)m.box(side*bridgeEdge,.005,0,.12,.008,run*stretch+.01,[.55,.55,.52]);

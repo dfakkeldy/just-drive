@@ -468,6 +468,9 @@ export class JudiqueVillageSite {
       [617156, 5081307, 617191, 5081364], [617090, 5081530, 617105, 5081566],
       [617307, 5081447, 617361, 5081478], [617425, 5081313, 617534, 5081457],
       [617456, 5081457, 617529, 5081465],
+      // Leave the last uphill driveway on Riverside Road open through the bend.
+      [631255, 5070760, 631265, 5070773], [631265, 5070764, 631277, 5070775],
+      [631277, 5070767, 631296, 5070777],
     ]) this.clear.push([west - village[0], village[1] - north, east - village[0], village[1] - south]);
     this.solids.push(at(items.monument[0], items.monument[1], 0.7), at(items.gazebo[0], items.gazebo[1], 2.4),
       at(items.mailboxes[0], items.mailboxes[1], MAILBOX_CABINETS * 0.44 + 0.21, 0.6, 350 * Math.PI / 180), at(items.musicSign[0], items.musicSign[1], 1.9, 0.75, 78 * Math.PI / 180),

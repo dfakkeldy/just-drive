@@ -11,6 +11,7 @@ import {ROAD_EDGES, HEDGE_THICK, drawnSolids, edgeKind, fenceSegments, fenceSoli
 import {ChurchSite, CHURCH_LANE, laneDistance} from '../web/src/church-site.ts';
 import {pushOut} from '../web/src/parked.ts';
 import {Paved} from '../web/src/paved.ts';
+import {railPoint} from '../web/src/guardrail-rules.ts';
 import {paintShapes} from '../web/src/road-paint-rules.ts';
 import {RoadPaint} from '../web/src/road-paint.ts';
 import {resolveObservedSigns} from '../web/src/road-signs.ts';
@@ -465,11 +466,33 @@ for(const low of [false,true]){
    'centre line from the highway bar to the transfer');
  assert.equal(riverside.filter(s=>s.station===riverside[0].station).length,2);
  assert.equal(paintShapes(paint,roads.filter(r=>[18,77,85,564].includes(r.id)),'judique',low).length,0);
+ // On the way out from the highway the broken stripe changes sides
+ // at the field, the wooded bend and the last rise. Keep a solid pair
+ // over the brook and on the approach to the area crossing.
+ const lane=roads.find(r=>r.id===102);
+ const stripe=(m,offset)=>{
+   const {x,z}=railPoint(lane,m,offset);
+   return riverside.some(part=>{
+     if (Math.abs(part.station-m)>3) return false;
+     const [a,b,c,d]=part.points;
+     const mid=(u,v)=>[(u[0]+v[0])/2,(u[1]+v[1])/2];
+     return distance([x,z],nearestPoint([x,z],mid(a,d),mid(b,c)))<.03;
+   });
+ };
+ for (const [m,left,right] of [[80,true,true],[101,true,true],[106,true,false],[124,true,false],
+     [259,true,false],[273,true,true],[306,true,true],[321,true,true],[332,false,true],[337,true,true],
+     [544,true,true],[548,false,true],[550,true,true],[555,true,false],[577,true,true],[593,true,false],
+     [625,true,false],[632,true,true],[635,true,false],[637,true,true],[652,true,true],
+     [753,true,true],[758,true,true],[764,false,true],[803,true,true],[808,false,true],[844,false,true],
+     [849,true,true],[869,true,true],[948,true,true],[952,true,true],[957,true,false],[1001,true,false],
+     [1060,true,true],[1066,true,false],[1072,true,true],[1124,true,true],[1183,true,true]]) {
+   assert.deepEqual([stripe(m,.115),stripe(m,-.115)],[left,right],'Riverside stripes at '+m);
+ }
  const rear=shapes.filter(s=>s.street==='Rear Intervale Road');
  assert.ok(rear.length>900 && rear.every(s=>s.colour==='yellow' && s.worn && s.station>=5.25 && s.station<1958));
  assert.equal(rear.filter(s=>s.station===rear[0].station).length,2);
  const rearLine=roads.find(r=>r.id===91);
- for(const [near,left] of [[600,true],[1000,false]]) {
+ for(const [near,left] of [[480,false],[600,true],[1000,false]]) {
   const n=side=>rear.filter(r=>{
    if(Math.abs(r.station-near)>32)return false;
    const [x,y]=r.points[0],q=rearLine.pts;
@@ -552,6 +575,15 @@ try{
   if(!masks.has(key))masks.set(key,await paved.treeMask(key));
   return masks.get(key)?.[(y%128)*128+x%128]??0;
  };
+ // Gravel reaches the shoulder without cutting across Riverside Road.
+ // The bend and the entrance must stay clear of trees in both terrain passes.
+ for(const [e,n] of [[14259,-9233],[14265,-9231],[14275,-9229],[14285,-9227],[14293,-9229]]){
+  const pt=mapPoint(e,n), {x,z}=site.world(...pt);
+  assert.equal(await classAt(...pt),2,'gravel on the last turn off Riverside at '+pt);
+  assert.ok(site.clear.some(([a,b,c,d])=>x>=a&&x<=c&&z>=b&&z<=d),'clear the uphill bend at '+pt);
+ }
+ for(const [e,n] of [[14253,-9235],[14269,-9223],[14281,-9235],[14299,-9229]])
+  assert.equal(await classAt(...mapPoint(e,n)),0,'keep the road and both sides of the drive unchanged');
  for(const [e,n] of [[1681,3649],[1681,3631],[1681,3621],[1685,3605],[1685,3599]])
   assert.equal(await classAt(...mapPoint(e,n)),2,'gravel up the side of the Hillsdale lawn');
  for(const [e,n] of [[1673,3651],[1665,3639],[1673,3619]])

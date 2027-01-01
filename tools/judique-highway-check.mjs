@@ -126,15 +126,30 @@ assert.deepEqual(flyerPanels.map(p=>p.roadId),[998,998,998,998,1000,1000,1000]);
 assert.ok(flyerPanels[0].entry.text==="CAMERON'S\nPOND" && !flyerPanels[0].twoPost);
 assert.equal(flyerPanels.filter(p=>p.entry.symbol==='narrow-bridge').length,2);
 const riversidePanels=panels.filter(p=>p.roadId===102);
-assert.equal(riversidePanels.length,5);
-assert.deepEqual(riversidePanels.filter(s=>s.entry.singlePost).map(s=>s.entry.text),['← Maple Brook Rd','Moidart Rd']);
+assert.equal(riversidePanels.length,6);
+const blades=riversidePanels.filter(s=>s.entry.singlePost);
+assert.deepEqual(blades.map(s=>s.entry.text),['← Maple Brook Rd','Maple Brook Rd →','Moidart Rd']);
+assert.ok(Math.cos(blades[1].yaw-blades[0].yaw)<-.95,'face the two approaches to Maple Brook');
+for (const sign of blades.slice(0,2)) {
+  assert.ok(!sign.twoPost && sign.entry.side===1);
+  for (const p of props.poles.concat(props.mailboxes)) {
+    const [x,z]=local([p.x,p.y]);
+    assert.ok(Math.hypot(sign.x-x,sign.z-z)>1.35,'leave the Maple Brook guides clear of poles and boxes');
+  }
+}
 assert.ok(riversidePanels.some(p=>p.entry.symbol==='stop-ahead'));
 const across105=riversidePanels.find(p=>p.entry.kind==='highway-guide');
 assert.equal(across105.entry.text,'105 WEST\n← Port Hawkesbury\n-\n105 EAST\nWhycocomagh →');
 assert.equal(stops.filter(p=>p.roadId===18).length,0,'the first stop is for the road to the highway');
 const gussie = panels.filter(s=>s.entry.road==='Gussieville Road' && s.entry.kind==='warning');
-assert.deepEqual(gussie.map(s=>[s.roadId,s.entry.symbol]),[[29,'curve-right'],[29,'pavement-ends'],[30,'reverse-left']]);
-assert.equal(gussie[2].entry.plaque,'45 km/h');
+assert.deepEqual(gussie.map(s=>[s.roadId,s.entry.symbol]),[[29,'turn-right'],[29,'pavement-ends'],[30,'reverse-left']]);
+assert.deepEqual(gussie.map(s=>s.entry.plaque),['50 km/h',undefined,'45 km/h']);
+assert.equal(gussie[0].entry.colour,'yellow');
+assert.equal(gussie[0].yaw,-355*Math.PI/180);
+assert.ok(!resolveObservedSigns(world.filter(r=>r.id!==29), village, true, [gussie[0].entry]).length,
+  'keep the right turn on the paved approach');
+assert.ok(Math.hypot(gussie[0].x-gussie[0].cx,gussie[0].z-gussie[0].cz)<7.6,
+  'keep the sign near the right shoulder');
 for(const sign of gussie) for(const p of props.poles.concat(props.mailboxes)) {
   const [x,z]=local([p.x,p.y]);
   assert.ok(Math.hypot(sign.x-x,sign.z-z)>1.35,'separate signs and posts on Gussieville');
@@ -1137,6 +1152,35 @@ for (const low of [false,true]) {
   paint.update(ground,new Vector3(617736-village[0],0,village[1]-5084604));
   assert.ok(probes>0,'the paint still follows the ground at Shore Road');
   paint.dispose();
+}
+
+// Riverside has an open, unrailed shoulder. Compare the generated
+// crossing with the same ground, triangles and cuts on the original span.
+{
+  function brook(modern, shift = 0) {
+    const heightAt = (x,z) => 1.8 + (z-10180)*.002;
+    const terrain = {manifest,judiqueRoads:modern,cartRoads:false,dataRevision:1,seaLevel:-.2,
+      heightAt,withContactHeight:(_,fn)=>fn(),
+      surfaceAt:(x,z)=>({ground:heightAt(x,z),level:8,canopy:0,roadDist:0,halfWidth:3,kind:2,bridge:false,washboard:false})};
+    const graph = new Roads({roads},village,terrain);
+    const span = graph.modern.spans.find(s=>s.road.sourceRoad===102);
+    assert.ok(span && span.road.name==='Riverside Road' && span.pts.length===4);
+    if (shift) span.pts[2][0]+=shift;
+    graph.update(new Vector3(13524,5,10180));
+    const position=span.geometry.getAttribute('position'), colour=span.geometry.getAttribute('color');
+    let high=-Infinity, paint=0;
+    for (let i=0; i<position.count; i++) {
+      high=Math.max(high,position.getY(i)-heightAt(position.getX(i),position.getZ(i)));
+      if (colour.getX(i)>.53 && colour.getY(i)>.38 && colour.getZ(i)<.06) paint++;
+    }
+    return {span,high,paint};
+  }
+  const before=brook(false), after=brook(true);
+  assert.deepEqual(after.span.triangles,before.span.triangles);
+  assert.deepEqual(after.span.triangleDeck,before.span.triangleDeck);
+  assert.ok(before.high>.7 && after.high<.1,'no raised rail over the asphalt');
+  assert.ok(after.paint>before.paint && after.paint>300,'yellow centre continues over the water and approaches');
+  assert.ok(brook(true,.23).high>.7,'leave a changed brook crossing alone');
 }
 
 // Timber fittings change neither the wheel triangles nor the identity of

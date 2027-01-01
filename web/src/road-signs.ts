@@ -366,7 +366,8 @@ function lowerPlate(sign:PlacedRoadSign):PlacedRoadSign {
       entry:{road:sign.entry.road,at:sign.entry.at,bearing:sign.entry.bearing,side:sign.entry.side,
         kind:'regulatory',size:[width,height],text:sign.entry.plaque,colour:'red'}};
   }
-  if (sign.entry.symbol === 'reverse-left' && sign.entry.plaque === '45 km/h') {
+  if ((sign.entry.symbol === 'reverse-left' && sign.entry.plaque === '45 km/h') ||
+      (sign.entry.symbol === 'turn-right' && sign.entry.plaque === '50 km/h' && sign.entry.road === 'Gussieville Road')) {
     return {...sign, width:.46, height:.51, bottomY:sign.bottomY-.55,
       entry:{...sign.entry, kind:'regulatory', size:[.46,.51], text:sign.entry.plaque, symbol:undefined, plaque:undefined}};
   }
@@ -1228,9 +1229,10 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
         ctx.fillText(entry.text,cx,cy+1,w-20);
         break;
       }
-      if (entry.colour === 'yellow' && entry.text === '45 km/h') {
+      if (entry.colour === 'yellow' && (entry.text === '45 km/h' ||
+          (entry.text === '50 km/h' && entry.road === 'Gussieville Road'))) {
         ctx.font = 'bold 96px Arial, sans-serif';
-        ctx.fillText('45', cx, h*.4, w-26);
+        ctx.fillText(entry.text.slice(0,2), cx, h*.4, w-26);
         ctx.font = 'bold 32px Arial, sans-serif';
         ctx.fillText('km/h', cx, h*.8, w-28);
         break;
