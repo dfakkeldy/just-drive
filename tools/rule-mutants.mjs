@@ -124,6 +124,7 @@ const suites = {
       ['a turn round at speed', "const roll = speed > 1 ? brake + 5 : 0", 'const roll = 0', 'cab/route.ts'],
       ['a result before the change is complete', '    this.news.push(this.result);', '    for (const hear of [...this.listeners]) hear(this.result);', 'cab/driver.ts'],
       ['a stop that undoes itself', "if (this.state === 'stopping' && this.rest > REST_TIME) {", "if (this.state === 'stopping' && this.rest > 1e9) {", 'cab/driver.ts'],
+      ['wheels turned before the line begins', 'const m = clamp(q, .5, last), a', 'const m = q, a', 'cab/driver.ts'],
       ['a shift through the corner', 'Math.max(8, (line.end - from) * .7), corner));', 'Math.max(8, (line.end - from) * .7)));', 'cab/line.ts'],
       ['past the place to turn round', 'const deadEnd = net.links[here.id].some(l => l.round), late = deadEnd &&', 'const deadEnd = net.links[here.id].some(l => l.round), late = false && deadEnd &&', 'cab/route.ts'],
       ['fast over a crossroads', 'gap > v * v / 7 + 1.5) { brakeTo(gap - 3, 6.5);', 'gap > 6) {', 'cab/driver.ts'],

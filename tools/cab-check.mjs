@@ -256,6 +256,18 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
   }
 }
 {
+  // The front wheels point ahead when the cab drives off along a straight street, whatever its compass direction.
+  for (const way of [0, 45, 90, 180, 250]) for (const wait of [0, 4]) {
+    const h = way * Math.PI / 180, s = Math.sin(h), c = Math.cos(h), at = m => [s * m + c * 1.68, -c * m + s * 1.68];
+    const { world, v, driver } = start([street(1, 'Compass Street', [[-s * 60, c * 60], [s * 300, -c * 300]])], ...at(0), h), [x, z] = at(150);
+    assert.ok(driver.request(v, { x: x + c * 4, z: z + s * 4 }, `heading ${way}`).ok);
+    let most = 0;
+    const ahead = t => ({ ...quiet(), bodies: t < wait ? [body(s * 9 + c * 1.68, -c * 9 + s * 1.68, h)] : [] });
+    await ride(world, driver, v, ahead, { limit: wait + 4, each: () => { most = Math.max(most, Math.abs(v.steerAngle)); } });
+    assert.ok(most < .08, `the wheels turn ${(most * 57.3).toFixed(0)} degrees on a straight street`);
+  }
+}
+{
   // The next trip may be asked for inside the result of the last one. This is how a taxi goes on.
   const { world, v, driver } = start(grid, -150, 1.6, Math.PI / 2), ends = [];
   driver.onResult(r => { ends.push(r.label + ' ' + r.end); if (r.label === 'pickup') assert.ok(driver.request(v, { x: 194, z: 70 }, 'drop-off').ok); });
