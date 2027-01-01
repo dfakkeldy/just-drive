@@ -1,3 +1,4 @@
+import { signedNetwork } from './speed-signs';
 import { Tipping, type Tilt } from './areas/tipping';
 import * as THREE from 'three';
 import type { Props } from './props';
@@ -1525,6 +1526,7 @@ interface SignCell {
 export class RoadSigns {
   readonly group = new THREE.Group();
   readonly placed: readonly PlacedRoadSign[];
+  readonly network?: ReturnType<typeof signedNetwork>;
   private readonly cullRange: number;
   private readonly cells: SignCell[] = [];
   private readonly fallen=new Map<PlacedRoadSign,Tilt>();
@@ -1559,6 +1561,10 @@ export class RoadSigns {
     this.group.name = 'Observed road signs';
     this.cullRange = low ? CULL_LOW : CULL_HIGH;
     const placed=resolveObservedSigns(roads.roads,village,modern && !terrain.cartRoads,entries);
+    if (modern && !terrain.cartRoads && terrain.manifest?.mid) {
+      this.network = signedNetwork(roads, terrain.manifest, placed);
+      placed.push(...this.network.generated);
+    }
     this.placed=placed.flatMap(sign=>{
       if(!sign.entry.onPole)return [sign];
       const post=props?.signPole(sign.entry.poleRoad??sign.roadId,sign.x,sign.z);
@@ -1635,8 +1641,13 @@ export class RoadSigns {
     this.atlasCols = cols;
     this.atlasRows = rows;
     this.atlas = atlas;
+    // Reflective white faces need some light even in LOW without headlamps.
+    // Two texels keep the same atlas and draw call. Only speed faces use white.
+    const reflector = new THREE.DataTexture(new Uint8Array([0,0,0,255, 255,255,255,255]), 2, 1);
+    reflector.channel = 1;
+    reflector.needsUpdate = true;
     this.material = new THREE.MeshLambertMaterial({
-      map: atlas, vertexColors: true,
+      map: atlas, vertexColors: true, lightMap: reflector, lightMapIntensity: .55,
       alphaTest: 0.5,
       side: THREE.FrontSide,
     });
@@ -1647,7 +1658,7 @@ export class RoadSigns {
   private buildCell(cell: SignCell): void {
     if (cell.mesh || !this.ensureSharedResources()) return;
     const positions: number[] = [], normals: number[] = [], colors: number[] = [], indices: number[] = [];
-    const uv: number[] = [];
+    const uv: number[] = [], reflective: number[] = [];
     const postU = 1 - 0.5 / this.atlasCols, postV = 0.5 / this.atlasRows;
     const records: SignRecord[] = [];
 
@@ -1794,6 +1805,7 @@ export class RoadSigns {
       const cos = Math.cos(sign.yaw), sin = Math.sin(sign.yaw);
       const fz = 0.008;
       const base = positions.length / 3;
+      if (sign.entry.kind === 'speed') reflective.push(base);
       const nx = sin, nz = cos;
       const corners: [number, number, number, number][] = [
         [-hw, fcy - hh, u0, v0],
@@ -1820,6 +1832,9 @@ export class RoadSigns {
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    const light = new Uint8Array(positions.length / 3 * 2);
+    for (const base of reflective) light.fill(255, base * 2, (base + 4) * 2);
+    geometry.setAttribute('uv1', new THREE.Uint8BufferAttribute(light, 2, true));
     geometry.setIndex(indices);
     cell.mesh = new THREE.Mesh(geometry, this.material!);
     cell.mesh.name = `road-signs-${cell.key}`;
@@ -1844,7 +1859,7 @@ export class RoadSigns {
   }
 
   private releaseSharedResources(): void {
-    if (this.material) { this.material.dispose(); this.material = null; }
+    if (this.material) { this.material.lightMap?.dispose(); this.material.dispose(); this.material = null; }
     if (this.atlas) { this.atlas.dispose(); this.atlas = null; }
   }
 
