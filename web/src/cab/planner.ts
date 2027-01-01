@@ -256,12 +256,16 @@ export class RidePlanner {
     const all: { area: string; d: Destination }[] = [];
     const packs = new Map(this.indexes.map(index => [index.area, index]));
     let loading = true, incomplete = false, revision = 0;
-    let pressing = false;
-    rows.onpointerdown = () => { pressing = true; };
+    let pressing = false, release = 0;
+    rows.onpointerdown = () => {
+      clearTimeout(release);
+      pressing = true;
+    };
     rows.onpointerup = rows.onpointercancel = rows.onpointerleave = () => {
       if (!pressing) return;
       // A tap's click follows pointerup. Do not replace the row under the finger.
-      setTimeout(() => {
+      clearTimeout(release);
+      release = window.setTimeout(() => {
         pressing = false;
         if (version === this.version && !input.hidden) fill();
       }, 350);
