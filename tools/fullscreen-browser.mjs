@@ -10,7 +10,7 @@ const port = process.env.CDP_PORT, base = new URL(process.argv[3] ?? `http://127
 const out = join(process.env.MMM_CHECK_OUT ?? process.argv[2] ?? process.env.OUT, 'evidence/fullscreen');
 mkdirSync(out, { recursive: true });
 const GAMES = [['mail', '127.0.0.1', 'start=mabou-harbour-road'], ['just', 'localhost', 'site=just&mode=explore&start=mabou-harbour-road']];
-const SIZES = [['desktop', 1280, 800, false], ['narrow', 1000, 700, false], ['window', 800, 600, false], ['phone', 390, 844, true], ['phone-small', 360, 640, true], ['phone-wide', 844, 390, true]];
+const SIZES = [['wide', 1400, 900, false], ['desktop', 1280, 800, false], ['laptop', 1200, 750, false], ['narrow', 1130, 700, false], ['small', 1000, 650, false], ['window', 800, 600, false], ['phone', 390, 844, true], ['phone-small', 360, 640, true], ['phone-wide', 844, 390, true]];
 const IDS = ['titleFullscreen', 'pauseFullscreen', 'fullscreenButton'];
 
 async function open(host, query, width, height, touch, before) {
@@ -44,7 +44,12 @@ async function open(host, query, width, height, touch, before) {
 }
 /** Boxes of the visible chips and readouts that the desktop chip must not touch. */
 const CLEAR = `(()=>{const b=id=>{const e=document.getElementById(id);if(!e||!e.getClientRects().length)return null;const r=e.getBoundingClientRect();return r.width&&r.height?r:null;};const a=b('fullscreenButton');
- return {shown:!!a,hits:a?['hud','shiftHud','miniMap','bigMapButton','pauseButton','placesButton','gear','roadCondition','mpChip'].filter(id=>{const r=b(id);return r&&a.left<r.right&&a.right>r.left&&a.top<r.bottom&&a.bottom>r.top;}):[],gap:a?Math.min(...['bigMapButton','pauseButton'].map(b).filter(Boolean).map(r=>r.left))-a.right:0}})()`;
+ return {road:!!b('roadCondition'),shown:!!a,hits:a?['hud','shiftHud','miniMap','bigMapButton','pauseButton','placesButton','gear','roadCondition','mpChip'].filter(id=>{const r=b(id);return r&&a.left<r.right&&a.right>r.left&&a.top<r.bottom&&a.bottom>r.top;}):[],gap:a?Math.min(...['bigMapButton','pauseButton'].map(b).filter(Boolean).map(r=>r.left))-a.right:0}})()`;
+
+const LONGEST_ROAD_LABEL = 'Temperature dropping · slushy roads, icy bridges';
+const ROAD = `(async()=>{const label=${JSON.stringify(LONGEST_ROAD_LABEL)};if(!window.__road&&!document.getElementById('roadCondition')){const {RoadConditionHud}=await import('/src/road-condition-hud.ts');window.__road=new RoadConditionHud();}
+ if(window.__road)window.__road.show(label,'slush',true);const e=document.getElementById('roadCondition');e.textContent=label;e.dataset.condition='slush';e.hidden=false;})()`;
+const MEASURE = `${ROAD}.then(()=>${CLEAR})`;
 
 for (const [game, host, query] of GAMES) for (const [name, width, height, touch] of SIZES) {
   const label = `${game}-${name}`, p = await open(host, query, width, height, touch);
@@ -57,26 +62,30 @@ for (const [game, host, query] of GAMES) for (const [name, width, height, touch]
     await p.press('#titleFullscreen'); await p.state(false, `${label}: title leaves`);
     await p.press('#titleStart'); await p.until(`document.body.classList.contains('gameStarted')&&!document.body.classList.contains('indoorOn')`, 'driving');
     await p.shot(`${label}-hud`);
-    const chip = await p.read(CLEAR);
-    const wide = !touch && width >= 1000;
+    // The longest road notice, centred in the same row, as phone-hud-browser.mjs shows it.
+    const chip = await p.read(MEASURE);
+    assert.ok(touch || chip.road, 'the road notice is there to be covered');
+    const wide = !touch && width >= (game === 'mail' ? 1000 : 1130);
     assert.equal(chip.shown, wide, wide ? 'desktop shows the chip' : 'touch and narrow windows keep the driving screen clear');
     assert.deepEqual(chip.hits, [], `${label}: the chip covers nothing`);
     if (wide) {
       assert.equal(chip.gap, 8, 'the chip joins the eight-pixel row');
       await p.press('#fullscreenButton'); await p.state(true, `${label}: chip enters`);
       assert.notEqual(await p.read('document.activeElement.id'), 'fullscreenButton', 'a click gives Space back to the game');
-      await p.shot(`${label}-hud-on`); assert.deepEqual((await p.read(CLEAR)).hits, [], 'the longer label covers nothing');
+      await p.read(ROAD); await p.shot(`${label}-hud-on`); assert.deepEqual((await p.read(MEASURE)).hits, [], 'the longer label covers nothing');
       await p.key('Escape', 'Escape', '', 27); await p.state(false, `${label}: Escape leaves and the label follows`);
       assert.ok(await p.read(`document.getElementById('pauseScreen').hidden`), 'the browser keeps that Escape: the game does not pause');
       await p.read(`document.getElementById('fullscreenButton').focus()`);
       await p.key('Enter', 'Enter', '\r', 13); await p.state(true, `${label}: Enter on the chip`);
+      assert.notEqual(await p.read('document.activeElement.id'), 'fullscreenButton', 'Enter gives Space back to the game too');
+      await p.read(`document.getElementById('fullscreenButton').focus()`);
       await p.key('Space', ' ', ' ', 32); await p.state(false, `${label}: Space on the chip`);
       assert.ok(await p.read(`document.getElementById('shiftReport').hidden`), 'the key did not reach the game');
     }
     await p.press('#pauseButton'); await p.until(`!document.getElementById('pauseScreen').hidden`, 'paused');
     const pair = await p.read(`(()=>{const r=id=>document.getElementById(id).getBoundingClientRect(),a=r('pauseReplay'),b=r('pauseFullscreen');return {top:a.top===b.top,height:a.height===b.height,gap:b.left-a.right}})()`);
     assert.deepEqual(pair, { top: true, height: true, gap: 8 }, 'Pause keeps its height: the switch stands beside the replay');
-    await p.press('#pauseFullscreen'); await p.state(true, `${label}: Pause enters`); await p.shot(`${label}-pause-on`);
+    await p.press('#pauseFullscreen'); await p.state(true, `${label}: Pause enters`); assert.equal(await p.read(`document.getElementById('resumeGame').textContent`), 'Resume · P', 'Escape is the browser’s now'); await p.shot(`${label}-pause-on`);
     assert.equal(await p.read(`document.getElementById('pauseScreen').hidden`), false, 'the game stays paused');
     // Turning the phone or changing the window while full screen: still on, and the picture fills the new size.
     await p.size(height, width); await p.until(`(()=>{const r=document.getElementById('c').getBoundingClientRect();return innerWidth===${height}&&Math.round(r.width)===innerWidth&&Math.round(r.height)===innerHeight})()`, 'picture follows the resize'); await p.state(true, 'resize keeps full screen');

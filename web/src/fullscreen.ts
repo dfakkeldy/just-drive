@@ -14,11 +14,13 @@ const CSS = `
 .fsNote:empty{display:none!important}
 #titleFullscreen{float:right;display:flex;align-items:center;justify-content:center;gap:8px;box-sizing:border-box;min-height:44px;margin:0 0 8px 12px;padding:4px 12px;border:1px solid #6b7780;border-radius:6px;background:transparent;color:var(--ink,#eef2f6);font:700 13px/1.2 system-ui,sans-serif;cursor:pointer}
 #titleFullscreen:focus-visible{outline:3px solid #fff;outline-offset:2px}
-#title p#titleFullscreenNote{clear:right;margin:0 0 8px}
+#titleFullscreenNote{clear:right;margin:0 0 8px;color:var(--ink-dim,#b9c3cc)}
+#pauseFullscreenNote{margin:8px 0;color:var(--ink-dim)}
 @media(max-width:759px){#titleFullscreen{width:84px;padding:4px 8px;font-size:12px}#titleFullscreen svg{display:none}}
 #pauseScreen .pausePair{display:flex;gap:8px}#pauseScreen .pausePair button{flex:1 1 0;min-width:0;padding:4px 8px}
 #pauseFullscreen svg{vertical-align:-3px;margin-right:8px}
-/* The chip stands left of whichever of MAP, PAUSE and PLACES show. Narrow windows, touch screens and close-up views use Pause. */
+/* The chip stands left of whichever of MAP, PAUSE and PLACES show, clear of the longest centred road notice (#roadCondition).
+   It drops its words, then goes, as the window gets narrow. Touch screens and close-up views use Pause. */
 body:has(#bigMapButton:not([hidden])){--fs-map:78px}
 body:has(#placesButton:not([hidden])){--fs-places:94px}
 :is(#fullscreenButton,#fullscreenNote){position:fixed;right:calc(150px + var(--fs-map,0px) + var(--fs-places,0px) + env(safe-area-inset-right,0px));z-index:6;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--panel-solid);color:var(--ink)}
@@ -26,8 +28,10 @@ body:has(#placesButton:not([hidden])){--fs-places:94px}
 #fullscreenButton:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #fullscreenNote{top:calc(62px + var(--safe-top,env(safe-area-inset-top,0px)));max-width:280px;margin:0;padding:8px 12px;font:13px/1.4 var(--text);pointer-events:none}
 body:is(.tcOn,.droneSticks,.indoorOn,.bullPaintOn,.driveInView,.aerialMap,:not(.gameStarted)) :is(#fullscreenButton,#fullscreenNote){display:none}
-@media(max-width:999px){#fullscreenButton,#fullscreenNote{display:none}}
 @media(max-width:1199px){#fullscreenButton span{display:none}}
+@media(max-width:1399px){body:has(#placesButton:not([hidden])) #fullscreenButton span{display:none}}
+@media(max-width:999px){#fullscreenButton,#fullscreenNote{display:none}}
+@media(max-width:1129px){body:has(#placesButton:not([hidden])) :is(#fullscreenButton,#fullscreenNote){display:none}}
 `;
 
 interface Control { button: HTMLButtonElement; note: HTMLElement }
@@ -44,6 +48,9 @@ function sync(): void {
     button.querySelector('span')!.textContent = label;
     button.setAttribute('aria-label', label); button.title = label;
   }
+  // The browser takes the first Escape to leave full screen, so Pause names the other key meanwhile.
+  const resume = document.getElementById('resumeGame');
+  if (resume) resume.textContent = on ? 'Resume · P' : 'Resume · Esc';
 }
 
 /** Runs straight from the click: the browser only allows full screen during the player's own tap, click or key press. */
@@ -66,7 +73,7 @@ async function toggle(note: HTMLElement): Promise<void> {
 
 function control(id: string): Control {
   const button = Object.assign(document.createElement('button'), { id, type: 'button', className: 'fsButton', innerHTML: `${ICON}<span></span>` });
-  const note = Object.assign(document.createElement('p'), { id: `${id}Note`, className: 'fsNote' });
+  const note = Object.assign(document.createElement('div'), { id: `${id}Note`, className: 'fsNote' });
   note.setAttribute('role', 'status');
   button.addEventListener('click', () => { void toggle(note); });
   const made = { button, note };
@@ -88,6 +95,8 @@ export function mountFullscreen(hud: boolean): void {
   if (hud) {
     const { button, note } = control('fullscreenButton');
     for (const event of ['pointerdown', 'pointerup', 'pointermove']) button.addEventListener(event, ev => ev.stopPropagation());
+    // The driving keys follow: a chip that kept the focus after Enter would take the next Space, the brake.
+    button.addEventListener('click', () => button.blur());
     document.body.append(button, note);
   }
   document.addEventListener('fullscreenchange', sync);
