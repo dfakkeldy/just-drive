@@ -102,7 +102,7 @@ export class Mesher {
   }
 
   /** A cylinder or cone frustum by its centre, along the given axis. r1 is the radius at the far (positive) end. */
-  cyl(cx: number, cy: number, cz: number, r: number, len: number, k: RGB, axis: 'x' | 'y' | 'z' = 'y', seg = 10, r1 = r, capK: RGB | null = k): void {
+  cyl(cx: number, cy: number, cz: number, r: number, len: number, k: RGB, axis: 'x' | 'y' | 'z' = 'y', seg = 10, r1 = r, capK: RGB | null = k, buried = false): void {
     const p = (ang: number, rad: number, t: number): number[] => {
       const s = Math.sin(ang) * rad, c = Math.cos(ang) * rad;
       return axis === 'y' ? [cx + c, cy + t, cz + s] : axis === 'x' ? [cx + t, cy + c, cz - s] : [cx + s, cy + c, cz + t];
@@ -117,7 +117,7 @@ export class Mesher {
         const top = p(0, this.rimCaps ? r1 : 0, h), bot = p(0, this.rimCaps ? r : 0, -h);
         const t0 = p(a0, r1, h), t1 = p(a1, r1, h), b0 = p(a0, r, -h), b1 = p(a1, r, -h);
         if (r1 > 0.001) this.tri(top[0], top[1], top[2], t1[0], t1[1], t1[2], t0[0], t0[1], t0[2], capK);
-        this.tri(bot[0], bot[1], bot[2], b0[0], b0[1], b0[2], b1[0], b1[1], b1[2], capK);
+        if (!buried) this.tri(bot[0], bot[1], bot[2], b0[0], b0[1], b0[2], b1[0], b1[1], b1[2], capK);
       }
     }
   }

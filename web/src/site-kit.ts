@@ -101,14 +101,15 @@ export class Kit<T extends string = string> {
   span(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: number, tex: T | null = null): void {
     this.box(x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, color, { tex });
   }
-  /** A box whose hidden bottom reaches below the sampled ground under it; its top stays level. */
-  grounded(x0: number, x1: number, z0: number, z1: number, top: number, color: number, tex: T | null = null, buried = false): void {
+  /** A box that reaches below the sampled ground. Use 'sides' when a building or a separate lid covers the top. */
+  grounded(x0: number, x1: number, z0: number, z1: number, top: number, color: number, tex: T | null = null, buried: boolean | 'sides' = false): void {
     let bottom = Math.min(top - 0.1, 0);
     const nx = Math.max(1, Math.ceil((x1 - x0) / 1.5)), nz = Math.max(1, Math.ceil((z1 - z0) / 1.5));
     for (let i = 0; i <= nx; i++) for (let k = 0; k <= nz; k++) bottom = Math.min(bottom, this.ground(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * k / nz));
     if (buried && !tex) {
       const g = new THREE.BoxGeometry(x1-x0, top-bottom+0.3, z1-z0);
-      this.omitBase(g);
+      if (buried === 'sides') g.setIndex(Array.from(g.index!.array).filter(i => g.attributes.normal.getY(i) === 0));
+      else this.omitBase(g);
       this.add(g, color, null, this.matrix((x0+x1)/2, (top+bottom-0.3)/2, (z0+z1)/2));
     } else this.span(x0, x1, bottom - 0.3, top, z0, z1, color, tex);
   }

@@ -35,7 +35,7 @@ export function areaPlaces(area: string): Place[] {
       place('judique', 'baxters-cove', 'Baxters Cove', 'water', 616237.4, 5079352.5, 'A slipway between two breakwaters, with a small navigation light.', [GEO + 'CBQND', OSM + 'node/10264417201', OSM + 'way/1122224456', OSM + 'way/1122224457', OSM + 'node/1325500623']),
       // Position: the first pair of section 2 on the trail's maps page (as Troy Station is the first pair of section 1).
       place('judique', 'judique-flyer-trailhead', 'Judique Flyer trailhead', 'trail', 617546, 5083790, 'A trailhead with a kiosk on the Judique Flyer section of the coastal rail trail.', [TRAIL, TRAIL_SECTIONS]),
-      place('judique', 'creignish-lookoff', 'Look-off above St. Georges Bay', 'view', 618064.5, 5071658.0, 'A look-off with a rest stop and a wide view over St. Georges Bay.', [OSM + 'node/6853504602', TRAIL_ABOUT]),
+      place('judique', 'creignish-lookoff', "Christy's Look-Off", 'view', 618064.5, 5071658.0, 'A look-off with a rest stop and a wide view over St. Georges Bay.', [OSM + 'node/6853504602', TRAIL_ABOUT]),
     ];
     case 'pointtupper': return [
       // On Reeves Street, west of the hand-built stores and lots (port-hawkesbury-site.ts), 150 m clear of them.

@@ -766,6 +766,80 @@
    "lines": [{ "colour": "yellow", "form": "double", "worn": true, "pts": [[7.6, 0], [2219, 0]] }],
    "arrows": [],
    "bars": [["white", 7, 0.04, 7, 2.94, 0.54]]
+  },
+  {
+   "area": "judique",
+   "name": "Shore Road",
+   "start": [615296.17, 5086948.0],
+   "surveyEnd": [617648.13, 5084616.93],
+   "lines": [
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[120.25, 0], [1714, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[1714, 0.115], [1885, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[1714, -0.115], [1885, -0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[1885, 0], [1984, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[1984, -0.115], [2144, -0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[1984, 0.115], [2144, 0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[2144, 0], [2281, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[2281, 0.115], [2410, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[2281, -0.115], [2410, -0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[2410, 0], [2804, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[2804, -0.115], [3060, -0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[2804, 0.115], [3060, 0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[3060, 0], [3272, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[3272, 0.115], [3409, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[3272, -0.115], [3409, -0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[3409, 0], [3876.73, 0]] }
+   ],
+   "arrows": [],
+   "bars": []
+  },
+  {
+   "area": "judique",
+   "name": "Shore Road",
+   "start": [617663.19, 5084614.24],
+   "surveyEnd": [617898.01, 5084569.64],
+   "lines": [
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[0, 0], [231.8, 0]] }
+   ],
+   "arrows": [],
+   "bars": [["white", 232.5, -0.04, 232.5, -2.94, 0.54]]
+  },
+  {
+   "area": "judique",
+   "name": "Chisholm-MacLean Road",
+   "start": [618078.91, 5074145.44],
+   "surveyEnd": [619488.41, 5074548.94],
+   "lines": [
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[16.65, 0], [39, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[39, 0.115], [294, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[39, -0.115], [294, -0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[294, 0], [306, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[306, -0.115], [591, -0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[306, 0.115], [591, 0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[591, 0], [617, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[617, 0.115], [765, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[617, -0.115], [765, -0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[765, 0], [853, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[853, -0.115], [1006, -0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[853, 0.115], [1006, 0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[1006, 0], [1384, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[1384, 0.115], [1486, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[1384, -0.115], [1486, -0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[1486, 0], [1697.98, 0]] }
+   ],
+   "arrows": [],
+   "bars": []
+  },
+  {
+   "area": "judique",
+   "name": "Chisholm-MacLean Road",
+   "start": [619481.34, 5074554.82],
+   "surveyEnd": [619175.36, 5075510.04],
+   "lines": [
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[0, 0], [857, 0]] }
+   ],
+   "arrows": [],
+   "bars": []
   }
  ]
 }

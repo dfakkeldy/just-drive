@@ -895,7 +895,18 @@ export class Terrain {
     const r = this.uniforms.coverRect.value as THREE.Vector4;
     const u = (x - r.x) * r.z, v = (z - r.y) * r.w;
     if (u < 0 || v < 0 || u >= 1 || v >= 1) return 0;
-    return pixels.data[(Math.floor(v * pixels.height) * pixels.width + Math.floor(u * pixels.width)) * 4 + 2];
+    const cls = pixels.data[(Math.floor(v * pixels.height) * pixels.width + Math.floor(u * pixels.width)) * 4 + 2];
+    // The five-metre water cells cross Shore Road at the beach and fill the salt marsh at its bridge.
+    // Match the terrain shader so the truck can pull over here. Keep the two tidal channels open.
+    if (this.judiqueRoads && cls === WATER_COVER_CLASS) {
+      const bank = z + 3483 - .117 * (x + 980);
+      if (x >= -986 && x <= -900 && bank >= -13 && bank <= 5) return 5;
+      if (z > -3268 && z < -3108 && x > 526 - .27 * (z + 3195) && x < 660) {
+        const creek = x - 634 - .31 * Math.min(z + 3170, 0) + .29 * Math.max(z + 3170, 0);
+        if (z < -3176 || Math.abs(creek) > 9) return 8;
+      }
+    }
+    return cls;
   }
 
   /** One grid per mesh density, with an extra ring that hangs down as a skirt to hide gaps between detail levels. */
@@ -1207,6 +1218,8 @@ export class Terrain {
     const walkMask=this.sidewalks?.terrainMask?.(t.level,t.i,t.j);
     const ground = new Float32Array(S * S);
     const canopy = new Float32Array(S * S);
+    // Cracks on Shore Road use the pavement shader even in a tile with no baked wear flags.
+    const shore = this.judiqueRoads && t.x0 < 780 && t.z0 < -3095 && t.z0 + t.size > -5406.9;
     let lo = Infinity, hi = -Infinity, roadPavement = false;
     const tracked=sites.filter(site=>site.preserveRoads&&site.contactMesh);
     t.siteChanges=tracked.length?new Map(tracked.map(site=>[site,new Uint8Array(S*S)])):null;
@@ -1240,6 +1253,7 @@ export class Terrain {
         if(clearsGroundTrees(this.groundClassAt(x,z))){c=0;px[k*4+2]=0;}
       }
       if (road && road[k * 4 + 2] > 0) {
+        roadPavement ||= shore && (road[k * 4 + 2] & 15) === 2;
         roadPavement ||= (road[k * 4 + 2] & 192) !== 0 && ((road[k * 4 + 2] & 15) !== 4 || (road[k * 4 + 2] & 192) === 128);
         // Nothing stands on a road: fade the tree layer out from the shoulder to the road edge.
         const d = Math.abs(road[k * 4] - zero) * dScale, hw = road[k * 4 + 1] * wScale;
@@ -1407,7 +1421,7 @@ export class Terrain {
         ...(coastal.quarry ? {quarryBox:{value:new THREE.Vector4(...coastal.box)}} : {}),
         coastExag: { value:this.exag }, coastOn: { value:1 }, ...(this.low ? {coastPixelScale:{value:0}} : {}), ...coastRecessUniforms(),
       } : {}), tRoadCut:{value:null},roadCutRect:{value:new THREE.Vector4()},roadCutLayout:{value:new THREE.Vector4()},roadCuts:{value:0},tNormal: { value: tex }, tRoad: { value: roadTex }, tBrook: { value: brookTex }, brook: { value: brook ? 1 : 0 }, texel: { value: mpp }, hull: { value: hull ? 1 : 0 }, hideQuad: { value: new THREE.Vector4() } };
-    const mat=!styleTex?new THREE.ShaderMaterial({vertexShader: TERRAIN_VERT,fragmentShader: this.cartRoads ? CART_TERRAIN_FRAG : TERRAIN_FRAG,defines: { ...(this.groundCover ? { GROUND_CLASSES: 1 } : {}), ...(coastal ? { COAST_SHORE: 1, ...(coastal.quarry ? { QUARRY: 1 } : {}), ...(coastal.riprap ? { CAUSEWAY_RIPRAP: 1 } : {}) } : {}), ...(this.low ? { LOW: 1 } : { ...(this.shadows ? { SHADOWS: 1 } : {}), ...(lo <= this.seaLevel + 2 ? { SEA_WATER: 1 } : {}) }), ...(gravelOverlay ? { SITE_GRAVEL: 1 } : {}), ...(airportMarkings ? { AIRPORT: 1 } : {}), ...(roadPavement && !this.cartRoads ? { ROAD_PAVEMENT: 1 } : {}) },uniforms:tileUniforms}):new THREE.ShaderMaterial({vertexShader: TERRAIN_VERT,fragmentShader: STUNT_TERRAIN_FRAG,defines: {STUNT_PARK:1, ...(this.groundCover ? { GROUND_CLASSES: 1 } : {}), ...(coastal ? { COAST_SHORE: 1, ...(coastal.quarry ? { QUARRY: 1 } : {}), ...(coastal.riprap ? { CAUSEWAY_RIPRAP: 1 } : {}) } : {}), ...(this.low ? { LOW: 1 } : { ...(this.shadows ? { SHADOWS: 1 } : {}), ...(lo <= this.seaLevel + 2 ? { SEA_WATER: 1 } : {}) }), ...(gravelOverlay ? { SITE_GRAVEL: 1 } : {}), ...(airportMarkings ? { AIRPORT: 1 } : {}) },uniforms:tileUniforms});
+    const mat=!styleTex?new THREE.ShaderMaterial({vertexShader: TERRAIN_VERT,fragmentShader: this.cartRoads ? CART_TERRAIN_FRAG : TERRAIN_FRAG,defines: { ...(this.groundCover ? { GROUND_CLASSES: 1 } : {}), ...(coastal ? { COAST_SHORE: 1, ...(coastal.quarry ? { QUARRY: 1 } : {}), ...(coastal.riprap ? { CAUSEWAY_RIPRAP: 1 } : {}) } : {}), ...(this.low ? { LOW: 1 } : { ...(this.shadows ? { SHADOWS: 1 } : {}), ...(lo <= this.seaLevel + 2 ? { SEA_WATER: 1 } : {}) }), ...(gravelOverlay ? { SITE_GRAVEL: 1 } : {}), ...(airportMarkings ? { AIRPORT: 1 } : this.judiqueRoads ? { JUDIQUE_ROADS: 1 } : {}), ...(roadPavement && !this.cartRoads ? { ROAD_PAVEMENT: 1 } : {}) },uniforms:tileUniforms}):new THREE.ShaderMaterial({vertexShader: TERRAIN_VERT,fragmentShader: STUNT_TERRAIN_FRAG,defines: {STUNT_PARK:1, ...(this.groundCover ? { GROUND_CLASSES: 1 } : {}), ...(coastal ? { COAST_SHORE: 1, ...(coastal.quarry ? { QUARRY: 1 } : {}), ...(coastal.riprap ? { CAUSEWAY_RIPRAP: 1 } : {}) } : {}), ...(this.low ? { LOW: 1 } : { ...(this.shadows ? { SHADOWS: 1 } : {}), ...(lo <= this.seaLevel + 2 ? { SEA_WATER: 1 } : {}) }), ...(gravelOverlay ? { SITE_GRAVEL: 1 } : {}), ...(airportMarkings ? { AIRPORT: 1 } : {}) },uniforms:tileUniforms});
     const mesh = new THREE.Mesh(geo, mat);
     if(coastal && this.low)mesh.onBeforeRender=(renderer,_scene,camera,_geometry,material)=>updateCoastView(renderer,camera,material);
     coastal?.prepareMesh?.(mesh);
@@ -2154,7 +2168,7 @@ export class Terrain {
           const original = state.material as THREE.ShaderMaterial;
           const MIRROR_COAST=original.defines.COAST_SHORE;
           const mirrorUniforms={ ...original.uniforms, sourceHull: original.uniforms.hull, mirrorFocus: this.mirrorFocus };
-          const material=!original.defines.STUNT_PARK?new THREE.ShaderMaterial({vertexShader: MIRROR_TERRAIN_VERT,fragmentShader: this.cartRoads ? CART_TERRAIN_FRAG : TERRAIN_FRAG,defines: { MIRROR: 1, ...(original.defines.GROUND_CLASSES ? { GROUND_CLASSES: 1 } : {}), ...(MIRROR_COAST ? { COAST_SHORE: 1, ...(original.defines.QUARRY ? { QUARRY: 1 } : {}), ...(original.defines.CAUSEWAY_RIPRAP ? { CAUSEWAY_RIPRAP: 1 } : {}) } : {}), ...(original.defines.SITE_GRAVEL ? { SITE_GRAVEL: 1 } : {}), ...(original.defines.AIRPORT ? { AIRPORT: 1 } : {}), ...(original.defines.ROAD_PAVEMENT ? { ROAD_PAVEMENT: 1 } : {}) },uniforms:mirrorUniforms}):new THREE.ShaderMaterial({vertexShader: MIRROR_TERRAIN_VERT,fragmentShader: STUNT_TERRAIN_FRAG,defines: {STUNT_PARK:1, MIRROR: 1, ...(original.defines.GROUND_CLASSES ? { GROUND_CLASSES: 1 } : {}), ...(MIRROR_COAST ? { COAST_SHORE: 1, ...(original.defines.QUARRY ? { QUARRY: 1 } : {}), ...(original.defines.CAUSEWAY_RIPRAP ? { CAUSEWAY_RIPRAP: 1 } : {}) } : {}), ...(original.defines.SITE_GRAVEL ? { SITE_GRAVEL: 1 } : {}), ...(original.defines.AIRPORT ? { AIRPORT: 1 } : {}) },uniforms:mirrorUniforms});
+          const material=!original.defines.STUNT_PARK?new THREE.ShaderMaterial({vertexShader: MIRROR_TERRAIN_VERT,fragmentShader: this.cartRoads ? CART_TERRAIN_FRAG : TERRAIN_FRAG,defines: { MIRROR: 1, ...(original.defines.GROUND_CLASSES ? { GROUND_CLASSES: 1 } : {}), ...(MIRROR_COAST ? { COAST_SHORE: 1, ...(original.defines.QUARRY ? { QUARRY: 1 } : {}), ...(original.defines.CAUSEWAY_RIPRAP ? { CAUSEWAY_RIPRAP: 1 } : {}) } : {}), ...(original.defines.SITE_GRAVEL ? { SITE_GRAVEL: 1 } : {}), ...(original.defines.AIRPORT ? { AIRPORT: 1 } : original.defines.JUDIQUE_ROADS ? { JUDIQUE_ROADS: 1 } : {}), ...(original.defines.ROAD_PAVEMENT ? { ROAD_PAVEMENT: 1 } : {}) },uniforms:mirrorUniforms}):new THREE.ShaderMaterial({vertexShader: MIRROR_TERRAIN_VERT,fragmentShader: STUNT_TERRAIN_FRAG,defines: {STUNT_PARK:1, MIRROR: 1, ...(original.defines.GROUND_CLASSES ? { GROUND_CLASSES: 1 } : {}), ...(MIRROR_COAST ? { COAST_SHORE: 1, ...(original.defines.QUARRY ? { QUARRY: 1 } : {}), ...(original.defines.CAUSEWAY_RIPRAP ? { CAUSEWAY_RIPRAP: 1 } : {}) } : {}), ...(original.defines.SITE_GRAVEL ? { SITE_GRAVEL: 1 } : {}), ...(original.defines.AIRPORT ? { AIRPORT: 1 } : {}) },uniforms:mirrorUniforms});
           this.applyWeather(material);
           this.paved?.applyGround(material);
           this.night?.applyGround(material);

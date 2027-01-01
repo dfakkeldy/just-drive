@@ -5,7 +5,7 @@
 // node tools/run-node-check.mjs tools/drlane-dog-check.mjs
 import assert from 'node:assert/strict';
 import { DOG_SPOTS, DOG_WALK, DrLaneDogRules } from '../web/src/drlane-dog-rules.ts';
-import { DECK, MAIN, PINES, SHED, TALL, WOODPILE } from '../web/src/drlane-house.ts';
+import { DrLaneHouse, DECK, MAIN, PINES, SHED, TALL, WOODPILE } from '../web/src/drlane-house.ts';
 import { BED, DrLaneSite } from '../web/src/drlane-site.ts';
 import { depth } from '../web/src/home-site.ts';
 import { ANIMAL } from '../web/src/road-animal-rules.ts';
@@ -14,6 +14,30 @@ import { DOG_BACK } from '../web/src/lot-props-rules.ts';
 const DOG = 0.5;   // half the dog's length, and a little room
 // The site's own surfaces, on a stand-in record of the same size and axis at the map's origin.
 const site = new DrLaneSite({ id: 273, x: 0, y: 0, ground: 0, axisDeg: 145, length: 24.05, width: 11.83, kind: 'house', footprint: [], eave: 0, ridge: 0, roof: 'gable' }, [0, 0]);
+// At a distant end of Highway 19 a low-detail camera can sit just inside
+// the trigger while the last yard probe still has only a coarse tile.
+for (const low of [false, true]) {
+  let level = 6;
+  const terrain = { pending: 1, surfaceAt: () => ({ level }), heightAt: () => 0 };
+  const house = new DrLaneHouse(site, terrain, y => y, low);
+  const far = { x: 920, z: 0 }, highway = { x: 895, z: 0 };
+  house.update(far, 0, far, 0);
+  assert.equal(house.waiting, false);
+  house.update(highway, 1, highway, 0);
+  assert.equal(house.waiting, true, 'allow outstanding land to arrive');
+  terrain.pending = 0;
+  house.update(highway, 2, highway, 0);
+  assert.equal(house.waiting, false, 'settled distant view cannot request a finer tile');
+  assert.equal(house.triangles, 0, 'no model on coarse ground');
+  level = 7;
+  assert.equal(house.waiting, true, 'the next update can build the model');
+  house.update(highway, 3, highway, 0);
+  assert.ok(house.triangles > 0 && house.group.visible && !house.waiting);
+  level = 8;
+  const lane = site.world(0, 20);
+  house.update(lane, 4, lane, 1 / 60);
+  assert.ok(house.group.visible && !house.waiting && house.dog.group.visible);
+}
 const boxes = [
   ['house', MAIN.u0, MAIN.u1, -MAIN.half, MAIN.half], ['taller part', TALL.u0, TALL.u1, TALL.v0, TALL.v1],
   ['deck', DECK.u0, DECK.u1, DECK.v0, DECK.v1], ['shed', SHED.u0, SHED.u1, SHED.v0, SHED.v1],

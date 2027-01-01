@@ -27,6 +27,11 @@ assert.equal(withoutFlag('a\n#ifdef ROAD_PAVEMENT\nb\n#ifdef X\nc\n#endif\n#else
 assert.equal(withoutFlag('a\n#ifdef AIRPORT\nb\n#endif\n#ifdef X\nc\n#endif','AIRPORT'),'a\n#ifdef X\nc\n#endif');
 const compiled=(material,defines=material.defines)=>{
   let source=reviewedMirrorCrown(material.fragmentShader);
+  if(!defines?.JUDIQUE_ROADS){
+    // Each Judique block sits between the two cart-era paint markers.
+    // Drop only an empty pair left by resolving that flag.
+    source=withoutFlag(source,'JUDIQUE_ROADS').replaceAll('/* MODERN_ROAD_PAINT_BEGIN */\n/* MODERN_ROAD_PAINT_END */\n','');
+  }
   if(!defines?.AIRPORT)source=withoutFlag(source,'AIRPORT');
   if(!defines?.ROAD_PAVEMENT)source=withoutFlag(source,'ROAD_PAVEMENT');
   if(!defines?.CAUSEWAY_RIPRAP)source=withoutFlag(source,'CAUSEWAY_RIPRAP');

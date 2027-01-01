@@ -4,6 +4,99 @@ import type { Solid } from './parked';
 import type { LotPaint } from './paved';
 import { HALL_POLE, HOUSES, YARDS, approachTrees, mapPoint, outerYards, treeForm, yardBuildings, yardDrives, type YardName } from './judique-village-yards';
 
+interface SitePole {
+  x: number; y: number; light: boolean; transformer: boolean; road?: number; n?: number;
+  heading?: number; wireHeading?: number; extension?: number;
+}
+
+// Match the complete run before moving any of its poles. Keep the survey's numbers for service drops.
+function matchesRun(poles: SitePole[] | undefined, road: number, pins: readonly (readonly number[])[]): boolean {
+  const run = poles?.filter(p => p.road === road);
+  return run?.length === pins.length && pins.every(([e, n], index) =>
+    run.some(p => p.n === index && Math.hypot(p.x - e, p.y - n) < 0.1));
+}
+
+// The main line follows the field on the west, then crosses to the east
+// by the garage. Include both sides of that crossing in the survey check.
+const SOUTH_PINS = [
+  [617185.519, 5080914.017], [617183.692, 5080977.125], [617178.631, 5081032.345],
+  [617173.816, 5081086.977], [617168.714, 5081141.891], [617164.177, 5081196.596],
+  [617157.058, 5081255.904], [617155.266, 5081279.82], [617153.261, 5081305.957],
+] as const;
+// East, north and extra pole height for the two leads that now cross the highway.
+const SOUTH_POLES = [
+  [617170.3, 5080912.8, 0], [617169, 5080963.6, 0], [617164.2, 5081024.7, 2.8],
+  [617158.9, 5081082.7, 0], [617153.1, 5081145.2, 0], [617148.1, 5081203.8, 0],
+  [617142.9, 5081243.7, 2.45],
+] as const;
+
+// House leads run beside the garage on the north-east shoulder.
+const SHORE_LEADS = [
+  [615586.173, 5085984.806, 615589.6, 5086003.6],
+  [615624.141, 5085931.755, 615630.6, 5085945.2],
+  [615663.11, 5085880, 615675.7, 5085884.8],
+  [615689.77, 5085822.779, 615702.2, 5085827.2],
+  [615706.076, 5085761.407, 615719.1, 5085763.1],
+  [615717.811, 5085697.072, 615730.7, 5085699.6],
+  [615729.092, 5085633.268, 615742.1, 5085635.4],
+  [615739.266, 5085569.249, 615752.8, 5085567],
+  [615744.124, 5085505.184, 615757.2, 5085507.4],
+  [615746.766, 5085440.071, 615759.9, 5085440.7],
+  [615757.527, 5085374.475, 615769.9, 5085378.8],
+] as const;
+
+// The line crosses to the marsh before Hideaway Drive. It returns to the beach just
+// before the gravel turnoff. A different pole survey must keep its original alignment.
+const MARSH_POLES = [
+  [615889.874, 5085149.475, 615899.36, 5085158.58],
+  [615922.383, 5085093.293, 615931.50, 5085103.13],
+  [615954.75, 5085036.925, 615964.36, 5085045.90],
+  [615996.515, 5084984.71, 616002.81, 5084996.02],
+  [616052.383, 5084950.078, 616054.54, 5084963.65],
+  [616108.484, 5084917.223, 616108.03, 5084932.31],
+] as const;
+
+// The line on D.R.'s Lane follows the field, opposite the wooded bank. The last pole stays at the bend.
+const FIELD_POLES = [
+  { from: [617666.177, 5081484.329], x: 617651.55, y: 5081490.76 },
+  { from: [617701.236, 5081430.561], x: 617684.58, y: 5081438.16 },
+  { from: [617738.873, 5081377.432], x: 617724.65, y: 5081382.09 },
+  { from: [617777.413, 5081325.08], x: 617767.76, y: 5081323.13 },
+  { from: [617806.512, 5081284.081], x: 617806.512, y: 5081284.081 },
+] as const;
+
+// Keltic Drive crosses to the east verge at the north bend. The lamps face the road.
+const KELTIC_PINS = [
+  [617107.55, 5081513.577], [617034.258, 5081510.095], [617021.307, 5081444.443],
+  [617023.971, 5081379.381], [617029.886, 5081314.592], [617049.735, 5081248.903], [617138.464, 5081259.028],
+] as const;
+// Props sorts on n. Intermediate numbers put the extra poles in their spans without changing a drop key.
+const KELTIC_SPANS = [
+  [1.5, 617031.9, 5081482.6], [3.5, 617040.2, 5081360.85],
+  [3.75, 617043.5, 5081339.9], [4.5, 617047.9, 5081287],
+] as const;
+
+// From the highway to the harbour the wires follow the wooded side of Baxters Cove Road.
+// Surveyed base, observed verge position and crossarm bearing. The breakwater has its own run.
+const COVE_POLES = [
+  [617112.833, 5079270.64, 617101.6, 5079280.2, 258],
+  [617040.796, 5079257.132, 617042.6, 5079269.1, 261],
+  [616976.314, 5079248.18, 616985.7, 5079261.1, 263],
+  [616912.267, 5079237.906, 616927.2, 5079252.1, 261],
+  [616847.933, 5079228.333, 616865, 5079242.6, 262],
+  [616783.604, 5079218.06, 616806.6, 5079233.3, 260],
+  [616719.752, 5079207.731, 616747.2, 5079224.6, 260],
+  [616655.511, 5079197.08, 616683.3, 5079213.3, 261],
+  [616591.589, 5079186.351, 616619, 5079203.7, 260],
+  [616527.514, 5079175.471, 616554, 5079192, 260],
+  [616463.641, 5079164.37, 616491.1, 5079181, 262],
+  [616401.892, 5079185.572, 616427.4, 5079174.2, 293],
+  [616371.498, 5079239.696, 616395.6, 5079228.6, 330],
+  [616319.614, 5079278.381, 616343.5, 5079275.1, 306],
+  [616272.616, 5079322.955, 616300.8, 5079316.7, 316],
+] as const;
+const COVE_PINS = [...COVE_POLES, [616192.365, 5079407.52], [616150.428, 5079369.182]];
+
 /**
  * Judique along Highway 19 and River Denys Road. Positions use EPSG:2961 metres from the surface model
  * and baked footprints. The shapes and colours follow observations from the road.
@@ -132,6 +225,9 @@ export function toMap(p: Frame, x: number, z: number): [number, number] {
 export function yardPoints(name: YardName): [number, number][] {
   const yard = YARDS[name];
   const points = [...yard.planting, ...yard.items].map(p => mapPoint(p.e, p.n));
+  for (const p of yard.items) {
+    if (p.kind === 'boards' || p.kind === 'splitRail') for (const x of [-p.half, p.half]) points.push(mapPoint(...toMap(p, x, 0)));
+  }
   for (const key of yard.buildings) {
     const p = HOUSES[key];
     points.push([p.e, p.n]);
@@ -168,6 +264,9 @@ import { strips } from './site-solids';
 // Local drives and lot edges in map metres. Keep the public road surfaces clear.
 const lotPaint: LotPaint[] = [
   ...yardDrives,
+  // A small asphalt patch in the lot survey hides the gravel at Old Chisholm Mill.
+  // Leave the stone and its wheel tracks to the road surface.
+  { surface: 0, ring: [[618516, 5074216], [618530, 5074215], [618541, 5074233], [618533, 5074236], [618516, 5074222]] },
   // Hard apron at the arch. The wide packed yard extends past both sides of it.
   { surface: 2, ring: [[617163, 5082712], [617210, 5082690], [617226, 5082750], [617184, 5082754], [617167, 5082740]] },
   { surface: 1, ring: [[617182, 5082719], [617188, 5082718], [617191, 5082732], [617185, 5082733]] },
@@ -186,6 +285,7 @@ const lotPaint: LotPaint[] = [
 export class JudiqueVillageSite {
   readonly planting: PlantedTree[] = [];
   readonly clear: number[][] = [];
+  readonly field: number[][] = [];
   readonly solids: Solid[] = [];
   /** World centre and reach of everything here, for the build trigger and contact tests. */
   readonly centre: { x: number; z: number };
@@ -197,8 +297,9 @@ export class JudiqueVillageSite {
   constructor(readonly village: readonly [number, number]) {
     this.hillsdale = this.world(HOUSES.hillsdale.e, HOUSES.hillsdale.n);
     this.north = this.world(617172, 5082644);
-    // The east ends of the side roads lie well outside the centre and the Hillsdale turn.
-    for (const name of outerYards) {
+    // The last drive on the field side also extends past the central contact radius.
+    for (const name of [...outerYards, 'eastLawns', 'shoreDrive', 'lookoff', 'cornerSpruce',
+      'glendaleParish', 'glendaleField', 'glendaleLoop', 'riversideBank'] as const) {
       const points = yardPoints(name).map(([e, n]) => this.world(e, n));
       const xs = points.map(p => p.x), zs = points.map(p => p.z);
       this.outerBounds.push([Math.min(...xs) - 15, Math.min(...zs) - 15, Math.max(...xs) + 15, Math.max(...zs) + 15]);
@@ -246,6 +347,12 @@ export class JudiqueVillageSite {
       this.solids.push(at(items.arch[0], items.arch[1] + sign * 1.15, 0.95, 0.12, Math.PI / 2));
       this.solids.push(at(items.arch[0], items.arch[1] + sign * 2.25, 1.1, 0.06));
     }
+    // This field continues past the village arrival point. There is no building here.
+    for (const [west, south, east, north] of [
+      // Old poles appear as narrow tree crowns along the west ditch.
+      [617124, 5080944, 617178, 5081052], [617152, 5081052, 617168, 5081254],
+      [617133, 5081125, 617153, 5081164], [617136, 5081164, 617152, 5081246],
+    ]) this.field.push([west - village[0], village[1] - north, east - village[0], village[1] - south]);
     // Mown ground, parking and the path through the timber arch. Leave the highway verge outside the gardens.
     for (const [west, south, east, north] of [
       [617074, 5081687, 617082, 5081695], [617095, 5081670, 617104, 5081700], [617133, 5081433, 617167, 5081461],
@@ -276,21 +383,75 @@ export class JudiqueVillageSite {
   readonly excludesPole = (e: number, n: number): boolean => Math.hypot(e - 617155.266, n - 5081279.82) < 0.1;
 
   adjustProps<T extends {
-    poles?: Array<{ x: number; y: number; light: boolean; transformer: boolean }>;
-    serviceDrops?: Array<{ groundX: number; groundY: number; x: number; y: number; height: number; ground: number | null }>;
+    poles?: SitePole[];
+    serviceDrops?: Array<{ groundX: number; groundY: number; x: number; y: number; height: number; ground: number | null;
+      road?: number; n?: number }>;
   }>(data: T): T {
+    const fieldLine = matchesRun(data.poles, 1, FIELD_POLES.map(p => p.from));
+    // The turn carries pavement to the lamp beside the spruce hedge.
+    const junction = [[40, 70, 618073.959, 5074132.499], [14, 0, 618090.481, 5074138.473]].every(
+      ([road, n, e, y]) => data.poles?.some(p => p.road === road && p.n === n && Math.hypot(p.x - e, p.y - y) < .1));
+    const keltic = matchesRun(data.poles, 61, KELTIC_PINS);
+    const cove = matchesRun(data.poles, 5, COVE_PINS);
+    const marsh = data.poles?.filter(p => p.road === 104);
+    const shore = marsh?.length === 61 && [SHORE_LEADS, MARSH_POLES].every((pins, run) =>
+      pins.every(([e,n], i) => marsh.some(p => p.n === i + (run ? 31 : 16) && Math.hypot(p.x - e, p.y - n) < .1)));
+    const south = matchesRun(data.poles?.filter(p => p.n !== undefined && p.n < SOUTH_PINS.length), 39, SOUTH_PINS);
     // Keep the order of the source poles so any sidewalk moves still refer to the same indices.
     const poles = data.poles?.map(p => {
+      if (junction && p.road === 40 && p.n === 70) return { ...p, x: 618071.3, y: 5074125.4 };
+      if (junction && p.road === 14 && p.n === 0) {
+        return { ...p, x: 618110.8, y: 5074154.8, light: true, heading: 218, wireHeading: 90 };
+      }
+      if (south && p.road === 39 && p.n !== undefined && p.n < SOUTH_POLES.length) {
+        const [x, y, extension] = SOUTH_POLES[p.n];
+        return { ...p, x, y, extension };
+      }
+      if (shore && p.road === 104 && p.n !== undefined && p.n >= 16 && p.n <= 26) {
+        const [, , x, y] = SHORE_LEADS[p.n - 16];
+        return { ...p, x, y, transformer: p.n === 17 || p.transformer };
+      }
+      if (shore && p.road === 104 && p.n !== undefined && p.n >= 31 && p.n <= 36) {
+        const [, , x, y] = MARSH_POLES[p.n - 31];
+        return { ...p, x, y };
+      }
+      if (cove && p.road === 5 && p.n !== undefined && p.n < COVE_POLES.length) {
+        const [, , x, y, wireHeading] = COVE_POLES[p.n];
+        if (p.n === 1) return { ...p, x, y, heading: 171, wireHeading, light: true };
+        return { ...p, x, y, heading: wireHeading };
+      }
+      if (fieldLine && p.road === 1 && p.n !== undefined && p.n < FIELD_POLES.length - 1) {
+        const { x, y } = FIELD_POLES[p.n];
+        return { ...p, x, y, light: p.n === 0 || p.light, transformer: p.n === 1 || p.transformer };
+      }
+      if (keltic && p.road === 61) {
+        if (p.n === 1) return { ...p, x: 617032.6, y: 5081513.7 };
+        if (p.n === 2) return { ...p, x: 617035.8, y: 5081442.6, heading: 267, wireHeading: 177, light: true };
+        if (p.n === 3) return { ...p, x: 617037.7, y: 5081400.9, transformer: true };
+        if (p.n === 4) return { ...p, x: 617043.8, y: 5081320, heading: 265, wireHeading: 175, light: true, transformer: true };
+        // Leave room at the mouth of the track to the field.
+        if (p.n === 5) return { ...p, x: 617051.4, y: 5081248 };
+      }
       // Put the transformer behind the short guardrail. The two adjacent spans still meet the same pole.
       if (Math.hypot(p.x - 617285.3, p.y - 5081430.1) < 0.3) return { ...p, x: HALL_POLE[0], y: HALL_POLE[1], transformer: true, light: true };
       if (Math.hypot(p.x - 617349.4, p.y - 5081441.4) < 0.3) return { ...p, light: true };
       return p;
     });
+    if (keltic && poles) {
+      for (const [n, x, y] of KELTIC_SPANS) {
+        poles.push({ road: 61, n, x, y, heading: 176, light: false, transformer: n === 3.5 });
+      }
+    }
     const serviceDrops = data.serviceDrops?.map(d => {
+      // Two spans would cut through a neighbouring roof. Use the new pole beside each entrance.
+      if (keltic && d.road === 61 && d.n === 3 && Math.hypot(d.groundX - 617073.29, d.groundY - 5081389.38) < 0.5) {
+        return { ...d, n: 3.5 };
+      }
       for (const p of yardBuildings) {
         if (!p.replaces || !p.wire || Math.hypot(d.groundX - p.replaces[0], d.groundY - p.replaces[1]) > 0.5) continue;
         const [u, v, height] = p.wire, [x, y] = toMap(p, u, v);
-        return { ...d, x, y, height, ground: null, groundX: p.e, groundY: p.n };
+        const lead = keltic && d.road === 61 && d.n === 2 && p === HOUSES.gableEnd ? { ...d, n: 1.5 } : d;
+        return { ...lead, x, y, height, ground: null, groundX: p.e, groundY: p.n };
       }
       for (const [name, u, v, height] of serviceEnds) {
         const place = VILLAGE_PLACES[name];

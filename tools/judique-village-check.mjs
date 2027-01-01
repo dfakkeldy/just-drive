@@ -6,8 +6,9 @@ import * as THREE from '../web/node_modules/three/build/three.module.js';
 import {APRONS,JudiqueVillageSite, CORNER_SLACK, VILLAGE_PLACES, VILLAGE_ITEMS, CHURCH_WALL, toMap, yardPoints} from '../web/src/judique-village-site.ts';
 import {HOUSES, YARDS, approachTrees, mapPoint, outerYards, yardNames, yardDrives} from '../web/src/judique-village-yards.ts';
 import {JUDIQUE_STORE_NAME} from '../web/src/judique-counter-rules.ts';
-import {JUDIQUE_STORE_SIGN_TEXT, buildPlace, drawStoreSign} from '../web/src/judique-village.ts';
+import {JudiqueVillage, JUDIQUE_STORE_SIGN_TEXT, buildPlace, drawStoreSign} from '../web/src/judique-village.ts';
 import {ROAD_EDGES, HEDGE_THICK, drawnSolids, edgeKind, fenceSegments, fenceSolids, nearestPoint, distance} from '../web/src/cemetery-rules.ts';
+import {ChurchSite, CHURCH_LANE, laneDistance} from '../web/src/church-site.ts';
 import {pushOut} from '../web/src/parked.ts';
 import {Paved} from '../web/src/paved.ts';
 import {paintShapes} from '../web/src/road-paint-rules.ts';
@@ -19,8 +20,78 @@ const baked=read('data/baked/areas/judique/buildings.json').buildings,roads=read
 const rawProps=read('data/baked/areas/judique/props.json'),adjusted=site.adjustProps(rawProps);
 assert.equal(adjusted.mailboxes,rawProps.mailboxes);
 assert.equal(adjusted.communityBoxes,rawProps.communityBoxes);
-assert.deepEqual(adjusted.poles.map(p=>[p.road,p.n,p.x,p.y]),rawProps.poles.map(p=>
- p.road===97&&p.n===2?[97,2,617306.32,5081433.13]:[p.road,p.n,p.x,p.y]),'only the guardrail pole moves');
+const fieldLine=[[617651.55,5081490.76],[617684.58,5081438.16],[617724.65,5081382.09],[617767.76,5081323.13]];
+const bend={1:[617032.6,5081513.7],2:[617035.8,5081442.6],3:[617037.7,5081400.9],4:[617043.8,5081320],5:[617051.4,5081248]};
+const inserted=[[1.5,617031.9,5081482.6],[3.5,617040.2,5081360.85],[3.75,617043.5,5081339.9],[4.5,617047.9,5081287]];
+const coveLine=adjusted.poles.filter(p=>p.road===5);
+const oldCove=rawProps.poles.filter(p=>p.road===5);
+assert.deepEqual(coveLine.map(p=>[p.n,p.light,p.transformer]),oldCove.map(p=>[p.n,p.n===1||p.light,p.transformer]));
+assert.deepEqual(coveLine.slice(15),oldCove.slice(15),'keep the breakwater poles');
+assert.deepEqual(site.adjustProps({poles:oldCove.slice(0,-1)}).poles,oldCove.slice(0,-1),'no moves on a partial cove survey');
+const highway = list => list.filter(p => p.road === 39);
+const south = highway(adjusted.poles), was = highway(rawProps.poles);
+assert.deepEqual(south.map(p => [p.n,p.light,p.transformer]), was.map(p => [p.n,p.light,p.transformer]));
+assert.deepEqual(south.slice(7),was.slice(7),'preserve the garage and remaining highway poles');
+assert.deepEqual(south.slice(0,7).map(p => p.extension), [0,0,2.8,0,0,0,2.45]);
+for (const poles of [was.slice(0,8), was.filter(p => p.n !== 4), was.map(p => p.n === 3 ? {...p,x:p.x+1} : p), south])
+  assert.deepEqual(site.adjustProps({poles}).poles, poles, 'keep a partial, changed or adjusted highway approach');
+const shorePoles=ps=>ps.filter(p=>p.road===104);
+const shoreBefore=shorePoles(rawProps.poles), shoreAfter=shorePoles(adjusted.poles);
+assert.deepEqual(adjusted.poles.slice(0,rawProps.poles.length).map(p=>[p.road,p.n]),rawProps.poles.map(p=>[p.road,p.n]));
+assert.ok(!adjusted.serviceDrops.some(d=>d.road===104&&d.n>=31&&d.n<=36),'no service drops on the crossing');
+const tide=[[615899.36,5085158.58],[615931.5,5085103.13],[615964.36,5085045.9],
+ [616002.81,5084996.02],[616054.54,5084963.65],[616108.03,5084932.31]];
+const leads=[[615589.6,5086003.6],[615630.6,5085945.2],[615675.7,5085884.8],[615702.2,5085827.2],
+ [615719.1,5085763.1],[615730.7,5085699.6],[615742.1,5085635.4],[615752.8,5085567],
+ [615757.2,5085507.4],[615759.9,5085440.7],[615769.9,5085378.8]];
+const shoreAt=n=>leads[n-16]??tide[n-31];
+assert.deepEqual(shoreAfter,shoreBefore.map(p=>{
+ const pos=shoreAt(p.n);
+ return pos?{...p,x:pos[0],y:pos[1],transformer:p.n===17||p.transformer}:p;
+}));
+for(const poles of [shoreAfter,shoreBefore.slice(1),shoreBefore.map(p=>p.n===31?{...p,x:p.x+1}:p)])
+ assert.deepEqual(site.adjustProps({poles}).poles,poles,'retain incomplete, moved or adjusted Shore Road lines');
+for(let i=16;i<=37;i++)assert.ok(distance([shoreAfter[i-1].x,shoreAfter[i-1].y],[shoreAfter[i].x,shoreAfter[i].y])<77);
+const atTurn=p=>(p.road===40&&p.n===70)||(p.road===14&&p.n===0);
+const pins=rawProps.poles.filter(atTurn), moved=adjusted.poles.filter(atTurn);
+assert.equal(pins.length,2);
+assert.deepEqual(moved,pins.map(p=>p.road===14
+ ?{...p,x:618110.8,y:5074154.8,light:true,heading:218,wireHeading:90}
+ :{...p,x:618071.3,y:5074125.4}));
+for(const p of moved){
+ const near=adjusted.poles.filter(q=>p.road===q.road&&Math.abs(p.n-q.n)===1);
+ assert.equal(near.length,p.road===14?1:2);
+ for(const q of near)assert.ok(Math.hypot(p.x-q.x,p.y-q.y)<80,'retain the spans across the turn');
+}
+assert.ok(!adjusted.serviceDrops.some(atTurn));
+for(const poles of [moved,...pins.map(p=>[p]),...pins.map(p=>pins.map(q=>q===p?{...q,x:q.x+1}:q))])
+ assert.deepEqual(site.adjustProps({poles}).poles,poles,'move the corner lamp and highway pole together or leave both');
+const otherLine=p=>p.road!==5 && p.road!==39;
+assert.deepEqual(adjusted.poles.filter(otherLine).map(p=>[p.road,p.n,p.x,p.y]),[...rawProps.poles.filter(otherLine).map(p=>
+ p.road===40&&p.n===70?[40,70,618071.3,5074125.4]:
+ p.road===14&&p.n===0?[14,0,618110.8,5074154.8]:
+ p.road===104&&shoreAt(p.n)?[104,p.n,...shoreAt(p.n)]:
+ p.road===97&&p.n===2?[97,2,617306.32,5081433.13]:
+ p.road===61&&bend[p.n]?[61,p.n,...bend[p.n]]:
+ p.road===1&&fieldLine[p.n]?[1,p.n,...fieldLine[p.n]]:[p.road,p.n,p.x,p.y]),...inserted.map(p=>[61,...p])],
+ 'keep every other pole and preserve all the original indices');
+const keltic=adjusted.poles.filter(p=>p.road===61).sort((a,b)=>a.n-b.n);
+assert.deepEqual(keltic.map(p=>p.n),[0,1,1.5,2,3,3.5,3.75,4,4.5,5,6]);
+for(let i=1;i<keltic.length-1;i++){
+ const a=keltic[i-1],b=keltic[i];
+ assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<80,'no broken span between the bends');
+}
+for(const poles of [keltic,keltic.filter(p=>Number.isInteger(p.n)&&p.n!==4),
+ rawProps.poles.filter(p=>p.road===61).map(p=>p.n===2?{...p,x:p.x+1}:p)])
+ assert.deepEqual(site.adjustProps({poles}).poles,poles,'never extend a partial, stale or adjusted run');
+const lanePoles=adjusted.poles.filter(p=>p.road===1);
+assert.deepEqual(lanePoles.map(p=>p.n),[0,1,2,3,4]);
+for(let i=1;i<lanePoles.length;i++){
+ const a=lanePoles[i-1],b=lanePoles[i];
+ assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<80,'no break in the run to the bend');
+}
+const staleLane=rawProps.poles.filter(p=>p.road===1).map(p=>p.n===2?{...p,x:p.x+1}:p);
+assert.deepEqual(site.adjustProps({poles:staleLane}).poles,staleLane,'a changed pole leaves the whole lane as surveyed');
 const span=adjusted.poles.filter(p=>p.road===97&&[1,2,3].includes(p.n)).sort((a,b)=>a.n-b.n);
 assert.equal(span.length,3);
 for(const q of [span[0],span[2]])assert.ok(Math.hypot(q.x-span[1].x,q.y-span[1].y)<80,'both power spans still join');
@@ -32,10 +103,17 @@ assert.ok(!adjusted.serviceDrops.some(d=>hasPole(pole,d)),'no service depends on
 const neighbours=adjusted.poles.filter(p=>p.road===pole.road&&Math.abs(p.n-pole.n)===1);
 assert.equal(neighbours.length,2);
 assert.ok(Math.hypot(neighbours[0].x-neighbours[1].x,neighbours[0].y-neighbours[1].y)<80,'Props can join the span over the garage');
-assert.deepEqual(adjusted.poles.filter((p,i)=>p!==rawProps.poles[i]).map(p=>[p.light,p.transformer]),[[true,true],[true,false]]);
+assert.deepEqual(adjusted.poles.filter((p,i)=>p!==rawProps.poles[i]&&otherLine(p)&&!atTurn(p)&&p.road!==104).map(p=>[p.light,p.transformer]),
+ [[false,false],[true,false],[false,true],[true,true],[false,false],[true,true],[true,false],[true,false],[false,true],[false,false],[false,true],
+  [false,false],[false,true],[false,false],[false,false]]);
 const aimed=adjusted.serviceDrops.filter((d,i)=>d!==rawProps.serviceDrops[i]);
-assert.deepEqual(aimed.map(d=>d.building).sort((a,b)=>a-b),[1,2,8,10,65,236,249,251,267,277,283,291,294,299,303,306,318,327,328,925,934,941,943,945,947,948,951,952,958,982,988]);
-assert.deepEqual(adjusted.serviceDrops.map(d=>[d.building,d.road,d.n]),rawProps.serviceDrops.map(d=>[d.building,d.road,d.n]));
+assert.deepEqual(aimed.map(d=>d.building).sort((a,b)=>a-b),[1,2,8,10,65,236,249,251,267,277,283,291,294,299,303,306,318,327,328,439,646,787,909,922,925,934,941,943,945,947,948,951,952,958,982,988,1035]);
+assert.deepEqual(adjusted.serviceDrops.map(d=>[d.building,d.road,d.n]),rawProps.serviceDrops.map(d=>
+ [d.building,d.road,d.building===306?1.5:d.building===922?3.5:d.n]),'only the two obstructed spans change pole');
+for(const d of adjusted.serviceDrops.filter(d=>d.road===61))
+ assert.equal(keltic.filter(p=>hasPole(p,d)).length,1,'Keltic service has one pole');
+const staleKeltic=site.adjustProps({...rawProps,poles:rawProps.poles.filter(p=>p.road!==61||p.n!==5)});
+assert.deepEqual(staleKeltic.serviceDrops.map(d=>d.n),rawProps.serviceDrops.map(d=>d.n),'never send a wire to an absent pole');
 
 // 1. Exactly the six surveyed boxes (ten records with their wings) are replaced, by position, whatever their IDs.
 const gone=baked.filter(b=>!site.buildings(baked).includes(b)).map(b=>b.id).sort((a,b)=>a-b);
@@ -44,7 +122,7 @@ const renumbered=baked.map(b=>({...b,id:b.id+5000,...(b.buildingId===undefined?{
 assert.deepEqual(site.buildings(renumbered).map(b=>[b.x,b.y]),site.buildings(baked).map(b=>[b.x,b.y]));
 // The additional sites remain properties. Only their generic drawing leaves the scene.
 const display=site.buildings(baked,true);
-assert.deepEqual(baked.filter(b=>!display.includes(b)).map(b=>b.id).sort((a,b)=>a-b),[1,2,11,236,249,251,252,267,268,272,277,283,289,291,294,299,303,306,318,327,328,338,925,934,935,938,941,943,945,947,948,951,952,982,988,996,1001]);
+assert.deepEqual(baked.filter(b=>!display.includes(b)).map(b=>b.id).sort((a,b)=>a-b),[1,2,11,20,30,40,236,249,251,252,267,268,272,277,283,289,291,294,299,303,306,318,327,328,338,439,646,787,788,909,925,934,935,938,941,943,945,947,948,951,952,982,988,996,1001,1035,1120]);
 assert.deepEqual(site.buildings(renumbered,true).map(b=>[b.x,b.y]),display.map(b=>[b.x,b.y]));
 for(const [name,p] of Object.entries(VILLAGE_PLACES)){
  const near=baked.filter(b=>Math.hypot(b.x-p.replaces[0],b.y-p.replaces[1])<=6);
@@ -65,8 +143,62 @@ for(const [name,p] of Object.entries(VILLAGE_PLACES)){
 }
 
 // 2. Nothing solid stands on a road: every solid's corners keep clear of every mapped carriageway near the village.
-const near=roads.filter(r=>r.pts.some(([e,n])=>Math.abs(e-617960)<1260&&Math.abs(n-5082400)<1640));
+const near=roads.filter(r=>r.pts.some(([e,n])=>Math.abs(e-617960)<1260&&Math.abs(n-5082400)<1640||
+ Math.abs(e-616700)<560&&Math.abs(n-5079300)<260||Math.abs(e-618080)<140&&Math.abs(n-5071659)<140));
 const roadGap=(e,n)=>Math.min(...near.flatMap(r=>r.pts.slice(1).map((q,i)=>distance([e,n],nearestPoint([e,n],r.pts[i],q))-r.halfWidth)));
+const cove=roads.find(r=>r.id===5);
+const trunk=roads.find(r=>r.id===39);
+for (const p of south.slice(0,7)) {
+ const closest=trunk.pts.slice(1).map((b,i)=>{
+  const a=trunk.pts[i],q=nearestPoint([p.x,p.y],a,b);
+  return {dist:distance([p.x,p.y],q),side:(b[1]-a[1])*(p.x-q[0])-(b[0]-a[0])*(p.y-q[1])};
+ }).sort((a,b)=>a.dist-b.dist)[0];
+ assert.ok(closest.side<0 && Math.abs(closest.dist-8.4)<.18,'power line follows the west field');
+ assert.ok(roadGap(p.x,p.y)>3.5);
+ const next=south[p.n===6?8:p.n+1];
+ assert.ok(Math.hypot(next.x-p.x,next.y-p.y)<80,'line connects across the garage');
+}
+for(const p of coveLine.slice(0,15)){
+ const here=[p.x,p.y];
+ const closest=cove.pts.slice(1).map((b,i)=>{
+  const a=cove.pts[i],q=nearestPoint(here,a,b);
+  return {dist:distance(here,q),side:(b[1]-a[1])*(p.x-q[0])-(b[0]-a[0])*(p.y-q[1])};
+ }).sort((a,b)=>a.dist-b.dist)[0];
+ assert.ok(closest.side>0&&Math.abs(closest.dist-5.8)<.15,'wire stays on the wooded side '+p.n);
+ assert.ok(roadGap(p.x,p.y)>2,'cove pole clear of trail and roads '+p.n);
+ if(p.n)assert.ok(distance(here,[coveLine[p.n-1].x,coveLine[p.n-1].y])<80,'no broken cove wire');
+}
+for(const p of shoreAfter.filter(p=>shoreAt(p.n)))assert.ok(roadGap(p.x,p.y)>2,'shore pole away from any driveway');
+for (const [e,n] of fieldLine) assert.ok(roadGap(e,n)>2, 'pole leaves room on the shoulder');
+for(const p of keltic)assert.ok(roadGap(p.x,p.y)>1,'Keltic pole off the road '+p.n);
+assert.ok(!baked.some(b=>Math.hypot(b.x-HOUSES.laneMobile.e,b.y-HOUSES.laneMobile.n)<12),'no second home at the lane entrance');
+const mobile=HOUSES.birchMobile;
+assert.ok(!baked.some(b=>Math.hypot(b.x-mobile.e,b.y-mobile.n)<12),'the separate home has no baked duplicate');
+const mobileEnd=toMap(mobile,mobile.rects[0][1],0);
+assert.ok(distance(mobileEnd,mapPoint(760.3,1534.6))<.5,'narrow gable faces River Denys Road');
+// Exercise the village's contact bounds, not just the low-level list of solids.
+for (const [e,n] of [[mobile.e,mobile.n],mapPoint(765.1,1528.3),mapPoint(767.2,1530.8)]) {
+ const {x,z}=site.world(e,n);
+ const car={x,z,heading:0,vx:0,vz:0,speed:0};
+ JudiqueVillage.prototype.resolveSolids.call({site},car);
+ assert.ok(Math.hypot(x-car.x,z-car.z)>.1,'contact reaches the last entrance on River Denys Road');
+}
+const court=YARDS.eastLawns.items.filter(p=>p.kind==='boards');
+const lights=YARDS.eastLawns.items.filter(p=>p.kind==='floodlight');
+assert.equal(court.length,4);
+assert.equal(lights.length,4);
+const corners=yardPoints('eastLawns');
+for(const [i,side] of court.entries()){
+ const next=court[(i+1)%court.length],end=toMap(side,side.half,0);
+ assert.ok(distance(end,toMap(next,-next.half,0))<.02,'court corners meet');
+ assert.ok(corners.some(p=>distance(p,mapPoint(...end))<.001),'check the land at each corner');
+}
+for(const p of [...court,...lights]){
+ const {x,z}=site.world(...mapPoint(p.e,p.n)),car={x,z,heading:0,vx:0,vz:0,speed:0};
+ assert.ok(Math.hypot(x-site.centre.x,z-site.centre.z)<site.reach,'inside the contact check');
+ pushOut(car,site.solids);
+ assert.ok(Math.hypot(x-car.x,z-car.z)>.1,'court fixtures block a car');
+}
 // One breakaway stop sign per approach. The road-sign renderer owns the post and face.
 const signRoads=near.map(r=>({...r,pts:r.pts.map(q=>{const {x,z}=site.world(...q);return [x,z];})}));
 const stops=resolveObservedSigns(signRoads,manifest.village,true).filter(s=>s.entry.kind==='stop');
@@ -95,9 +227,58 @@ for(const name of outerYards){
   assert.ok(site.outerBounds.some(([x0,z0,x1,z1])=>x>=x0&&x<=x1&&z>=z0&&z<=z1),name+' can block vehicles');
  }
 }
+const lookout=YARDS.lookoff;
+// Cross the opening square to the two ends of the fence.
+for(const heading of [-.43,Math.PI-.43])for(let d=-3;d<=3;d+=.25){
+ const {x,z}=site.world(618065.45+Math.sin(heading)*d,5071681.6+Math.cos(heading)*d);
+ const car={x,z,vx:0,vz:0,speed:0,heading};
+ pushOut(car,site.solids);
+ assert.equal(Math.hypot(x-car.x,z-car.z),0,'the trail opening remains clear at '+d);
+}
+assert.deepEqual([HOUSES.shelter.e,HOUSES.shelter.n],[618070.4,5071638.5]);
+assert.equal(lookout.items.filter(p=>p.kind==='lectern').length,3);
+assert.equal(lookout.items.filter(p=>p.kind==='bench').length,2);
+assert.equal(lookout.items.filter(p=>p.kind==='picnic').length,1);
+for(const [e,n] of yardPoints('lookoff')){
+ const {x,z}=site.world(e,n);
+ assert.ok(site.outerBounds.some(([x0,z0,x1,z1])=>x>=x0&&x<=x1&&z>=z0&&z<=z1),'look-off has contacts around the loop');
+ assert.ok(e>=618045&&e<618114&&n>5071623&&n<5071692,'look-off stays in the clearing');
+}
+for(const p of lookout.items.filter(item=>item.kind==='splitRail')){
+ for(let i=-p.half;i<=p.half;i+=.25)assert.ok(roadGap(...mapPoint(...toMap(p,i,0)))>3.7,'rails stay well clear of both routes');
+}
+for(const name of ['glendaleParish','glendaleField','glendaleLoop','riversideBank','cornerSpruce'])for(const [e,n] of yardPoints(name)){
+ const {x,z}=site.world(e,n);
+ assert.ok(site.outerBounds.some(([x0,z0,x1,z1])=>x>=x0&&x<=x1&&z>=z0&&z<=z1),name+' can block vehicles on the outer roads');
+}
+for(const [e,n] of yardPoints('shoreDrive')){
+ const {x,z}=site.world(e,n);
+ assert.ok(site.outerBounds.some(([x0,z0,x1,z1])=>x>=x0&&x<=x1&&z>=z0&&z<=z1),'shore yard can block the car');
+}
+assert.equal(site.keepRoof({x:615634.68,y:5085971.47}),false,'no ghost roof at the old camper');
+const chapel = new ChurchSite(manifest.village);
+const mountainTrees = site.planting.filter(p=>p.x+manifest.village[0]>630000);
+assert.ok(mountainTrees.some(p=>Math.hypot(p.x+manifest.village[0]-630816.6,manifest.village[1]-p.z-5080662.4)<.1));
+for(const p of mountainTrees){
+ const local=chapel.local(p.x,p.z);
+ assert.ok(laneDistance(local.x,local.z)>CHURCH_LANE.half+p.radius,'keep the mown lane open');
+ assert.equal(chapel.surface(p.x,p.z),null,'trunks are outside the gravel lot and lawn lane');
+ const point=[p.x+manifest.village[0],manifest.village[1]-p.z];
+ for(const r of roads)for(let i=1;i<r.pts.length;i++){
+  const q=r.pts[i];
+  if(Math.abs(point[0]-q[0])>30||Math.abs(point[1]-q[1])>30)continue;
+  assert.ok(distance(point,nearestPoint(point,r.pts[i-1],q))>r.halfWidth+p.radius+.7,'clear the church approach and side tracks');
+ }
+}
 assert.equal(site.planting.length,approachTrees.length+yardNames.reduce((n,id)=>n+YARDS[id].planting.length,0));
 // Check tree trunks against the same custom footprints and surviving properties the driver sees.
 const looks=read('web/src/property-looks/judique.json').overrides;
+assert.deepEqual(looks[902].front,{end:true,side:1},'the entrance faces the highway from the east gable');
+assert.equal(looks[902].entrance,'front porch');
+const hedge=YARDS.gardenLawns.items.filter(p=>p.kind==='hedge');
+assert.equal(hedge.length,2,'the clipped hedge returns along the drive');
+const hedgeEnd=(p,sign)=>[p.e+sign*p.half*Math.sin(p.az*Math.PI/180),p.n+sign*p.half*Math.cos(p.az*Math.PI/180)];
+assert.ok(distance(hedgeEnd(hedge[0],1),hedgeEnd(hedge[1],-1))<1,'both sides meet');
 const footprints=[...Object.values(VILLAGE_PLACES),...Object.values(HOUSES),
  ...display.filter(b=>!looks[b.id]?.gone).map(b=>({e:b.x,n:b.y,az:b.axisDeg,
   rects:[[-b.length/2,b.length/2,-b.width/2,b.width/2]]}))];
@@ -143,13 +324,35 @@ for(const {ring} of yardDrives){
   }
  }
 }
-// The road paint follows the paved sections only. One centre stripe on Keltic, two elsewhere.
+// The road paint follows the paved sections only. The broken stripe changes sides on the inland climb.
 const paint=read('web/src/observed-road-paint.json').streets;
 for(const low of [false,true]){
  const shapes=paintShapes(paint,roads,'judique',low);
  assert.equal(RoadPaint.forArea(roads,'judique',manifest.village,low,'1884'),null);
  assert.equal(shapes.length,paintShapes(paint,[...roads].reverse(),'judique',low).length);
- assert.equal(new Set(shapes.map(s=>s.street)).size,4);
+ assert.equal(new Set(shapes.map(s=>s.street)).size,6);
+ const hill=shapes.filter(s=>s.street==='Chisholm-MacLean Road');
+ const east=hill.filter(s=>Math.abs(s.baseEnd-1026.41)<.02);
+ const west=hill.filter(s=>Math.abs(s.baseEnd-1697.98)<.02);
+ assert.equal(hill.length,west.length+east.length);
+ assert.ok(hill.every(s=>s.colour==='yellow'&&s.worn));
+ assert.ok(west.length>800&&west.every(s=>s.station>16.6)&&west.some(s=>s.station>1695));
+ assert.ok(east.length>400&&east.every(s=>s.station<857),'the line fades before the change to gravel');
+ assert.equal(paintShapes(paint,roads.filter(r=>r.id===17),'judique',low).length,0);
+ for(const id of [14,15]){
+  const road=roads.find(r=>r.id===id);
+  assert.equal(paintShapes(paint,[{...road,pts:road.pts.slice(0,-1)}],'judique',low).length,0);
+ }
+ const shore=shapes.filter(s=>s.street==='Shore Road');
+ const causeway=shore.filter(s=>Math.abs(s.baseEnd-3876.73)<.02);
+ const approach=shore.filter(s=>Math.abs(s.baseEnd-239.65)<.02);
+ assert.ok(causeway.length>1000&&approach.length>100&&shore.length===causeway.length+approach.length);
+ assert.ok(causeway.every(s=>s.colour==='yellow'&&s.worn&&s.station>120.08),'only the Judique side of the seam');
+ assert.ok(causeway.some(s=>s.station>=2509&&s.station<=2512)&&
+   !causeway.some(s=>s.station>2513&&s.station<2517),'broken line on the long straight');
+ const stop=approach.filter(s=>s.colour==='white');
+ assert.ok(stop.length&&stop.every(s=>s.station===232.5&&s.points.every(p=>p[1]<5084572)));
+ assert.ok(approach.filter(s=>s.colour==='yellow').every(s=>s.worn&&s.station<232));
  for(const [id,ends] of [[97,1],[61,2],[62,2],[49,1]]){
   const road=roads.find(r=>r.id===id),pieces=shapes.filter(s=>s.street===road.name);
   const stripes=pieces.filter(s=>s.colour==='yellow'),bars=pieces.filter(s=>s.colour==='white');
@@ -180,6 +383,7 @@ try{
   return new Response(readFileSync(folder+name));
  };
  const samples=[[617171,5081287,1],[617333,5081425,1],[617291,5081411,2],[617283,5081429,0],[617307,5081433,0],
+   [617645,5081413,1],[617649,5081389,0],
    [617117,5081639,0],[617125,5081647,1],[617125,5081635,1],[617307,5081449,0],[617327,5081453,2],[617405,5081491,2],
    [617249,5081453,1],[617277,5081449,1],[617493,5081481,1],[617583,5081527,2],[617687,5081527,2],
    [617125,5081319,1],[617125,5081379,1],[617125,5081355,0],
@@ -195,6 +399,21 @@ try{
   if(!masks.has(key))masks.set(key,await paved.treeMask(key));
   return masks.get(key)?.[(y%128)*128+x%128]??0;
  };
+ // Test all asphalt samples across the surveyed mill entrance, including both corners.
+ for(let e=618515;e<=618541;e+=2)for(let n=5074215;n<=5074237;n+=2){
+  assert.equal(await classAt(e,n),0,'the lot does not paint over the gravel at '+[e,n]);
+ }
+ for(const p of keltic.filter(p=>p.n>=1&&p.n<=5)){
+  assert.equal(await classAt(p.x,p.y),0,'Keltic pole outside drive '+p.n);
+ }
+ for(const p of coveLine.slice(0,15))assert.equal(await classAt(p.x,p.y),0,'cove pole off the driveway '+p.n);
+ for(const p of south.slice(0,7))assert.equal(await classAt(p.x,p.y),0,'field pole off the driveway '+p.n);
+ for(const [e,n] of [[159,1120],[155,1119],[149,1118],[141,1117]])
+  assert.equal(await classAt(...mapPoint(e,n)),1,'the paved drive reaches the north side of the house');
+ for(const [e,n] of [[757.6,1528.1],[753.6,1534.9],[750.6,1542.4],[731.4,1500.3],[732.8,1492.5],[762.8,1510.1],[767.3,1496.9]])
+  assert.equal(await classAt(...mapPoint(e,n)),2,'curved gravel drives reach the three homes');
+ for(const [e,n] of [[159,1116],[155,1123],[142,1111],[124,1104]])
+  assert.equal(await classAt(...mapPoint(e,n)),0,'no driveway on the neighbouring grass or house');
  for(const p of site.planting){
   const e=p.x+manifest.village[0],n=manifest.village[1]-p.z;
   assert.equal(await classAt(e,n),0,'no planted tree in the drive at '+[e,n]);
@@ -205,7 +424,7 @@ try{
   if(p.kind==='culvert'){
    const t=p.az*Math.PI/180;
    for(const s of [-1,1])assert.equal(await classAt(e+s*p.half*Math.sin(t),n+s*p.half*Math.cos(t)),0,'culvert mouth is outside the drive at '+[e,n]);
-  }else if(p.kind==='hedge'||p.kind==='fence'){
+  }else if(p.kind==='hedge'||p.kind==='fence'||p.kind==='boards'){
    const t=p.az*Math.PI/180,c=Math.cos(t),s=Math.sin(t),steps=Math.ceil(p.half*8);
    for(let i=0;i<=steps;i++)for(const z of [-p.width,0,p.width]){
     const x=(2*i/steps-1)*p.half;
@@ -500,7 +719,22 @@ try {
    assert.equal(summer.children.length,1,name+' one merged mesh');
    assert.equal(winter.children.length,1);
    const count=mesh.geometry.attributes.position.count;
-   if(outerYards.includes(name))outerTriangles+=count/3;
+   if(name==='lookoff'){
+    console.log('Look-off triangles',count/3);
+    assert.ok(count/3 <= (low?640:1450),'one mesh for the shelter, furniture and fence');
+   } else if(name==='glendaleParish'||name==='glendaleField'){
+    console.log(name,'triangles',count/3);
+    assert.ok(count/3 <= (low?470:760),'one compact mesh for '+name);
+   } else if(name==='glendaleLoop'||name==='riversideBank'){
+    console.log(name,'triangles',count/3);
+    assert.ok(count/3 <= (low?235:350),'single house group on the bank at '+name);
+   } else if(name==='cornerSpruce'){
+    console.log('Corner house and shed triangles',count/3);
+    assert.ok(count/3 <= (low?260:430),'corner house and shed in one mesh');
+   } else if(name==='shoreDrive'){
+    console.log('Shore Road triangles',count/3);
+    assert.ok(count/3 <= (low?440:800),'one remote Shore Road mesh');
+   } else if(outerYards.includes(name))outerTriangles+=count/3;
    else yardTriangles+=count/3;
    const birch=YARDS[name].items.some(p=>p.kind==='paperBirch');
    if(birch)assert.ok(count>snow.position.count,name+' loses its birch leaves in winter');
@@ -508,6 +742,21 @@ try {
    assert.equal(snow.snowHeight.count,snow.position.count);
    assert.ok(snow.snowHeight.array.some(h=>h>2)&&snow.snowHeight.array.some(h=>h===0));
    for(const attributes of [mesh.geometry.attributes,snow])for(const a of Object.values(attributes))assert.ok(a.array.every(Number.isFinite));
+   // Follow the dip in each Keltic lead. The last metre alone cannot detect an earlier roof crossing.
+   if(name==='kelticBend'||name==='kelticSouthLawns'){
+    for(const d of adjusted.serviceDrops.filter(d=>d.road===61)){
+     const p=keltic.find(p=>hasPole(p,d)),angle=(p.wireHeading??p.heading)*Math.PI/180;
+     const from=site.world(p.x-.38*Math.cos(angle),p.y+.38*Math.sin(angle)),to=site.world(d.x,d.y);
+     const dip=Math.min(.65,.018*Math.hypot(d.x-p.x,d.y-p.y));
+     const point=t=>new THREE.Vector3(from.x+t*(to.x-from.x),6.71+t*(d.height-6.71)-4*t*(1-t)*dip,from.z+t*(to.z-from.z));
+     for(let i=0;i<10;i++){
+      const a=point(i/10),b=point((i+1)/10);
+      const ray=new THREE.Raycaster(a,b.clone().sub(a).normalize(),0,a.distanceTo(b));
+      for(const hit of ray.intersectObject(summer,true))
+       assert.ok(hit.point.distanceTo(point(1))<.22,'service to '+d.building+' crosses a Keltic building');
+     }
+    }
+   }
    for(const key of YARDS[name].buildings){
     const model=HOUSES[key];
     if(!model.wire)continue;

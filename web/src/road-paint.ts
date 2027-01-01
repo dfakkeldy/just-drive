@@ -185,7 +185,7 @@ export class RoadPaint {
       const anchor=shape.levelAt ?? shape.points[0];
       const key = shape.tint
         ? 'street:' + Math.floor(anchor[0] / length) + ':' + Math.floor(anchor[1] / length)
-        : shape.street + ':' + Math.max(0, Math.min(Math.floor(shape.station / length), last));
+        : (shape.surveyKey ?? shape.street) + ':' + Math.max(0, Math.min(Math.floor(shape.station / length), last));
       if (!batches.has(key)) batches.set(key, []);
       batches.get(key)!.push(shape);
     }

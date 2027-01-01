@@ -40,6 +40,7 @@ export type WarningSymbol =
   | 'reverse-curve'
   | 'hill'
   | 'bump'
+  | 'right-lane-ends'
   | 'narrow-road'
   | 'narrow-bridge'
   | 'one-lane-bridge'
@@ -55,6 +56,7 @@ export type WarningSymbol =
   | 'dead-end'
   | 'share-road'
   | 'cycle-crossing'
+  | 'trail-crossing'
   | 'deer'
   | 'moose'
   | 'school'
@@ -94,6 +96,8 @@ export interface ObservedRoadSign {
   readonly bottom?: number;
   readonly colour?: 'blue' | 'white' | 'yellow' | 'red';
   readonly symbol?: WarningSymbol;
+  /** The arrow on the opposite face of a bend points the other way. */
+  readonly reverseChevron?: true;
   readonly parkBoard?: ParkBoard;
 }
 
@@ -379,9 +383,15 @@ function campusBoard(e:ObservedRoadSign) {
   return e.kind==='guide' && e.colour==='blue' && e.text==='NSCC\nStrait Area Campus\nNautical Institute';
 }
 function twoSided(entry:ObservedRoadSign) {
-  return entry.parkBoard==='baseball' || campusBoard(entry);
+  return entry.parkBoard==='baseball' || campusBoard(entry) || !!entry.reverseChevron;
 }
 function panelsOnPost(sign:PlacedRoadSign) {
+  if (sign.entry.reverseChevron) {
+    const entry: ObservedRoadSign = { ...sign.entry, kind: 'chevron-left', bearing: (sign.entry.bearing + 180) % 360 };
+    const depth = POST_D + 2 * BACK_THICK;
+    return [sign, { ...sign, entry, yaw: sign.yaw + Math.PI,
+      x: sign.x - depth * Math.sin(sign.yaw), z: sign.z - depth * Math.cos(sign.yaw) }];
+  }
   if(twoSided(sign.entry))return [sign,{...sign,yaw:sign.yaw+Math.PI}];
   const panels=sign.entry.plaque ? [sign,lowerPlate(sign)] : [sign];
   const names=sign.entry.streetBlades;
@@ -531,6 +541,22 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
       ctx.restore();
       break;
     }
+    case 'trail-crossing': {
+      ctx.save();
+      ctx.translate(cx, cy); ctx.scale(r / 50, r / 50);
+      ctx.fillRect(-5, -34, 10, 68);
+      ctx.fillStyle = '#fadd28';
+      for (let y = -30; y < 31; y += 10) ctx.fillRect(-.8, y, 1.6, 5);
+      ctx.fillStyle = '#141515';
+      for (const x of [-31, -24, -17, -10, 10, 17, 24, 31]) ctx.fillRect(x - 1, -x * .13, 3, 3);
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(15, -20, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.stroke(new Path2D('M15 -16 L15 -10 M10 -6 L15 -10 L20 -6 M10 -13 L15 -16 L20 -12'));
+      for (const x of [-20, -10]) { ctx.beginPath(); ctx.arc(x, 16, 3, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.stroke(new Path2D('M-20 16 L-17 11 L-10 16 L-13 9 H-10 M-19 10 H-16'));
+      ctx.restore();
+      break;
+    }
     case 'cycle-crossing': {
       ctx.save();
       ctx.translate(cx,cy);ctx.scale(r/50,r/50);
@@ -620,6 +646,17 @@ function drawWarningSymbol(ctx: CanvasRenderingContext2D, symbol: WarningSymbol 
       ctx.fill();
       break;
     }
+    case 'right-lane-ends':
+      ctx.lineWidth = r * .115;
+      ctx.beginPath();
+      ctx.moveTo(cx - r * .24, cy + r * .43);
+      ctx.lineTo(cx - r * .24, cy - r * .43);
+      ctx.moveTo(cx + r * .36, cy + r * .37);
+      ctx.lineTo(cx + r * .36, cy + r * .11);
+      ctx.lineTo(cx + r * .08, cy - r * .15);
+      ctx.lineTo(cx + r * .08, cy - r * .43);
+      ctx.stroke();
+      break;
     case 'narrow-road':
       ctx.lineWidth = r * .125;
       for (const side of [-1, 1]) {
@@ -878,6 +915,45 @@ function paintPanel(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, pad:
       const body = new Path2D(wave);
       body.lineTo(100, h);
       body.lineTo(0, h);
+      if (text === 'Welcome to Judique') {
+        // A second welcome sign on Shore Road. Original lettering, fir trees and a gold ribbon.
+        ctx.fillStyle = '#f2eddb';
+        ctx.fill(body);
+        ctx.fillStyle = '#224c39';
+        for (const x of [35, 50, 65]) {
+          ctx.beginPath(); ctx.moveTo(x, 11); ctx.lineTo(x - 7, 25); ctx.lineTo(x + 7, 25); ctx.fill();
+          ctx.fillRect(x - 1, 24, 2, 4);
+        }
+        label('Welcome to', h * .31, 9);
+        ctx.font = 'bold 25px Georgia, serif';
+        ctx.fillText('Judique', 50, h * .475, 89);
+        ctx.fillStyle = '#b08b42';
+        ctx.fillRect(8, h * .62, 84, h * .105);
+        ctx.fillStyle = '#224c39';
+        label('CAPE BRETON', h * .672, 7);
+        label('Home of Celtic music', h * .818, 7);
+        break;
+      }
+      if (text === 'Judique') {
+        // South entrance. A pale board, a round tree emblem and a separate blue welcome strip.
+        ctx.fillStyle = '#f7f5e8';
+        ctx.fill(body);
+        ctx.fillStyle = '#bed7d8';
+        ctx.fillRect(3, h * .69, 94, h * .1);
+        circle(50, h * .19, 13);
+        ctx.fill();
+        ctx.fillStyle = '#306b69';
+        ctx.fill(new Path2D('M50 10 L43 22 H46 L39 29 H48 V35 H52 V29 H61 L54 22 H57 Z'));
+        ctx.fillStyle = '#254d76';
+        ctx.font = 'bold 24px Georgia, serif';
+        ctx.fillText('Judique', 50, h * .46, 88);
+        label('EXPLORE OUR ROOTS', h * .625, 7);
+        ctx.fillStyle = '#246892';
+        ctx.fillRect(3, h * .82, 94, h * .16);
+        ctx.fillStyle = white;
+        label('FÀILTE', h * .91, 12);
+        break;
+      }
       ctx.fill(body);
       ctx.strokeStyle = '#52c3bf';
       ctx.lineWidth = 3;
@@ -1082,6 +1158,14 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
         ctx.fill();
         ctx.fillStyle='#151818';
       }
+      if(entry.text==='MAXIMUM\n15\ntonnes' && entry.road==='Shore Road') {
+        ctx.font='bold 27px Arial, sans-serif';
+        ctx.fillText('MAXIMUM',cx,h*.18,w-28);
+        ctx.fillText('tonnes',cx,h*.82,w-34);
+        ctx.font='bold 64px Arial, sans-serif';
+        ctx.fillText('15',cx,cy,w-26);
+        break;
+      }
       if(entry.text==='NO\nENGINE\nBRAKING') {
         ctx.fillRect(69,20,61,30);
         drawPolygon(ctx,[[29,49],[29,40],[47,39],[55,29],[66,29],[66,50]]);
@@ -1201,6 +1285,24 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       }
       // Green blades use the original guide layout.
     case 'guide': {
+      if (entry.unnamedRoad === 815 && entry.text === "Christy's Look-Off\nCeilidh Coastal Trail") {
+        const [title, trail] = entry.text.split('\n');
+        ctx.fillStyle = '#f3f1e9';
+        ctx.fillRect(pad, pad, w, h);
+        ctx.strokeStyle = '#8a5749';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(pad + 4, pad + 4, w - 8, h - 8);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#176e51';
+        ctx.font = 'bold ' + Math.round(h * .52) + 'px Georgia, serif';
+        ctx.fillText(title, cx, cy - h * .14, w - 20);
+        ctx.fillRect(pad + 12, cy + h * .34, w - 24, h * .045);
+        ctx.fillStyle = '#393837';
+        ctx.font = 'bold ' + Math.round(h * .21) + 'px Arial, sans-serif';
+        ctx.fillText(trail, cx, cy + h * .18, w - 38);
+        break;
+      }
       if(campusBoard(entry) || (entry.colour==='blue' && entry.text==='Point Tupper\nHeavy Industrial Park')){
         paintPanel(ctx,entry,pad,w);
         break;
@@ -1217,6 +1319,27 @@ function paintSignTile(ctx: CanvasRenderingContext2D, entry: ObservedRoadSign, o
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const lines = (entry.text ?? entry.road.toUpperCase()).split('\n');
+      if (entry.exact && entry.road === 'Highway 105' && lines[0] === 'EXIT 2') {
+        const height = h * .37;
+        ctx.fillStyle = '#f2bd31';
+        ctx.fillRect(pad, pad, w, height);
+        ctx.strokeStyle = ctx.fillStyle = '#161714';
+        ctx.strokeRect(pad + 4, pad + 4, w - 8, height - 8);
+        ctx.font = 'bold ' + Math.round(height * .72) + 'px Arial, sans-serif';
+        ctx.fillText(lines[0], cx, pad + height * .52, w * .74);
+        ctx.fillStyle = ink;
+        ctx.font = 'bold ' + Math.round(h * .228) + 'px Arial, sans-serif';
+        for (let i = 1; i <= 2; i++) ctx.fillText(lines[i], cx, pad + h * (.222 + .297 * i), w - 21);
+        break;
+      }
+      // The Judique distance and turn boards are wide. The square atlas
+      // stretches to fit the board, so size the letters by row height here.
+      if (entry.exact && entry.kind === 'guide' && (entry.road === 'Highway 19' || entry.road === 'Highway 105')) {
+        const step = (h - 18) / lines.length;
+        ctx.font = 'bold ' + Math.round(step * .79) + 'px Arial, sans-serif';
+        lines.forEach((line, i) => ctx.fillText(line, cx, cy + (i - (lines.length - 1) / 2) * step, w - 22));
+        break;
+      }
       if(entry.text==='Port Hawkesbury\n← Paper' || entry.text==='← STRAIT SUPPLIES'){
         // The atlas stretches a square tile to fit each wide panel.
         ctx.font='800 '+(lines.length===1?89:44)+'px Arial, sans-serif';

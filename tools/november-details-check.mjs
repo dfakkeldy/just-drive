@@ -170,18 +170,113 @@ for (const {a, b, side} of added) {
   const dir = 'areas/judique', { village } = read(dir, 'manifest'), data = read(dir, 'roads');
   const [east, north] = village, world = ([e, n]) => [e - east, north - n];
   const details = new NovemberRoadDetails(data.roads, 'judique', village);
-  assert.deepEqual([details.bars.length, details.added.length, details.sites.length], [0, 0, 2], 'two Judique surfaces, no stop lines');
-  const [lot, lane] = details.sites;
+  assert.deepEqual([details.bars.length, details.added.length, details.sites.length], [1, 0, 7], 'harbour, lane, basin, two inland turns and rest stop');
+  const [lot, lane, gravel, basin, triangle, mouth, turn] = details.sites;
+  const chisholm = data.roads.find(r => r.id === 14), mill = data.roads.find(r => r.id === 197);
+  const trunk = data.roads.find(r => r.id === 40);
+  for (const [site, main, spur, extra, outside] of [
+    [triangle, trunk, chisholm, [[618090,5074139],[618102,5074149]], [[618071.3,5074125.4],[618110.8,5074154.8],[618106.7,5074153.8]]],
+    [mouth, chisholm, mill, [[618522,5074223],[618534,5074233]], [[618512,5074225],[618545,5074244]]],
+  ]) {
+    assert.ok(site.roadPaint && site.roadField === false);
+    for (const pt of extra) {
+      const sample = site.surface(...world(pt));
+      assert.ok(sample?.replaceRoad && sample.dist < sample.half, 'surface reaches the surveyed entrance');
+      assert.deepEqual([sample.kind, sample.half], [spur.kind, spur.halfWidth]);
+      assert.equal(site.height(...world(pt), 17.25), 17.25);
+    }
+    for (const pt of outside) {
+      const sample = site.surface(...world(pt));
+      assert.ok(!sample || sample.dist > sample.half, 'keep the verges outside the apron');
+    }
+    for (const pt of main.pts) assert.equal(site.surface(...world(pt)), null, 'do not narrow the through lane');
+    for (const change of [{name: null}, {id: 800}, {bridge: true}, {pts: spur.pts.slice(1)}]) {
+      const stale = new NovemberRoadDetails([main, {...spur, ...change}], 'judique', village);
+      assert.deepEqual([stale.sites.length, stale.bars.length], [2,0]);
+    }
+    const shifted = main.pts.map(([e,n]) => [e + 150, n + 100]);
+    assert.equal(new NovemberRoadDetails([{...main,pts:shifted},spur], 'judique', village).sites.length, 2);
+  }
+  for (const p of [[618106,5074148], [618095,5074140], [618090,5074135]]) {
+    assert.ok(details.excludesTree(...p), 'no trunk or crown in the exit triangle');
+    assert.ok(!new NovemberRoadDetails([trunk], 'judique', village).excludesTree(...p), 'leave trees on a changed survey');
+  }
+  for (const p of [[618086,5074132], [618115,5074155], [618526,5074235]]) {
+    assert.ok(!details.excludesTree(...p), 'keep the trees beyond the corner');
+  }
+  const bar = details.bars[0].points;
+  assert.equal(bar.length, 22);
+  for (const pt of bar) {
+    const sample = triangle.surface(...pt);
+    assert.ok(sample && sample.dist < sample.half, 'bar stays on the flared pavement');
+  }
+  assert.ok(Math.abs(Math.hypot(bar[20][0]-bar[0][0], bar[20][1]-bar[0][1])-12.3) < .05);
+  const loop = data.roads.find(r => r.id === 814), entrance = data.roads.find(r => r.id === 815);
+  assert.ok(turn.roadPaint && turn.roadField === false);
+  for (const p of [...loop.pts, [618066, 5071666], [618098, 5071655], [618070, 5071675]]) {
+    const [x, z] = world(p), sample = turn.surface(x, z);
+    assert.equal(turn.height(x, z, 26.5), 26.5);
+    assert.ok(sample?.gravelDrive && sample.dist < sample.half, 'packed gravel through both arms and across the apron');
+  }
+  for (const p of [[618078, 5071660], [618070.4, 5071638.5], [618052, 5071665], entrance.pts[0]]) {
+    assert.equal(turn.surface(...world(p)), null, 'grass island, shelter, boundary and highway remain clear');
+  }
+  const highway = data.roads.find(r => r.id === 40);
+  const shoulder = turn.surface(...world([618112.09, 5071658.28]));
+  assert.ok(shoulder?.replaceRoad && shoulder.gravelDrive && shoulder.dist < shoulder.half);
+  for (const [x, y] of highway.pts) {
+    for (const offset of [-3.55, -1.75, 0, 1.75, 3.55]) {
+      assert.equal(turn.surface(...world([x + offset * .92, y + offset * .39])), null, 'leave both through lanes clear');
+    }
+  }
+  for (const pair of [[loop], [entrance], [loop, {...entrance, bridge: true}], [{...loop, pts: loop.pts.slice(2)}, entrance]]) {
+    assert.equal(new NovemberRoadDetails([...pair, highway], 'judique', village).sites.length, 2);
+  }
+  const drive = data.roads.find(r => r.name === "D.R.'s Lane");
+  assert.ok(gravel.visualGravel && gravel.roadPaint && gravel.roadField === false);
+  for (const p of drive.pts.slice(2, -2)) {
+    const [x, z] = world(p);
+    assert.equal(gravel.height(x, z, 17.25), 17.25);
+    const sample = gravel.surface(x, z);
+    assert.equal(sample?.kind, 11);
+    const painted = new Uint8ClampedArray([119, 30, 4, 0]);
+    paintSiteSurface(painted, 0, sample, 128, .1, .05);
+    assert.deepEqual([...painted.slice(0, 3)], [119, 30, 4], 'track width, distance and handling stay intact');
+    assert.ok(painted[3] >= 190, 'gravel covers the centre between the ruts');
+  }
+  for (const p of [drive.pts[0], [617696, 5081420], [617765.5, 5081389.08]]) {
+    assert.equal(gravel.surface(...world(p)), null, 'no spill onto River Denys Road, the field or the yard');
+  }
+  for (const change of [{name: null}, {bridge: true}, {kind: 3}, {pts: drive.pts.slice().reverse()}]) {
+    const other = new NovemberRoadDetails([{...drive, ...change}], 'judique', village);
+    assert.equal(other.sites.length, 2, 'skip a changed survey');
+  }
   for (const p of [[616250, 5079340], [616245, 5079390], [616222, 5079422], [616260, 5079325]]) {
     assert.equal(lot.surface(...world(p))?.kind, 8, `yard gravel at ${p}`);
   }
   assert.equal(lot.surface(...world([616237, 5079352])), null, 'the slipway keeps its own surface');
+  assert.equal(basin.maxTexel, undefined, 'the basin has the same height at every level');
+  assert.ok(basin.preserveRoads && basin.roadField === false);
+  for (const p of [[616212,5079380], [616190,5079367], [616233,5079358], [616206,5079332]]) {
+    const [x,z] = world(p);
+    assert.ok(basin.height(x,z,0.8) < -0.2, 'water reaches the slipway and both sides of the pier');
+    assert.equal(basin.height(x,z,-2), -2, 'leave deeper soundings intact');
+    assert.equal(basin.surface(x,z), null);
+  }
+  const cove = data.roads.find(r => r.name === 'Baxters Cove Road');
+  for (const r of [cove, data.roads.find(r => r.id === 136)]) {
+    for (const p of r.pts) assert.equal(basin.height(...world(p), 0.55), 0.55, 'keep road and track heights');
+  }
+  assert.equal(new NovemberRoadDetails([{...cove, pts:cove.pts.slice().reverse()}], 'judique', village).sites.length, 2);
   for (const source of WHARF_SOURCES.filter(s => s.area === 'judique')) {
     for (const [i, [ae, an]] of source.outline.entries()) {
-      const [be, bn] = source.outline[(i + 1) % source.outline.length], steps = Math.ceil(Math.hypot(be - ae, bn - an) / .5);
+      const [be, bn] = source.outline[(i + 1) % source.outline.length], steps = Math.max(1, Math.ceil(Math.hypot(be - ae, bn - an) / .5));
       for (let j = 0; j <= steps; j++) {
         const p = [ae + (be - ae) * j / steps, an + (bn - an) * j / steps];
         assert.equal(lot.surface(...world(p)), null, `the lot stays off the wharf edge at ${p}`);
+        // Every fine mesh vertex supporting the deck must keep its surveyed height.
+        for (const dx of [-2, 0, 2]) for (const dz of [-2, 0, 2])
+          assert.equal(basin.height(...world([p[0]+dx,p[1]+dz]),1.4),1.4,'wharf edge and supports stay dry');
       }
     }
   }
@@ -208,15 +303,42 @@ for (const {a, b, side} of added) {
   for (const low of [true, false]) {
     const models = new NovemberBuildings('judique', mapped, village, 1.5, 0, low);
     assert.ok(models.drawing.pos.every(Number.isFinite));
-    assert.equal(models.solids.length, 31, 'kiosk, four shelter posts, fence posts and rails');
-    assert.ok(models.drawing.triangles < 1500, `trailhead triangles: ${models.drawing.triangles}`);
+    assert.equal(models.solids.length, 31 + 6 + 16 + 1, 'trailhead, six boats, pasture and storage container');
+    const bin = models.solids.find(s => s.half === 6.1 && s.halfWidth === 1.23);
+    assert.ok(bin && Math.hypot(bin.x + east - 617142.6, north - bin.z - 5081147.9) < .1);
+    const truck = { x:bin.x, z:bin.z, heading:bin.heading, speed:0, vx:0, vz:0 };
+    models.resolveSolids(truck);
+    assert.ok(Math.hypot(truck.x - bin.x, truck.z - bin.z) > .1, 'storage container stops the truck');
+    assert.ok(models.drawing.triangles < 1500, `Judique roadside triangles: ${models.drawing.triangles}`);
+    const boats = models.solids.filter(s => s.half === 5.8 && s.halfWidth === 2.06);
+    assert.equal(boats.filter(b=>b.x+east<616300).length, 5, 'five boats at the wharves');
+    assert.equal(boats.length, 6);
+    const stored=boats.find(b=>b.x+east>618500);
+    assert.ok(stored && Math.abs(stored.heading-316*Math.PI/180)<.01);
+    const barn=at(618496.5,5081331);
+    // The workshop and boat do not overlap, even at the stern. Test separation along a hull axis.
+    const normal=[Math.cos(stored.heading),-Math.sin(stored.heading)];
+    const side=([e,n])=>(e-east-stored.x)*normal[0]+(n-north+stored.z)*normal[1];
+    assert.ok(Math.max(...barn.footprint.map(side)) < -stored.halfWidth-.5, 'leave room beside the barn');
+    for (const { x, z, heading, half, halfWidth } of boats) {
+      const body = { x, z, heading, speed:0, vx:0, vz:0 };
+      models.resolveSolids(body);
+      assert.ok(Math.hypot(body.x-x,body.z-z) > .1, 'each hull stops a vehicle');
+      for (const i of [-half, 0, half]) for (const j of [-halfWidth, 0, halfWidth]) {
+        const u=x+i*Math.sin(heading)+j*Math.cos(heading), v=z-i*Math.cos(heading)+j*Math.sin(heading);
+        const wet=basin.height(u,v,.8)<-.2;
+        assert.equal(wet, x+east<616215, 'boat sits wholly inside the basin or wholly on shore');
+        const close=roads.nearest(u,v,6);
+        assert.ok(!close||close.dist>close.road.halfWidth+1, 'both ends clear every road and track');
+      }
+    }
     for (const solid of models.solids) {
       const radius = Math.hypot(solid.half, solid.halfWidth);
       const hit = roads.nearest(solid.x, solid.z, radius + 8, r => r.kind <= 3);
-      assert.ok(!hit || hit.dist > radius + hit.road.halfWidth, 'trailhead solids stay clear of the road');
+      assert.ok(!hit || hit.dist > radius + hit.road.halfWidth, 'Baxters Cove solids stay clear of the road');
     }
   }
-  console.log('PASS Baxters Cove harbour lot, shed art, gambrel shed, trailhead lane, kiosk, shelter and fence');
+  console.log('PASS Baxters Cove water, boats, harbour lot, sheds, trailhead, fences and gravel lane');
 }
 // Little Mabou Road grey steel pony-truss bridges (Mabou pack, ids 45 and 46).
 {
