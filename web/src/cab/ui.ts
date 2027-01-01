@@ -5,6 +5,8 @@ import { civicCurb, type Civic } from '../civics';
 import type { TripAnswer, TripResult, TripState } from './driver';
 import { distanceText } from './screen';
 
+const unavailableReason = (p: Civic, incomplete?: boolean) => incomplete ? 'Could not check the road connection.'
+  : p.access === null ? 'No verified road entrance on this map.' : 'No connected road to this address.';
 type Search = (query: string) => AddressResults | Promise<AddressResults>;
 export interface Destination { readonly kind: 'place' | 'street' | 'corner' | 'address'; readonly civic?: Civic; readonly name: string; readonly x: number; readonly z: number; readonly reach?: number }
 export interface CabActions {
@@ -202,15 +204,38 @@ export class CabUI {
   }
   get busy(): boolean { return !this.pick.hidden || !this.card.hidden; }
   dispose(): void { this.close(); removeEventListener('keydown', this.key, true); this.panel.remove(); this.pick.remove(); this.card.remove(); this.style.remove(); this.transit.remove(); }
+  /** Resolve the map's exact point with the quick picker's own overlap and road checks. */
+  async mapAddress(p: Civic): Promise<string | (() => void)> {
+    if (p.area !== this.act.area && !this.act.areas.some(a => a.id === p.area)) return 'Connected rides are unavailable here.';
+    const lookup = this.act.civicSearch(), search = await lookup(p.area);
+    if (!search) throw Error('Missing civic index');
+    const name = p.label + ', ' + p.community;
+    const result = await search(name);
+    const civic = result.matches.find(q => q.id === p.id);
+    if (!civic && result.incomplete) throw Error('Incomplete road connection');
+    if (!civic) return unavailableReason(p);
+    const remote = p.area === this.act.area ? undefined : await this.act.browse(p.area);
+    return () => {
+      this.beginPick();
+      this.remote = remote; this.area.value = p.area;
+      this.lookup = lookup; this.addresses = search; this.search.value = name;
+      this.fill(result); this.variant.focus();
+      void this.choose({ kind: 'address', civic, x: civic.x, z: civic.z, name });
+    };
+  }
+  private beginPick() {
+    this.restore = document.activeElement instanceof HTMLElement && document.activeElement !== document.body && !this.panel.contains(document.activeElement) ? document.activeElement : null;
+    this.act.pause(true); this.pick.hidden = false; this.status.textContent = '';
+  }
   open(): void {
     if (this.busy || !this.act.canOpen()) return;
     // During a shift the same key answers the call, or goes on.
     if (this.act.shift?.main()) return;
-    this.restore = document.activeElement instanceof HTMLElement && document.activeElement !== document.body && !this.panel.contains(document.activeElement) ? document.activeElement : null;
+    this.beginPick();
     this.remote = undefined; this.area.value = this.act.area;
     this.lookup = this.act.civicSearch();
     this.loadAddresses(this.act.area);
-    this.act.pause(true); this.pick.hidden = false; this.status.textContent = ''; this.search.value = ''; this.fill();
+    this.search.value = ''; this.fill();
     if (this.act.touch) this.rows.querySelector('button')?.focus(); else this.search.focus();   // a phone keeps its keyboard down
   }
   close(): void {
@@ -288,8 +313,7 @@ export class CabUI {
     const addresses = loading ? [] : result?.matches ?? [];
     const unavailable = loading ? [] : result?.unavailable ?? [];
     for (const p of unavailable) {
-      const reason = !loading && result?.incomplete ? 'Could not check the road connection.'
-        : p.access === null ? 'No verified road entrance on this map.' : 'No connected road to this address.';
+      const reason = unavailableReason(p, !loading && result?.incomplete);
       rows.push(Object.assign(document.createElement('li'), {
         className: 'unavailable', textContent: p.label + ', ' + p.community +
           (unavailable.length > 1 || addresses.length ? ' · ' + Math.round(p.east) + ' E, ' + Math.round(p.north) + ' N' : '') + ' · ' + reason,

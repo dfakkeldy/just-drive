@@ -1,4 +1,5 @@
-import { AREAS, validateAreaManifest } from '../area';
+import { readMapRoads, type RoadData } from '../map-roads';
+import { AREAS } from '../area';
 import { TroyTrailheadSite } from '../troy-trailhead';
 import type { Road } from '../roads';
 import type { Manifest } from '../terrain';
@@ -10,7 +11,6 @@ import type { TripMap } from './trip';
 import type { Destination } from './ui';
 
 export const cabAreas = AREAS.filter(a => a.id !== 'fixture');
-type RoadData = { roads: Road[]; bridgeSpans?: Road[] };
 type Entries = readonly ObservedRoadSign[] | undefined;
 type Fit = (area: string, manifest: Manifest, roads: Road[]) => Entries | Promise<Entries>;
 
@@ -51,18 +51,7 @@ export function remoteMap(area: string, m: Manifest, data: RoadData, entries?: E
 export function mapLoader(current: TripMap, fit: Fit) {
   const cache = new Map([[current.area, Promise.resolve(current)]]);
   async function read(id: string) {
-    const area = cabAreas.find(a => a.id === id);
-    if (!area) throw Error('Unknown area');
-    const base = import.meta.env.BASE_URL + area.base;
-    async function json(file: string) {
-      const response = await fetch(base + '/' + file, { signal: AbortSignal.timeout(15000) });
-      if (!response.ok) throw Error('Map unavailable');
-      return response.json();
-    }
-    const m: Manifest = await json('manifest.json');
-    validateAreaManifest(area, m);
-    if (!m.roads) throw Error('Missing roads');
-    const data: RoadData = await json(m.roads.file);
+    const { m, data } = await readMapRoads(id);
     const entries = await fit(id, m, data.roads);
     return remoteMap(id, m, data, entries);
   }
