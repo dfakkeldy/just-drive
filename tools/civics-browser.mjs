@@ -1,6 +1,7 @@
 // Public map points, in the ordinary car and the self-driving cab. No live geocoder.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { checkMap } from './map-address-cases.mjs';
 import { open, sleep } from './cdp.mjs';
 
 const base = new URL(process.argv[3]).origin + '/?mode=explore&radio=0&hud=1&test=1&q=low';
@@ -227,5 +228,6 @@ try {
   }
   await page.navigate(base + '&area=mabou&era=1884');
   assert.equal(await read("performance.getEntriesByType('resource').some(r => r.name.includes('/civics/'))"), false);
+  await checkMap(page, base);
   assert.deepEqual(page.errors, []);
 } finally { await page.close(); }

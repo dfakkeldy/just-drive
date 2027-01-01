@@ -106,6 +106,7 @@ import { DRIVE_IN_BUILD_RANGE, driveInDistance, driveInEnabled, driveInOpen, dri
 import { DriveInSite } from './drive-in-site';
 import type { DriveIn } from './drive-in';
 import { PlacesUI } from './places-ui';
+import { addressAreas } from './map-address';
 import { BigMap } from './big-map';
 import { typing, hikesFor, playableBox, worldHikeLines } from './hikes';
 import { Footpaths } from './footpaths';
@@ -3787,7 +3788,21 @@ const placesUI = !mailMode && !bare && (placeList.length || (ERA.modern && !!tal
   jump: (x, z, heading) => { bullPaint?.clearDismissed(); jumpToPlace(x, z, heading); },
   startMission: id => { if (isCabShift(id)) { if (cab) void cab.work(id === 'cab-watch'); else goToCabShift(id); return; } if (id === 'church-parcel' && !churchParcel?.startFrom('church-parcel')) location.href = churchParcelAddress('church-parcel', 'explore'); },
 }, hikes) : null;
+// Keep the HUD, Map and cab on the same packs. A failed fetch can be retried.
+const indexes = new Map<string, ReturnType<typeof loadCivics>>();
+if (localCivics) indexes.set(AREA.id, localCivics);
+function civicIndex(id: string) {
+  const read = indexes.get(id) ?? loadCivics(civicPacks, id, id === AREA.id ? manifest.village : undefined);
+  indexes.set(id, read);
+  return read.then(items => {
+    if (!items.length && indexes.get(id) === read) indexes.delete(id);
+    return items;
+  });
+}
 const bigMap = !mailMode && !noHud && ERA.modern ? new BigMap(terrain, roads, placeList.filter(p => !p.trip && !p.mission), hikes, hikeBox, {
+  area: AREA.id,
+  addresses: async () => (await Promise.all([civicIndex(AREA.id),
+    ...addressAreas.filter(a => a.id !== AREA.id).map(a => civicIndex(a.id))])).flat(),
   canOpen: () => started && !interiors.busy && !pause.blocked && !crossingCurtain?.active && (mode !== 'fly' || droneVehicle),   // in car-launched flight M is a drone key; in standalone drone mode M opens the map
   pause: paused => { started = !paused; clearEndingInput(); },
   jump: (x, z, heading) => {
@@ -3805,7 +3820,7 @@ if (cabPart && cabRig && roadSigns?.network) {
   const others: { x: number; z: number; heading: number; speed: number; spec: { halfLength: number; halfWidth?: number } }[] = [];
   const none: never[] = [];
   cab = cabPart.createCab({
-    civics: id => id === AREA.id ? localCivics ?? Promise.resolve([]) : loadCivics(civicPacks, id),
+    civics: civicIndex,
     area: AREA.id, mid: manifest.mid ?? [],
     connected: areaCrossings && !mailMode && !futurePortHastings ? {
       arrival: activeCrossingArrival,
@@ -3844,10 +3859,14 @@ if (cabPart && cabRig && roadSigns?.network) {
       open: (x, z) => { const s = terrain.surfaceAt(x, z); return !!s && s.canopy < .5 && roofAt(x, z) < s.ground + .5; },
       dark: nightLook?.level ?? 0, prepare: () => { const build = () => { renderer.compile(scene, camera); }; if (finish?.on) finish.onWorld(build); else build(); } } : null,
   });
-  if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: async (x, z, name, reach, current, area) => {
-    const answer = await cab!.toPoint({ x, z, reach }, name, current, area);
-    return answer.ok ? null : answer.text;
-  } };
+  if (bigMap) bigMap.ride = {
+    text: 'Ride here in the cab',
+    address: async p => cab!.working ? 'End the cab shift first.' : cab!.ui.mapAddress(p),
+    go: async (x, z, name, reach, current, area) => {
+      const answer = await cab!.toPoint({ x, z, reach }, name, current, area);
+      return answer.ok ? null : answer.text;
+    },
+  };
   if (import.meta.env.DEV) expose({ cab }, false);
 }
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);
