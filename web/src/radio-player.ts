@@ -196,9 +196,12 @@ export class RadioPlayer {
     this.plain.clear();
     stations.forEach((s, i) => { if (plain.includes(s.dial)) this.plain.add(i); });
     this.station = next;
-    this.track = Math.max(0, track);
-    if (next < 0) this.sounding(false);
-    else if (track < 0) this.tuneLive();
+    if (next < 0) { this.track = 0; this.sounding(false); }
+    else if (track < 0) {
+      // Removing the current song leaves its successor at the same slot. Wrap at the end.
+      this.missed = 0;
+      this.tune(this.track, 0);
+    } else this.track = track;
     this.label();
   }
 

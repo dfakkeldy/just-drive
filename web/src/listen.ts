@@ -6,7 +6,7 @@
 
 import { saveButton } from './save-song';
 import { featured, localSongs, musicOf, stationPlan } from './playlist-stations';
-import { LIBRARY_KEY } from './playlist-library';
+import { LIBRARY_KEY, readLibrary } from './playlist-library';
 import { RadioPlayer, clockAt, fetchStations, type RadioStation, type RadioTrack } from './radio-player';
 import { atlanticToday, readChristmasRadioSeason } from './radio-season';
 
@@ -89,7 +89,7 @@ class ListenRadio extends RadioPlayer {
     const n = this.stations.length;
     if (!n) return;
     station = ((station % n) + n) % n;
-    if (station === this.station && this.on && !this.held && this.onClock && !this.stopped()) return;
+    if (station === this.station && this.on && !this.held && (this.onClock || this.stations[station].playlist) && !this.stopped()) return;
     this.outside = false;
     if (this.picked >= 0) { this.plain.delete(this.picked); this.picked = -1; }
     this.held = false;
@@ -274,18 +274,26 @@ async function begin(): Promise<void> {
   const base = new URL('../audio', location.href).pathname.replace(/\/$/, '');
   const christmas = readChristmasRadioSeason(new URLSearchParams(location.search), atlanticToday()).active;
   const got = await fetchStations(base, 'radio.json', christmas);
+  const open = el<HTMLButtonElement>('openPlaylists');
   if (!got) {
+    open.disabled = true;
     el('state').textContent = 'NO SIGNAL';
     el('title').textContent = 'The radio is not here now. Try again in a while.';
     return;
   }
   let draw = () => { /* the page is not built yet */ };
-  const personal = await localSongs(), plan = () => stationPlan(got.stations, personal);
+  // Only a saved playlist containing imports needs local metadata to restore its order.
+  const needsLocal = () => readLibrary().playlists.some(p => p.files.some(file => file.startsWith('local:')));
+  const personal = needsLocal() ? await localSongs() : new Map<string, RadioTrack>();
+  const plan = () => stationPlan(got.stations, personal);
+  let editor: ReturnType<typeof import('./playlist-editor').mountEditor> | undefined;
+  let revision = 0;
   const radio = new ListenRadio(plan(), base, got.start, () => draw());
   const view = page(radio);
   draw = view.draw;
   draw();
   const refresh = () => {
+    revision++;
     // A revision may fire audio events. Draw only after the new keys are mounted.
     draw = () => {};
     radio.refresh(plan(), got.start);
@@ -293,42 +301,46 @@ async function begin(): Promise<void> {
     draw = view.draw;
     draw();
   };
-  let revision = 0;
-  addEventListener('storage', async event => {
-    if (event.key !== LIBRARY_KEY && event.key !== null) return;
+  async function syncAudio() {
     const ticket = ++revision, songs = await localSongs();
-    if (ticket !== revision) return;
+    if (ticket !== revision || (songs.size === personal.size && [...songs.keys()].every(id => personal.has(id)))) return;
     personal.clear();
     for (const [id, song] of songs) personal.set(id, song);
     refresh();
+    editor?.sync();
+  }
+  addEventListener('storage', event => {
+    if (event.key !== LIBRARY_KEY && event.key !== null) return;
+    refresh();
+    editor?.sync();
+    if (needsLocal() || personal.size) void syncAudio();
   });
 
   // Keep the initial page light. Fetch the organizer only for a link or a tap.
-  const open = el<HTMLButtonElement>('openPlaylists');
-  let show: (() => void) | undefined;
   async function organize() {
-    if (show) { show(); return; }
+    if (editor) { editor.open(); void syncAudio(); return; }
     if (open.disabled) return;
     open.disabled = true;
     try {
       const { mountEditor } = await import('./playlist-editor.js');
       const preview = location.hash.startsWith('#playlist=');
       const music = musicOf(got!.catalogue);
-      show = mountEditor({
+      editor = mountEditor({
         music, stations: [...got!.catalogue, featured(music)], personal, refresh,
         play: dial => {
           const i = radio.list.findIndex(s => s.dial === dial);
           if (i >= 0) radio.to(i);
         },
       });
-      if (!preview) show();
+      if (!preview) editor.open();
+      void syncAudio();
       say(open, 'Playlists');
     } catch { say(open, 'Retry playlists'); }
     finally { open.disabled = false; }
   }
   open.addEventListener('click', organize);
   const fromLink = () => {
-    if (location.hash === '#playlists' || (!show && location.hash.startsWith('#playlist='))) void organize();
+    if (location.hash === '#playlists' || (!editor && location.hash.startsWith('#playlist='))) void organize();
   };
   addEventListener('hashchange', fromLink);
   fromLink();

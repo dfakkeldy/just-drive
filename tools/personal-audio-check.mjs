@@ -47,6 +47,27 @@ try {
   await send('Network.enable');
   await load();
   assert.deepEqual(await read('lib.personalTracks()'), []);
+  // A hidden tab can suspend metadata loading. Only visible time may time it out.
+  await read(`{
+    const realTimer = window.setTimeout;
+    window.setTimeout = (fn, delay) => realTimer(fn, delay === 10000 ? 25 : delay);
+    const create = document.createElement.bind(document);
+    document.createElement = tag => {
+      const node = create(tag);
+      if (tag === 'video') Object.defineProperty(node, 'src', { set() {} });
+      return node;
+    };
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    window.probeResult = '';
+    void lib.importAudio(wav('Waiting.wav')).catch(e => { probeResult = e.message; });
+  }`);
+  await sleep(150);
+  assert.equal(await read('probeResult'), '', 'no format error while hidden');
+  await read("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))");
+  await sleep(150);
+  assert.match(await read('probeResult'), /timed out/i, 'a visible timeout offers a retry');
+  assert.equal(await read('urls.size'), 0, 'timed-out probe released');
+  await load();
   assert.match(await error('lib.importAudio("https://example.invalid/song.mp3")'), /audio file/i);
   assert.match(await error('lib.importAudio(wav("list.m3u8"))'), /audio file/i);
   assert.match(await error('lib.importAudio(new File(["#EXTM3U\\nhttps://example.invalid/song.mp3"], "list.mp3", {type:"audio/mpeg"}))'), /audio file/i);

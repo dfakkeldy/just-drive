@@ -57,9 +57,11 @@ export function readLibrary(): Library {
   return library;
 }
 
+export class StaleLibrary extends Error {}
+
 export function writeLibrary(value: Library): void {
   const raw = localStorage.getItem(LIBRARY_KEY);
-  if (original.has(value) && original.get(value) !== raw) throw new Error('Your playlists changed in another tab. Open them again.');
+  if (original.has(value) && original.get(value) !== raw) throw new StaleLibrary('Your playlists changed in another tab. Check the updated list and try again.');
   if (raw !== null) decode(raw); // Never overwrite a newer format or unreadable data.
   const next = JSON.stringify({ version: 1, ...clean(value, true) });
   localStorage.setItem(LIBRARY_KEY, next);

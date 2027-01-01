@@ -84,10 +84,18 @@ try {
     window.Audio = function (...args) { const a = new RealAudio(...args); window.player ??= a; return a; };
     window.Audio.prototype = RealAudio.prototype;
   ` });
+  const guard = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    const savedOpen = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = () => { window.triedLocal = true; return {}; };
+    window.allowLocal = () => { IDBFactory.prototype.open = savedOpen; };
+  ` });
   await send('Page.navigate', { url: page });
-  await ready();
+  await until("document.documentElement?.dataset.listen === 'ready'", 'public radio starts without waiting on IndexedDB');
+  assert.equal(await read('!!window.triedLocal'), false);
+  await read('allowLocal()');
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: guard.result.identifier });
   const { stations, start } = await read("fetch('/audio/radio.json').then(r => r.json())");
-  const [first, second] = stations.find(s => s.dial === start).tracks.filter(t => !t.season);
+  const [first, second, third] = stations.find(s => s.dial === start).tracks.filter(t => !t.season);
   const dials = () => read("[...document.querySelectorAll('#presets .preset b')].map(b => b.textContent)");
   const original = await dials();
   assert.ok(!original.includes('105.3'), 'seasonal station starts off');
@@ -103,13 +111,34 @@ try {
   await fits();
   await tap('#playlistName');
   await send('Input.insertText', { text: 'StationCanary' });
+  // A second real tab uses the same Save control as the game. Keep the editor open.
+  const other = await (await cdpFetch(browser + '/new?' + encodeURIComponent(page), { method: 'PUT' })).json();
+  const peer = await cdp(other.webSocketDebuggerUrl);
+  const saveElsewhere = async index => {
+    await peer.send('Runtime.evaluate', { expression: `(async () => {
+      for (let i = 0; i < 100 && !document.querySelector('#programme button'); i++) await new Promise(r => setTimeout(r, 50));
+      document.querySelectorAll('#programme button')[${index}].click();
+      document.querySelector('#unit .saveSong').click();
+    })()`, awaitPromise: true });
+    await send('Page.bringToFront');
+  };
+  await saveElsewhere(2);
+  await until("q('#playlistEditor section').textContent.includes('Saved songs · 2')", 'open inbox updates from the other tab');
+  assert.equal(await read("q('#playlistName').value"), 'StationCanary', 'outside saves preserve the draft');
+  assert.ok((await library()).inbox.includes(third.file));
+  await read("q('#playlistName').focus()");
   await enter();
   await button('Add songs');
   await button('Add ' + first.title);
   await read(`(${upload})()`);
   await until(`q('#playlistEditor [role=status]').textContent.includes('failed') && !!q('[aria-label="Add PrivateCanary"]')`, 'one file accepted and one rejected');
   await button('Add PrivateCanary');
+  await saveElsewhere(1);
+  await until("q('#playlistEditor section').textContent.includes('Saved songs · 3')", 'open playlist picks up the new song');
+  peer.close();
+  await cdpFetch(browser + '/close/' + other.id);
   await button('Add ' + second.title);
+  assert.equal((await library()).playlists[0].files.at(-1), second.file, 'Add works immediately after a cross-tab save');
   await button('Open');
   await button('Move PrivateCanary up');
   await button('Move ' + second.title + ' up');
@@ -140,6 +169,14 @@ try {
   await playing(second.title);
   assert.ok(await read('player.duration > 12 && player.currentTime < 8'), 'background transition from local audio to the next game song');
   await read("delete document.hidden; document.dispatchEvent(new Event('visibilitychange'))");
+  await read('window.playingSource = player.src');
+  await tap('#presets .preset[aria-pressed=true]');
+  assert.ok(await read('player.src === playingSource && !player.paused && q("#title").textContent === ' + JSON.stringify(second.title)), 'tapping the active playlist keeps its position');
+  await organize();
+  await button('Open');
+  await button('Remove ' + second.title + ' from playlist');
+  await button('Done');
+  await playing(first.title);
   console.log('ok  mixed playback before and after reload, background transition and share privacy');
 
   const preview = async fragment => {
@@ -187,6 +224,10 @@ try {
   assert.equal(await read("document.querySelectorAll('#programme li').length"), 39, 'featured programme length');
   assert.ok(requests.every(r => r.method === 'GET' && r.url.startsWith(origin + '/') &&
     !/canary|local:|local%3a|unsafe/i.test(r.url) && !r.url.includes(mix.id.slice(3)) && !r.url.includes(mix.files[0].slice(6))), 'no private data or remote audio requests');
+  await send('Network.setBlockedURLs', { urls: ['*/audio/radio.json'] });
+  await send('Page.reload');
+  await until("document.querySelector('#state')?.textContent === 'NO SIGNAL'", 'missing catalogue');
+  assert.ok(await read("q('#openPlaylists').disabled"), 'no dead Playlists action on a missing catalogue');
   console.log('PASS playlist browser: previews, malformed and missing songs, station order, all-hidden recovery and New Year’s Day.');
 } finally {
   close();

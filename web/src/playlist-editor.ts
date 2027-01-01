@@ -1,6 +1,6 @@
 // The organizer sits over Just Listen. Only an explicit Play asks the player to change stations.
 import { deleteAudio, importAudio } from './personal-audio';
-import { newPlaylist, orderedStations, readLibrary, writeLibrary, type Library, type Playlist } from './playlist-library';
+import { StaleLibrary, newPlaylist, orderedStations, readLibrary, writeLibrary, type Library, type Playlist } from './playlist-library';
 import { readShare, shareHash } from './playlist-share';
 import { editorStyle } from './playlist-style';
 import type { RadioStation, RadioTrack } from './radio-player';
@@ -39,7 +39,7 @@ const count = (n: number) => n === 1 ? '1 song' : `${n} songs`;
 const title = (name: string, detail: string) => make('span', name, make('small', detail));
 const featured = 'new-year-2027';
 
-export function mountEditor({ music, stations, personal, refresh, play }: Options): () => void {
+export function mountEditor({ music, stations, personal, refresh, play }: Options) {
   const publicFiles = new Set(PUBLIC_SONG_FILES);
   const shareable = new Map([...music].filter(([file]) => publicFiles.has(file)));
   const christmas = readChristmasRadioSeason(new URLSearchParams(location.search), atlanticToday()).active;
@@ -61,8 +61,11 @@ export function mountEditor({ music, stations, personal, refresh, play }: Option
   const views = { Inbox: inbox, Playlists: playlists, Stations: dial };
   for (const [name, view] of Object.entries(views)) nav.append(button(name, () => view()));
 
-  function show(tab: keyof typeof views, name = 'Your music') {
-    heading.textContent = name;
+  // A share preview is a snapshot. The other views hold live library records.
+  let redraw: (() => void) | undefined;
+  function show(tab: keyof typeof views, name?: string) {
+    redraw = name === undefined ? views[tab] : undefined;
+    heading.textContent = name ?? 'Your music';
     for (const b of nav.children) b.setAttribute('aria-pressed', String(b.textContent === tab));
     body.replaceChildren();
     status.textContent = '';
@@ -81,7 +84,12 @@ export function mountEditor({ music, stations, personal, refresh, play }: Option
 
   function save(lib: Library, reset?: () => void) {
     try { writeLibrary(lib); }
-    catch {
+    catch (error) {
+      if (error instanceof StaleLibrary) {
+        sync();
+        status.textContent = error.message;
+        return false;
+      }
       // Discard any unsaved mutations before another edit can write them by accident.
       reset?.();
       status.textContent = 'Could not save. Reopen your playlists and check browser storage.';
@@ -98,7 +106,7 @@ export function mountEditor({ music, stations, personal, refresh, play }: Option
     field.setAttribute('aria-label', field.placeholder);
     field.maxLength = 80;
     field.required = true;
-    field.value = value;
+    field.defaultValue = value;
     submit.className = 'primary';
     const form = make('form', field, submit);
     form.addEventListener('submit', e => {
@@ -279,6 +287,7 @@ export function mountEditor({ music, stations, personal, refresh, play }: Option
     const lib = readLibrary(), list = lib.playlists.find(p => p.id === target);
     if (!list) { playlists(); return; }
     show('Playlists');
+    redraw = edit;
     const launch = button('Play', () => start(list.id), 'Play', 'primary');
     launch.disabled = !list.files.some(playable);
     body.append(nameForm('Rename', list.name, name => {
@@ -370,5 +379,24 @@ export function mountEditor({ music, stations, personal, refresh, play }: Option
 
   addEventListener('hashchange', preview);
   preview();
-  return inbox;
+  function sync() {
+    if (!dialog.open || !redraw) return;
+    const view = redraw, top = body.scrollTop;
+    const field = body.querySelector<HTMLInputElement>('#playlistName');
+    const draft = field && field.value !== field.defaultValue ? field.value : null;
+    const focused = document.activeElement;
+    view();
+    // A first playlist created elsewhere can replace the Inbox form with a picker.
+    if (view === inbox && draft !== null && !body.querySelector('#playlistName')) playlists();
+    const next = body.querySelector<HTMLInputElement>('#playlistName');
+    if (next && draft !== null && (view !== edit || redraw === edit)) next.value = draft;
+    if (field && next && focused === field) {
+      next.focus();
+      next.setSelectionRange(field.selectionStart, field.selectionEnd);
+    } else if (focused instanceof HTMLInputElement && focused.type === 'search') {
+      body.querySelector<HTMLInputElement>('input[type=search]')?.focus();
+    }
+    body.scrollTop = top;
+  }
+  return { open: inbox, sync };
 }

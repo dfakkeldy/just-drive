@@ -64,16 +64,24 @@ function duration(blob: Blob): Promise<number> {
   return new Promise((resolve, reject) => {
     // A video element also tells us when a renamed movie has a picture.
     const probe = document.createElement('video'), url = URL.createObjectURL(blob);
-    const finish = (seconds: number) => {
+    let timer: number;
+    const arm = () => {
+      clearTimeout(timer);
+      if (!document.hidden) timer = window.setTimeout(() => finish(0, true), 10000);
+    };
+    const finish = (seconds: number, timedOut = false) => {
+      document.removeEventListener('visibilitychange', arm);
       clearTimeout(timer);
       probe.onloadedmetadata = probe.onerror = null;
       probe.removeAttribute('src');
       probe.load();
       URL.revokeObjectURL(url);
       if (Number.isFinite(seconds) && seconds > 0) resolve(seconds);
-      else reject(new Error(FORMAT));
+      else reject(new Error(timedOut ? 'Reading this song timed out. Try importing it again.' : FORMAT));
     };
-    const timer = setTimeout(() => finish(0), 10000);
+    // Mobile browsers can suspend metadata decoding in a background tab.
+    document.addEventListener('visibilitychange', arm);
+    arm();
     probe.preload = 'metadata';
     probe.onerror = () => finish(0);
     probe.onloadedmetadata = () => finish(probe.videoWidth ? 0 : probe.duration);
