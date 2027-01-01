@@ -4,6 +4,7 @@ import type { Terrain } from '../terrain';
 import type { Vehicle } from '../vehicle';
 import { regenBrake, type ElectricDrive } from '../vehicle-spec';
 import { driverView } from '../gameplay/cabin';
+import { reflectSky } from '../vehicle-reflections';
 import { LUPIN, crest, deck, plan } from './model';
 import { EV_SPEC } from './spec';
 
@@ -57,7 +58,9 @@ function front(low: boolean) {
     if (i && j) { const d = i * (nx + 1) + j, u = d - nx - 1; index.push(u - 1, d - 1, d, u - 1, d, u); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals();
-  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: LUPIN, metalness: .3, roughness: .34, side: THREE.DoubleSide }));
+  const paint = new THREE.MeshStandardMaterial({ color: LUPIN, metalness: .3, roughness: .34, side: THREE.DoubleSide });
+  reflectSky(paint);   // as on the body (model.ts): the nose must not change when the view does
+  return new THREE.Mesh(g, paint);
 }
 
 /** What the long display shows. Power and regen are shares of the most the car can give, -1 to 1. */

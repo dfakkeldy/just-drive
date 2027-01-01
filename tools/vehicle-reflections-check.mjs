@@ -1,10 +1,13 @@
 // The sky in the paint and glass of the mail car, the cab and the electric car (web/src/vehicle-reflections.ts).
 // Usage: node tools/run-node-check.mjs tools/vehicle-reflections-check.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import { artTags } from '../web/src/art-tags.ts';
 import { buildCab } from '../web/src/cab/model.ts';
 import { buildEV } from '../web/src/ev/model.ts';
+import { buildMailCar } from '../web/src/car-switch.ts';
 import { reflectMailCar, reflectSky } from '../web/src/vehicle-reflections.ts';
 
 // The cab draws its screen on a canvas. Nothing is drawn here.
@@ -33,18 +36,26 @@ for (const low of [false, true]) for (const [name, build] of [['cab', buildCab],
   assert.equal(found.length, 3, `${name}: paint, the dark body parts and glass`);
   assert.ok(found.every(m => m.emissive.getHex() === 0 && !m.map && !m.vertexColors), `${name}: no lamp, screen or cabin part`);
 }
-const mail = () => {
-  const root = new THREE.Group();
-  for (const name of ['Body paint', 'Front glass', 'Matte metal', 'Brake red', 'Sign atlas', 'Mud overlay']) {
-    const m = new THREE.MeshStandardMaterial(/Sign|Mud/.test(name) ? { map: new THREE.Texture() } : {}); m.name = name; root.add(new THREE.Mesh(new THREE.BufferGeometry(), m));
+// The mail car with the materials of its real model files, and the code car through the game's own builder.
+const mail = file => {
+  const bytes = readFileSync(join(process.env.MMM_ROOT ?? process.cwd(), 'web/public/models', file)), root = new THREE.Group();
+  for (const { name, pbrMetallicRoughness: p } of JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12))).materials) {
+    const m = new THREE.MeshStandardMaterial({ roughness: p.roughnessFactor ?? 1, map: p.baseColorTexture ? new THREE.Texture() : null });
+    m.name = name; root.add(new THREE.Mesh(new THREE.BufferGeometry(), m));
   }
   return { root };
 };
-assert.deepEqual(shiny(reflectMailCar(mail()).root).map(m => m.name), ['Body paint', 'Front glass', 'Matte metal', 'Brake red'], 'mail car: not its signs or its mud');
+for (const file of ['mail-car.glb', 'mail-car-low.glb']) {
+  const all = materials(mail(file).root), names = shiny(reflectMailCar(mail(file)).root).map(m => m.name);
+  for (const name of ['Body paint', 'Front glass', 'Rear tint']) assert.ok(names.includes(name), `${file}: ${name} reflects`);
+  assert.deepEqual(all.map(m => m.name).filter(n => !names.includes(n)).sort(), ['Head lamp', 'Mud overlay', 'Sign atlas'], `${file}: the parts with a picture do not`);
+  assert.ok(all.filter(m => /^Matte/.test(m.name)).every(m => m.roughness >= .9), `${file}: its matte parts are rough enough to mirror nothing`);
+}
+assert.ok(shiny(buildMailCar().root).some(m => m.name === 'Body paint'), "the game's own builder gives the mail car its sky");
 assert.match(shader.fragmentShader, /radiance \+= skyMirror\(.*\* \(1\.0 - smoothstep\(0\.6, 0\.9, material\.roughness\)\);/, 'a matte part mirrors nothing');
 
 // ---- an art style keeps its own light
 artTags.on = true;
-for (const root of [reflectMailCar(mail()).root, buildCab(false).root, buildEV(false).root]) assert.equal(shiny(root).length, 0, 'no sky in an art style');
+for (const root of [buildMailCar().root, buildCab(false).root, buildEV(false).root]) assert.equal(shiny(root).length, 0, 'no sky in an art style');
 artTags.on = false;
 console.log('vehicle reflections: PASS');

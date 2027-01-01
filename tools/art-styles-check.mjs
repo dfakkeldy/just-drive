@@ -417,7 +417,7 @@ function onDemand(main){
   artTag(m,'car');assert.equal(m.emissive.hex,0,'today\'s look gets no label');
   artTags.on=true;artTag(m,'car');assert.equal(m.emissive.hex,ART_TAG.car,'a style labels the car');artTags.on=false;
   for(const [file,kind] of [['buildings.ts','building'],['landmarks.ts','landmark'],['ambient-traffic.ts','traffic'],['road-paint.ts','lanePaint'],['road-signs.ts','sign']])assert.ok(read(file).includes(`'${kind}')`),`${file} labels its ${kind}`);
-  assert.ok(read('car-switch.ts').includes('return artTags.on ? tagMailCar(buildCar(mailTrim, cleanText)) : buildCar(mailTrim, cleanText);'),'the mail car is labelled only in a style');
+  assert.ok(read('car-switch.ts').includes('return artTags.on ? tagMailCar(buildCar(mailTrim, cleanText)) : reflectMailCar(buildCar(mailTrim, cleanText));'),'the mail car is labelled only in a style');
   const paint=(name)=>({name,emissive:{hex:0,setHex(h){this.hex=h;}}}),body=paint('Body paint'),glass=paint('Glass');
   const car={root:{traverse(f){f({material:[body,glass]});f({});}}};
   tagMailCar(car);assert.equal(body.emissive.hex,0,'no label on the car in today\'s look');

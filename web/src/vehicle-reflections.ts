@@ -3,7 +3,7 @@
  *
  * The sky is a short formula in the material's own shader: a bright horizon, a band of cloud, blue above and dark
  * ground below. An environment picture (as on the truck, truck-reflections.ts) costs three textures and up to five
- * shader programs, which is too much for a phone. The formula costs no texture, and on the mail car no program.
+ * shader programs, which is too much for a phone. The formula costs no texture, and in the frame budget's views (tools/check-budget.sh) no program.
  *
  * It takes its colour and its strength from the scene's sky light (main.ts `skyFill`). So it is grey under cloud and
  * dark at night, and it needs no word from the game when the light changes. It adds the mirror part only: the sky
@@ -49,7 +49,8 @@ export function reflectSky(...materials: THREE.MeshStandardMaterial[]): void {
 }
 
 /**
- * The mail car, either body: every part that has no picture on it. The signs, plates, head lamps and mud are left alone.
+ * The mail car, either body: every part that has no picture on it. So the coloured lamps and the clear lamp covers
+ * reflect too. The signs, plates, the lit part of the head lamps and the mud do not.
  * The matte parts are in so that the whole car keeps to the shader programs it had before. They look the same.
  */
 export function reflectMailCar<T extends { root: THREE.Object3D }>(car: T): T {

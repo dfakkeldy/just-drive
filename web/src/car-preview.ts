@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createCar } from './car';
 import { BOSS_PAINTS, makeBossCar } from './boss-car';
+import { reflectMailCar } from './vehicle-reflections';
 
 const params = new URLSearchParams(location.search);
 const scene = new THREE.Scene();
@@ -42,7 +43,8 @@ const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.3), new THREE.MeshB
 shadow.rotation.x = -Math.PI / 2; shadow.position.y = .002; scene.add(shadow);
 const model = params.get('model');
 // ?trim=off shows the car off duty; ?clean=1 leaves the words off the sign (the two things a build can ask for).
-const makeBlender = async () => (await (await import('./car-model')).loadBlenderCar(low)).create(params.get('trim') !== 'off', params.has('clean'));
+// It reflects the sky as in the game (car-switch.ts). The code car beside it does not.
+const makeBlender = async () => reflectMailCar((await (await import('./car-model')).loadBlenderCar(low)).create(params.get('trim') !== 'off', params.has('clean')));
 // ?model=cab shows the self-driving cab while it drives itself.
 const makeCab = async () => {
   const cab = (await import('./cab/model')).buildCab(low);

@@ -21,7 +21,7 @@ async function load(edits = {}) {
   const plugin = { name: 'stub the code car, edit on request', setup(b) {
     b.onResolve({ filter: /^\.\/car$/ }, () => ({ path: 'code-car', namespace: 'stub' }));
     b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ loader: 'js',
-      contents: 'export function createCar(mailTrim = true, cleanText = false) { return { root: { name: "code-car" }, mailTrim, cleanText }; }' }));
+      contents: 'export function createCar(mailTrim = true, cleanText = false) { return { root: { name: "code-car", traverse() {} }, mailTrim, cleanText }; }' }));
     b.onLoad({ filter: /[\\/]web[\\/]src[\\/](car-switch|car-model|glb-model)\.ts$/ }, args => {
       let source = readFileSync(args.path, 'utf8');
       const edit = edits[basename(args.path)];
