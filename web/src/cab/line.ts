@@ -154,8 +154,9 @@ function roundCorner(pts: LinePoint[], start: number, turn: number, a: TourEdge,
       z: w0 * A.z + w1 * (A.z - Math.cos(hA) * reach) + w2 * (B.z + Math.cos(hB) * reach) + w3 * B.z });
   }
   const cut = Math.max(0, i0) + 1;
+  const short = start - lastRun(pts, start) < 26;   // counted before the corner replaces these points
   pts.splice(cut, Math.min(pts.length - 1, i1) - cut, ...arc);
-  if (turn > .6) swingOut(pts, cut, cut + arc.length, Math.min(start - lastRun(pts, start) < 26 ? SWING_OUT / 2 : SWING_OUT, Math.max(0, laneRoom(a, p, h0, body)), Math.max(0, laneRoom(b, q, h1, body))));
+  if (turn > .6) swingOut(pts, cut, cut + arc.length, Math.min(short ? SWING_OUT / 2 : SWING_OUT, Math.max(0, laneRoom(a, p, h0, body)), Math.max(0, laneRoom(b, q, h1, body))));
   return cut;
 }
 /** Metres from the lane line to the right-hand edge of its street. */
@@ -174,7 +175,7 @@ function curbRoom(e: TourEdge, p: LinePoint, way: number): number {
 function rightTurn(tight: number, half: number, a: number, b: number, carHalf: number): number {
   const angle = 2 * Math.atan(half), sin = Math.sin(angle), cos = Math.cos(angle);
   // The corner: `a` right of the first lane and `b` right of the second.
-  const kx = a, ky = sin > .05 ? (b + a * cos) / sin : b;
+  const kx = a, ky = sin > .05 ? (b - a * cos) / sin : b;
   for (let r = 12; r > tight; r -= .2) if (Math.hypot(r - kx, r * half - ky) <= r - carHalf + CORNER_CUT) return r;
   return tight;
 }

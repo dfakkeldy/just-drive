@@ -340,6 +340,17 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
     const run = await ride(world, driver, v, quiet(), { solids: [wall] });
     arrived(driver); assert.equal(run.touched, 0, `clear of a wall on a ${a} by ${b} corner`);
   }
+  // A thin post at the sharp corner itself, a hand's width outside both edges, on corners of every angle.
+  for (const turn of [60, 75, 90, 105]) for (const half of [3.5, 4.5]) {
+    const t = turn * Math.PI / 180, out = [Math.sin(t), -Math.cos(t)], right = [Math.cos(t), Math.sin(t)];
+    // The edge of the first street is x = half. Walk along the edge of the second one until it meets that.
+    const m = (half - right[0] * half) / out[0], corner = [half, right[1] * half + out[1] * m], in2 = [1 + right[0], right[1]], l = Math.hypot(...in2);
+    const post = { x: corner[0] + in2[0] / l * .2, z: corner[1] + in2[1] / l * .2, half: .05, halfWidth: .05, heading: 0 };
+    const { world, v, driver } = start([street(1, 'Up Street', [[0, 120], [0, -120]], { halfWidth: half }), street(2, 'Skew Street', [[-out[0] * 120, -out[1] * 120], [out[0] * 120, out[1] * 120]], { halfWidth: half })], half * .48, 60, 0);
+    assert.ok(driver.request(v, { x: out[0] * 90 + right[0] * (half + 2), z: out[1] * 90 + right[1] * (half + 2), side: 'same' }, `a turn of ${turn} degrees`).ok);
+    const run = await ride(world, driver, v, quiet(), { solids: [post] });
+    arrived(driver); assert.equal(run.touched, 0, `clear of the post on a corner of ${turn} degrees, ${half} m`);
+  }
   // The cab stands off its lane just before such a corner, as after a turn round: it is in its lane before it turns.
   for (const before of [9, 11, 14, 18, 24]) for (const off of [-1.5, 0, 2.5]) {
     const { world, v, driver } = start([street(1, 'Up Street', [[0, 120], [0, -120]]), street(2, 'Wall Street', [[-120, 0], [120, 0]])], off, before, 0);
