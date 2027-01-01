@@ -478,6 +478,9 @@ civics-browser	unproven	no	WebGL on Point Tupper and Mabou land
 cab	portable	yes	Node check on made-up streets; no land data needed
 cab-mutations	portable	yes	Node mutation controls of the cab rules; no land data needed
 cab-real	portable	yes	Node check on installed Point Tupper land; skips without it
+cab-trips	portable	yes	All seven installed road graphs
+civic-trips	portable	yes	All seven installed road graphs
+cab-trips-browser	unproven	no	Hardware WebGL drive across two map borders and back
 cab-browser	unproven	no	Hardware WebGL on installed Point Tupper land
 fares	portable	yes	Node check on made-up streets; no land data needed
 fares-mutations	portable	yes	Node mutation controls of the cab shift; no land data needed

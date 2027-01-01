@@ -26,6 +26,8 @@ const LIMIT = 12;
 export class CivicIndex {
   private readonly groups: { terms: string[]; list: Civic[] }[] = [];
   private readonly cells = new Map<number, Civic[]>();
+  private readonly ids = new Set<string>();
+  has(id: string) { return this.ids.has(id); }
   readonly area: string;
   constructor(pack: CivicPack) {
     this.area = pack.area;
@@ -37,7 +39,7 @@ export class CivicIndex {
             ![east, north, fe, fn, e, n, roadId].every(Number.isFinite)) continue;
         const p = { id: 'ns:' + pid + ':' + number, area: pack.area, number, street, community,
           label: number + ' ' + street, east, north, x: east - e, z: n - north, roadId, frontX: fe - e, frontZ: n - fn };
-        list.push(p);
+        this.ids.add(p.id); list.push(p);
         const key = cell(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
         const nearby = this.cells.get(key) ?? [];
         nearby.push(p); this.cells.set(key, nearby);
@@ -87,6 +89,14 @@ export async function loadCivics(loaders: Record<string, () => Promise<CivicPack
   return indexes.filter((index): index is CivicIndex => !!index);
 }
 
+/** A partial street or community is a suggestion, not evidence of a particular address. */
+export function exactAddress(query: string, point: Civic): boolean {
+  const key = words(query).join(' ').replace(/^(\d+) ([a-z]) /, (match, n, suffix) =>
+    point.number.toLowerCase() === n + suffix ? n + suffix + ' ' : match);
+  const street = words(point.label).join(' ');
+  return key === street || key === street + ' ' + words(point.community).join(' ');
+}
+
 /** Omit area for the planner. The same point may lie in two overlapping playable maps. */
 export function searchCivics(indexes: readonly CivicIndex[], query: string, area?: string, accept?: (p: Civic) => boolean): Civic[] {
   const text = query.trim().slice(0, 100).toUpperCase();
@@ -102,7 +112,7 @@ export function searchCivics(indexes: readonly CivicIndex[], query: string, area
     if (area && area !== index.area) continue;
     for (const p of index.matches(variant.number, variant.terms)) {
       if (variant.initial && !p.street.toUpperCase().startsWith(variant.initial + ' ')) continue;
-      if (!found.has(p.id) && (!accept || accept(p))) found.set(p.id, p);
+      if ((!accept || accept(p)) && !found.has(p.id)) found.set(p.id, p);
       if (found.size === LIMIT) return [...found.values()];
     }
   }
@@ -127,5 +137,7 @@ export class CivicHud {
 export function civicStop(civic: Civic) {
   const dx = civic.x - civic.frontX, dz = civic.z - civic.frontZ;
   const fraction = Math.min(1, 3 / (Math.hypot(dx, dz) || 1));
-  return { civic, x: civic.frontX + dx * fraction, z: civic.frontZ + dz * fraction, reach: 22 };
+  // A fitted junction can move the centre line by nearly 27 m. The cab still requires the same road ID and name.
+  const { area, label, east, north } = civic;
+  return { civic, area, label, east, north, x: civic.frontX + dx * fraction, z: civic.frontZ + dz * fraction, reach: 27 };
 }

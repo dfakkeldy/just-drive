@@ -94,8 +94,9 @@ roads on the baked land.
 Choose **Self-driving cab** in the ride picker, on every modern map of Just Drive, or open
 `?mode=explore&vehicle=cab`. It is a tall glass cab with a small lighthouse lantern on its roof.
 
-Press **J** or tap **WHERE TO**. Type a civic number and street on this map. Add the community
-to narrow the list. Pick the address to ride to its roadside stop. You can also choose a place or
+Press **J** or tap **WHERE TO**. Choose an area and type a civic number and street. Add the community
+to narrow the list. Pick the address to ride to its roadside stop. If no road connects to an
+address, the list says so and your current ride continues. You can also choose a place or
 a street, or type two street names to find a corner. In modern driving the road name shows the nearest
 reliable civic number. Coverage varies by road. Mail customers and their addresses stay fictional.
 The big map has the same choice: open a place or a road there and press **Ride here in the cab**.
@@ -107,8 +108,9 @@ Steer, brake or accelerate to take over at any time. The trip waits, and **Resum
 you are. **Stop** pulls over and keeps the trip. A reset or a jump to a place ends it. The light line
 and the lantern are green while the cab drives, amber while you drive and white at a stop.
 
-The cab does not use tracks, private lanes, ramps or the Port Hastings rotary, because the map gives
-ramps and the rotary no direction. It scores nothing while it drives itself, and it does not drive
+Choose another area in **Where to?** to ride across maps. The cab follows the road through each border.
+It uses the Port Hastings rotary and mapped ramps with known directions. Three narrow access lanes serve their side roads only.
+It scores nothing while it drives itself, and it does not drive
 itself during a room race or game. Other players see it as the ordinary car. Mail shifts and 1884 keep
 their own rides. Developers: see [web/src/cab/README.md](web/src/cab/README.md).
 

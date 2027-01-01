@@ -1,7 +1,7 @@
 // Public map points, in the ordinary car and the self-driving cab. No live geocoder.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { open } from './cdp.mjs';
+import { open, sleep } from './cdp.mjs';
 
 const base = new URL(process.argv[3]).origin + '/?mode=explore&radio=0&hud=1&test=1&q=low';
 const page = await open(base + '&area=pointtupper&vehicle=cab&at=628086.7,5052826.7,324');
@@ -25,11 +25,42 @@ const enter = async (repeat = false) => {
 };
 try {
   const target = point('pointtupper', 35300464);
+  assert.ok(await read(`(async()=>{
+    const ui=mmm.cab.ui, act=ui.act, {browse}=act;
+    act.browse=async()=>{throw Error('missing map')};
+    try {
+      ui.open();
+      cabArea.value='mabou';cabArea.dispatchEvent(new Event('change'));
+      await new Promise(r=>setTimeout(r,0));
+      const field=document.querySelector('#cabPick input');
+      field.value='123';field.dispatchEvent(new Event('input'));
+      return !cabPick.querySelector('li button') && cabPick.textContent.includes('map did not load');
+    } finally { ui.close();act.browse=browse; }
+  })()`));
+  // A failed street request must not strand a pending address load or overwrite a newer query.
+  assert.ok(await read(`(async()=>{
+    const ui=mmm.cab.ui, act=ui.act, {civicSearch,ride}=act;
+    let release, finish;
+    act.civicSearch=()=>()=>new Promise(resolve=>{release=resolve});
+    act.ride=()=>new Promise(resolve=>{finish=resolve});
+    try {
+      ui.open();
+      document.querySelector('#cabPick [data-kind=street]').click();
+      const field=document.querySelector('#cabPick input');
+      field.value='123';field.dispatchEvent(new Event('input'));
+      release(()=>({matches:[],unavailable:[],incomplete:false}));finish({ok:false,text:'Old request'});
+      await new Promise(r=>setTimeout(r,0));
+      return !document.querySelector('#cabPick [role=status]').textContent &&
+        cabPick.textContent.includes('No matching address');
+    } finally { ui.close();Object.assign(act,{civicSearch,ride}); }
+  })()`));
   await read('mmm.cab.ui.open()');
   await search('reeves mac');
   assert.ok(await read("!!document.querySelector('#cabPick [data-kind=corner]')"));
   assert.deepEqual(await search(target.number + ' reev st. port haw'), [target.number + ' ' + target.street + ', ' + target.community]);
-  assert.ok((await search('1')).length > 1);
+  await search('1');
+  for (let i=0;i<600 && !await read("document.querySelectorAll('#cabPick button[data-kind=address]').length");i++) await sleep(100);
+  assert.ok(await read("document.querySelectorAll('#cabPick button[data-kind=address]').length > 1"));
   await read("document.querySelector('#cabPick input').focus()");
   await enter();
   assert.ok(await read("!cabPick.hidden && document.activeElement.dataset.kind === 'address'"));
@@ -38,7 +69,19 @@ try {
   await search(target.number + ' reev st. port haw');
   await read("document.querySelector('#cabPick input').focus()");
   await enter();
+  for (let i=0;i<200 && !await read('mmm.cab.driver.trip !== null');i++) await sleep(100);
   assert.equal(await read('mmm.cab.driver.trip.want.civic.area'), 'pointtupper');
+  const isolated = point('pointtupper', 40800024);
+  await read('mmm.cab.ui.open()');
+  const trip = await read('mmm.cab.driver.trip.id');
+  await search(isolated.number + ' ' + isolated.street + ', ' + isolated.community);
+  for (let i=0;i<600 && !await read("!!document.querySelector('#cabPick .unavailable')");i++) await sleep(100);
+  assert.ok(await read("cabPick.textContent.includes('No connected road to this address.') && !cabPick.querySelector('li button')"));
+  await enter();
+  assert.equal(await read('mmm.cab.driver.trip.id'), trip);
+  await search('999999 Unknown Road');
+  assert.ok(await read("cabPick.textContent.includes('No matching address on this map.')"));
+  await read('mmm.cab.ui.close()');
   const ride = await read(`new Promise(resolve => {
     const m = mmm, d = m.cab.driver, seen = new Set();
     let steps = 0;
