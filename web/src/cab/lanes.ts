@@ -64,9 +64,13 @@ export function fitReeves(pts: LinePoint[], graph: TourGraph) {
     let lo = i - 1, hi = i;
     while (lo > 0 && graph.edges[pts[lo-1].edge].roadName === a.roadName && local(pts[lo])[right ? 1 : 0] > (right ? -155 : -150)) lo--;
     while (hi + 1 < pts.length && graph.edges[pts[hi+1].edge].roadName === b.roadName && local(pts[hi])[right ? 0 : 1] > (right ? -155 : -100)) hi++;
-    const start = local(pts[lo])[right ? 1 : 0] - (right ? v : u);
+    const [firstX, firstZ] = local(pts[lo]);
+    let start = right ? firstZ - v : firstX - u;
+    // A takeover may end halfway around the slip. Join the remaining
+    // part of the same circle and keep its yield ahead of the merge.
+    if (right && start > 0) start = radius * Math.atan2(firstZ - v, firstX - u);
     const end = arc + (right ? u : v) - local(pts[hi])[right ? 0 : 1];
-    if (start > 0 || end < arc) continue;
+    if ((!right && start > 0) || start >= arc || end < arc) continue;
     for (let k = lo; k <= hi; k++) {
       const m = start + (end - start) * (k - lo) / (hi - lo), d = right ? m : arc - m;
       const t = Math.max(0, Math.min(arc, d)) / radius;
@@ -74,7 +78,7 @@ export function fitReeves(pts: LinePoint[], graph: TourGraph) {
       const flare = right ? 0 : Math.min(1, Math.max(0, -d / 26));
       const px = u + radius * Math.cos(t) - Math.max(0, d - arc) + 2.34 * flare**2 * (3 - 2*flare);
       const pz = v + radius * Math.sin(t) + Math.min(0, d);
-      const w = Math.min(1, (m-start)/Math.max(1, Math.min(-start, right ? 43 : 65)), (end-m)/Math.max(1, Math.min(end-arc, 54)));
+      const w = Math.min(1, lo === 0 && start > -75 ? 1 : (m-start)/Math.max(1, Math.min(-start, right ? 43 : 65)), (end-m)/Math.max(1, Math.min(end-arc, 54)));
       const mix = w*w*(3-2*w), p = pts[k];
       p.x += mix * (x + px*s + pz*c - p.x);
       p.z += mix * (z - px*c + pz*s - p.z);

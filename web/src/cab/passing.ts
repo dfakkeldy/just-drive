@@ -17,6 +17,18 @@ export class Overtake {
     this.shift();
   }
 
+  // A car can stop after an aborted pass. Use the marked lane for
+  // the low-speed manoeuvre too, instead of swinging across yellow.
+  static parked(line: DriveLine, edge: TourEdge, first: number, v: CabMotion,
+    leader: RoadBody, around: Surroundings, until: number) {
+    const by = line.pts[first].across;
+    if (!by || !clear(edge,v,around.bodies,true,leader,55)) return;
+    for (let i = first; i < line.pts.length && line.along[i] < until + 20; i++) {
+      if (line.pts[i].edge !== edge.id || !line.pts[i].across) return;
+    }
+    return -by;
+  }
+
   static begin(line: DriveLine, edge: TourEdge, first: number, m: number, v: CabMotion,
     leader: RoadBody, gap: number, speed: number, around: Surroundings) {
     const p = line.pts[first];
@@ -36,7 +48,7 @@ export class Overtake {
       last++;
     }
     const end = line.along[last] - 8;
-    if (Math.min(reserve, end, line.end - 40) - m < need + 10 || !clear(edge, v, around.bodies, true, leader, need)) return;
+    if (Math.min(reserve, end, line.end - 40) - m < need + 10 || !clear(edge, v, around.bodies, true, leader, Math.max(220, need))) return;
     return new Overtake(line, edge, first, last, m, end);
   }
 
@@ -61,6 +73,10 @@ export class Overtake {
       Math.sqrt(3.4 * Math.max(0, this.end - SLOW_RAMP - m)));
     return this.returning < this.start + RAMP ? 8 : 13 * this.ramp / RAMP;
   }
+
+  /** If the cab has stopped during a return, keep the planned line
+   * but release it to the ordinary obstruction handler. */
+  get returningHome() { return Number.isFinite(this.returning); }
 
   private shift() {
     const { pts, along } = this.line;

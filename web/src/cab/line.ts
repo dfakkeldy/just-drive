@@ -77,7 +77,7 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
         // Leave the lane for the curb over the last metres.
         const t = smooth(1 - (leg.to - 4 - s) / Math.min(PULL_IN, Math.max(8, leg.to - leg.from - 4)));
         if (t > 0) {
-          const q = sampleEdge(e, s, curbAt(e, s, body.halfWidth), { x: 0, z: 0, heading: 0 });
+          const q = sampleEdge(e, s, curbAt(e, e.curbAtEdge && e.parallelLane ? leg.to : s, body.halfWidth), { x: 0, z: 0, heading: 0 });
           p = { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, heading: p.heading };
         }
       }

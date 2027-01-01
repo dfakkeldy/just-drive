@@ -188,8 +188,10 @@ export const curbOffset = (half: number, carHalf: number): number => Math.max(ha
 /** The same on a street with surveyed lanes: its edges are not the same distance from the map line, so follow the lane. */
 export function curbAt(e: TourEdge, s: number, carHalf: number): number {
   const lane = e.throughLane?.(s), curb = curbOffset(e.halfWidth, carHalf);
-  // Keep the fitted stop when another through lane intervenes.
-  return lane === undefined || e.curbAtEdge && e.parallelLane?.(s) === undefined ? curb : lane + .25;
+  // Keep the fitted stop if a second lane intervenes at any point
+  // during the pull-in. Do not step sideways as the dashes end.
+  const parallel = e.parallelLane?.(s) ?? e.parallelLane?.(Math.max(0, s - 28));
+  return lane === undefined || e.curbAtEdge && parallel === undefined ? curb : lane + .25;
 }
 
 /** Every curb near a point, nearest first. */
@@ -209,6 +211,13 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
 
 /** Where the cab is on the network now. */
 export interface CabPlace { readonly edge: number; readonly s: number; readonly dist: number; readonly turned: number }
+// The short map taper at the slip is narrower than the surveyed
+// approach. The outside arrow feeds a continuous right turn.
+function slipFrom(net: CabNetwork, e: TourEdge) {
+  if (e.roadName !== 'Reeves Street' || Math.abs(e.length - 22) > .2) return;
+  return net.graph.nodes[e.to].outEdges.find(id => net.graph.edges[net.graph.edges[id].twin].wrongWay);
+}
+
 /** The lane that the cab stands in, or null when it is not on a road that the cab can use. */
 export function locate(net: CabNetwork, x: number, z: number, heading: number): CabPlace | null {
   const p: EdgeProjection = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
@@ -216,7 +225,8 @@ export function locate(net: CabNetwork, x: number, z: number, heading: number): 
   for (const e of net.graph.edges) {
     if (e.wrongWay) continue;
     projectOnEdge(e, x, z, p);
-    if (p.dist > e.halfWidth + ON_ROAD) continue;
+    if (p.dist > e.halfWidth + ON_ROAD &&
+        (p.side < 0 || p.dist > 11.6 || slipFrom(net,e) === undefined)) continue;
     const turned = wrap(p.heading - heading), value = Math.max(0, p.dist - e.halfWidth * .6) + (1 - Math.cos(turned)) * 9 + (p.side < -.4 ? 1 : 0);
     if (value < cost) { cost = value; best = { edge: e.id, s: p.s, dist: p.dist, turned }; }
   }
@@ -267,7 +277,10 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   const leave = (e: TourEdge, cost: number, by: number) => { for (const l of net.links[e.id]) relax(l.to, cost + l.cost + (l.round ? (e.length - roundStation(e)) / 6 : 0), by); };
   if (facing && !avoid?.has(here.id)) {
     // Too fast for the next corner: only the way straight on, when there is one.
-    const room = here.length - place.s, out = net.links[here.id], straight = out.filter(l => !l.cost), close = hard + 4 > room && straight.length > 0;
+    const room = here.length - place.s, out = net.links[here.id];
+    const slip = place.dist > 7 ? slipFrom(net,here) : undefined;
+    const straight = out.filter(l => slip === undefined ? !l.cost : l.to === slip);
+    const close = (slip !== undefined || hard + 4 > room) && straight.length > 0;
     for (const l of late ? [] : close ? straight : out) relax(l.to, room / net.speed[here.id] + l.cost, START);
   }
   if (mayRound) leave(twin, roundTime + (twin.length - back) / net.speed[twin.id], ROUND);

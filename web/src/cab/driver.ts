@@ -93,6 +93,7 @@ export class CabDriver {
   private rest = 0;
   private held = 0;
   private pass?: Overtake;
+  private mergeWait = 0;
   private stalled = 0;
   /** Backing up: metres still to go, and seconds left for it. */
   private reverse = 0;
@@ -180,7 +181,7 @@ export class CabDriver {
   moved(at: CabMotion): void { if (this.trip) this.finish('moved', at); this.clear('idle'); this.tell(); }
 
   private clear(state: TripState): void {
-    this.pass = undefined;
+    this.pass = undefined; this.mergeWait = 0;
     this.state = state; this.route = null; this.line = null; this.lines = []; this.index = 0; this.round = null; this.doing = ''; this.there = false;
     this.rest = this.held = this.stalled = this.heldBack = this.reverse = this.waited = this.lost = this.scrapes = 0; this.gaveWay.clear();
   }
@@ -204,7 +205,7 @@ export class CabDriver {
     else this.take(0, at);
   }
   private take(index: number, at: CabMotion): void {
-    this.pass = undefined;
+    this.pass = undefined; this.mergeWait = 0;
     this.index = index; this.line = this.lines[index]; this.gaveWay.clear(); this.waited = 0; this.lost = 0;
     this.along = joinLine(this.line, at.x, at.z);
   }
@@ -332,7 +333,15 @@ export class CabDriver {
     if (this.pass && this.state === 'driving') {
       const cap = this.pass.update(this.along, at, around);
       if (cap === null) this.pass = undefined;
-      else { block = this.nearestBody(around.bodies, i); target = Math.min(target, cap); why ||= cap < 1 ? 'Waiting to merge' : 'Passing traffic'; }
+      else {
+        block = this.nearestBody(around.bodies, i);
+        target = Math.min(target, cap);
+        why ||= cap < 1 ? 'Waiting to merge' : 'Passing traffic';
+        // A queue reaches the actual lane drop. Try another road when
+        // there is no safe return, even if our own lane is still clear.
+        this.mergeWait = cap < .5 && v < .5 ? this.mergeWait + dt : 0;
+        if (this.mergeWait > REROUTE_AFTER) return this.reroute(at, p.edge) ?? this.giveUp(at);
+      }
     }
     // A queue at a light, or a car that only now stops, keeps the short gap. The cab never backs up just for the long one.
     // A stop behind somebody at the curb is planned: go right up to it.
@@ -348,6 +357,7 @@ export class CabDriver {
     if (this.state === 'stopping' && this.rest > REST_TIME) { this.line = null; this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }
     if (this.held > 2 && block && this.behindParked(line, block, L)) return this.hold(at);
     if (this.held > PASS_AFTER && block) {
+      if (this.pass?.returningHome) this.pass = undefined;
       if (!this.pass) { const done = this.goPast(at, block, around); if (done) return done; }
     }
 
@@ -494,14 +504,16 @@ export class CabDriver {
       const d = Math.hypot(b.x - at.x, b.z - at.z), toward = (at.x - b.x) * b.vx + (at.z - b.z) * b.vz, road = block.end - this.along + 16;
       return toward > 0 && d - road < Math.hypot(b.vx, b.vz) * (road / 4 + 2.5);
     });
-    if (!oncoming && canPass(line, block.start - L - BESIDE, block.end + L + BESIDE, block.lean, this.spec)) {
+    const first = this.at(this.along), edge = this.net.graph.edges[line.pts[first].edge];
+    const by = edge.parallelLane ? Overtake.parked(line, edge, first, at, block.body, around, block.end + L) : block.lean;
+    if (!oncoming && by !== undefined && canPass(line, block.start - L - BESIDE, block.end + L + BESIDE, by, this.spec)) {
       const behind = around.bodies.some(b => this.behind(at, b));
       if (block.gap < SWING && !behind) {
         // Too close to swing out: back up straight first.
         this.out.throttle = at.speed < -1.2 ? 0 : -.5; this.out.steer = 0; this.out.handbrake = false; this.doing = 'Backing up';
         return this.out;
       }
-      if (block.gap >= SWING) { passLine(line, block.start - L - BESIDE, block.end + L + BESIDE, block.lean, Math.max(5, block.gap - BESIDE)); this.held = 0; this.count.recoveries++; return null; }
+      if (block.gap >= SWING) { passLine(line, block.start - L - BESIDE, block.end + L + BESIDE, by, Math.max(5, block.gap - BESIDE)); this.held = 0; this.count.recoveries++; return null; }
     }
     if (this.held > REROUTE_AFTER && this.held < REROUTE_AFTER + .5) { this.held += .5; const other = this.reroute(at, line.pts[this.at(block.start)].edge); if (other) return other; }
     if (this.held > GIVE_UP_AFTER) return this.giveUp(at);

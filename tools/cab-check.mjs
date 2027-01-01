@@ -135,19 +135,45 @@ for (const dir of [1, -1]) for (const test of ['clear','leader','boxed','behind'
 
 // The leader accelerates and stops ahead of the initially expected
 // merge. Use the available dashed lane until its rear is clear.
-for (const stop of [380, 400, 420, 800]) {
+for (const [stop,park] of [[380,320],[400,320],[420,320],[800,320],[800,700],[800,720],[800,740]]) {
   const r = street(1,'Main',[[-400,0],[900,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[1300,1.8,1.8]]});
   const {world,v,driver} = start([r],0,1.8,Math.PI/2);
   assert.ok(driver.request(v,{x:stop,z:2,side:'same'},'delayed merge').ok);
   let x=30, speed=8, passed=false;
   await ride(world,driver,v,t=>{
-    if (t>5) speed = Math.min(speed+1.5*DT,19,Math.sqrt(Math.max(0,6*(320-x))));
+    if (t>5) speed = Math.min(speed+1.5*DT,19,Math.sqrt(Math.max(0,6*(park-x))));
     x += speed*DT;
     if (Math.abs(x-v.x)<4.6) { assert.ok(v.z>4.2); passed=true; }
     return {...quiet(),bodies:[body(x,1.8,Math.PI/2,speed)]};
   },{limit:90});
   assert.ok(passed);
   assert.equal(arrived(driver).recoveries,0);
+}
+
+// A newly visible car cancels the pass. The leader then stops.
+for (const reveal of [0,1.4]) {
+  const r = street(1,'Main',[[-400,0],[1000,0]],{kind:1,halfWidth:7.55,throughLanes:[[0,1.8,1.8],[1400,1.8,1.8]]});
+  const {world,v,driver} = start([r],0,1.8,Math.PI/2);
+  assert.ok(driver.request(v,{x:700,z:2},'aborted pass').ok);
+  await ride(world,driver,v,t=>{
+    const x = 12+8*Math.min(t,3);
+    assert.ok(v.z>1.2 && (Math.abs(x-v.x)>4.5 || v.z>4), 'clear of yellow and the stopped leader');
+    return {...quiet(),bodies:[body(x,1.8,Math.PI/2,t<3?8:0),
+      ...(t>=reveal?[body(195+5*t,5.4,Math.PI/2,5)]:[])]};
+  },{limit:100});
+  arrived(driver);
+}
+
+// The whole pull-in follows one curb. A station just past the last
+// dash cannot make the car swing across the still occupied lane.
+for (const x of [442,445,450]) {
+  const r = street(1,'Main',[[0,0],[800,0]],{kind:1,halfWidth:7.55,curbAtEdge:true,
+    throughLanes:[[0,1.8,1.8],[800,1.8,1.8]],parallelLanes:[[0,5.4,5.4],[440,5.4,5.4]],sideJunctions:[]});
+  const {world,v,driver} = start([r],100,1.8,Math.PI/2);
+  assert.ok(driver.request(v,{x,z:9,side:'same'},'last dash').ok);
+  await ride(world,driver,v,()=>({...quiet(),bodies:[body(v.x-3,5.4,Math.PI/2,v.speed)]}),
+    {each:()=>assert.ok(v.z<2.5)});
+  arrived(driver);
 }
 
 // ---- The graph ----
@@ -601,6 +627,27 @@ else {
     },{outside});
     assert.ok(wait>1,'waited for through traffic');
     arrived(d);
+  }
+  // Replanning from the wide approach or partway around the slip
+  // must keep the yield even with the traffic lights nearby.
+  for (const distance of [50,40,27]) {
+    const p = sampleEdge(townEnd,townEnd.length-150,4,{}), b = edges[industrial.twin];
+    const q = sampleEdge(b,b.length-15,5,{}), v = car(world,CAB_SPEC,p.x,p.z,p.heading);
+    const d = new CabDriver(net,CAB_SPEC), h = 222*Math.PI/180, o = at(629035.91,5052262.14);
+    assert.ok(d.request(v,{...q,side:'same'},'resume').ok);
+    let start = 0, wait = 0;
+    await ride(world,d,v,t=>{
+      if (!start && d.line.merges[0].at-d.along<distance) {
+        start = t; d.takeOver(); assert.ok(d.resume(v).ok); assert.equal(d.line.merges.length,1);
+      }
+      if (!start) return quiet();
+      const along = (t-start-3)*12;
+      const x = o.x+along*Math.sin(h)+5.1*Math.cos(h), z = o.z-along*Math.cos(h)+5.1*Math.sin(h);
+      assert.ok(Math.hypot(x-v.x,z-v.z)>5);
+      if (d.doing==='Giving way' && v.speed<.3) wait+=DT;
+      return {...quiet(),bodies:[body(x,z,h,12)],signalled:()=>true};
+    },{outside});
+    assert.ok(wait>1); arrived(d);
   }
   // Starts four metres from the end of real dead ends, facing the end: turn round, and no wheel past the end.
   const ends = town.filter(e => net.links[e.id].some(l => l.round) && e.length < 400).slice(0, 12);
