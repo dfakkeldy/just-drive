@@ -6134,6 +6134,81 @@ async function checkPineRidge(kit,data,load,village,low,origin){
   }
 }
 
+// The tracks past the Civic Centre drive are the curbed return loop at the
+// school and the lanes to its visitor parking. Read them with the tyre query
+// on the installed road bytes. Lot paint over a track only changes the picture.
+async function checkCivicLanes(kit,data,load,village,low,origin) {
+  const ids=[745,815,814,714,851], level=low?7:8;
+  const source=ids.map(id=>data.roads.find(r=>r.id===id)), before=JSON.stringify(source);
+  const drawn=source.slice();
+  kit.applyToRoads(drawn);
+  assert.equal(JSON.stringify(source),before,'keep the original traces for the land pass');
+  for(const [i,r] of drawn.entries()) {
+    assert.deepEqual([r.id,r.kind,r.name],[ids[i],4,null],'retain the access class in the route graph');
+    assert.deepEqual([r.pts[0],r.pts.at(-1)],[source[i].pts[0],source[i].pts.at(-1)],'keep the joins');
+    assert.equal(r.pts.length,source[i].pts.length);
+  }
+  // Stop short of the dead end, where the last of track 851 is on the lawn.
+  const paved=r=>r.id===851 ? r.pts.slice(0,9) : r.pts;
+  const wheels=CAR_SPEC.track/2;
+  const along=(pts,test)=>{
+    for(let j=1;j<pts.length;j++) {
+      const [x,y]=pts[j-1],u=pts[j][0]-x,v=pts[j][1]-y,len=Math.hypot(u,v);
+      for(let i=0;i<8;i++)for(const d of [-wheels,wheels])test(x+u*i/8+d*v/len,y+v*i/8-d*u/len);
+    }
+  };
+  await checkCourtPavement(land,load('manifest'),kit.streetFinish,source.concat(drawn),null,level,kit.sites,(clearance,surface)=>{
+    for(const r of drawn)along(paved(r),(x,y)=>assert.ok(clearance(x,y)>.3,`asphalt under both wheels on ${r.id} at ${[x,y]}`));
+    // Outer lane of the loop, where a ring of bare track used to run.
+    for(const [x,y] of [[628265,5052839],[628283.4,5052857],[628264,5052876.4]])
+      assert.ok(clearance(x,y)>.3,'the asphalt reaches the outside curb at '+[x,y]);
+    for(const x of [628190.9,628192.5])assert.ok(clearance(x,5052840.2)>.2,'no bare cap on the track in the near lot');
+    const open=(x,y)=>{const s=surface(x,y);return !s.kind || s.roadDist>s.halfWidth+.4;};
+    for(const [x,y] of [[628258,5052856],[628270,5052858],[628248,5052856]])assert.ok(open(x,y),'grass island at '+[x,y]);
+    for(const [x,y] of [[628203.9,5052937],[628222,5052900],[628192,5052875]])
+      assert.ok(surface(x,y).kind!==2 || open(x,y),'leave the lawn and walk unpaved at '+[x,y]);
+  });
+  // Both layers agree on the island. Its lamp is out of the traffic.
+  const index=load('paved/index');
+  const layer=(k,x,y)=>{
+    let hit=0;
+    for(const {surface,ring} of k.lots) {
+      let inside=false;
+      for(let i=0,j=ring.length-1;i<ring.length;j=i++) {
+        const [a,b]=ring[i],[c,d]=ring[j];
+        if((b>y)!==(d>y) && x<a+(y-b)*(c-a)/(d-b))inside=!inside;
+      }
+      if(inside)hit=surface;
+    }
+    return hit;
+  };
+  assert.equal(index.version,1);
+  for(const [x,y] of [[628258,5052856],[628270,5052858],[628251,5052850]])assert.equal(layer(kit,x,y),0,'no lot over the island');
+  assert.equal(layer(kit,628256,5052834.5),0,'the bank below the loop stays grass');
+  const post=kit.lamps.filter(l=>l.road===133.4 && Math.hypot(l.east-628258,l.north-5052854)<16);
+  assert.equal(post.length,1);
+  const near=kit.streetFinish.surface(post[0].east-village[0],village[1]-post[0].north);
+  assert.ok(!near || near.dist>near.half+.5,'island lamp clear of the lane');
+  // A moved or reclassified track keeps the earlier picture as a whole.
+  const plan=roads=>{const k=townStreets(roads,village,low,origin),lines=roads.slice();k.applyToRoads(lines);
+    return {k,fitted:ids.filter(id=>lines.find(r=>r.id===id).pts!==roads.find(r=>r.id===id).pts),lines};};
+  const swap=(id,patch)=>data.roads.map(r=>r.id===id?{...r,...patch(r)}:r);
+  assert.deepEqual(plan(data.roads).fitted,ids);
+  for(const [id,patch] of [[745,r=>({pts:r.pts.map(([x,y],i)=>i===12?[x+.075,y]:[x,y])})],[815,()=>({kind:2})],
+    [862,()=>({bridge:true})],[815,()=>({name:'new'})]]) {
+    assert.deepEqual(plan(swap(id,patch)).fitted,[],'stale survey at '+id);
+  }
+  const old=plan(swap(745,()=>({washboard:true}))).k;
+  if(old.lamps.some(l=>l.road===133.4))assert.equal(layer(old,628256,5052834.5),1,'keep the drawn ring when the loop does not match');
+  const back=plan(data.roads.map(r=>ids.includes(r.id)?{...r,pts:[...r.pts].reverse()}:r));
+  for(const [i,id] of ids.entries()) {
+    const r=back.lines.find(q=>q.id===id);
+    assert.equal(r.halfWidth,drawn[i].halfWidth);
+    for(const [j,[x,y]] of [...r.pts].reverse().entries())
+      assert.ok(Math.hypot(x-drawn[i].pts[j][0],y-drawn[i].pts[j][1])<1e-6,'same lane from either end');
+  }
+}
+
 async function checkUpperRoads(kit,data,load,village,low,origin) {
   await checkPineRidge(kit,data,load,village,low,origin);
   checkWilson(kit,data,village,low,origin);
@@ -6142,6 +6217,7 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
   await checkSideStreets(kit,data,load,village,low,origin);
   await checkHenry(kit,data,load,village,low,origin);
   await checkSydneyApproach(kit,data,load,village,low,origin);
+  await checkCivicLanes(kit,data,load,village,low,origin);
   const accessIds=[386,758,356,676,281,716,323];
   const access=data.roads.filter(r=>accessIds.includes(r.id));
   assert.ok(access.length===7 && access.every(r=>r.kind===4 && r.halfWidth===1.5));
@@ -6176,7 +6252,7 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
     assert.ok(workshop.pts.every(([x,y])=>Math.hypot(x-e,y-n)>19));
   }
   const complete=fit(data.roads);
-  assert.equal(complete.pieces.size,7);
+  assert.equal(complete.pieces.size,12);
   assert.equal(complete.lamps.length,6);
   assert.equal(complete.signs.length,4);
   assert.deepEqual(complete.signs.map(q=>q.unnamedRoad).sort(),[281,323,356,716]);
@@ -6215,9 +6291,9 @@ async function checkUpperRoads(kit,data,load,village,low,origin) {
     'stop line on the outbound half only');
   assert.equal(new Set(complete.paint.map(p=>p.street)).size,5,'a separate paint group for each lane');
   const nonRail=fit(data.roads.map(r=>({...r,railway:'no'})));
-  assert.equal(nonRail.pieces.size,7);
+  assert.equal(nonRail.pieces.size,12);
   const flipped=fit(data.roads.map(r=>({...r,pts:[...r.pts].reverse()})));
-  assert.equal(flipped.pieces.size,7);
+  assert.equal(flipped.pieces.size,12);
   for(const r of drawn)assert.deepEqual([...flipped.pieces.get(r.id).pts].reverse(),r.pts);
   for(const key of ['paint','signs','lamps','lots'])assert.deepEqual(flipped[key],complete[key]);
   for(const item of access){

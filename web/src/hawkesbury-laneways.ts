@@ -175,6 +175,72 @@ const institute:Lane={
     [471,-4.1,3.44],[497,-5.12,3.69],[522,-3.36,4.47],[537.8,-4.86,4.91]],
 };
 
+// Past the Civic Centre the drive turns round a grass island at the school.
+// The mapped tracks run just inside the outer curb. All five share one
+// junction with the drive, so they are fitted together or not at all.
+const returnLoop:Lane={
+  trace:[
+    [628234.91,5052848.24],[628238.44,5052846.42],[628242.00,5052844.68],[628245.69,5052843.26],
+    [628249.48,5052842.16],[628253.31,5052841.33],[628257.18,5052840.74],[628261.06,5052840.54],
+    [628264.91,5052840.77],[628268.65,5052841.51],[628272.18,5052842.81],[628275.37,5052844.72],
+    [628278.11,5052847.19],[628280.27,5052850.16],[628281.76,5052853.51],[628282.50,5052857.09],
+    [628282.46,5052860.73],[628281.64,5052864.28],[628280.05,5052867.53],[628277.77,5052870.32],
+    [628274.91,5052872.51],[628271.59,5052874.02],[628267.96,5052874.89],[628264.14,5052875.25],
+    [628260.24,5052875.30],[628256.29,5052875.18],[628252.32,5052874.98],[628248.36,5052874.76],
+    [628242.41,5052874.44],
+  ],
+  half:3.5,curbs:[[0,108.6]],wear:[],
+  edges:[[0,-6.2,3.1],[5,-5.8,3],[10,-4.4,2.6],[20,-4.8,3.5],[30,-5.6,3.6],
+    [40,-5.3,3.6],[50,-6.3,2.9],[60,-7,1.5],[70,-6.6,1.7],[80,-6.3,1.5],
+    [90,-6.7,2.1],[100,-6.5,2.2],[108.6,-6.6,1.9]],
+};
+const loopMouth:Lane={
+  trace:[
+    [628234.91,5052848.24],[628235.98,5052851.99],[628237.05,5052855.73],[628238.12,5052859.47],
+    [628239.20,5052863.21],[628240.27,5052866.96],[628241.34,5052870.70],[628242.41,5052874.44],
+  ],
+  half:3.2,curbs:[[0,27.3]],wear:[],
+  edges:[[0,-7,3.6],[5,-6.9,5],[10,-5.8,3.8],[15,-5.8,2.8],[20,-5.1,3.8],
+    [25,-3.4,5.2],[27.3,-2.6,5.5]],
+};
+// The lane to the visitor parking. The middle of each track is off to one
+// side of its curbs. The edges move the pavement back onto the lane.
+// The entry runs on a little to cover the end of its track in the lot.
+const visitorLink:Lane={
+  trace:[
+    [628242.41,5052874.44],[628238.72,5052876.11],[628235.04,5052877.78],[628231.35,5052879.45],
+    [628227.66,5052881.12],[628223.98,5052882.79],[628220.29,5052884.46],[628216.60,5052886.13],
+    [628212.91,5052887.80],[628209.23,5052889.47],[628205.54,5052891.14],[628200.01,5052893.64],
+  ],
+  half:2.1,curbs:[[13,46.6]],wear:[],
+  edges:[[0,-2.1,2.1],[10,-2.1,2.1],[13,-3.2,3.2],[20,-4.9,5],[25,-6.4,4.9],
+    [30,-10,0.3],[35,-11,-3.2],[40,-9.5,-0.7],[44,-7.5,3.8],[46.6,-6,4.8]],
+};
+const visitorEntry:Lane={
+  trace:[
+    [628200.01,5052893.64],[628199.45,5052889.62],[628198.89,5052885.59],[628198.33,5052881.57],
+    [628197.77,5052877.54],[628197.20,5052873.52],[628196.64,5052869.49],[628196.08,5052865.47],
+    [628195.51,5052861.44],[628194.93,5052857.42],[628194.34,5052853.40],[628193.71,5052849.39],
+    [628192.90,5052845.41],[628192.01,5052841.44],
+  ],
+  half:1.85,curbs:[[4,27]],wear:[],
+  edges:[[0,-5.4,2.6],[5,-8.8,1.6],[10,-12.6,-0.6],[15,-14.5,-4],[20,-14.6,-4.9],
+    [25,-13.5,-0.6],[31,-4.6,2.9],[36,-0.6,7.8],[42,-0.9,7.6],[48,-1.3,4],
+    [55.4,-1.5,2.2]],
+};
+// The far end of this track is on the lawn past the crossing. Leave it.
+const visitorLane:Lane={
+  trace:[
+    [628200.01,5052893.64],[628200.39,5052897.56],[628200.77,5052901.47],[628201.15,5052905.38],
+    [628201.53,5052909.30],[628201.91,5052913.21],[628202.28,5052917.13],[628202.64,5052921.04],
+    [628202.99,5052924.96],[628203.33,5052928.87],[628203.63,5052932.79],[628203.88,5052936.72],
+    [628204.11,5052940.64],
+  ],
+  half:3.9,curbs:[[0,29]],wear:[],
+  edges:[[0,-2.7,5.5],[5,-3.4,5],[10,-3.9,4.3],[15,-4.4,3.7],[20,-4.7,3.5],
+    [25,-5.6,4],[30,-7.6,7],[34,-7.8,1.2]],
+};
+
 const dist=([e,n]:Point,[x,y]:Point)=>Math.hypot(x-e,y-n);
 function same(r:Road,trace:Point[],reverse:boolean){
   return r.pts.length===trace.length && trace.every((p,i)=>dist(p,r.pts[reverse ? trace.length-1-i : i])<.014);
@@ -182,26 +248,29 @@ function same(r:Road,trace:Point[],reverse:boolean){
 function original(r:Road) {
   return !r.bridge && !r.washboard && !r.pavement && !r.correction && !r.taper && !r.openRange && !railwayRoad(r);
 }
-function junction(roads:readonly Road[],name:string,size:number,kind:number,trace:Point[]){
+function junction(roads:readonly Road[],name:string|null,size:number,kind:number,trace:Point[]){
   const found=roads.filter(r=>r.pts.length===size && r.pts.some((_,i)=>
       trace.every((p,j)=>!!r.pts[i+j] && dist(p,r.pts[i+j])<.014) ||
       trace.every((p,j)=>!!r.pts[i-j] && dist(p,r.pts[i-j])<.014)));
   const [road]=found;
-  return found.length===1 && road.name===name && road.kind===kind && road.halfWidth===(kind===1 ? 3.6 : kind===3 ? 2.6 : 3) &&
+  return found.length===1 && road.name===name && road.kind===kind && road.halfWidth===(kind===1 ? 3.6 : kind===3 ? 2.6 : kind===4 ? 1.5 : 3) &&
     original(road) && roads.filter(r=>r.id===road.id).length===1;
 }
 
 export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPaint[],
   paint:PaintShape[],signs:ObservedRoadSign[],lamps:Lamp[],grounds?:(drive:number)=>void,workshop?:(point:ShopLane)=>void,
   schoolPaths?:(entry:SchoolLane,bus:SchoolLane)=>void,
-  forecourt?:(point:ShopLane)=>void){
+  forecourt?:(point:ShopLane)=>void,schoolLoop?:()=>void){
   const fitted=new Map<number,{pts:Point[];half:number}>();
-  function fit(lane:Lane) {
-    const {trace,half}=lane;
+  function track({trace}:Lane) {
     const matches=roads.filter(r=>same(r,trace,false)||same(r,trace,true));
     if(matches.length!==1 || roads.filter(r=>r.id===matches[0].id).length!==1)return;
     const [road]=matches;
-    if(road.name!==null || road.kind!==4 || road.halfWidth!==1.5 || !original(road))return;
+    if(road.name===null && road.kind===4 && road.halfWidth===1.5 && original(road))return road;
+  }
+  function fit(lane:Lane) {
+    const {trace,half}=lane,road=track(lane);
+    if(!road)return;
     const forward=same(road,trace,false);
     const pts=forward ? road.pts : [...road.pts].reverse(),along=[0];
     for(let i=1;i<pts.length;i++)along.push(along[i-1]+dist(pts[i-1],pts[i]));
@@ -300,6 +369,12 @@ export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPain
         [629274.25,5052346.38],[629286.88,5052362.38]];
       for(const [east,north] of posts)lamps.push({east,north,kind:'straight',height:7.28,road:128.64});
     }
+  }
+  const visitors=[returnLoop,loopMouth,visitorLink,visitorEntry,visitorLane];
+  if(junction(roads,null,27,4,[[628228,5052841.09],[628230.76,5052843.95],[628234.91,5052848.24]]) &&
+      visitors.every(track)){
+    visitors.forEach(fit);
+    schoolLoop?.();
   }
   return fitted;
 }
