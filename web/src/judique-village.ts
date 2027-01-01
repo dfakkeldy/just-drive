@@ -1,4 +1,4 @@
-import { ownParts, startParts } from './areas/destructible';
+import { intactPosition, ownParts, startParts } from './areas/destructible';
 /**
  * The heart of Judique, modelled by hand from the public-safe dash cam brief (the project brief). Words, numbers and
  * map positions only: no picture pixels, civic numbers or badges. The store front gable sign carries WAYNE’S (real
@@ -1170,7 +1170,7 @@ export class JudiqueVillage implements HandBuiltPlace {
         let top = -Infinity;
         for (const mesh of group.children) {
           if (!(mesh instanceof THREE.Mesh)) continue;
-          const pos = mesh.geometry.attributes.position;
+          const pos = intactPosition(mesh.geometry);
           for (let i = 0; i < pos.count; i++) {
             if (pos.getY(i) <= top) continue;
             const dx = pos.getX(i) - x, dn = z - pos.getZ(i), u = dx * sin + dn * cos, w = dx * cos - dn * sin;

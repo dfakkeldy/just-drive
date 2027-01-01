@@ -957,10 +957,7 @@ const townStreets = hawkesburySite ? hawkesburyPart!.townStreets(roadData.roads,
 if (townStreets && hawkesburySite) {
   if (hawkesburySite.court) terrain.sites.push(hawkesburySite.court);
   terrain.sites.push(...townStreets.sites);
-  hawkesburySite.streetWalls = shops
-    ? [...townStreets.walls, ...shops.waterObstacles(manifest.village, solidGoneIds,(id,s)=>hawkesburySite.property(id).bind([s])),
-       ...shops.stepObstacles(manifest.village, solidGoneIds,(id,s)=>hawkesburySite.property(id).bind([s]))]
-    : townStreets.walls;
+  hawkesburySite.streetWalls = hawkesburySite.streetContacts(townStreets.walls,shops,solidGoneIds);
   hawkesburySite.park = townStreets.recreation?.fixtures;
   hawkesburySite.bays = townStreets.bays;
   hawkesburySite.stock = townStreets.stock;

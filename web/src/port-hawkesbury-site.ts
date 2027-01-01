@@ -952,6 +952,11 @@ export class PortHawkesburySite {
   readonly trades = new TradeBuildings();
   readonly clear: number[][] = [];
   streetWalls: readonly Solid[] = [];
+  streetContacts(walls:readonly Solid[], shops:TradeBuildings | undefined, gone:ReadonlySet<number>) {
+    if (!shops) return walls;
+    const bind=(id:number,s:Solid)=>this.property(id).bind([s]);
+    return [...walls, ...shops.waterObstacles(this.village,gone,bind), ...shops.stepObstacles(this.village,gone,bind)];
+  }
   park?: { resolveSolids(car: Pushable): void };
   bays: Parked[][] = [];
   stock?: Stockyard;

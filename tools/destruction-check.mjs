@@ -1,3 +1,6 @@
+import { ParkFixtures } from '../web/src/hawkesbury-park-fixtures.ts';
+import { PortHawkesburySite } from '../web/src/port-hawkesbury-site.ts';
+import { TroyTrailhead, TroyTrailheadSite, TROY_TRAILHEAD } from '../web/src/troy-trailhead.ts';
 // Run with node tools/run-node-check.mjs tools/destruction-check.mjs. No land needed.
 import assert from 'node:assert/strict';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
@@ -5,7 +8,7 @@ import { mergeGeometries } from '../web/node_modules/three/examples/jsm/utils/Bu
 import { Buildings } from '../web/src/buildings.ts';
 import { BuildingSolids } from '../web/src/building-solids.ts';
 import { CrashSites } from '../web/src/areas/crash-sites.ts';
-import { Destructible, joined, targetOf } from '../web/src/areas/destructible.ts';
+import { Destructible, intactPosition, joined, targetOf } from '../web/src/areas/destructible.ts';
 import { CrashDrive } from '../web/src/gameplay/crash-drive.ts';
 import { SmashSession } from '../web/src/gameplay/smash-session.ts';
 import { CAR_SPEC } from '../web/src/vehicle-spec.ts';
@@ -74,6 +77,8 @@ for(const low of [false,true]){
   assert.ok(flat(front.geometry.attributes.position.array,0,frontSaved.length/3));
   const old=front.geometry, tail=old.clone().translate(99,0,0);
   front.geometry=mergeGeometries([old,tail]);joined([old,tail],front.geometry);
+  front.geometry.computeBoundingSphere();
+  assert.deepEqual(intactPosition(front.geometry).array.slice(0,frontSaved.length),frontSaved);
   for(const s of [main,wing]){
     aim(s,3);grid.resolveSolids(car);assert.equal(car.speed,3);
   }
@@ -82,6 +87,7 @@ for(const low of [false,true]){
   assert.equal(drive.sites.count,2);
   session.sync(true);
   assert.equal(car.crashDrive,undefined);
+  assert.equal(front.geometry.boundingSphere,null,'reset invalidates bounds measured when down');
   assert.deepEqual(pos,saved);
   assert.deepEqual(front.geometry.attributes.position.array.slice(0,frontSaved.length),frontSaved);
   assert.deepEqual(front.geometry.attributes.position.array.slice(frontSaved.length),tail.attributes.position.array);
@@ -132,5 +138,57 @@ for(const low of [false,true]){
     assert.ok(indices.some((a,i)=>a.some((v,j)=>v!==intact[i][j])),kind);
     session.reset();assert.deepEqual(indices,intact);
   }
-  console.log('Destruction, '+(low?'LOW':'desktop')+' passed');
+  // Street contact lists use one owner for a building, its steps and platform.
+  const site=new PortHawkesburySite(origin), walls=[{...main,x:200}];
+  const extra={owner:601,east:origin[0],north:origin[1],heading:0,half:4,halfWidth:1};
+  site.trades.platforms=[extra];
+  site.trades.hill.steps=[{...extra,east:extra.east+30}];
+  const [wall,platform,step]=site.streetContacts(walls,site.trades,new Set());
+  assert.equal(wall,walls[0]);
+  assert.deepEqual(site.streetContacts(walls,site.trades,new Set([601])),walls);
+  assert.equal(targetOf(step),targetOf(platform));
+  aim(step);pushOut(car,[step],true);
+  assert.equal(targetOf(platform).down,true);
+  aim(platform,3);
+  const ai={...car,crashDrive:undefined};
+  pushOut(ai,[platform],true);assert.equal(ai.speed,3);
+  session.reset();pushOut(ai,[platform],true);assert.ok(Math.abs(ai.speed)<.01);
+
+  // Unload and return after terrain refinement. Both fence meshes stay down.
+  const at=[628710,5052903], park=new ParkFixtures(at,low);
+  park.fence(at,[at[0]+5,at[1]],1.8,2,0x888888);
+  const ground={heightAt:()=>0,dataRevision:0};
+  const near=new THREE.Vector3();
+  park.update(near,ground,0);
+  const fence=park.contacts[0];
+  aim(fence);park.resolveSolids(car);
+  assert.equal(targetOf(fence).down,true);
+  park.update(new THREE.Vector3(2000,0,2000),ground,500);
+  ground.heightAt=()=>.3;park.update(near,ground,1000);
+  const collapsed=o=>flat(o.geometry.attributes.position.array,0,o.geometry.attributes.position.count);
+  assert.ok(park.group.children.every(collapsed));
+  session.reset();assert.ok(!park.group.children.some(collapsed));
+
+  const center=TROY_TRAILHEAD.lotCenter;
+  const troy=new TroyTrailhead(new TroyTrailheadSite(center),ground,center,low);
+  troy.update(near);
+  assert.ok(troy.solids.every(s=>targetOf(s)?.pieces.length));
+  const post=troy.solids.at(-4);
+  aim(post);pushOut(car,[post],true);assert.equal(targetOf(post).down,true);
+  ground.dataRevision++;troy.update(near);
+  const piece=targetOf(post).pieces[0];
+  assert.ok(flat(troy.mesh.geometry.attributes.position.array,piece.first,piece.end));
+  session.reset();assert.ok(!flat(troy.mesh.geometry.attributes.position.array,piece.first,piece.end));
+
+  for(const name of ['judique','mabou']){
+    const lots=new NovemberBuildings(name,[],[0,0],1,0,low);
+    const batch=new Buildings([],[0,0],1,0,{},lots.drawing);
+    lots.attach(batch.mesh);
+    const kinds=new Set(lots.solids.map(s=>targetOf(s)?.type));
+    for(const type of name==='judique'?['fence','container','sign','shelter']:['lamp','box','traps','building']){
+      assert.ok(kinds.has(type),name+' '+type);
+    }
+    for(const s of lots.solids)if(targetOf(s))assert.ok(targetOf(s).pieces.length);
+  }
+  console.log('Destruction, ' +(low?'LOW':'desktop')+' passed');
 }

@@ -1,3 +1,4 @@
+import { Destructible } from './areas/destructible';
 import * as THREE from 'three';
 import { pushOut, type Pushable, type Solid } from './parked';
 import { strips } from './site-solids';
@@ -51,6 +52,8 @@ class ParkBatch {
       this.uv.push(p===a?0:u,y===0?0:v);
     }
   }
+  get bodyCount() {return this.vertices.length/3;}
+  get wireCount() {return this.netting.length/3;}
   finish() {
     const geo=new THREE.BufferGeometry(), cloth=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(this.vertices,3));
@@ -68,7 +71,8 @@ export class ParkFixtures {
   private probes: Point[]=[];
   private solids: Solid[]=[];
   private contacts: Solid[]=[];
-  private sections: {probes: Point[]; pieces: Builder[]; solids: Solid[]; heights: number[]}[]=[];
+  private kind='playset';
+  private sections: {target:Destructible; probes: Point[]; pieces: Builder[]; solids: Solid[]; heights: number[]}[]=[];
   private next=0;
   private meshFence?: THREE.Mesh;
   constructor(private village: readonly [number,number], private low:boolean, private location:'park'|'island'|'ridge'='park') {
@@ -77,9 +81,12 @@ export class ParkFixtures {
   }
   /** A fence line or a piece of equipment loads with its own contact boxes.
    * Missing ground in a distant tile cannot hold up the near side of the park. */
-  private finishSection() {
+  private finishSection(nextKind='fixture') {
+    const kind=this.kind;
+    this.kind=nextKind;
     if (!this.pieces.length) return;
-    this.sections.push({probes:this.probes,pieces:this.pieces,solids:this.solids,heights:[]});
+    const target=new Destructible(kind).bind(this.solids);
+    this.sections.push({target,probes:this.probes,pieces:this.pieces,solids:this.solids,heights:[]});
     this.probes=[];this.pieces=[];this.solids=[];
   }
   resolveSolids(car: Pushable) {
@@ -100,7 +107,7 @@ export class ParkFixtures {
     else this.solids.push(box);
   }
   openGateLeaf(hinge:Point,rest:Point) {
-    this.finishSection();
+    this.finishSection('gate');
     this.probes.push(hinge,rest);
     this.solid(hinge,rest,.086);
     this.pieces.push((at,shape)=>{
@@ -118,7 +125,7 @@ export class ParkFixtures {
     this.finishSection();
   }
   fence(a:Point,b:Point,h:number,spacing:number,tint:number,rail=tint) {
-    this.finishSection();
+    this.finishSection('fence');
     const count=Math.ceil(distance(a,b)/spacing);
     this.solid(a,b);
     for(let i=0;i<=count;i++){
@@ -147,7 +154,7 @@ export class ParkFixtures {
     this.pieces.push((at,shape)=>shape.pole(at(a,h+.02),at(b,h+.02),.039,white,5));
   }
   hoop(base:Point,end:Point) {
-    this.finishSection();
+    this.finishSection('hoop');
     this.probes.push(base);
     const bearing=Math.atan2(end[1]-base[1],end[0]-base[0])+Math.PI/2;
     this.solid(lerp(base,end,-.08),lerp(base,end,.08),.13);
@@ -170,7 +177,7 @@ export class ParkFixtures {
     const w=3.66/distance(outer,inner), x=(inner[1]-outer[1])*w, y=(outer[0]-inner[0])*w;
     const a:Point=[inner[0]-x,inner[1]-y],b:Point=[inner[0]+x,inner[1]+y];
     const c:Point=[outer[0]-x*.97,outer[1]-y*.97],d:Point=[outer[0]+x*.97,outer[1]+y*.97];
-    this.finishSection();
+    this.finishSection('goal');
     this.probes.push(a,b,c,d);
     this.solid(a,c);this.solid(b,d);this.solid(c,d);
     this.pieces.push((at,shape)=>{
@@ -202,7 +209,7 @@ export class ParkFixtures {
     }
   }
   splash(f:(x:number,z:number)=>Point) {
-    this.finishSection();
+    this.finishSection('sprayer');
     // Use the same local axes as the concrete pad. The short nozzles,
     // two leaves, tipping buckets and high spray heads are distinct fixtures.
     type Head='frog'|'jet'|'rabbit'|'bird'|'leaf'|'bell'|'bucket';
@@ -276,7 +283,7 @@ export class ParkFixtures {
     }
   }
   shelter(f:Frame,w:number,d:number,tint:number,picnic=false) {
-    this.finishSection();
+    this.finishSection('shelter');
     const centre=f(0,0),a=f(-w/2,0),b=f(w/2,0);
     const yaw=Math.atan2(b[1]-a[1],b[0]-a[0]);
     this.probes.push(centre);
@@ -307,7 +314,7 @@ export class ParkFixtures {
     });
   }
   seats(f:Frame,length:number) {
-    this.finishSection();
+    this.finishSection('bench');
     const a=f(-length/2,0),b=f(length/2,0),yaw=Math.atan2(b[1]-a[1],b[0]-a[0]);
     const front=f(0,-.5),back=f(0,.48);
     const roof=f(0,0);
@@ -324,7 +331,7 @@ export class ParkFixtures {
     });
   }
   playground(f:Frame) {
-    this.finishSection();
+    this.finishSection('playset');
     const first=f(-2,0),last=f(3,0),yaw=Math.atan2(last[1]-first[1],last[0]-first[0]);
     this.solid(f(-3,0),f(4,0),1.36);
     this.probes.push(first,last);
@@ -412,7 +419,7 @@ export class ParkFixtures {
       for(const h of [1.074,1.26,1.36])s.box(at(sign,h),.5,.056,.09,-1.31,white);
     });
 
-    this.finishSection();
+    this.finishSection('bench');
     const seat=p(95.93,98.03);
     this.probes.push(seat);
     this.solid(p(95.52,97.06),p(96.34,99.0),.36);
@@ -425,7 +432,7 @@ export class ParkFixtures {
       }
     });
 
-    this.finishSection();
+    this.finishSection('net');
     const base=p(98.22,100.08),net=p(96.84,100.9),far=p(97.75,99.64);
 
     this.solid(net,far,.14);
@@ -440,7 +447,7 @@ export class ParkFixtures {
 
     });
     this.hoop(base,p(98.38,100.56));
-    this.finishSection();
+    this.finishSection('bin');
     const bin=p(102.07,49.31);
     this.probes.push(bin);
     this.solid(p(101.16,49.68),p(102.98,48.94),.82);
@@ -452,6 +459,7 @@ export class ParkFixtures {
   }
   private rebuild(terrain:Ground) {
     const batch=new ParkBatch();
+    const ranges: [Destructible,number,number,number,number][]=[];
     this.contacts=[];
     for(const section of this.sections) {
       if(!section.heights.length)continue;
@@ -460,11 +468,17 @@ export class ParkFixtures {
         const i=section.probes.indexOf(p);
         return new V(x,(i>=0?section.heights[i]:terrain.heightAt(x,z)??section.heights[0])+h,z);
       };
+      const start=batch.bodyCount, net=batch.wireCount;
       for(const make of section.pieces)make(at,batch);
+      ranges.push([section.target,start,batch.bodyCount,net,batch.wireCount]);
       this.contacts.push(...section.solids);
     }
     const [body,wire]=batch.finish();
     wire.computeBoundingBox();
+    for(const [target,a,b,c,d] of ranges){
+      target.replace(body,a,b);
+      target.add(wire,c,d);
+    }
     if (this.group.children.length) {
       for (const [i,g] of [body,wire].entries()) {
         const mesh=this.group.children[i] as THREE.Mesh;

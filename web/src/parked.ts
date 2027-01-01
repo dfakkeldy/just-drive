@@ -1,3 +1,4 @@
+import { targetOf } from './areas/destructible';
 import { CAR_SPEC, type VehicleSpec } from './vehicle-spec';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -421,7 +422,8 @@ export function pushOut(car: Pushable, solids: readonly Solid[], coupled = false
   for (const s of solids) {
     const reach = coupled ? Math.hypot(s.half, s.halfWidth) + far + radius : s.half + env.reach;
     if (Math.abs(s.x - car.x) > reach || Math.abs(s.z - car.z) > reach) continue;
-    if (car.crashDrive?.displace(car,s)) continue;
+    // AI traffic uses the same contact lists but cannot cause destruction.
+    if (targetOf(s)?.down || car.crashDrive?.displace(car,s)) continue;
     const ax = Math.sin(s.heading), az = -Math.cos(s.heading);   // along the rectangle
     for (let circle=0;circle<env.circles.length;circle++) {
       const off=env.circles[circle],side=env.circleSides?.[circle];

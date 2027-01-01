@@ -8,6 +8,17 @@ export function targetOf(s: Solid) { return contacts.get(s); }
 type Span = { geometry: BufferGeometry; first: number; end: number; saved?: Float32Array };
 const spans = new WeakMap<BufferGeometry, Span[]>();
 
+// A streamed unit can first appear while already demolished. Roof sampling
+// needs its standing shape, even if the camera will only see the cleared lot.
+export function intactPosition(geometry:BufferGeometry) {
+  const current = geometry.attributes.position as BufferAttribute;
+  let copy:BufferAttribute | undefined;
+  for (const {first,saved} of spans.get(geometry) ?? []) {
+    if (saved) (copy ??= current.clone()).array.set(saved,first*3);
+  }
+  return copy ?? current;
+}
+
 /** One physical object can have many contact strips and several materials.
  * Only a hit copies positions. Neither the draw order nor the LOD index changes. */
 export class Destructible {
@@ -47,6 +58,10 @@ export class Destructible {
       if (!piece.saved) return;
       array.set(piece.saved, start);
       piece.saved = undefined;
+      // A merge or terrain rebuild may have measured the smaller, fallen
+      // shape. Let Three recompute once, after every range is restored.
+      geometry.boundingSphere = null;
+      geometry.boundingBox = null;
     } else {
       const src = piece.saved ??= array.slice(start, stop);
       if (fall >= 1) {

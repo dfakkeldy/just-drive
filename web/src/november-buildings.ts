@@ -384,9 +384,10 @@ export const TRAILHEAD_FENCE: readonly (readonly Post[])[] = [
 ];
 
 function trailhead(m: Mesher, place: (e: number, n: number, y: number, az?: number) => void,
-  solid: (b: Footprint) => void, exag: number, sea: number, low: boolean) {
+  solid: (b: Footprint) => void, exag: number, sea: number, low: boolean, begin:(type:string)=>()=>void) {
   const lift = (g: number) => sea + (g - sea) * exag;
   // Local x runs east, local -z faces the lot to the north.
+  const finishSign=begin('sign');
   place(KIOSK.e, KIOSK.n, lift(KIOSK.ground), 90);
   m.noSnow();
   for (const x of [-1.05, 1.05]) m.box(x, .85, 0, .16, 3.3, .16, post);
@@ -399,7 +400,9 @@ function trailhead(m: Mesher, place: (e: number, n: number, y: number, az?: numb
   m.quad([[-1.45, 2.44, -.62], [1.45, 2.44, -.62], [1.45, 2.78, 0], [-1.45, 2.78, 0]], teal);
   m.quad([[-1.45, 2.78, 0], [1.45, 2.78, 0], [1.45, 2.44, .62], [-1.45, 2.44, .62]], teal);
   solid({ e: KIOSK.e, n: KIOSK.n, az: 90, length: 2.3, width: .3 });
+  finishSign();
   // The shelter: four posts, a hipped teal roof and a picnic table.
+  const finishShelter=begin('shelter');
   place(SHELTER.e, SHELTER.n, lift(SHELTER.ground), 90);
   m.snowBase(lift(SHELTER.ground), 'metal');
   for (const [x, z] of [[-1.5, -1.25], [1.5, -1.25], [-1.5, 1.25], [1.5, 1.25]]) {
@@ -417,8 +420,10 @@ function trailhead(m: Mesher, place: (e: number, n: number, y: number, az?: numb
   m.box(0, .76, 0, 1.9, .07, .78, timber);
   for (const z of [-.66, .66]) m.box(0, .46, z, 1.9, .06, .28, timber);
   for (const x of [-.7, .7]) m.box(x, .38, 0, .1, .76, 1.5, timber);
+  finishShelter();
   // Grey split rails between round posts, about 2.4 m apart.
   for (const run of TRAILHEAD_FENCE) for (let i = 1; i < run.length; i++) {
+    const finishFence=begin('fence');
     const [ae, an, ag] = run[i - 1], [be, bn, bg] = run[i];
     const len = Math.hypot(be - ae, bn - an), az = Math.atan2(be - ae, bn - an) * 180 / Math.PI;
     const posts = Math.max(1, Math.round(len / 2.4));
@@ -442,12 +447,14 @@ function trailhead(m: Mesher, place: (e: number, n: number, y: number, az?: numb
       m.quad([[0, y0 + .05, -.05], [len, y1 + .05, -.05], [len, y1 - .05, -.05], [0, y0 - .05, -.05]], post);
     }
     solid({ e: (ae + be) / 2, n: (an + bn) / 2, az, length: len, width: .12 });
+    finishFence();
   }
 }
 
 function riverPark(m: Mesher, place: (e: number, n: number, y: number, az?: number) => void,
-  solid: (b: Footprint) => void, exag: number, sea: number) {
+  solid: (b: Footprint) => void, exag: number, sea: number, begin:(type:string)=>()=>void) {
   const y = sea + (1.4-sea)*exag;
+  const finishShelter=begin('shelter');
   place(624138.7,5103130,y);
   const ring = Array.from({ length: 8 }, (_, i) => [2.95*Math.cos(i*Math.PI/4),2.95*Math.sin(i*Math.PI/4)]);
   m.cyl(0,.16,0,2.96,.44,greyCedar,'y',8);
@@ -461,7 +468,9 @@ function riverPark(m: Mesher, place: (e: number, n: number, y: number, az?: numb
     const [x,z]=ring[i], [a,b]=ring[(i+1)%ring.length];
     m.quad([[.94*x,.99,.94*z],[.94*a,.99,.94*b],[.94*a,1.11,.94*b],[.94*x,1.11,.94*z]],greyCedar);
   }
+  finishShelter();
   for (const [e,n,height] of [[624144,5103133,1.32],[624141,5103125,1.39],[624148,5103129,1.47]]) {
+    const finishTable=begin('table');
     place(e,n,sea+(height-sea)*exag,22);
     solid({ e, n, az:22, length:1.9, width:1.55 });
     m.box(0,.76,0,1.9,.11,.77,timber);
@@ -470,6 +479,7 @@ function riverPark(m: Mesher, place: (e: number, n: number, y: number, az?: numb
       m.box(x,.41,0,.10,.10,1.48,timber);
     }
     for (const z of [-.63,.63]) m.box(0,.49,z,1.9,.09,.29,timber);
+    finishTable();
   }
   place(624127.7,5103133.4,sea,13);
   m.box(0,.16,0,6.3,.34,2.25,greyCedar);
@@ -503,6 +513,13 @@ export class NovemberBuildings {
     const solid = ({ e, n, az, length, width }: Footprint) => this.solids.push({
       x:e-village[0], z:village[1]-n, half:length/2, halfWidth:width/2, heading:THREE.MathUtils.degToRad(az),
     });
+    const begin = (type:string) => {
+      const first=m.pos.length/3, slot=this.solids.length;
+      return () => {
+        const target=new Destructible(type).bind(this.solids.slice(slot));
+        this.parts.push({target,first,end:m.pos.length/3});
+      };
+    };
     const build = (b: Model, draw: (m: Mesher, b: Model, low: boolean) => void) => {
       const first=m.pos.length/3;
       place(m,b.x,b.y,sea+(b.ground-sea)*exag,b.axisDeg);
@@ -523,8 +540,8 @@ export class NovemberBuildings {
       return;
     }
     if (area === 'judique') {
-      trailhead(m, (e, n, y, az) => place(m, e, n, y, az), solid, exag, sea, low);
-      drawCove(m, (e, n, y, az) => place(m, e, n, y, az), solid, sea, exag, low);
+      trailhead(m, (e, n, y, az) => place(m, e, n, y, az), solid, exag, sea, low,begin);
+      drawCove(m, (e, n, y, az) => place(m, e, n, y, az), solid, sea, exag, low,begin);
       // Rust-red storage container behind the ditch south of Keltic Drive.
       // Its long side faces the highway. Embed the base along the slight grade.
       const first=m.pos.length/3;
@@ -574,7 +591,7 @@ export class NovemberBuildings {
       solid({ e, n, az: FARM_HOUSE.axisDeg, length: half * 2, width: depth });
       this.parts.at(-1)!.target.bind(this.solids.slice(-1));
     }
-    drawFinlayWharf(m, (e, n, y, az) => place(m, e, n, y, az), solid, sea, exag, low);
+    drawFinlayWharf(m, (e, n, y, az) => place(m, e, n, y, az), solid, sea, exag, low,begin);
     const builders = new Map([[900008,hillsideGarage],[900009,hillsideShed]]);
     for (const b of mapped) {
       const draw = builders.get(b.id);
@@ -583,7 +600,7 @@ export class NovemberBuildings {
         build({ ...b, ground:b.ground+.78 }, (m, b, low) => hillsideHouse(m,b,low,exag));
       } else if (draw) build(b,draw);
     }
-    riverPark(m,(e,n,y,az) => place(m,e,n,y,az),solid,exag,sea);
+    riverPark(m,(e,n,y,az) => place(m,e,n,y,az),solid,exag,sea,begin);
     this.clear.push([624135.6-village[0],village[1]-5103134.5,624142-village[0],village[1]-5103126.7]);
   }
 }

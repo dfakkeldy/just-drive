@@ -1,4 +1,4 @@
-import { joined, ownParts } from './areas/destructible';
+import { intactPosition, joined, ownParts } from './areas/destructible';
 /**
  * Mabou's main street, modelled by hand from the public-safe dash cam brief (the project brief). Words, numbers and map
  * positions only: no picture pixels, and no names, sign words, civic numbers, logos, postal marks or fuel brands.
@@ -859,7 +859,7 @@ export function roofTops(place: MainPlace, geos: Map<Tex | null, THREE.BufferGeo
   const IN = 0.05, tops = place.rects.map(() => -Infinity);
   const tri: [number, number, number][] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
   for (const g of geos.values()) {
-    const pos = g.attributes.position;   // the kit's geometry is not indexed: three vertices per triangle
+    const pos = intactPosition(g);   // the kit's geometry is not indexed: three vertices per triangle
     for (let i = 0; i + 2 < pos.count; i += 3) {
       for (let j = 0; j < 3; j++) {
         const [lx, lz] = toLocal(place, pos.getX(i + j) + village[0], village[1] - pos.getZ(i + j));
