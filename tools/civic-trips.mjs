@@ -42,6 +42,13 @@ export async function checkCivicTrips(maps, starts, half) {
     const at = starts.get(area), can = await connectedCivics(start, at, half, load);
     const expected = new Set(points.filter(can).map(p => p.id));
     const pick = addressPicker(start, at, half, load, async () => all);
+    if (area === 'cansocauseway') {
+      const index = all.find(i => i.area === area);
+      const p = points.find(p => p.area === area && p.id.startsWith('ns:400217948:'));
+      assert.equal(p.access, null);
+      const partial = await pick(index)(p.number + ' ' + p.street.slice(0, 4));
+      assert.equal(partial.matches.find(q => q.id === p.id)?.area, 'pointtupper');
+    }
     if (area === 'mabou') {
       const index = all.find(i => i.area === area);
       const overlap = points.find(p => p.area === area && p.id.startsWith('ns:28100038:'));

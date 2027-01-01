@@ -104,18 +104,22 @@ try {
   await waitFor("!!document.querySelector('#cabConfirm')");
   assert.ok(await read(`cabPick.textContent.includes(${JSON.stringify('Stop on ' + far.road)}) && /[1-9]\\d{2,} m straight/.test(cabPick.textContent)`));
   assert.equal(await read('mmm.cab.driver.trip.id'), trip);
-  assert.equal(await read(`(async()=>{
-    const act=mmm.cab.ui.act, saved=act.ride;
-    let attempts=0;
-    act.ride=async()=>{attempts++;return {ok:false,text:'Try again.'}};
-    try {
-      cabConfirm.click();cabConfirm.click();
-      await new Promise(r=>setTimeout(r,0));
-      cabConfirm.click();
-      await new Promise(r=>setTimeout(r,0));
-      return attempts;
-    } finally { act.ride=saved; }
-  })()`), 2);
+  await read(`(()=>{
+    const act=mmm.cab.ui.act;
+    window.retryTest={ride:act.ride, attempts:0};
+    act.ride=async()=>{
+      retryTest.attempts++;
+      await new Promise(r=>setTimeout(r,80));
+      return {ok:false,text:'Try again.'};
+    };
+  })()`);
+  try {
+    await read('cabConfirm.click();cabConfirm.click()');
+    await waitFor("cabPick.textContent.includes('Try again.')");
+    assert.ok(await read('document.activeElement===cabConfirm && retryTest.attempts===1'));
+    await enter();
+    await waitFor("retryTest.attempts===2 && cabPick.textContent.includes('Try again.')");
+  } finally { await read('mmm.cab.ui.act.ride=retryTest.ride;delete window.retryTest'); }
   assert.equal(await read('mmm.cab.driver.trip.id'), trip);
   await read('cabResults.click()');
   await search('999999 Unknown Road');

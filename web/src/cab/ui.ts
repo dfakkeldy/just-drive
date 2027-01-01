@@ -267,6 +267,7 @@ export class CabUI {
     this.rows.replaceChildren(...rows); this.rows.scrollTop = 0;
   }
   private async choose(d: Destination, confirmed?: HTMLButtonElement): Promise<void> {
+    if (confirmed?.ariaBusy === 'true') return;
     const seq = this.sequence, choice = confirmed ? this.choice : ++this.choice;
     this.status.textContent = 'Finding a route…';
     if (d.civic?.access && !confirmed) {
@@ -291,9 +292,10 @@ export class CabUI {
       ride.focus();
       return;
     }
-    if (confirmed) confirmed.disabled = true;
+    // Keep keyboard focus while suppressing repeated taps during the request.
+    if (confirmed) confirmed.ariaBusy = 'true';
     const answer = await this.act.ride(d, this.area.value || this.act.area);
-    if (confirmed) confirmed.disabled = false;
+    if (confirmed) confirmed.ariaBusy = 'false';
     if (this.sequence !== seq || choice !== this.choice) return;
     if (answer.ok) this.close(); else this.status.textContent = `${d.name}: ${answer.text}`;
   }
