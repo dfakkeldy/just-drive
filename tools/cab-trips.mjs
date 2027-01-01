@@ -153,6 +153,22 @@ for (const [area, main, access, street, e, n, heading, toE, toN] of [
     const lane = d.route.legs.map(l=>net.graph.edges[l.edge]).filter(e=>e.kind===4);
     assert.ok(lane.length && lane.every(e=>e.roadName===access && !net.links[e.id].some(l=>l.round)));
     assert.ok(net.graph.edges[d.trip.curb.edge].kind <= 3);
+    // Recount metres independently, including the approach up to each sign.
+    let eta = d.route.startRound ? 12 : 0, prior;
+    for (const leg of d.route.legs) {
+      const edge = net.graph.edges[leg.edge], steps = net.profiles[leg.edge];
+      const entry = prior ? net.entryAt.get(edge.id) ?? 0 : 0;
+      if (prior) eta += net.links[prior.id].find(l => l.to === edge.id).cost;
+      assert.ok(!leg.round);
+      const cap = edge.kind === 4 ? 4 : edge.washboard ? 7 : Infinity;
+      if (entry) eta += entry / Math.min(cap, net.profiles[prior.id].at(-1).kmh / 3.6);
+      for (const [i, step] of steps.entries()) {
+        const metres = Math.min(leg.to, steps[i+1]?.at ?? leg.to) - Math.max(leg.from, entry, step.at);
+        if (metres > 0) eta += metres / Math.min(cap, step.kmh / 3.6);
+      }
+      prior = edge;
+    }
+    assert.ok(Math.abs(eta - d.route.seconds) < .001, JSON.stringify({access, eta, seconds:d.route.seconds}));
     for (let step=0;step<300*60 && d.state==='driving';step++) {
       if (!(step%60)) await world.load(v.x,v.z);
       const pedals = d.drive(1/60,v,{bodies:[],signal:Infinity,held:false,signalled:()=>false});

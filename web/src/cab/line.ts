@@ -4,6 +4,7 @@
  */
 import { fitReeves } from './lanes';
 import { TourPlanner, sampleEdge, type Pose2D, type TourEdge } from '../tour-rules';
+import { cruiseSpeed } from '../speed-profile';
 import { approachSpeed, curbAt, type CabNetwork, type Leg, type Route } from './route';
 
 export interface LinePoint {
@@ -86,7 +87,7 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
       }
       const lane = e.throughLane?.(s), parallel = e.parallelLane?.(s);
       const across = parallel !== undefined && lane !== undefined && Math.abs(parallel - lane) >= 3 ? parallel - lane : undefined;
-      pts.push({ ...p, across, speed: Math.min(e.kind === 4 ? 4 : e.washboard ? 7 : Infinity, approachSpeed(net, legs[k-1]?.edge ?? previous, e.id, s, leg.from) / 3.6), edge: e.id, half: e.halfWidth, side: 0 });
+      pts.push({ ...p, across, speed: cruiseSpeed(e, approachSpeed(net, legs[k-1]?.edge ?? previous, e.id, s, leg.from)), edge: e.id, half: e.halfWidth, side: 0 });
     }
     if (k) {
       const before = edges[legs[k - 1].edge], turn = wrap(e.startHeading - before.endHeading);

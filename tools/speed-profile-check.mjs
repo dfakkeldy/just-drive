@@ -159,7 +159,8 @@ function land() {
         seen.push(b.entry);
         continue;
       }
-      const near = roads.nearest(b.x,b.z,25,r => r.kind <= 3);
+      const near = roads.nearest(b.x,b.z,25,r => r.kind <= 3 ||
+        r.kind === 4 && ['Marina Road','Troy Hill Drive','Tranquil Shore Road'].includes(r.name));
       assert.ok(!near || near.dist > near.road.halfWidth + .65, 'outside the road ' + JSON.stringify(b.entry));
       assert.ok((b.x-b.cx)*Math.cos(p.heading)+(b.z-b.cz)*Math.sin(p.heading) > 2, 'right shoulder');
       assert.ok(boards.every(o => o===b || Math.hypot(o.x-b.x,o.z-b.z) >= 3), 'no duplicate post');

@@ -22,12 +22,17 @@ export function limitAt(profile: SpeedProfile, s: number): SpeedStep {
   return profile[i];
 }
 
+/** The regular cab can have a lower handling limit than the sign. Returns m/s. */
+export function cruiseSpeed(edge: TourEdge | undefined, kmh: number): number {
+  return Math.min(kmh / 3.6, edge?.kind === 4 ? 4 : edge?.washboard ? 7 : Infinity);
+}
+
 /** Free-flow time, including partial first and last sections. */
-export function travelTime(profile: SpeedProfile, from: number, to: number): number {
+export function travelTime(profile: SpeedProfile, from: number, to: number, edge?: TourEdge): number {
   let seconds = 0;
   for (let i = 0; i < profile.length && profile[i].at < to; i++) {
     const end = Math.min(to, profile[i + 1]?.at ?? to);
-    seconds += Math.max(0, end - Math.max(from, profile[i].at)) * 3.6 / profile[i].kmh;
+    seconds += Math.max(0, end - Math.max(from, profile[i].at)) / cruiseSpeed(edge, profile[i].kmh);
   }
   return seconds;
 }

@@ -1,5 +1,5 @@
 import { AREA_CROSSINGS, AREA_CROSSINGS_SHORE_AFTER, AREA_SIGN_LABELS, crossingsForArea, shoreAfterCrossingFor, type AreaCrossing } from '../area-crossings-rules';
-import { limitAt } from '../speed-profile';
+import { cruiseSpeed, limitAt } from '../speed-profile';
 import { curbsNear, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type StopRequest } from './route';
 
 export type TripStop = StopRequest & { area: string; label: string; east?: number; north?: number };
@@ -101,7 +101,7 @@ export async function findTrip(start: TripMap, at: Pose, target: TripStop, half:
       const seam = Math.hypot(c.gateE - c.arriveE, c.gateN - c.arriveN);
       v.metres += seam;
       const start = locate(map.net, p.x, p.z, p.heading)!;
-      v.seconds += seam * 3.6 / limitAt(map.net.profiles[start.edge], start.s).kmh;
+      v.seconds += seam / cruiseSpeed(map.net.graph.edges[start.edge], limitAt(map.net.profiles[start.edge], start.s).kmh);
     }
     if (map.area === goal.area) {
       const r = planRoute(map.net, pose, target, half, { speed: pose.speed });

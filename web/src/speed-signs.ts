@@ -1,3 +1,4 @@
+import { serves } from './cab/approaches';
 import { cabNetwork, roundStation, type CabNetwork } from './cab/route';
 import type { Roads } from './roads';
 import type { PlacedRoadSign } from './road-signs';
@@ -50,7 +51,7 @@ export function transitions(net: CabNetwork): Transition[] {
 function clear(roads: SignRoads, x: number, z: number): boolean {
   let ok = true;
   roads.forEachNearbySegment(x, z, 1, (r, i) => {
-    if (!ok || r.kind > 3) return;
+    if (!ok || r.kind > 3 && !(r.kind === 4 && serves(r.name))) return;
     const [a, b] = r.pts[i], dx = r.pts[i+1][0] - a, dz = r.pts[i+1][1] - b;
     const t = Math.max(0, Math.min(1, ((x-a)*dx + (z-b)*dz) / (dx*dx + dz*dz || 1)));
     if (Math.hypot(x-a-t*dx, z-b-t*dz) < r.halfWidth + .7) ok = false;

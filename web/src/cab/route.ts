@@ -7,7 +7,7 @@
  * a place to turn round instead of a place to avoid.
  */
 import { buildTourGraph, projectOnEdge, sampleEdge, FORWARD_TURN_COS, type EdgeProjection, type TourEdge, type TourGraph, type TourRoad } from '../tour-rules';
-import { limitAt, speedProfiles, travelTime, type SpeedProfile, type SpeedSources } from '../speed-profile';
+import { cruiseSpeed, limitAt, speedProfiles, travelTime, type SpeedProfile, type SpeedSources } from '../speed-profile';
 import { accessRoad, atWalls, carriageways, directed, serves } from './approaches';
 import { cabLanes } from './lanes';
 import { railwayRoad } from '../railway-road';
@@ -327,7 +327,8 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   // Just before a junction there is little room for it.
   const roundTime = (here.kind === 1 && !deadEnd ? HIGHWAY_ROUND_TIME : START_ROUND_TIME) + (!deadEnd && here.length - place.s < 14 ? 45 : 0);
   const roll = speed > 1 ? brake + 5 : 0, roundAt = Math.min(place.s + roll, late && roll ? Math.max(place.s + 1, here.length - 3) : Infinity), back = here.length - roundAt;
-  const rollingTime = travelTime(net.profiles[here.id], place.s, roundAt);
+  const duration = (e: TourEdge, from: number, to: number) => travelTime(net.profiles[e.id], from, to, e);
+  const rollingTime = duration(here, place.s, roundAt);
   const mayRound = here.kind !== 4 && !twin.wrongWay && (!roll || facing && (late || roundAt < here.length - 6));
   // At rest by the curb it only has to roll on a little.
   const pullOver = speed < 1 ? 7 : Math.max(PULL_OVER, brake + 8);
@@ -359,14 +360,14 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   const reverseTime = (to: number) => {
     const post = Math.max(back, entry(twin.id));
     const approach = Math.max(0, Math.min(post, to) - back);
-    return approach * 3.6 / limitAt(net.profiles[here.id], roundAt).kmh + travelTime(net.profiles[twin.id], post, to);
+    return approach / cruiseSpeed(twin, limitAt(net.profiles[here.id], roundAt).kmh) + duration(twin, post, to);
   };
   const leave = (e: TourEdge, start: number, cost: number, by: number, links = net.links[e.id]) => {
     const end = links[0]?.round ? roundStation(e) : e.length;
-    const arrival = cost + (by === ROUND ? reverseTime(end) : travelTime(net.profiles[e.id], start, end));
+    const arrival = cost + (by === ROUND ? reverseTime(end) : duration(e, start, end));
     for (const l of links) {
       const toPost = Math.max(0, entry(l.to) - startAt(l.to, e.id));
-      relax(l.to, arrival + l.cost + toPost * 3.6 / limitAt(net.profiles[e.id], end).kmh, by);
+      relax(l.to, arrival + l.cost + toPost / cruiseSpeed(edges[l.to], limitAt(net.profiles[e.id], end).kmh), by);
     }
   };
   if (facing && !avoid?.has(here.id)) {
@@ -401,8 +402,8 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
       }
       const firstPost = begin(e.id);
       const run = curb.s < firstPost && previous(e.id) >= 0
-        ? (curb.s - firstPost) * 3.6 / approachSpeed(net, previous(e.id), e.id, curb.s)
-        : travelTime(net.profiles[e.id], firstPost, curb.s);
+        ? (curb.s - firstPost) / cruiseSpeed(e, approachSpeed(net, previous(e.id), e.id, curb.s))
+        : duration(e, firstPost, curb.s);
       const walk = curb.distance * 1.2 + (curb.sameSide ? 0 : 25);
       const consider = (seconds: number, by: number) => {
         if (!Number.isFinite(seconds)) return;
@@ -412,7 +413,7 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
       };
       if (!avoid?.has(e.id)) consider(time[e.id] + run, e.id);
       // Further along the street where the cab stands now. It needs room to pull over.
-      if (facing && e.id === here.id && curb.s > place.s + (want.exit ? 0 : pullOver) && !avoid?.has(e.id)) consider(travelTime(net.profiles[e.id], place.s, curb.s), START);
+      if (facing && e.id === here.id && curb.s > place.s + (want.exit ? 0 : pullOver) && !avoid?.has(e.id)) consider(duration(e, place.s, curb.s), START);
       if (mayRound && e.id === twin.id && curb.s > back + PULL_OVER + ROUND_ROOM) consider(roundTime + rollingTime + reverseTime(curb.s), ROUND);
     }
     if (best) break;

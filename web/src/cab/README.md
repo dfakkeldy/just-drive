@@ -117,7 +117,9 @@ These are **game limits**. The actual extent of each zone is uncertain.
   The game uses the fitted board positions for the two directions.
 * `inferred` carries a local speed through a gap, or aligns a zone with the sign on that approach.
   In particular the south end of Industrial Park Road lacks continuous tag coverage.
-* `fallback` means a game choice of 70 on a highway, 50 on other pavement or 35 on gravel.
+* `fallback` means a game choice of 70 on a highway, 50 on other pavement, 35 on gravel and
+  15 on the three narrow access lanes. The driver and travel time also use the lower handling
+  caps of 4 m/s on those lanes and 7 m/s on washboard.
   The [provincial network](https://data.novascotia.ca/api/views/484g-adjn) has road classes and directions.
   It has no speed column. A national road segment speed of −1 means unknown.
 
