@@ -1,6 +1,7 @@
 // Public map points, in the ordinary car and the self-driving cab. No live geocoder.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { checkMap } from './map-address-cases.mjs';
 import { open, sleep } from './cdp.mjs';
 
 const base = new URL(process.argv[3]).origin + '/?mode=explore&radio=0&hud=1&test=1&q=low';
@@ -88,7 +89,7 @@ try {
   const isolated = point('pointtupper', 40800024);
   await read('mmm.cab.ui.open()');
   const trip = await read('mmm.cab.driver.trip.id');
-  await search(isolated.number + ' ' + isolated.street + ', ' + isolated.community);
+  await search(isolated.number + ' ' + isolated.street + ', ' + isolated.community + ', N.S.');
   for (let i=0;i<600 && !await read("!!document.querySelector('#cabPick .unavailable')");i++) await sleep(100);
   assert.ok(await read("cabPick.textContent.includes('No connected road to this address.') && !cabPick.querySelector('li button')"));
   await enter();
@@ -187,7 +188,7 @@ try {
     await tap('#ridePlanner button[data-kind=address]');
     await waitFor('!!document.querySelector("#rideStart")');
   };
-  await pick('#rideFrom', far);
+  await pick('#rideFrom', { query: far.query + ', Nova Scotia, Canada' });
   await pick('#rideTo', lane);
   await pick('#rideAdd', additional(400221581));
   await waitFor("!!ridePlanner.querySelector('.leg.failed')");
@@ -227,5 +228,6 @@ try {
   }
   await page.navigate(base + '&area=mabou&era=1884');
   assert.equal(await read("performance.getEntriesByType('resource').some(r => r.name.includes('/civics/'))"), false);
+  await checkMap(page, base);
   assert.deepEqual(page.errors, []);
 } finally { await page.close(); }
