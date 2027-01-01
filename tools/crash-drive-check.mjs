@@ -173,6 +173,8 @@ for (let type=0;type<6;type++) {
   const parked=lot.solids[0],batch=lot.group.children.find(g=>g.count>0);
   const saved=batch.instanceMatrix.array.slice();
   const aim=speed=>Object.assign(player,{x:.11,y:0,z:parked.half+nose-.08,heading:0,vx:0,vz:-speed,speed});
+  const moved=[];
+  drive.onDestruction=e=>moved.push(e);
   aim(2);pushOut(player,[parked]);assert.equal(drive.smashed,0);
   aim(27);pushOut({...player},[parked]);assert.equal(drive.smashed,0,'a placement probe cannot smash things');
   pushOut(player,[parked]);
@@ -181,7 +183,17 @@ for (let type=0;type<6;type++) {
   const loose=scene.getObjectByName('Struck parked vehicle');
   assert.ok(loose && loose.position.z<-.3 && loose.geometry!==batch.geometry && drive.smashed===1,'parked type '+type);
   assert.notDeepEqual(batch.instanceMatrix.array,saved,'no duplicate car at the old spot');
+  player.x+=400;drive.step(1/120);
+  assert.equal(scene.getObjectByName('Struck parked vehicle'),undefined);
+  aim(27);pushOut(player,[parked]);
+  assert.deepEqual(moved.map(e=>e.type),['parked']);
+  assert.equal(player.speed,27);
+  const probe={...player,crashDrive:undefined};
+  pushOut(probe,[parked]);assert.equal(probe.speed,27);
+  assert.notDeepEqual(batch.instanceMatrix.array,saved);
+  drive.onDestruction=undefined;
   drive.reset();
+  pushOut(probe,[parked]);assert.ok(Math.abs(probe.speed)<.001);
   assert.ok(effects.every(m=>!m.visible),'repair hides crash effects');
   assert.deepEqual(batch.instanceMatrix.array,saved);
   assert.equal(scene.getObjectByName('Struck parked vehicle'),undefined);

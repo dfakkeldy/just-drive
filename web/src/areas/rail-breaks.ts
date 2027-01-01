@@ -69,6 +69,7 @@ export class RailBreaks {
       const neighbour=this.live.get(road)?.get(j);
       if(neighbour)this.fold(neighbour,tilt);
     }
+    this.drive.destroyedAt?.('rail',p,Math.abs(speed));
     this.drive.smash(p,Math.hypot(v.vx,v.vz),false,11);
     return true;
   }

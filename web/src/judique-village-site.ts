@@ -1,3 +1,4 @@
+import { DamageGroups } from './areas/destructible';
 import type { PlantedTree } from './trees';
 import type { Building } from './buildings';
 import type { Solid } from './parked';
@@ -375,6 +376,7 @@ export class JudiqueVillageSite {
   readonly planting: PlantedTree[] = [];
   readonly clear: number[][] = [];
   readonly field: number[][] = [];
+  readonly damage = new DamageGroups();
   readonly solids: Solid[] = [];
   /** World centre and reach of everything here, for the build trigger and contact tests. */
   readonly centre: { x: number; z: number };
@@ -396,6 +398,7 @@ export class JudiqueVillageSite {
     }
     const structures: Pick<VillagePlace, 'e' | 'n' | 'az' | 'rects'>[] = [...Object.values(VILLAGE_PLACES), ...yardBuildings];
     for (const p of structures) for (const r of p.rects) {
+      const start=this.solids.length;
       // Run the strips through the full length of the side wing. A seam
       // at the end of the main block pushed a car back between the two.
       if (p === HOUSES.loopDormers) {
@@ -406,13 +409,20 @@ export class JudiqueVillageSite {
           this.rect(p, main[0], main[1], main[2], wing[2]),
           this.rect(p, main[0], main[1], wing[3], main[3]));
       } else this.solids.push(this.rect(p, ...r));
+      this.damage.get(p).bind(this.solids.slice(start));
       const corners = [[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]].map(([x, z]) => this.world(...toMap(p, x, z)));
       const xs = corners.map(c => c.x), zs = corners.map(c => c.z);
       this.clear.push([Math.min(...xs) - 2, Math.min(...zs) - 2, Math.max(...xs) + 2, Math.max(...zs) + 2]);
     }
-    for (const run of CHURCH_WALL) for (let i = 1; i < run.length; i++) this.solids.push(this.segment(run[i - 1], run[i], 0.3));
+    for (const run of CHURCH_WALL) for (let i = 1; i < run.length; i++) {
+      this.solids.push(this.segment(run[i - 1], run[i], 0.3));
+      this.damage.get(run,'wall').bind(this.solids.slice(-1));
+    }
     const fence = VILLAGE_ITEMS.lotFence;
-    for (let i = 1; i < fence.length; i++) this.solids.push(this.segment(fence[i - 1], fence[i], 0.1));
+    for (let i = 1; i < fence.length; i++) {
+      this.solids.push(this.segment(fence[i - 1], fence[i], 0.1));
+      this.damage.get(fence[i],'fence').bind(this.solids.slice(-1));
+    }
     const at = (e: number, n: number, half: number, halfWidth = half, heading = 0): Solid => ({ ...this.world(e, n), half, halfWidth, heading });
     for (const p of [...approachTrees, ...Object.values(YARDS).flatMap(y => y.planting)]) {
       const [kind, spread, colour] = treeForm[p.kind];
@@ -425,11 +435,13 @@ export class JudiqueVillageSite {
         if (p.kind === 'culvert') continue;
         // One contact per wire span. A single long rectangle can push
         // opposite ends of a car back onto the fence.
+        const first=this.solids.length;
         const spans = p.kind === 'pasture' ? 3 : 1, half = p.half / spans;
         for (let i = 0; i < spans; i++) {
           const point = toMap(p, (2*i + 1 - spans)*half, 0);
           this.solids.push(at(...mapPoint(...point), half, p.width, p.az * Math.PI / 180));
         }
+        this.damage.get(p,p.kind).bind(this.solids.slice(first));
       }
       for (const [west, south, east, north] of yard.clear) {
         const a = this.world(...mapPoint(west, north)), b = this.world(...mapPoint(east, south));
@@ -437,6 +449,7 @@ export class JudiqueVillageSite {
       }
     }
     const items = VILLAGE_ITEMS;
+    const fixtures=this.solids.length;
     this.solids.push(at(...items.workshopSign, 0.66, 0.13, 14 * Math.PI / 180));
     this.solids.push(this.segment(...items.garageLamps, 0.58), at(...items.hallFlag, 0.15), at(...items.hallBin, 1.05, 0.61, 81 * Math.PI / 180),
       this.segment(...items.hallBarrier, 0.14));
@@ -447,11 +460,20 @@ export class JudiqueVillageSite {
       const az = 82 * Math.PI / 180;
       this.solids.push(at(e + sign * 3.66 * Math.sin(az), n + sign * 3.66 * Math.cos(az), 0.08));
     }
+    const link=(first:number,items:[object,string][])=>items.forEach(([key,type],i)=>
+      this.damage.get(key,type).bind([this.solids[first+i]]));
+    link(fixtures,[
+      [items.workshopSign,'sign'],[items.garageLamps,'pump'],[items.hallFlag,'pole'],[items.hallBin,'bin'],[items.hallBarrier,'fence'],
+      ...[...items.churchTrees,...items.spruces].map((p):[object,string]=>[p,'tree']),[items.hedge,'hedge'],
+      ...items.goals.flatMap((p):[object,string][]=>[[p,'goal'],[p,'goal']]),
+    ]);
     for (const x of LODGE_POSTS) this.solids.push(at(...toMap(VILLAGE_PLACES.lodge, x, 7.4), 0.09));
+    this.damage.get(VILLAGE_PLACES.lodge).bind(this.solids.slice(-LODGE_POSTS.length));
     for (const sign of [-1, 1]) {
       this.solids.push(at(items.arch[0], items.arch[1] + sign * 1.15, 0.95, 0.12, Math.PI / 2));
       this.solids.push(at(items.arch[0], items.arch[1] + sign * 2.25, 1.1, 0.06));
     }
+    this.damage.get(items.arch,'arch').bind(this.solids.slice(-4));
     // This field continues past the village arrival point. There is no building here.
     for (const [west, south, east, north] of [
       // Old poles appear as narrow tree crowns along the west ditch.
@@ -472,6 +494,7 @@ export class JudiqueVillageSite {
       [631255, 5070760, 631265, 5070773], [631265, 5070764, 631277, 5070775],
       [631277, 5070767, 631296, 5070777],
     ]) this.clear.push([west - village[0], village[1] - north, east - village[0], village[1] - south]);
+    const lawn=this.solids.length;
     this.solids.push(at(items.monument[0], items.monument[1], 0.7), at(items.gazebo[0], items.gazebo[1], 2.4),
       at(items.mailboxes[0], items.mailboxes[1], MAILBOX_CABINETS * 0.44 + 0.21, 0.6, 350 * Math.PI / 180), at(items.musicSign[0], items.musicSign[1], 1.9, 0.75, 78 * Math.PI / 180),
       at(items.propaneTanks[0], items.propaneTanks[1], 2.2, 2.8), at(items.noticeBoard[0], items.noticeBoard[1], 0.9, 0.3, Math.PI / 2),
@@ -479,6 +502,12 @@ export class JudiqueVillageSite {
       // Poles, posts and signs: thin, but a car should not pass through them.
       ...[items.lotLamp, items.garageSign, ...items.garageLamps, ...items.evPosts].map(([e, n]) => at(e, n, 0.3)),
       at(items.welcomeSign[0], items.welcomeSign[1], 1.35, 0.25, 80 * Math.PI / 180), at(items.churchSign[0], items.churchSign[1], 1.2, 0.25, 5 * Math.PI / 180));
+    link(lawn,[
+      [items.monument,'monument'],[items.gazebo,'building'],[items.mailboxes,'cabinet'],[items.musicSign,'sign'],
+      [items.propaneTanks,'tank'],[items.noticeBoard,'sign'],...items.shelters.map((p):[object,string]=>[p,'building']),
+      [items.lotLamp,'lamp'],[items.garageSign,'sign'],...items.garageLamps.map(():[object,string]=>[items.garageLamps,'pump']),
+      ...items.evPosts.map((p):[object,string]=>[p,'post']),[items.welcomeSign,'sign'],[items.churchSign,'sign'],
+    ]);
     // The mailbox bank's pad clears trees (and the invented driveway) like a building does, with a metre to stand in.
     const bank = at(items.mailboxes[0], items.mailboxes[1], MAILBOX_CABINETS * 0.44 + 0.21, 0.6, 350 * Math.PI / 180);
     const bankReach = Math.abs(bank.half * Math.cos(bank.heading)) + Math.abs(bank.halfWidth * Math.sin(bank.heading)) + 1;

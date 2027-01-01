@@ -22,10 +22,17 @@ export function bindSmashPenalties(shift:Shift, drive:CrashDrive, player:()=>Veh
     props.onCarKnock = i => stop(i,props.mail[i]);
     roadside.onCabinet = i => stop(props.mail.length+i,props.sites[i]);
   }
-  if (sites) sites.onBreach = (owner,x,z) => {
+  const damagedBuilding = (owner:number,x:number,z:number) => {
     if (!active() || shift.ended) return;
     shift.buildingBroken(owner,x,z);
     notice();
+  };
+  if (sites) sites.onBreach = damagedBuilding;
+  // Hand-built properties have no survey ID. Use the same stable target on return.
+  const local = new Map<object,number>();
+  drive.onBuilding = (target,x,z) => {
+    if (!local.has(target)) local.set(target,-1-local.size);
+    damagedBuilding(local.get(target)!,x,z);
   };
   return shift.fired ? 'Smash scenery to score. Ordinary mailbox and yard points still apply when off.' :
     'Breaking through a building or flattening a mailbox earns one unpaid day. When off, normal mailbox and yard rules apply.';

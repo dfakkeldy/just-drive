@@ -1,3 +1,4 @@
+import { ownParts } from './areas/destructible';
 import * as THREE from 'three';
 import { pushOut, type Pushable } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -217,8 +218,8 @@ export class MaryvilleStore implements HandBuiltPlace {
     if (g === null) return;
     const cover = this.terrain.uniforms?.winterCover;
     const kit = new Kit<Tex>(this.low, this.site.village, (x, z) => this.terrain.meshHeightAt(x, z) ?? g, !!cover);
-    buildShop(kit);
-    kit.withSnow('none', () => { for (const tractor of TRACTORS) buildTractor(kit, tractor); });
+    ownParts(kit,this.site.damage.get(SHOP),()=>buildShop(kit));
+    kit.withSnow('none', () => { for (const tractor of TRACTORS) ownParts(kit,this.site.damage.get(tractor),()=>buildTractor(kit, tractor)); });
     const mats = winterMaterials(materials(), cover, {
       skip: new Set<Tex | null>(['sign']),
       metal: new Set<Tex | null>(['metal']),

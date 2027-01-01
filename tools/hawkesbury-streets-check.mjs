@@ -1,3 +1,4 @@
+import { targetOf } from '../web/src/areas/destructible.ts';
 import { mowFrontages } from '../web/src/hawkesbury-verges.ts';
 import { townCentreLot } from '../web/src/hawkesbury-townlot.ts';
 import { bakeParked } from '../web/src/parked.ts';
@@ -2520,7 +2521,22 @@ function checkHillside(site,faces,roads,village,survey,styles,origin) {
         sides.resolveSolids(car);
         assert.ok(Math.hypot(x-car.x,z-car.z)<.001 && moved(car)===0,'leave the spaces between columns open');
       }
-      assert.match(readFileSync('web/src/main.ts','utf8'),/hawkesburySite\.streetWalls\s*=\s*shops\s*\?\s*\[\.\.\.townStreets\.walls,\s*\.\.\.shops\.waterObstacles\(manifest\.village,\s*solidGoneIds\),\s*\.\.\.shops\.stepObstacles\(manifest\.village,\s*solidGoneIds\)\]/);
+      assert.match(readFileSync('web/src/main.ts','utf8'),/hawkesburySite\.streetWalls\s*=\s*hawkesburySite\.streetContacts\(townStreets\.walls,\s*shops,\s*solidGoneIds\)/);
+      const steps=site.trades.stepObstacles(village,new Set());
+      const contacts=place.streetContacts(sides.solids,site.trades,new Set());
+      assert.deepEqual(contacts,[...sides.solids,...fixtures,...steps]);
+      const post=contacts[sides.solids.length];
+      const support=targetOf(post);
+      assert.ok(support);
+      support.setDown(true);
+      const probe={...post,vx:0,vz:0,speed:0};
+      pushOut(probe,[post],true);
+      assert.equal(probe.x,post.x);
+      assert.equal(probe.z,post.z);
+      support.setDown(false);
+      pushOut(probe,[post],true);
+      assert.ok(Math.hypot(probe.x-post.x,probe.z-post.z)>0);
+
       for(const sign of [-1,1]){
         const [x,n]=map(station,12.74*sign,5.275);
         assert.ok(stationRoof(x-village[0],village[1]-n)>station.ground*scale+2.95,'open station ends have a roof');

@@ -1,6 +1,7 @@
+import { Destructible } from './areas/destructible';
 import * as THREE from 'three';
 import {
-  PARKED_COLOURS, ParkedVehicles, parkedSolid, pushOut,
+  PARKED_COLOURS, ParkedVehicles, pushOut,
   type Parked, type Pushable, type Solid,
 } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -205,6 +206,7 @@ export class PortHoodGas implements HandBuiltPlace {
   readonly group = new THREE.Group();
   private local = new THREE.Group();   // site axes: x is u, z is v
   private solids: Solid[] = [];
+  private readonly parts = ['building','pump','sign','building','container','trailer'].map(type=>new Destructible(type));
   private roofs: Array<{ u0: number; u1: number; v0: number; v1: number; top: number }> = [];
   private built = false; private near = false; private drawnOk = false; private groundSig = NaN;
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -386,7 +388,9 @@ export class PortHoodGas implements HandBuiltPlace {
     this.solid(CONTAINER.u0, CONTAINER.u1, CONTAINER.v0, CONTAINER.v1);
     this.solid(TRAILER.u0, TRAILER.u1, TRAILER.v0, TRAILER.v1);
     this.solid(5.1, 6.6, -6.5, -5.5);   // stacked tires beside east service bay
-    for (const p of this.parkedList) this.solids.push(parkedSolid(p));
+    this.parts[0].bind([this.solids[0],this.solids[1],this.solids[7]]);
+    for(let i=1;i<this.parts.length;i++)this.parts[i].bind([this.solids[i+1]]);
+    this.solids.push(...this.parked.solids);
   }
 
   private build(): void {
@@ -398,17 +402,24 @@ export class PortHoodGas implements HandBuiltPlace {
     const s = new Mesher();
     const y = this.lift(this.site.level);
     m.snowBase(y, 'normal');
+    const cuts=[[0,0]];
     this.mainStation(m, s, y);
     this.eastWing(m, y);
+    cuts.push([m.pos.length/3,s.pos.length/3]);
     m.noSnow();
     this.fuelIsland(m, s);
+    cuts.push([m.pos.length/3,s.pos.length/3]);
     this.pylonSign(m, s);
+    cuts.push([m.pos.length/3,s.pos.length/3]);
     m.snowBase(null, 'normal');
     this.eastShed(m);
+    cuts.push([m.pos.length/3,s.pos.length/3]);
     m.snowBase(null, 'metal');
     this.shippingContainer(m);
+    cuts.push([m.pos.length/3,s.pos.length/3]);
     m.noSnow();
     this.cargoTrailer(m);
+    cuts.push([m.pos.length/3,s.pos.length/3]);
     this.roofs = this.liveRoofs();
 
     const mesh = new THREE.Mesh(m.geometry(), this.buildingMaterial);
@@ -419,6 +430,10 @@ export class PortHoodGas implements HandBuiltPlace {
     signMesh.castShadow = false;
     signMesh.receiveShadow = !this.low;
     this.local.add(signMesh);
+    this.parts.forEach((part,i)=>{
+      part.replace(mesh.geometry,cuts[i][0],cuts[i+1][0]);
+      part.add(signMesh.geometry,cuts[i][1],cuts[i+1][1]);
+    });
 
     this.triangles = m.triangles + s.triangles;
   }

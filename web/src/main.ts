@@ -967,10 +967,7 @@ const townStreets = hawkesburySite ? hawkesburyPart!.townStreets(roadData.roads,
 if (townStreets && hawkesburySite) {
   if (hawkesburySite.court) terrain.sites.push(hawkesburySite.court);
   terrain.sites.push(...townStreets.sites);
-  hawkesburySite.streetWalls = shops
-    ? [...townStreets.walls, ...shops.waterObstacles(manifest.village, solidGoneIds),
-       ...shops.stepObstacles(manifest.village, solidGoneIds)]
-    : townStreets.walls;
+  hawkesburySite.streetWalls = hawkesburySite.streetContacts(townStreets.walls,shops,solidGoneIds);
   hawkesburySite.park = townStreets.recreation?.fixtures;
   hawkesburySite.bays = townStreets.bays;
   hawkesburySite.stock = townStreets.stock;
@@ -1953,6 +1950,7 @@ let smashing: import('./gameplay/smash-session').SmashSession | null = null;
 if (smashEligible) {
   const [{ CrashDrive }, { SmashSession }, { CrashSites }, { RoadsideDamage }, { RailBreaks }] = await smashChunk!.take().catch(partFailed);
   const drive = new CrashDrive(vehicle,scene,LOW,!noHud,crashMode,(x,z)=>terrain.heightAt(x,z));
+  if(buildings)novemberBuildings?.attach(buildings.mesh);
   const roadside = new RoadsideDamage(terrain,trees,props,roadSigns,lights,drive);
   roadside.onPost = (x, z, down) => night?.setPost(x, z, down);
   drive.roadside = roadside;
@@ -1960,7 +1958,8 @@ if (smashEligible) {
   if (props) props.onPostHit = (x,z,speed) => vehicle.crashDrive?.yardImpact(x,z,speed);
   const sites = buildingSolids && crashSpans && buildings && drawnOrdinaryBuildings
     ? new CrashSites(buildings,filterGoneBuildings(drawnOrdinaryBuildings,solidGoneIds),
-      manifest.village,crashSpans,buildingSolids,()=>vehicle,drive.hit,AREA.buildingSolids,hawkesbury?.facings)
+      manifest.village,crashSpans,buildingSolids,()=>vehicle,drive.hit,AREA.buildingSolids,hawkesbury?.facings,
+      crashMode ? undefined : hawkesburySite?.properties ?? new Map())
     : undefined;
   drive.sites = sites;
   const help = shift instanceof Shift
@@ -2039,7 +2038,8 @@ if (ERA.modern && (mailMode || smashEligible) && params.get('yardProps') !== '0'
   } else yardProps.reset(1);
   yardProps.onBreak = (p,speed,byBale) => {
     if (shift instanceof Shift) shift.propBroken(scoreKind(p.kind),p.owner,p.x,p.z,speed,byBale);
-    if (!byBale) vehicle.crashDrive?.yardImpact(p.x,p.z,speed);
+    if (byBale) vehicle.crashDrive?.destroyedAt(p.kind,p,speed);
+    else vehicle.crashDrive?.yardImpact(p.x,p.z,speed,p.kind);
   };
   yardProps.onImpact = speed => {
     if (vehicle.damageActive) shift.damage.hit('impact', speed);

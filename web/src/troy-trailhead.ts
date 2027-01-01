@@ -1,3 +1,4 @@
+import { YardParts } from './areas/destructible';
 import * as THREE from 'three';
 import { pushOut, type Pushable, type Solid } from './parked';
 import type { Road } from './roads';
@@ -160,6 +161,7 @@ export class TroyTrailhead {
   readonly low: boolean;
   private readonly cx: number;
   private readonly cz: number;
+  private readonly parts=new YardParts();
   private stamp = '';
   private built = false;
 
@@ -217,7 +219,11 @@ export class TroyTrailhead {
       return true;
     };
 
+    // Contacts start with each fence run, then the bollards and five landmarks.
+    const marker=this.solids.length-5, bollards=marker-T.bollards.length;
+    let fence=0;
     if (place(T.hwySign.e, T.hwySign.n, T.hwySign.az)) {
+      const first=m.pos.length/3;
       for (const x of [-1.08, 1.08]) { m.cyl(x, 0.95, 0, 0.085, 2.95, GREY, 'y', seg); m.cyl(x, 2.48, 0, 0.085, 0.14, GREY, 'y', seg, 0.01); }
       m.box(0, 1.62, 0, 2.08, 1.24, 0.09, GREEN, false);
       m.box(0, 1.12, 0.055, 1.98, 0.24, 0.02, CREAM, false);
@@ -225,11 +231,14 @@ export class TroyTrailhead {
       m.cyl(0, 2.26, 0, 0.34, 0.10, MEDAL, 'z', this.low ? 8 : 12);
       m.cyl(0, 2.26, 0.055, 0.24, 0.02, GREEN, 'z', this.low ? 8 : 12);
       if (!this.low) { m.box(-0.28, 1.78, 0.055, 1.15, 0.09, 0.015, CREAM, false); m.box(-0.34, 1.62, 0.055, 1.0, 0.08, 0.015, CREAM, false); m.box(0.68, 1.72, 0.055, 0.28, 0.28, 0.015, BLUE, false); }
+      this.parts.record(marker+1,'sign',first,m.pos.length/3);
     }
     T.fences.forEach((run, rIdx) => {
       for (let i = 1; i < run.length; i++) {
         const [ae, an] = run[i - 1], [be, bn] = run[i], len = Math.hypot(be - ae, bn - an);
+        const slot=fence++;
         if (len < 0.2) continue;
+        const first=m.pos.length/3;
         const nP = Math.max(1, Math.round(len / 2.5)), yaw = Math.atan2(bn - an, be - ae);
         const ys = Array.from({ length: nP + 1 }, (_, j) => this.gAt(ae + (be - ae) * j / nP, an + (bn - an) * j / nP));
         for (let j = i > 1 ? 1 : 0; j <= nP; j++) {
@@ -255,26 +264,34 @@ export class TroyTrailhead {
             m.quad([[0, ya - r, -r], [sl, yb - r, -r], [sl, yb - r, r], [0, ya - r, r]], GREY);
           }
         }
+        this.parts.record(slot,'fence',first,m.pos.length/3);
       }
     });
     if (place(T.infoBoard.e, T.infoBoard.n, T.infoBoard.az)) {
+      const first=m.pos.length/3;
       for (const x of [-0.62, 0.62]) { m.cyl(x, 1.05, 0, 0.08, 2.9, GREY, 'y', seg); m.cyl(x, 2.55, 0, 0.08, 0.14, GREY, 'y', seg, 0.01); }
       m.box(0, 1.72, 0, 1.18, 1.44, 0.08, GREEN, false);
       if (!this.low) for (let r = 0; r < 4; r++) for (const x of [-0.26, 0.26]) m.box(x, 2.12 - r * 0.26, 0.05, 0.42, 0.18, 0.015, r % 2 === 0 ? YEL : CREAM, false);
       else m.box(0, 1.72, 0.05, 0.92, 1.05, 0.015, CREAM, false);
+      this.parts.record(marker+2,'sign',first,m.pos.length/3);
     }
     T.bollards.forEach(([e, n], bi) => {
       if (!place(e, n, 155)) return;
+      const first=m.pos.length/3;
       m.cyl(0, 0.55, 0, 0.11, 1.9, GREY, 'y', seg);
       m.box(0, 1.32, 0.12, 0.46, 0.36, 0.03, WHITE, false);
       m.box(0, 0.95, 0.12, bi ? 0.40 : 0.34, bi ? 0.30 : 0.26, 0.03, bi ? WHITE : GREEN, false);
+      this.parts.record(bollards+bi,'post',first,m.pos.length/3);
     });
     if (place(T.markerPost[0], T.markerPost[1], 155)) {
+      const first=m.pos.length/3;
       m.box(0, 0.65, 0, 0.09, 1.7, 0.09, WOOD, true);
       m.box(0, 1.38, 0.06, 0.34, 0.46, 0.03, WHITE, false);
       m.box(0, 1.24, 0.08, 0.28, 0.22, 0.015, BLUE, false);
+      this.parts.record(marker,'post',first,m.pos.length/3);
     }
     if (place(T.shelter.e, T.shelter.n, T.shelter.az)) {
+      const first=m.pos.length/3;
       for (const x of [-1.45, 1.45]) for (const z of [-1.2, 1.2]) m.box(x, 0.85, z, 0.16, 3.1, 0.16, GREY, true);
       m.snowBase(null, 'metal');
       m.box(0, 2.35, 0, 3.3, 0.14, 2.8, FASCIA, false);
@@ -288,8 +305,10 @@ export class TroyTrailhead {
       m.box(0, 0.76, 0, 1.9, 0.08, 0.78, WOOD, false);
       for (const z of [-0.66, 0.66]) m.box(0, 0.46, z, 1.9, 0.07, 0.28, WOOD, false);
       for (const x of [-0.70, 0.70]) m.box(x, 0.38, 0, 0.10, 0.76, 1.48, WOOD, true);
+      this.parts.record(marker+4,'shelter',first,m.pos.length/3);
     }
     if (place(T.kiosk.e, T.kiosk.n, T.kiosk.az)) {
+      const first=m.pos.length/3;
       for (const x of [-1.05, 1.05]) m.box(x, 0.90, 0, 0.16, 3.2, 0.16, GREY, true);
       m.box(0, 1.58, 0, 2.25, 1.28, 0.10, WOOD, false);
       m.box(0, 1.64, 0.06, 2.05, 1.02, 0.02, BLUE, false);
@@ -301,10 +320,12 @@ export class TroyTrailhead {
       m.quad([[-1.42, 2.46, -0.60], [-1.42, 2.82, 0], [1.42, 2.82, 0], [1.42, 2.46, -0.60]], TEAL);
       m.quad([[-1.42, 2.82, 0], [-1.42, 2.46, 0.60], [1.42, 2.46, 0.60], [1.42, 2.82, 0]], TEAL);
       m.noSnow();
+      this.parts.record(marker+3,'sign',first,m.pos.length/3);
     }
 
     const old = this.mesh.geometry, next = m.geometry();
     next.computeBoundingSphere();
+    this.parts.attach(next,this.solids);
     this.mesh.geometry = next;
     this.mesh.visible = (next.index?.count ?? next.getAttribute('position')?.count ?? 0) > 0;
     old.dispose();
