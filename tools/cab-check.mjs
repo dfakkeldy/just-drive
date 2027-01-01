@@ -650,35 +650,47 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
   }
 }
 {
-  // On a six-metre road a truck restarting in its own lane can be
-  // close to the turning cab without blocking the return lane.
-  const road = street(1, 'Main', [[0, 0], [1400, 0]], { kind: 1, halfWidth: 3 });
-  const { world, v, driver } = start([road], 150, 1.65, Math.PI / 2);
-  const traffic = new AmbientTraffic(world.roads, world.terrain, false), truck = traffic.cars[0];
-  const path = traffic.paths.find(p => { const q = {}; p.at(100, 0, q); return Math.sin(q.heading) > .9; });
-  Object.assign(truck, { path, active: true, along: 130, speed: 8, model: 'truck' });
-  const b = truck.solid;
-  path.at(truck.along, 1.65, b);
-  b.half = 4;
-  b.halfWidth = 1.16;
-  traffic.place(truck);
-  let contacts = 0;
-  for (const stop of [{ x: 210, z: 5 }, { x: 90, z: -5 }]) {
-    assert.ok(driver.request(v, { ...stop, side: 'same' }, 'truck').ok);
-    for (let i = 0; i < 60 * 60 && driver.state === 'driving'; i++) {
-      const other = { ...body(b.x, b.z, b.heading, truck.speed), halfLength: b.half, halfWidth: b.halfWidth };
-      const input = driver.drive(DT, v, { ...quiet(), bodies: [other] });
-      v.update(DT, input, () => {
-        traffic.step(1/120, v);
-        const { x, z } = v;
-        traffic.resolve(v);
-        if (Math.hypot(x - v.x, z - v.z) > 1e-6) contacts++;
-      });
+  // A truck restarting in its own lane can be close to the turning cab
+  // without blocking the return lane. Try straight and curved approaches.
+  for (const [radius, halfWidth, parked] of [[0, 3], [-60, 3.3], [60, 3.4], [-120, 3, true]]) {
+    const pts = radius ? Array.from({ length: 76 }, (_, i) => [
+      radius * Math.sin(4 * i / radius), radius * (1 - Math.cos(4 * i / radius)),
+    ]) : [[0, 0], [1400, 0]];
+    const world = flatLand([street(1, 'Main', pts, { kind: 1, halfWidth })]);
+    const driver = new CabDriver(network(world.roads, world.bounds), CAB_SPEC);
+    const traffic = new AmbientTraffic(world.roads, world.terrain, false), truck = traffic.cars[0];
+    const path = traffic.paths.find(p => { const q = {}; p.at(10, 0, q); return Math.sin(q.heading) > .5 && Math.hypot(q.x, q.z) < 60; });
+    const at = (s, side) => { const q = {}; path.at(s, side, q); return q; };
+    const start = at(150, 1.65), v = car(world, CAB_SPEC, start.x, start.z, start.heading);
+    Object.assign(truck, { path, active: true, along: 130, speed: 8, model: 'truck' });
+    const b = truck.solid;
+    path.at(truck.along, 1.65, b);
+    b.half = 4;
+    b.halfWidth = 1.16;
+    traffic.place(truck);
+    let contacts = 0;
+    // The last case also has a car parked across the street, just behind
+    // the stop. It must still veto an early finish, even with a follower.
+    const spot = at(207.5, -2.3);
+    const obstacle = { ...body(spot.x, spot.z, spot.heading + Math.PI), half: 2.25 };
+    for (const stop of [at(210, halfWidth + 2), at(90, -halfWidth - 2)]) {
+      assert.ok(driver.request(v, { x: stop.x, z: stop.z, side: 'same' }, 'truck on radius ' + radius).ok);
+      for (let i = 0; i < 60 * 60 && driver.state === 'driving'; i++) {
+        const other = { ...body(b.x, b.z, b.heading, truck.speed), halfLength: b.half, halfWidth: b.halfWidth };
+        const input = driver.drive(DT, v, { ...quiet(), bodies: parked ? [other, obstacle] : [other] });
+        v.update(DT, input, () => {
+          traffic.step(1/120, v);
+          const { x, z } = v;
+          traffic.resolve(v);
+          if (parked) pushOut(v, [obstacle]);
+          if (Math.hypot(x - v.x, z - v.z) > 1e-6) contacts++;
+        });
+      }
+      arrived(driver);
     }
-    arrived(driver);
+    assert.equal(contacts, 0, 'truck on radius ' + radius);
+    assert.equal(driver.result.turnsRound, 1);
   }
-  assert.equal(contacts, 0);
-  assert.equal(driver.result.turnsRound, 1);
 }
 {
   // A car behind rules out even the first reverse step at a dead end.

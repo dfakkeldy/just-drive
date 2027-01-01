@@ -4,6 +4,7 @@
  *
  * The calls for a taxi job are `request`, `stop`, `resume`, `cancel`, `state` and `onResult` (see cab/README.md).
  */
+import { projectOnEdge } from '../tour-rules';
 import { CAB_SPEC } from './spec';
 import { Overtake } from './passing';
 import { canPass, driveLine, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
@@ -75,7 +76,7 @@ export const PASS_AFTER = 6, REROUTE_AFTER = 14, GIVE_UP_AFTER = 50;
 const clamp = (v: number, lo: number, hi: number) => v < lo ? lo : v > hi ? hi : v;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-type Round = { heading: number; x: number; z: number; way: number; right: number; left: number; slack: number; room: number; back: boolean; time: number; still: number; moves: number; wait: number; since: number;
+type Round = { edge: number; heading: number; x: number; z: number; way: number; right: number; left: number; slack: number; room: number; back: boolean; time: number; still: number; moves: number; wait: number; since: number;
   /** Metres to back up straight first: the end of the street is too near for the turn. */
   backUp: number;
   /** Forward travel since pulling out, in metres. */
@@ -253,7 +254,7 @@ export class CabDriver {
     // Before a junction the turn also stays out of the other street.
     const end = this.net.links[edge].some(l => l.round), wide = Math.max(...this.net.graph.nodes[e.to].outEdges.map(id => id === e.twin ? 0 : this.net.graph.edges[id].halfWidth), 0);
     const room = Math.max(0, e.length - s - (end ? 0 : wide + .5));
-    this.round = { backUp: clamp(TURN_ROOM - room, 0, Math.max(0, s - 4)), heading: way + Math.PI, way, x: ax + (bx - ax) * m, z: az + (bz - az) * m, right: Math.max(e.halfWidth, curbAt(e, s, this.spec.halfWidth) + this.spec.halfWidth + .1),
+    this.round = { edge, backUp: clamp(TURN_ROOM - room, 0, Math.max(0, s - 4)), heading: way + Math.PI, way, x: ax + (bx - ax) * m, z: az + (bz - az) * m, right: Math.max(e.halfWidth, curbAt(e, s, this.spec.halfWidth) + this.spec.halfWidth + .1),
       left: Math.max(e.halfWidth, curbAt(this.net.graph.edges[e.twin], e.length - s, this.spec.halfWidth) + this.spec.halfWidth + .1), slack: .2, room,
       back: false, pulled: 0, time: 0, still: 0, moves: 0, wait: 0, since: 0 };
     this.line = line; this.count.rounds++;
@@ -763,30 +764,34 @@ export class CabDriver {
     r.still = Math.abs(at.speed) < .15 ? r.still + dt : 0;
     // A follower can start up as soon as we cross the centre. Shorten
     // the first reverse only. A later reverse may need to clear a blockage.
+    let follower = false, blocked = false;
+    if (r.moves === 1 || r.moves === 2) {
+      const road = this.net.graph.edges[r.edge];
+      for (const b of around.bodies) {
+        const dx = b.x - at.x, dz = b.z - at.z;
+        const ahead = -(dx * lx + dz * lz), across = dx * ux + dz * uz;
+        if (ahead <= 0 || ahead >= LOOK || Math.abs(across) > LOOK) continue;
+        // Check the lane beside the follower. On a bend the tangent
+        // through the cab can cut across a truck in its own lane.
+        const lane = projectOnEdge(road, b.x, b.z, { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 });
+        const angle = b.heading - lane.heading;
+        const width = b.halfWidth * Math.abs(Math.cos(angle)) + b.halfLength * Math.abs(Math.sin(angle));
+        if (Math.cos(angle) > .7 && lane.side >= width && lane.dist < road.halfWidth + width) {
+          follower = true;
+        } else if (ahead < L + b.halfLength + 3 && (lane.dist < road.halfWidth + width || Math.abs(across) < w + width + .6)) {
+          blocked = true;
+          break;
+        }
+      }
+    }
+    // At full lock the remaining forward arc sweeps radius * (1 - cos(angle))
+    // across the road. Leave room for the wheels to change lock.
     let pullAhead = false;
-    if (r.back && r.moves === 1 && Math.abs(off) < Math.PI / 2) {
-      // At full lock the remaining forward arc sweeps radius * (1 - cos(angle))
-      // across the road. Allow half a metre for the wheels to change lock.
+    if (follower && !blocked && r.back && r.moves === 1 && Math.abs(off) < Math.PI / 2) {
       const side = (at.x - r.x) * ux + (at.z - r.z) * uz;
       const sweep = wheelbase / Math.tan(this.spec.maxSteer) * (1 - Math.cos(off));
       const exit = this.line!.pts[this.at(TURN_ROOM)];
-      if (sweep - side < r.left - w - .5 && Math.abs(wrap(exit.heading - r.heading)) < .3) {
-        for (const b of around.bodies) {
-          const dx = b.x - at.x, dz = b.z - at.z;
-          const ahead = -(dx * lx + dz * lz), across = dx * ux + dz * uz;
-          if (ahead <= 0 || ahead >= LOOK) continue;
-          // Measure the follower from the road centre. Even a wide truck
-          // can be clear of the return lane while close to the turning cab.
-          const angle = b.heading - r.way, offset = side + across;
-          const width = b.halfWidth * Math.abs(Math.cos(angle)) + b.halfLength * Math.abs(Math.sin(angle));
-          if (Math.cos(angle) > .7 && offset >= width && offset < r.right + width) {
-            pullAhead = true;
-          } else if (ahead < L + b.halfLength + 3 && Math.abs(across) < w + width + .6) {
-            pullAhead = false;
-            break;
-          }
-        }
-      }
+      pullAhead = sweep - side < r.left - w - .3 && Math.abs(wrap(exit.heading - r.heading)) < .3;
     }
     if (pullAhead || out > 0 || inWay || r.still > 1.6) {
       // No move at all between two changes: the street is too narrow here. Use a little of the shoulder.
@@ -795,10 +800,11 @@ export class CabDriver {
       this.out.steer = r.back ? 1 : -1;
       return this.out;
     }
+    // Pick up the same walking pace promptly before the queue catches up.
     const pace = 2.1;
     this.out.steer = r.back ? 1 : -1;
     this.out.handbrake = false;
-    this.out.throttle = clamp((pace - v) * .55 + .12, -.5, .7) * go;
+    this.out.throttle = clamp((pace - v) * .55 + .12, -.5, follower && !blocked ? 1 : .7) * go;
     return this.out;
   }
 }
