@@ -134,7 +134,7 @@ export class NightShading {
   /** Flat things on the lit ground with a three.js material (sidewalks, road paint, bridge decks) take the town's light too.
    * The light joins `reflectedLight`, because an art style makes the colour again from that (art-style.ts). The two moving
    * point lights leave these materials alone: in town they stand on lamps that the map already holds. A yard lamp or a
-   * Christmas light does not reach them. Call it after the material's own `onBeforeCompile` is set. */
+   * Christmas light does not reach them. A side face takes half the light and the underside of a deck none. Call it after the material's own `onBeforeCompile` is set. */
   applyFlat(material: THREE.MeshLambertMaterial): void {
     if (!this.town) return;
     const before = material.onBeforeCompile, key = material.customProgramCacheKey(), { nightTownMap, nightTownBox } = this.uniforms;
@@ -148,7 +148,7 @@ export class NightShading {
       shader.vertexShader = 'varying vec3 vNightTown;\n' + shader.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n  vNightTown = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = 'varying vec3 vNightTown;' + TOWN_LIGHT + lit.replaceAll(loop, '0 > 0')
-        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse += diffuseColor.rgb * nightTownLight(vNightTown);');
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse += diffuseColor.rgb * nightTownLight(vNightTown) * clamp(0.5 + 0.5 * dot(normal, viewMatrix[1].xyz), 0.0, 1.0);');
     };
     material.customProgramCacheKey = () => 'night-town:' + key;
     material.needsUpdate = true;

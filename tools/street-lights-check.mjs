@@ -153,7 +153,7 @@ function nightPage() {
       shading.applyFlat(material);
       const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.lambert.vertexShader, fragmentShader: THREE.ShaderLib.lambert.fragmentShader };
       material.onBeforeCompile(shader);
-      const added = shader.fragmentShader.indexOf('reflectedLight.directDiffuse += diffuseColor.rgb * nightTownLight(vNightTown);');
+      const added = shader.fragmentShader.indexOf('reflectedLight.directDiffuse += diffuseColor.rgb * nightTownLight(vNightTown) * clamp(0.5 + 0.5 * dot(normal, viewMatrix[1].xyz), 0.0, 1.0);');
       // An art style makes the colour again from `reflectedLight` (art-style.ts), so the light must be in there, not only in the sum.
       assert.ok(added > shader.fragmentShader.indexOf('#include <lights_fragment_end>') && added < shader.fragmentShader.indexOf('outgoingLight'), 'the light joins the light sum');
       assert.ok(shader.vertexShader.includes('vNightTown =') && shader.uniforms.nightTownBox === u.nightTownBox);
