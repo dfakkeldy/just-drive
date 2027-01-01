@@ -9,18 +9,18 @@ type Rect = YardBuilding['rects'][number];
 const white = 0xe8ebe7, charcoal = 0x51545a, trim = 0xdae0dd, stone = 0x89867e;
 
 // Return the front face so openings follow the end wall or the eaves.
-function wing(k: Paint, [a,b,l,r]: Rect, along: boolean, base: number, eave: number, rise: number,
-    wall = white, roof = charcoal) {
+export function wing(k: Paint, [a,b,l,r]: Rect, along: boolean, base: number, eave: number, rise: number,
+    wall = white, roof = charcoal, fascia = white) {
   const [a0, a1, w, c] = along ? [a,b,(r-l)/2,(r+l)/2] : [l,r,(b-a)/2,(a+b)/2];
   k.grounded(a, b, l, r, base, stone, null, 'sides');
   k.span(a, b, base, eave, l, r, wall);
-  k.roof({ a0, a1, w, c, eave, rise, alongX: along, color: roof, tex: null, over: .22, fascia: white, rake: !k.low });
+  k.roof({ a0, a1, w, c, eave, rise, alongX: along, color: roof, tex: null, over: .22, fascia, rake: !k.low });
   k.gable(new Face(along ? 'x+' : 'z+', a1), c, w, eave, rise, wall);
   k.gable(new Face(along ? 'x-' : 'z-', a0), -c, w, eave, rise, wall);
   return new Face('z+', r);
 }
 
-function entry(k: Paint, face: Face, x: number, floor: number, colour = 0x707f85) {
+export function entry(k: Paint, face: Face, x: number, floor: number, colour = 0x707f85) {
   k.onWall(face, x, floor+1.1, 1.18, 2.24, .01, .05, trim);
   k.onWall(face, x, floor+1.04, .96, 2.1, .08, .025, colour);
   k.onWall(face, x, floor+1.46, .63, .73, .12, .02, 0x3b5262);

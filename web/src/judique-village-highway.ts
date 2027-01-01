@@ -144,7 +144,7 @@ function bayHouse(k: Paint) {
 }
 
 // A shallow front projection with a roof returning into the main pitch.
-function crossGable(k: Paint, x: number, half: number, back: number, front: number,
+export function crossGable(k: Paint, x: number, half: number, back: number, front: number,
     eave: number, rise: number, wall: number, roof = slate) {
   k.roof({ a0: back, a1: front, c: x, w: half, eave, rise, alongX: false,
     color: roof, over: .22, tex: null, fascia: white, rake: true });

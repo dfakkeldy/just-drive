@@ -61,7 +61,8 @@ export function lookoffItem(k: Paint, kind: 'picnic' | 'bench' | 'splitRail' | '
   if (kind === 'picnic') return table(k);
   if (kind === 'bench') {
     k.box(2 * a, .09, .47, 0, .48, 0, grey);
-    k.box(2 * a, .4, .08, 0, .81, .23, timber, { rx: .18 });
+    if (k.low) k.facet([v(-a,.61,.19),v(a,.61,.19),v(a,1.01,.27),v(-a,1.01,.27)],timber);
+    else k.box(2 * a, .4, .08, 0, .81, .23, timber, { rx: .18 });
     for (const x of [-.83, .83]) {
       k.grounded(x - .07, x + .07, .12, .25, .93, dark, null, true);
       if (!k.low) k.grounded(x - .07, x + .07, -.22, -.09, .47, dark, null, 'sides');

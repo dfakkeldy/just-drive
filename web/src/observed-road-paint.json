@@ -730,10 +730,44 @@
   },
   {
    "area": "judique",
+   "name": "Riverside Road",
+   "start": [630360.31, 5071295.84],
+   "surveyEnd": [631346.35, 5070564],
+   "lines": [
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[11.8, 0], [100, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[100, 0.115], [268, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[100, -0.115], [268, -0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[268, 0], [327, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[327, -0.115], [549, -0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[327, 0.115], [549, 0.115]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[549, 0.115], [636, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[549, -0.115], [636, -0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[636, 0], [757, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[757, -0.115], [847, -0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[757, 0.115], [847, 0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[847, 0], [951, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[951, 0.115], [1068, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[951, -0.115], [1068, -0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[1068, 0], [1188, 0]] }
+   ],
+   "arrows": []
+  },
+  {
+   "area": "judique",
    "name": "Rear Intervale Road",
    "start": [617938.01, 5085740.44],
    "surveyEnd": [619550.61, 5086883.84],
-   "lines": [{ "colour": "yellow", "form": "double", "worn": true, "pts": [[5.25, 0], [39, 0]] }],
+   "lines": [
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[5.25, 0], [424, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[424, 0.115], [549, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[424, -0.115], [549, -0.115]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[549, -0.115], [794, -0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[549, 0.115], [794, 0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[794, 0], [924, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[924, 0.115], [1104, 0.115]] },
+    { "colour": "yellow", "form": "dashed", "worn": true, "pts": [[924, -0.115], [1104, -0.115]] },
+    { "colour": "yellow", "form": "double", "worn": true, "pts": [[1104, 0], [1958, 0]] }
+   ],
    "arrows": []
   },
   {
@@ -747,6 +781,27 @@
    ],
    "arrows": [],
    "bars": [["white", 7, 0.04, 7, 2.94, 0.54]]
+  },
+  {
+   "area": "judique",
+   "name": "Glendale Mountain Road",
+   "start": [629541.71, 5073936.74],
+   "surveyEnd": [628882.4, 5074852.46],
+   "lines": [
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[10.1, 0], [51.5, 0]] },
+    { "colour": "yellow", "form": "solid", "worn": true, "pts": [[69, 0], [1163.5, 0]] }
+   ],
+   "arrows": [],
+   "bars": []
+  },
+  {
+   "area": "judique",
+   "name": "Glendale Mountain Road",
+   "start": [628876.12, 5074866.21],
+   "surveyEnd": [628591.69, 5075212.1],
+   "lines": [{ "colour": "yellow", "form": "solid", "worn": true, "pts": [[1.5, 0], [467.9, 0]] }],
+   "arrows": [],
+   "bars": []
   },
   {
    "area": "judique",
@@ -765,6 +820,15 @@
    "lines": [{ "colour": "yellow", "form": "double", "worn": true, "pts": [[7.6, 0], [246.5, 0]] }],
    "arrows": [],
    "bars": [["white", 7, 0.04, 7, 2.94, 0.55], ["white", 247.1, -0.04, 247.1, -2.94, 0.55]]
+  },
+  {
+   "area": "judique",
+   "name": "Gussieville Road",
+   "start": [619264.71, 5083846.34],
+   "surveyEnd": [619224.13, 5084914.66],
+   "lines": [{ "colour": "yellow", "form": "double", "worn": true, "pts": [[13, 0], [1113, 0]] }],
+   "arrows": [],
+   "bars": []
   },
   {
    "area": "judique",
