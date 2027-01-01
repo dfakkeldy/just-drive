@@ -1,5 +1,5 @@
 // Real woods off Highway 19 in Mabou, real keys and touch: Smash scenery with Invincible off and on, the control, and reset.
-// Use yard-shots.sh's temporary browser profile. CASES=desktop, phone, rules or impacts runs one part.
+// Use yard-shots.sh's temporary browser profile. CASES=desktop, phone, rules, impacts or cab runs one part.
 import assert from 'node:assert/strict';
 import { open, sleep } from './cdp.mjs';
 const [out, first]=process.argv.slice(2), cases=(process.env.CASES ?? 'desktop phone rules impacts').split(/[ ,]+/);
@@ -197,6 +197,50 @@ try {
     assert.ok((await state()).on && await read('mmm.vehicle.crashDrive.effects.mesh.count===0'));
     await read("document.getElementById('invincible').click();true");
     assert.ok(!(await state()).smash,'another map keeps the underlying preference');
+  }
+  if(cases.includes('cab')) {
+    await load(new URL(first).origin+'/?area=pointtupper&mode=explore&test=1&mp=0&radio=0&q=low&vehicle=cab&aiDriverCheck=1&smash=0&invincible=1&at=626500,5054410,148');
+    await read('requestAnimationFrame=()=>0;true');await sleep(180);
+    const run=await read(`(async()=>{
+      const {sampleEdge}=await import('/src/tour-rules.ts'),{GARAGE}=await import('/src/garage.ts');
+      const {cab,aiDriver:ai,ambientTraffic:traffic}=mmm,d=mmm.vehicle.crashDrive,v=d.vehicle;
+      const edge=cab.network.graph.edges.find(e=>e.roadName==='Reeves Street' && Math.abs(e.length-543)<1 && e.startHeading>2.5);
+      const at=m=>sampleEdge(edge,m,edge.throughLane(m),{});
+      const p=at(12),q=at(edge.length-15),own={throttle:0,steer:0,handbrake:false};
+      ai.hide();ai.mount(GARAGE.find(e=>e.id==='truck'));
+      for(const c of traffic.cars)c.active=c.mesh.visible=false;
+      if(!v.place(p.x,p.z,p.heading))throw Error('Reeves start');
+      cab.input(0,own);
+      if(!cab.driver.request(v,{...q,side:'same'},'Reeves',true).ok)throw Error('Reeves route');
+      const samples=[],events=[],step=v.guidedStep.bind(v);
+      d.onDestruction=e=>events.push(e.type);
+      v.guidedStep=(...args)=>{
+        const {x,y,z}=v,result=step(...args);
+        samples.push(432*Math.hypot(v.x-x,v.y-y,v.z-z));
+        return result;
+      };
+      const trace=[];
+      for(let frame=0;frame<14;frame++){
+        const input=cab.input(.1,own);
+        // A pickup enters after this frame's avoidance decision.
+        if(frame===3){
+          const target=at(12+3*200/36+6),truck=ai.vehicle;
+          if(!truck.place(target.x,target.z,target.heading))throw Error('pickup placement');
+          truck.speed=8;truck.vx=Math.sin(target.heading)*8;truck.vz=-Math.cos(target.heading)*8;
+          ai.show();
+        }
+        mmm.driveVehicle(.1,input);d.draw(true);
+        const f=d.effects.spins[0],node=f?.car.node,b=d.effects.bursts.find(b=>b.type==='traffic');
+        trace.push([frame,v.x,v.z,node?.position.x,node?.position.z,node?.rotation.y,b?.x,b?.z]);
+      }
+      return {trace,events,ticks:samples.length,min:Math.min(...samples),max:Math.max(...samples),
+        damage:d.damage,clear:!ai.active && !ai.group.visible && !ai.onRoad.length && !d.effects.spins.length};
+    })()`);
+    console.log('Crazy Cab contact at 10 fps',JSON.stringify(run));
+    const spin=run.trace.filter(row=>row[3]!=null),blast=run.trace.find(row=>row[6]!=null);
+    assert.ok(run.clear && run.damage===0 && run.events.filter(e=>e==='traffic').length===1);
+    assert.ok(run.ticks>=160 && run.min>199.9999 && run.max<200.0001);
+    assert.ok(spin.length>=4 && blast && blast[0]>spin.at(-1)[0] && Math.abs(spin[0][5]-spin.at(-1)[5])>2);
   }
   assert.deepEqual(page.errors,[]);
   console.log('PASS forest runs, damage, Invincible control, saved choice and reset: '+cases.join(' and '));
