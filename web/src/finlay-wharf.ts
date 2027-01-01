@@ -37,7 +37,7 @@ const onSlab = (e: number, n: number): boolean => LEGS.some(({ ae, an, length, u
 /** Under the front of the slab the ground is cut away, well behind the face. The cut stops short of both end walls. */
 const underFront = (e: number, n: number): boolean => LEGS.some(({ ae, an, length, ux, un }, i) => {
   const along = (e - ae) * ux + (n - an) * un, across = (e - ae) * un - (n - an) * ux;
-  return across >= -2.6 && across <= 3 && along >= (i ? -.5 : 1.2) && along <= length + (i === LEGS.length - 1 ? -1.2 : 2.6);
+  return across >= -3.4 && across <= 3 && along >= (i ? -.5 : 1.2) && along <= length + (i === LEGS.length - 1 ? -1.2 : 3.4);
 });
 /** The top of the slab in the drawn world. */
 const slabTop = (sea: number, exag: number) => sea + (DECK - sea) * exag + .06;
