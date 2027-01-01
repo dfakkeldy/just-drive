@@ -2,7 +2,10 @@
 // clean vs crash landings, near-miss geometry/contact/cooldowns, animals/people/protected places,
 // ScoreBook sizing and StuntScore/StuntFeedback wiring. Bundled and run by tools/stunt-score-rules-mutations.mjs.
 import assert from 'node:assert/strict';
-import { Object3D } from '../web/node_modules/three/build/three.module.js';
+import { LotProps } from '../web/src/lot-props.ts';
+import { ParkedVehicles } from '../web/src/parked.ts';
+import { ParkedImpact } from '../web/src/gameplay/parked-impact.ts';
+import { Object3D, Scene } from '../web/node_modules/three/build/three.module.js';
 import {
   StuntTracker, envelopeGap, evaluateWheelContacts, isCleanLanding,
   formatAirLive, formatJumpResult, formatNearMiss,
@@ -464,6 +467,48 @@ ok('near miss: distance, speed, polite lane exclusion, contact rejection and ant
   }
   bridge.update(STEP, true);
   assert.equal(bridge.score.recent.filter(e => e.kind === 'nearMiss').length, 1, 'same-level pass scores normally');
+
+  // A parked car displaced by a real hit must stop scoring at its old spot.
+  // Keep a second car in the same array to catch accidental ID changes.
+  for (const id of ['home', 'yard', 'brookVillage', 'portHoodGas', 'lot']) {
+    const cars = [0, 20].map(offset => ({
+      x: ENV.radius + 1.35 + offset, z: -20, heading: 0, type: 0, colour: 0xffffff,
+    }));
+    const lot = id === 'lot' ? new LotProps(cars.map(car => ({
+      ...car, kind: 'car', tone: 0, half: 2.25, halfWidth: .91,
+    })), {}, true, -1) : new ParkedVehicles(cars, () => 0);
+    const procedural = lot instanceof LotProps;
+    if (!procedural) assert.ok(lot.seat());
+    const parked = procedural ? lot.items[0].solid : lot.solids[0];
+    const impacts = new ParkedImpact(new Scene(), () => 0, () => {});
+    const passLot = () => {
+      const score = createStuntScore({
+        groundAt: () => 0, placeAt: () => 'home',
+        ...(procedural ? { lotProps: lot } : { parkedSets: [{ id, solids: () => lot.solids }] }),
+      }, false);
+      const ride = { ...bridgeRide, z: 0 };
+      for (let i = 0; i < 240; i++) {
+        ride.z = -18 * i * STEP;
+        score.step(STEP, ride, true, 0);
+      }
+      score.update(STEP, true);
+      const ids = [];
+      score.host.collectTargets(0, -20, { push: id => ids.push(id) });
+      return { ids, misses: score.score.recent.filter(e => e.kind === 'nearMiss').length };
+    };
+    const standing = passLot();
+    assert.equal(standing.misses, 1);
+    assert.equal(standing.ids.length, 2);
+    const approach = { ...bridgeRide, x: parked.x,
+      z: parked.z + parked.half + Math.max(...ENV.circles) + ENV.radius - .06, onSolidImpact() {} };
+    assert.ok(impacts.displace(approach, parked));
+    if (!procedural) assert.ok(lot.seat());
+    const gone = passLot();
+    assert.equal(gone.misses, 0, `empty ${id} parking spot cannot award a near miss`);
+    assert.deepEqual(gone.ids, standing.ids.slice(1));
+    impacts.reset();
+    assert.deepEqual(passLot(), standing);
+  }
 
   // 11c. Contact-threshold rounding parity with Today's board: 0.023 m rounds to 0.02 (rejected live); 0.026 m rounds to 0.03 (scored live AND accepted by board)
   assert.equal(drivePast(new StuntTracker(), { gap: 0.023, speed: 18 }).events.length, 0, '0.023 m rounds to contact threshold 0.02 and never scores');
