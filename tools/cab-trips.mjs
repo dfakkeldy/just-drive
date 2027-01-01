@@ -46,7 +46,7 @@ for (const id of ['pointtupper', 'cansocauseway']) {
     assert.equal(held.metres, 0);
     assert.deepEqual(held.end, at);
     const moving = await findTrip(map, { ...at, speed: 6 }, target, half, load, { mode });
-    assert.notEqual(moving.metres, 0);
+    assert.ok(moving.metres > 0);
   }
 }
 const gates = mergeShoreAfterCrossings();
