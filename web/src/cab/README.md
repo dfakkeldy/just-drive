@@ -11,6 +11,7 @@ handbrake, like a player. It never places the car.
 | `index.ts` | The cab in the game: what is on the road, who has the wheel, the screen |
 | `ui.ts`, `screen.ts` | The panel, the "Where to?" list, the screen on the shelf |
 | `model.ts`, `spec.ts` | The cab and its numbers |
+| `fares/` | A cab shift in Port Hawkesbury ([fares/README.md](fares/README.md)) |
 
 Check it with `node tools/run-node-check.mjs tools/cab-check.mjs`. Add `--real` for the real streets of Port Hawkesbury.
 
