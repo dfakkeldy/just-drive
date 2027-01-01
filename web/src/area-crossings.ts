@@ -106,6 +106,7 @@ export interface CrossingHost {
   readonly boundsExtension?: () => Bounds | null;
   readonly onRoadCorridor?: RoadCorridorCheck;
   readonly resolveCrossing?: (crossing: AreaCrossing) => Promise<AreaCrossing>;
+  readonly cabCross?: (crossing: AreaCrossing) => boolean;
   readonly cabTransfer?: (crossing: AreaCrossing) => unknown;
   readonly captureFrame?: () => string;
   readonly navigate?: (url: string) => void;
@@ -298,14 +299,14 @@ export class AreaCrossings {
       this.host.boundsExtension?.() ?? null,
       this.host.onRoadCorridor ?? null,
     );
-    if (ev?.kind === 'cross') {
+    if (ev?.kind === 'cross' && !this.host.cabCross?.(ev.crossing)) {
       this.pendingCross = ev.crossing;
       this.pendingCrossSpeed = Math.max(0, speed);
     }
   }
 
   /** Trigger a crossing into the neighbour area (used by Just Drive line-crossing and confirmation prompts). */
-  beginCrossing(crossing: AreaCrossing, speed: number): void {
+  beginCrossing(crossing: AreaCrossing, speed: number, entryFixed = false): void {
     if (this.navigating) return;
     this.navigating = true;
     const gen = ++this.navGen;
@@ -327,7 +328,7 @@ export class AreaCrossings {
       const url = buildCrossingUrl(this.host.site, resolved, pathname, new URLSearchParams(search), runtime);
       this.navigate(url);
     };
-    if (this.host.resolveCrossing && crossing.from === 'judique' && crossing.to === 'porthood') {
+    if (!entryFixed && this.host.resolveCrossing && crossing.from === 'judique' && crossing.to === 'porthood') {
       let resolved = crossing;
       let settled = false;
       let delayDone = false;
