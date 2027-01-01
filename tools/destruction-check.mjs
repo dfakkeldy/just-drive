@@ -226,6 +226,15 @@ for(const low of [false,true]){
   town.showNear('west',{x:3000,z:0});town.showNear('west',near);
   assert.ok(hidden());session.reset();assert.ok(!hidden());
 
+  drive.invincible=true;
+  aim(parked);pushOut(car,[parked],true);
+  assert.ok(hidden() && drive.effects.spins.length===1 && !drive.damage);
+  town.showNear('west',{x:3000,z:0});town.showNear('west',near);
+  assert.ok(hidden() && !targetOf(town.solids.filter(s=>targetOf(s)?.type==='parked')[1]).down);
+  for(let i=0;i<72;i++)drive.step(1/120);
+  assert.ok(hidden() && drive.effects.bursts.length===1 && !drive.effects.spins.length);
+  session.reset();assert.ok(!hidden());drive.invincible=false;
+
   const center=TROY_TRAILHEAD.lotCenter;
   const troy=new TroyTrailhead(new TroyTrailheadSite(center),ground,center,low);
   troy.update(near);

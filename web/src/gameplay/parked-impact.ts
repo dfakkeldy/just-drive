@@ -40,7 +40,8 @@ export class ParkedImpact {
       this.shapes.set(model.type,geometry=m.geometry());
     }
     const node=new THREE.Mesh(geometry,new THREE.MeshLambertMaterial({vertexColors:true,color:model.colour}));
-    node.rotation.y=Math.PI/2-s.heading;
+    node.rotation.set(0,Math.PI/2-s.heading,0,'YXZ');
+    parkedMatrix(s,this.ground,node);
     this.scene.add(node);
     return {...s,y,node,vx:v.vx,vz:v.vz,release:()=>{this.scene.remove(node);node.material.dispose();}};
   }
@@ -76,7 +77,7 @@ export class ParkedImpact {
     o.panels.hit(o.pose,p.x,p.z,-p.nx,-p.nz,speed*.67);
     o.spin=THREE.MathUtils.clamp(((p.z-o.pose.z)*p.nx-(p.x-o.pose.x)*p.nz)*speed*.09,-4,4);
   }
-  step(dt:number,v:Vehicle) {
+  step(dt:number,v:Vehicle,launch?:(p:Hit,speed:number,car:Runoff)=>void) {
     for(const [original,o] of this.moved) {
       const s=o.pose;
       if(Math.abs(v.x-s.x)>260 || Math.abs(v.z-s.z)>260){
@@ -86,7 +87,16 @@ export class ParkedImpact {
         this.moved.delete(original);continue;
       }
       const p=contact(v,s);
-      if(p && Math.abs(v.y-o.mesh.position.y)<2)this.bump(v,o,p);
+      if(p && Math.abs(v.y-o.mesh.position.y)<2){
+        const speed=(o.vx-v.vx)*p.nx+(o.vz-v.vz)*p.nz;
+        if(launch && speed>.5){
+          this.moved.delete(original);
+          this.cleared.set(original,o.slot);
+          launch(p,speed,{...s,node:o.mesh,y:o.mesh.position.y,vx:v.vx,vz:v.vz,release:()=>this.release(o)});
+          continue;
+        }
+        this.bump(v,o,p);
+      }
       s.x+=o.vx*dt;s.z+=o.vz*dt;s.heading+=o.spin*dt;
       const drag=Math.exp(-3.6*dt);
       o.vx*=drag;o.vz*=drag;o.spin*=drag;

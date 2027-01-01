@@ -10,7 +10,6 @@ import { Debris } from './debris';
 import { DamageDisplay } from './damage-display';
 import { Steam } from './smoke';
 import { ParkedImpact } from './parked-impact';
-
 import { ImpactEffects, type Destruction, type Runoff } from './impact-effects';
 
 type Wreck = Motion & { spin: number; body: BodyPanels };
@@ -62,11 +61,11 @@ export class CrashDrive implements CrashResponse {
   get damage() { return this.player.damage; }
   get damagedTraffic() { return this.wrecks.size; }
   constructor(private vehicle: Vehicle, private scene: Scene, private low: boolean, hud: boolean, private trial=false,
-    private ground:(x:number,z:number)=>number|null=()=>null) {
+    private ground:(x:number,z:number,y?:number)=>number|null=()=>null) {
     this.player=this.panels(vehicle);
     this.debris=new Debris(low ? 28 : 76);
     this.steam=new Steam(low);
-    this.parked=new ParkedImpact(scene,ground,this.hit,(p,speed)=>this.destroyedAt('parked',p,speed),trial);
+    this.parked=new ParkedImpact(scene,(x,z)=>ground(x,z),this.hit,(p,speed)=>this.destroyedAt('parked',p,speed),trial);
     this.effects=new ImpactEffects(low,ground);
     scene.add(this.debris.mesh,this.steam.mesh,this.effects.mesh);
     if(hud)this.panel=new DamageDisplay();
@@ -166,6 +165,7 @@ export class CrashDrive implements CrashResponse {
     if(count!==this.parked.count)this.strikes++;
     return moved;
   }
+  private launchParked=(point:Hit,speed:number,car:Runoff)=>this.launch('parked',point,speed,car);
   private launch(type:'parked'|'traffic',point:Hit,speed:number,car:Runoff) {
     this.destroyedAt(type,point,speed,car);
     this.strikes++;
@@ -182,7 +182,7 @@ export class CrashDrive implements CrashResponse {
     if(!p)return false;
     const speed=(vx-v.vx)*p.nx+(vz-v.vz)*p.nz;
     if(speed<=.5)return false;
-    this.launch('traffic',p,speed,{node,x,y,z,heading,vx:v.vx+vx*.25,vz:v.vz+vz*.25,release});
+    this.launch('traffic',p,speed,{node,rig:true,x,y,z,heading,vx:v.vx+vx*.25,vz:v.vz+vz*.25,release});
     return true;
   }
   resolve(body: Pushable, car: TrafficCar): boolean {
@@ -199,7 +199,7 @@ export class CrashDrive implements CrashResponse {
       if(speed>.5){
         this.recycle(car);
         const node=new Mesh(car.mesh.geometry,car.mesh.material);
-        node.rotation.y=Math.PI/2-car.solid.heading;
+        node.rotation.set(0,Math.PI/2-car.solid.heading,car.mesh.rotation.z,'YXZ');
         this.scene.add(node);
         car.active=car.mesh.visible=false;
         this.launch('traffic',point,speed,{...car.solid,y:car.y,node,
@@ -269,7 +269,7 @@ export class CrashDrive implements CrashResponse {
       }
     }
     this.roadside?.step(dt,this.vehicle);
-    this.parked.step(dt,this.vehicle);
+    this.parked.step(dt,this.vehicle,this.invincible ? this.launchParked : undefined);
     this.player.step(dt);
     this.steam.step(this.vehicle,dt,this.damage);
     this.notice=Math.max(0,this.notice-dt);

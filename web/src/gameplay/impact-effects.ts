@@ -5,6 +5,7 @@ export type Runoff = {
   node: THREE.Object3D;
   x:number; y:number; z:number; heading:number;
   vx:number; vz:number;
+  rig?:boolean;
   release():void;
 };
 type Spin = { car:Runoff; hit:Destruction; time:number; dx:number; dz:number; turn:number; yaw:number };
@@ -23,7 +24,7 @@ export class ImpactEffects {
   private readonly spins:Spin[]=[];
   private readonly limit:number;
   sound?: (power:number)=>void;
-  constructor(private low:boolean,private ground:(x:number,z:number)=>number|null) {
+  constructor(private low:boolean,private ground:(x:number,z:number,y:number)=>number|null) {
     this.limit=low?6:14;
     // One unlit draw for the hot core, embers, smoke and water. No scene lights.
     this.mesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),
@@ -50,9 +51,10 @@ export class ImpactEffects {
   private place(f:Spin) {
     const {car}=f, t=Math.min(1,f.time/duration), travel=t*(1.28-.28*t);
     const x=car.x+travel*f.dx,z=car.z+travel*f.dz;
-    const land=this.ground(x,z);
-    // Keep a car on a deck above the terrain. A missing tile must not drop it.
-    const y=land===null || Math.abs(land-car.y)>5 ? car.y : land;
+    const land=this.ground(x,z,car.node.position.y);
+    // Keep the last height across missing tiles. Limit the drop at a deck edge.
+    const last=car.node.position.y-.03;
+    const y=!t ? car.y : land===null ? last : THREE.MathUtils.clamp(land,last-.18,last+.18);
     car.node.position.set(x,y+.03,z);
     car.node.rotation.y=f.yaw-travel*f.turn;
   }
@@ -91,16 +93,28 @@ export class ImpactEffects {
     this.mesh.setColorAt(i,colour);
   }
   draw(reduced:boolean) {
+    // The traffic and lot meshes face +X. Driver rigs face -Z.
+    for(const {car} of this.spins){
+      const {position:{x,y,z},rotation}=car.node;
+      const h=(car.rig?0:Math.PI/2)-rotation.y;
+      const dx=1.4*Math.sin(h),dz=-1.4*Math.cos(h);
+      const front=this.ground(x+dx,z+dz,y),rear=this.ground(x-dx,z-dz,y);
+      if(front!==null && rear!==null){
+        const pitch=THREE.MathUtils.clamp(Math.atan2(front-rear,2.8),-.4,.4);
+        if(car.rig)rotation.x=pitch;
+        else rotation.z=pitch;
+      }
+    }
     this.mesh.count=0;
     for(const {x,y,z,type,age,scale} of this.bursts){
-      const size=scale*(reduced?.62:1);
+      const size=scale*(reduced ? .62 : 1);
       const t=age/.84;
       if(t<1){
         const n=reduced?5:this.low?10:20;
         for(let j=0;j<n;j++){
           const a=j*2.4, ember=j>=6 && j%2===0;
           const d=j===0?0:size*(.18+t*(ember?3.8:1.15));
-          const r=size*(ember?.13:j===0?1.1:.74)*(1-t)*Math.min(1,.55+t*4);
+          const r=size*(ember ? .13 : j===0 ? 1.1 : .74)*(1-t)*Math.min(1,.55+t*4);
           const rise=ember?t*(4+j%4-6*t):(.2+t*(1+j%4));
           const tint=Math.min(5,Math.floor(t*6)+j%3);
           this.bit(x+Math.sin(a)*d,y+.5+size*Math.max(0,rise),z+Math.cos(a)*d,r,r*1.14,

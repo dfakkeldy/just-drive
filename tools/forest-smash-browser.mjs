@@ -53,11 +53,11 @@ try {
         if(lastDraw)framesLog.push(t-lastDraw);lastDraw=t;requestAnimationFrame(sample);
       });true`);
       await go(true);await sleep(12000);
+      const timing=await read(`(()=>{const f=framesLog.slice(2).sort((a,b)=>a-b);
+        return {frames:f.length,medianMs:f[Math.floor(f.length*.5)],p95Ms:f[Math.floor(f.length*.95)]};})()`);
       const to=await state();
       await page.shot(`${out}/${name}-${to.on?'invincible':'ordinary'}.png`);
       await go(false);
-      const timing=await read(`(()=>{const f=framesLog.slice(2).sort((a,b)=>a-b);
-        return {frames:f.length,medianMs:f[Math.floor(f.length*.5)],p95Ms:f[Math.floor(f.length*.95)]};})()`);
       const run={...timing,metres:Math.round(far(from,to)),kmh:Math.round(to.kmh),trees:to.trees,damage:+to.damage.toFixed(3),hud:to.hud.replace(/\n/g,' / ')};
       console.log(name,to.on?'Invincible':'ordinary',run);
       assert.ok(run.metres>80 && run.trees>=3 && to.gl===0,'keeps going through the trees');
@@ -199,7 +199,7 @@ try {
     assert.ok(!(await state()).smash,'another map keeps the underlying preference');
   }
   if(cases.includes('cab')) {
-    await load(new URL(first).origin+'/?area=pointtupper&mode=explore&test=1&mp=0&radio=0&q=low&vehicle=cab&aiDriverCheck=1&smash=0&invincible=1&at=626500,5054410,148');
+    await load(new URL(first).origin+'/?area=pointtupper&mode=explore&test=1&mp=0&radio=0&q=low&vehicle=cab&aiDriverCheck=1&trafficCheck=1&smash=0&invincible=1&at=626500,5054410,148');
     await read('requestAnimationFrame=()=>0;true');await sleep(180);
     const run=await read(`(async()=>{
       const {sampleEdge}=await import('/src/tour-rules.ts'),{GARAGE}=await import('/src/garage.ts');
