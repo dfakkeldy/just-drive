@@ -103,12 +103,13 @@ for(const url of urls){
    if(level==='desktop') {
     const packed=await page.read(`(()=>{
       const {mabouMain:m, renderer:r}=mmm;
-      const brick=m.mats.get('brick').map, roof=m.mats.get('shingle').map;
-      const gpu=t=>r.properties.get(t).__webglTexture;
-      return {shared:!!gpu(brick) && gpu(brick)===gpu(roof), width:roof.image.width,
-        height:roof.image.height, brick:brick.repeat.toArray(), roof:roof.repeat.toArray()};
+      const gpu=key=>r.properties.get(m.mats.get(key).map).__webglTexture;
+      const maps=['siding','brick','shingle','stone','seam'].map(gpu);
+      return {uploaded:maps.every(Boolean), count:new Set(maps).size,
+        west:gpu('brick')===gpu('shingle'), east:gpu('stone')===gpu('seam'),
+        repeats:['brick','shingle','stone','seam'].map(key=>m.mats.get(key).map.repeat.toArray())};
     })()`);
-    assert.deepEqual(packed,{shared:true,width:256,height:256,brick:[1,1],roof:[.5,.5]});
+    assert.deepEqual(packed,{uploaded:true,count:3,west:true,east:true,repeats:[[1,1],[.5,.5],[.5,.5],[.5,1/16]]});
    }
    if(level==='low'){const desktop=JSON.parse(readFileSync(`${out}/desktop.json`,'utf8'));
     for(const k of Object.keys(state.clusters))assert.ok(state.clusters[k].triangles<desktop.clusters[k].triangles,`${k}: LOW is simpler`);}

@@ -55,7 +55,7 @@ for (const [name, e, n, heading, value, low] of [
     assert.ok(contrast.face >= 130 && contrast.face - contrast.ink >= 85, name + ' numerals must stand out');
     // Hit this post, stream its cell out and back, then reset the real damage system.
     if (name === 'reeves') {
-      const impact = await p.read(`(() => {
+      const impact = await p.read(`(async () => {
         const m = mmm, signs = m.roadSigns, drive = m.vehicle.crashDrive, v = drive.vehicle;
         const s = signs.network.generated.find(b => Math.hypot(b.entry.at[0]-${e}, b.entry.at[1]-${n}) < 3);
         const cell = signs.cells.find(c => c.signs.includes(s));
@@ -72,15 +72,23 @@ for (const [name, e, n, heading, value, low] of [
         for (let i=0; i<160; i++) drive.step(1/120);
         drive.draw(true);
         const fell = signs.fallen.has(s) && positions().some((x,i) => Math.abs(x-standing[i]) > .5);
+        const gpu = texture => m.renderer.properties.get(texture).__webglTexture;
+        const gl = m.renderer.getContext(), original = gpu(signs.material.map);
+        const before = m.renderer.info.memory.textures;
         signs.update({x:1e6,z:1e6});
-        const released = !cell.mesh && !signs.material && !signs.atlas;
+        const released = !cell.mesh && !signs.material && !signs.atlas &&
+          !gl.isTexture(original) && m.renderer.info.memory.textures === before - 1;
         signs.update(m.camera.position);
         const persisted = positions().some((x,i) => Math.abs(x-standing[i]) > .5);
         drive.reset();
-        return {fell, released, persisted, restored:positions().every((x,i) => Math.abs(x-standing[i]) < 1e-5)};
+        const restored = positions().every((x,i) => Math.abs(x-standing[i]) < 1e-5);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const rebuilt = gpu(signs.material.map);
+        const shared = !!rebuilt && gl.isTexture(rebuilt) && rebuilt === gpu(signs.material.lightMap);
+        return {fell, released, persisted, restored, shared};
       })()`);
       console.log('Speed sign impact', impact);
-      assert.deepEqual(impact, {fell:true, released:true, persisted:true, restored:true});
+      assert.deepEqual(impact, {fell:true, released:true, persisted:true, restored:true, shared:true});
     }
   } finally { await p.close(); }
 }
