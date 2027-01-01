@@ -270,12 +270,16 @@ export class TrafficFlow {
       if (r.due<0) r.due=0;
     }
     // When the pool fills, distant streets can crowd out both directions
-    // on the road in view. Keep the nearest scheduled trips first. Tie
-    // within one station interval so opposite lanes keep arrival order.
+    // on the road in view. Give streets within one station interval
+    // first choice. Keep arrival order within each group so quieter
+    // side streets still get a turn when there is room.
     if (this.waiting.length && (moved || this.waiting.length>pending)) {
-      const rank=(trip:TrafficTrip)=>Math.max(STATION**2,this.routes.get(trip.path)!.distance);
+      const rank=(trip:TrafficTrip)=>{
+        const distance=this.routes.get(trip.path)!.distance;
+        return distance<=STATION**2 ? 0 : distance<Infinity ? 1 : 2;
+      };
       this.waiting.sort((a,b)=>rank(a)-rank(b));
-      while (this.waiting.length && rank(this.waiting[this.waiting.length-1])===Infinity) this.waiting.pop();
+      while (this.waiting.length && !this.nearby.has(this.waiting[this.waiting.length-1].path)) this.waiting.pop();
       if (this.waiting.length>QUEUE_LIMIT) this.waiting.length=QUEUE_LIMIT;
     }
   }
@@ -332,9 +336,18 @@ export class TrafficFlow {
       // queue halfway to the curve can leave the nose across its lane,
       // with both drivers waiting. Keep checking the landing and the
       // player until the curve starts. Crossing brakes still apply.
-      for (const o of cars) if (o.active && o.path!==c.path &&
-          (!c.merging || o.path===exit.path && o.along>=exit.at) &&
-          conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed,o.solid.half)) { blocked=true; break; }
+      for (const o of cars) {
+        if (!o.active || o.path===c.path) continue;
+        const gap=exit.at-o.along;
+        if (c.merging && (o.path!==exit.path || gap>0)) continue;
+        // A stopped queue can accelerate at 2 m/s² and cover another
+        // 25 m in the five seconds allowed for the turn.
+        if (o.path===exit.path && gap>0 && gap<5*o.speed+25 ||
+            conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed,o.solid.half)) {
+          blocked=true;
+          break;
+        }
+      }
       if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-YIELD_AT)));
       else if (left<=YIELD_AT && target>0 && (stop===undefined || stop<=c.stopAt)) c.merging=true;
     }
