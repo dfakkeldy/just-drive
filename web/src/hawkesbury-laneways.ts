@@ -205,6 +205,8 @@ const loopMouth:Lane={
 };
 // The lane to the visitor parking. The middle of each track is off to one
 // side of its curbs. The edges move the pavement back onto the lane.
+// The first 12 m of the link cross a walk and a grass strip. Keep them as a
+// narrow connection, so the two paved lanes still meet.
 // The entry runs on a little to cover the end of its track in the lot.
 const visitorLink:Lane={
   trace:[
@@ -278,8 +280,10 @@ export function fitLaneways(roads:readonly Road[],field:StreetField,lots:LotPain
     field.add(pts,along,profile,forward ? 1 : -1);
     // Keep the existing graph connections. The rear service drive must
     // bend away from the north corner of the long building.
+    // Past the last measured edge the track stays where it is.
+    const paved=profile.edges.at(-1)![0];
     const centre=pts.map(([e,n],i):Point=>{
-      if(i===0 || i===pts.length-1)return [e,n];
+      if(i===0 || i===pts.length-1 || along[i]>paved)return [e,n];
       const [a,b]=pts[i-1],[x,y]=pts[i+1], [l,r]=edgesAt(profile,along[i]);
       const f=(l+r)*.5/Math.hypot(x-a,y-b);
       return [e+f*(y-b),n-f*(x-a)];

@@ -6165,8 +6165,9 @@ async function checkCivicLanes(kit,data,load,village,low,origin) {
     for(const x of [628190.9,628192.5])assert.ok(clearance(x,5052840.2)>.2,'no bare cap on the track in the near lot');
     const open=(x,y)=>{const s=surface(x,y);return !s.kind || s.roadDist>s.halfWidth+.4;};
     for(const [x,y] of [[628258,5052856],[628270,5052858],[628248,5052856]])assert.ok(open(x,y),'grass island at '+[x,y]);
-    for(const [x,y] of [[628203.9,5052937],[628222,5052900],[628192,5052875]])
-      assert.ok(surface(x,y).kind!==2 || open(x,y),'leave the lawn and walk unpaved at '+[x,y]);
+    for(const [x,y] of [[628214,5052905],[628222,5052900],[628192,5052875],[628190,5052905]])
+      assert.ok(open(x,y),'leave the lawn and walk unpaved at '+[x,y]);
+    assert.equal(surface(628203.9,5052937).kind,4,'leave the dead end past the crossing as a track');
   });
   // Both layers agree on the island. Its lamp is out of the traffic.
   const index=load('paved/index');
@@ -6189,23 +6190,37 @@ async function checkCivicLanes(kit,data,load,village,low,origin) {
   assert.equal(post.length,1);
   const near=kit.streetFinish.surface(post[0].east-village[0],village[1]-post[0].north);
   assert.ok(!near || near.dist>near.half+.5,'island lamp clear of the lane');
-  // A moved or reclassified track keeps the earlier picture as a whole.
-  const plan=roads=>{const k=townStreets(roads,village,low,origin),lines=roads.slice();k.applyToRoads(lines);
-    return {k,fitted:ids.filter(id=>lines.find(r=>r.id===id).pts!==roads.find(r=>r.id===id).pts),lines};};
+  // Past the pavement the route keeps to its own track.
+  assert.deepEqual(drawn[4].pts.slice(9),source[4].pts.slice(9));
+  // A moved or reclassified track leaves all five as they were.
+  const fit=roads=>{
+    let loop=false;
+    const lanes=fitLaneways(roads,new StreetField(village),[],[],[],[],undefined,undefined,undefined,undefined,()=>{loop=true;});
+    return {loop,lanes,fitted:ids.filter(id=>lanes.has(id))};
+  };
   const swap=(id,patch)=>data.roads.map(r=>r.id===id?{...r,...patch(r)}:r);
-  assert.deepEqual(plan(data.roads).fitted,ids);
-  for(const [id,patch] of [[745,r=>({pts:r.pts.map(([x,y],i)=>i===12?[x+.075,y]:[x,y])})],[815,()=>({kind:2})],
-    [862,()=>({bridge:true})],[815,()=>({name:'new'})]]) {
-    assert.deepEqual(plan(swap(id,patch)).fitted,[],'stale survey at '+id);
+  const whole=fit(data.roads);
+  assert.ok(whole.loop);
+  assert.deepEqual(whole.fitted,ids);
+  const nudge=r=>({pts:r.pts.map(([x,y],i)=>i===r.pts.length-3?[x+.075,y]:[x,y])});
+  for(const id of ids)for(const patch of [nudge,()=>({kind:2}),()=>({name:'new'}),()=>({washboard:true})]) {
+    const stale=fit(swap(id,patch));
+    assert.ok(!stale.loop);
+    assert.deepEqual(stale.fitted,[],'stale survey at '+id);
   }
-  const old=plan(swap(745,()=>({washboard:true}))).k;
-  if(old.lamps.some(l=>l.road===133.4))assert.equal(layer(old,628256,5052834.5),1,'keep the drawn ring when the loop does not match');
-  const back=plan(data.roads.map(r=>ids.includes(r.id)?{...r,pts:[...r.pts].reverse()}:r));
-  for(const [i,id] of ids.entries()) {
-    const r=back.lines.find(q=>q.id===id);
-    assert.equal(r.halfWidth,drawn[i].halfWidth);
-    for(const [j,[x,y]] of [...r.pts].reverse().entries())
-      assert.ok(Math.hypot(x-drawn[i].pts[j][0],y-drawn[i].pts[j][1])<1e-6,'same lane from either end');
+  for(const patch of [nudge,()=>({bridge:true})])assert.deepEqual(fit(swap(862,patch)).fitted,[],'the drive must still lead here');
+  const back=fit(data.roads.map(r=>ids.includes(r.id)?{...r,pts:[...r.pts].reverse()}:r));
+  for(const r of drawn) {
+    const lane=back.lanes.get(r.id);
+    assert.equal(lane.half,r.halfWidth);
+    for(const [j,[x,y]] of [...lane.pts].reverse().entries())
+      assert.ok(Math.hypot(x-r.pts[j][0],y-r.pts[j][1])<1e-6,'same lane from either end');
+  }
+  // Without the lanes the drive still ends in the ring drawn for it.
+  if(low) {
+    const old=townStreets(swap(745,()=>({washboard:true})),village,low,origin);
+    assert.ok(old.lamps.some(l=>l.road===133.4),'the entrance itself still matches');
+    assert.equal(layer(old,628256,5052834.5),1,'keep the drawn ring when the loop does not match');
   }
 }
 
