@@ -1,3 +1,4 @@
+import { Destructible } from './areas/destructible';
 import * as THREE from 'three';
 import { pushOut, type Pushable, type Solid } from './parked';
 import { FENCE, type PorchSite } from './porch-site';
@@ -39,6 +40,7 @@ export class PorchHouse {
   readonly group = new THREE.Group();
   private local = new THREE.Group();   // the house's own axes: x is u, z is v
   private solids: Solid[] = [];
+  private readonly structure = new Destructible();
   private built = false; private fine = -1;
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   private probes: { x: number; z: number }[];
@@ -89,7 +91,7 @@ export class PorchHouse {
       if (fine !== null && fine > this.fine) { this.build(); this.built = true; this.fine = fine; }
     }
     this.group.visible = this.built && far < 1600;
-    if (this.guest) this.guest.visible = far < GUEST_SEEN;
+    if (this.guest) this.guest.visible = !this.structure.down && far < GUEST_SEEN;
   }
 
   /** The walls and the porch stop the car. */
@@ -116,12 +118,15 @@ export class PorchHouse {
     m.snowBase(y, 'normal');
     this.house(m, y);
     this.porch(m, y);
+    const end=m.pos.length/3;
     m.noSnow();
     this.yard(m, y);
-    this.local.add(new THREE.Mesh(m.geometry(), this.material));
+    const geometry=m.geometry();
+    this.local.add(new THREE.Mesh(geometry, this.material));
     this.triangles = m.triangles;
     this.place();
     for (const box of [FRONT, CROSS, REAR, BAY, SIDE, { u0: SIDE.u1, u1: SIDE.u1 + 0.6, v0: STEPS.v0, v1: STEPS.v1 }]) this.solid(box);
+    this.structure.bind(this.solids).replace(geometry,0,end);
   }
 
   /** A roof with two slopes over a part whose ridge runs along local z. Its ends are white, like the real rake boards. */

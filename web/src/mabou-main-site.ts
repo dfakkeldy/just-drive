@@ -1,3 +1,4 @@
+import { DamageGroups } from './areas/destructible';
 import type { Building } from './buildings';
 import type { Solid } from './parked';
 import { frameToMap, type Frame } from './site-kit';
@@ -172,6 +173,8 @@ export function placePoints(name: PlaceName): (readonly number[])[] {
 
 export class MabouMainSite {
   readonly clear: number[][] = [];
+  readonly damage = new DamageGroups();
+  readonly pumps = GAS_ISLANDS.map(x => ({x}));
   readonly solids: Solid[] = [];
   /** World centre and reach of everything here, for the contact tests. */
   readonly centre: { x: number; z: number };
@@ -181,7 +184,11 @@ export class MabouMainSite {
   constructor(readonly village: readonly [number, number]) {
     this.centre = { x: 624530 - village[0], z: village[1] - 5103340 };
     for (const p of Object.values(P)) for (const [i, r] of [...p.rects, ...p.open ?? []].entries()) {
-      if (i < p.rects.length) this.solids.push(this.rect(p, ...r));
+      if (i < p.rects.length) {
+        const s=this.rect(p,...r);
+        this.damage.get(p).bind([s]);
+        this.solids.push(s);
+      }
       const corners = [[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]].map(([x, z]) => this.world(...toMap(p, x, z)));
       const xs = corners.map(c => c.x), zs = corners.map(c => c.z);
       this.clear.push([Math.min(...xs) - 2, Math.min(...zs) - 2, Math.max(...xs) + 2, Math.max(...zs) + 2]);
@@ -189,18 +196,28 @@ export class MabouMainSite {
     const items = MAIN_ITEMS, gas = P.gas;
     const at = (q: readonly number[], half: number, halfWidth = half, az = 0): Solid => ({ ...this.world(q[0], q[1]), half, halfWidth, heading: az * Math.PI / 180 });
     // The pump islands (raised curbs with the dispensers), along the gas frame's x.
-    for (const x of GAS_ISLANDS) this.solids.push(at(toMap(gas, x, GAS_ISLAND_Z), 2.1, 0.65, gas.az));
-    this.solids.push(
-      at(items.memorial, 1.9, 0.6, P.postOffice.az), at(items.iceChest, 1.0, 0.45, P.grocery.az), at(items.dropBin, 0.6, 0.55, P.grocery.az),
-      at(local('plaza', -0.3, 2.4), 2.6, 0.32, P.plaza.az), at(items.foodTrailer, 1.6, 1.05, P.pub.az),
-      ...items.picnic.map(q => at(q, 0.9, 0.8, P.pub.az)), ...items.benches.map(q => at(q, 0.8, 0.3, P.plaza.az)),
-      at(items.bankSign, 1.4, 0.2, 72),
-      // Posts and poles: thin, but a car should not pass through them.
-      at(items.gasPylon, 0.95, 0.3, gas.az + 90),
-      ...[items.memorialFlag, ...items.gasLamps, items.churchSign, items.plazaFlag, items.plazaLamp].map(q => at(q, 0.3)),
-      at(items.memorialPanel, 0.7, 0.2, P.postOffice.az),
-      ...STREET_LAMPS.map(([e, n]) => at([e, n], 0.22)),
-      ...FESTOONS.flat().map(q => at(q, 0.2)));
+    const add = (key:object, type:string, solid:Solid) => {
+      this.damage.get(key,type).bind([solid]);
+      this.solids.push(solid);
+    };
+    for (const pump of this.pumps) add(pump,'pump',at(toMap(gas, pump.x, GAS_ISLAND_Z), 2.1, 0.65, gas.az));
+    add(items.memorial,'monument',at(items.memorial, 1.9, 0.6, P.postOffice.az));
+    add(items.iceChest,'chest',at(items.iceChest, 1.0, 0.45, P.grocery.az));
+    add(items.dropBin,'bin',at(items.dropBin, 0.6, 0.55, P.grocery.az));
+    add(items.mapBoard,'sign',at(local('plaza', -0.3, 2.4), 2.6, 0.32, P.plaza.az));
+    add(items.foodTrailer,'trailer',at(items.foodTrailer, 1.6, 1.05, P.pub.az));
+    for (const q of items.picnic) add(q,'table',at(q, 0.9, 0.8, P.pub.az));
+    for (const q of items.benches) add(q,'bench',at(q, 0.8, 0.3, P.plaza.az));
+    add(items.bankSign,'sign',at(items.bankSign, 1.4, 0.2, 72));
+    add(items.gasPylon,'sign',at(items.gasPylon, 0.95, 0.3, gas.az + 90));
+    add(items.memorialFlag,'pole',at(items.memorialFlag, 0.3));
+    for (const q of items.gasLamps) add(q,'lamp',at(q, 0.3));
+    add(items.churchSign,'sign',at(items.churchSign, 0.3));
+    add(items.plazaFlag,'pole',at(items.plazaFlag, 0.3));
+    add(items.plazaLamp,'lamp',at(items.plazaLamp, 0.3));
+    add(items.memorialPanel,'sign',at(items.memorialPanel, 0.7, 0.2, P.postOffice.az));
+    for (const q of STREET_LAMPS) add(q,'lamp',at(q, 0.22));
+    for (const pair of FESTOONS) for (const q of pair) add(pair,'pole',at(q, 0.2));
     this.solids.splice(0, this.solids.length, ...this.solids.flatMap(strips));
   }
   world(e: number, n: number): { x: number; z: number } { return { x: e - this.village[0], z: this.village[1] - n }; }

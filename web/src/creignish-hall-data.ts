@@ -150,7 +150,7 @@ function localSolid(
 }
 
 /** Pure collision solids for the Creignish hall, wing, porch, ramp, playground, sheds, containers and sign. */
-export function creignishHallSolids(village: readonly [number, number]): Solid[] {
+export function creignishHallSolids(village: readonly [number, number], bind?: (key:object,solids:Solid[])=>void): Solid[] {
   const pg = CREIGNISH_HALL.playground;
   const tr = CREIGNISH_HALL.trailer;
   const sh = CREIGNISH_HALL.smallShed;
@@ -161,21 +161,30 @@ export function creignishHallSolids(village: readonly [number, number]): Solid[]
   const pt = CREIGNISH_HALL.propaneTanks;
   const [pwE, pwN] = CREIGNISH_HALL.tallPoleW;
   const [psE, psN] = CREIGNISH_HALL.yardPoleSW;
-  return [
+  const building = [
     ...localSolid(village, CREIGNISH_HALL.mainRect),
     ...localSolid(village, CREIGNISH_HALL.wingRect),
     ...localSolid(village, CREIGNISH_HALL.porchRect),
     ...localSolid(village, CREIGNISH_HALL.rampRect),
-    ...solidAt(village, pg.e, pg.n, pg.halfLen, pg.halfWid, pg.az),
-    ...solidAt(village, tr.e, tr.n, tr.len / 2, tr.wid / 2, tr.az),
-    ...solidAt(village, sh.e, sh.n, sh.len / 2, sh.wid / 2, sh.az),
-    ...solidAt(village, wb.e, wb.n, wb.len / 2, wb.wid / 2, wb.az),
-    ...solidAt(village, gc.e, gc.n, gc.len / 2, gc.wid / 2, gc.az),
-    ...solidAt(village, rs.e, rs.n, rs.len / 2, rs.wid / 2, rs.az),
-    ...solidAt(village, sg.e, sg.n, 1.45, 0.28, sg.az),
-    ...solidAt(village, pt.e, pt.n, 2.2, 1.2, pt.az),
-    ...solidAt(village, pwE, pwN, 0.22, 0.22, 0),
-    ...solidAt(village, psE, psN, 0.22, 0.22, 0),
+  ];
+  bind?.(CREIGNISH_HALL,building);
+  function part(key: object, ...args: Parameters<typeof solidAt>) {
+    const contacts=solidAt(...args);
+    bind?.(key,contacts);
+    return contacts;
+  }
+  return [
+    ...building,
+    ...part(pg,village, pg.e, pg.n, pg.halfLen, pg.halfWid, pg.az),
+    ...part(tr,village, tr.e, tr.n, tr.len / 2, tr.wid / 2, tr.az),
+    ...part(sh,village, sh.e, sh.n, sh.len / 2, sh.wid / 2, sh.az),
+    ...part(wb,village, wb.e, wb.n, wb.len / 2, wb.wid / 2, wb.az),
+    ...part(gc,village, gc.e, gc.n, gc.len / 2, gc.wid / 2, gc.az),
+    ...part(rs,village, rs.e, rs.n, rs.len / 2, rs.wid / 2, rs.az),
+    ...part(sg,village, sg.e, sg.n, 1.45, 0.28, sg.az),
+    ...part(pt,village, pt.e, pt.n, 2.2, 1.2, pt.az),
+    ...part(CREIGNISH_HALL.tallPoleW,village, pwE, pwN, 0.22, 0.22, 0),
+    ...part(CREIGNISH_HALL.yardPoleSW,village, psE, psN, 0.22, 0.22, 0),
   ];
 }
 

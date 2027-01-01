@@ -1,6 +1,7 @@
+import { Destructible } from './areas/destructible';
 import * as THREE from 'three';
 import {
-  PARKED_COLOURS, ParkedVehicles, parkedSolid, pushOut,
+  PARKED_COLOURS, ParkedVehicles, pushOut,
   type Parked, type Pushable, type Solid,
 } from './parked';
 import type { HandBuiltPlace } from './place';
@@ -285,6 +286,12 @@ export class BrookVillage implements HandBuiltPlace {
   private storeLocal = new THREE.Group();
   private churchLocal = new THREE.Group();
   private solids: Solid[] = [];
+  private readonly store = new Destructible();
+  private readonly church = new Destructible();
+  private readonly container = new Destructible('container');
+  private readonly curb = new Destructible('block');
+  private readonly pole = new Destructible('pole');
+  private readonly board = new Destructible('sign');
   private roofs: RoofBox[] = [];
   private built = false; private near = false; private drawnOk = false; private groundSig = NaN;
   private material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
@@ -468,6 +475,10 @@ export class BrookVillage implements HandBuiltPlace {
     this.addSolid(this.site.store, STORE_CONTAINER.u0, STORE_CONTAINER.u1, STORE_CONTAINER.v0 - 0.4, STORE_CONTAINER.v1);
     this.addSolid(this.site.store, STORE_CURB.u - 0.6, STORE_CURB.u + 0.6, STORE_CURB.v - 1.3, STORE_CURB.v + 1.3);
 
+    this.store.bind(this.solids.slice(0,3));
+    this.container.bind(this.solids.slice(3,4));
+    this.curb.bind(this.solids.slice(4));
+    const first=this.solids.length;
     // Church nave, cross-gable wings, portico, steps, ramp, flagpole & lawn signboard.
     this.addSolid(this.site.church, CHURCH_NAVE.u0, CHURCH_NAVE.u1, CHURCH_NAVE.v0, CHURCH_NAVE.v1);
     this.addSolid(this.site.church, CHURCH_WINGS.u0, CHURCH_WINGS.u1, CHURCH_WINGS.v0, CHURCH_WINGS.v1);
@@ -476,7 +487,10 @@ export class BrookVillage implements HandBuiltPlace {
     this.addSolid(this.site.church, CHURCH_FLAGPOLE.u - 0.55, CHURCH_FLAGPOLE.u + 0.55, CHURCH_FLAGPOLE.v - 0.55, CHURCH_FLAGPOLE.v + 0.55);
     this.addSolid(this.site.church, CHURCH_SIGNBOARD.u - 0.45, CHURCH_SIGNBOARD.u + 0.45, CHURCH_SIGNBOARD.v - 1.25, CHURCH_SIGNBOARD.v + 1.25);
 
-    for (const p of this.parkedList) this.solids.push(parkedSolid(p));
+    this.church.bind(this.solids.slice(first,first+4));
+    this.pole.bind(this.solids.slice(-2,-1));
+    this.board.bind(this.solids.slice(-1));
+    this.solids.push(...this.parked.solids);
   }
 
   private clearGroup(g: THREE.Group): void {
@@ -492,7 +506,7 @@ export class BrookVillage implements HandBuiltPlace {
 
     const winter = !!this.terrain.uniforms?.winterCover;
     const ms = new Mesher(winter), ss = new Mesher();
-    this.buildStore(ms, ss);
+    const {container,curb} = this.buildStore(ms, ss);
     const storeMesh = new THREE.Mesh(ms.geometry(), this.buildingMaterial);
     storeMesh.castShadow = storeMesh.receiveShadow = !this.low;
     this.storeLocal.add(storeMesh);
@@ -501,7 +515,7 @@ export class BrookVillage implements HandBuiltPlace {
     this.storeLocal.add(storeSignMesh);
 
     const mc = new Mesher(winter), sc = new Mesher();
-    this.buildChurch(mc, sc);
+    const {pole,flag,board,sign} = this.buildChurch(mc, sc);
     const churchMesh = new THREE.Mesh(mc.geometry(), this.buildingMaterial);
     churchMesh.castShadow = churchMesh.receiveShadow = !this.low;
     this.churchLocal.add(churchMesh);
@@ -509,6 +523,16 @@ export class BrookVillage implements HandBuiltPlace {
     churchSignMesh.castShadow = false; churchSignMesh.receiveShadow = !this.low;
     this.churchLocal.add(churchSignMesh);
 
+    this.store.replace(storeMesh.geometry,0,container);
+    this.store.add(storeSignMesh.geometry,0,ss.pos.length/3);
+    this.container.replace(storeMesh.geometry,container,curb);
+    this.curb.replace(storeMesh.geometry,curb,ms.pos.length/3);
+    this.church.replace(churchMesh.geometry,0,pole);
+    this.church.add(churchSignMesh.geometry,0,flag);
+    this.pole.replace(churchMesh.geometry,pole,board);
+    this.pole.add(churchSignMesh.geometry,flag,sign);
+    this.board.replace(churchMesh.geometry,board,mc.pos.length/3);
+    this.board.add(churchSignMesh.geometry,sign,sc.pos.length/3);
     this.roofs = this.liveRoofs();
     this.triangles = ms.triangles + ss.triangles + mc.triangles + sc.triangles;
   }
@@ -662,7 +686,7 @@ export class BrookVillage implements HandBuiltPlace {
   // 1. BROOK VILLAGE GENERAL STORE (BUILDING 69)
   // ============================================================================================================
 
-  private buildStore(m: Mesher, s: Mesher): void {
+  private buildStore(m: Mesher, s: Mesher) {
     const M = STORE_MAIN, R = STORE_REAR;
     const y = this.lift(this.site.store.level);
     const under = -0.9;
@@ -838,6 +862,7 @@ export class BrookVillage implements HandBuiltPlace {
 
     // ---- WEST GRAVEL LOT: WHITE SHIPPING CONTAINER WITH RUST-RED FRONT DOORS & CONCRETE CURB BLOCK ----
     m.snowBase(null, 'metal');
+    const container=m.pos.length/3;
     const C = STORE_CONTAINER;
     const ccu = (C.u0 + C.u1) / 2, ccv = (C.v0 + C.v1) / 2;
     const clen = C.u1 - C.u0, cwid = C.v1 - C.v0;
@@ -871,6 +896,7 @@ export class BrookVillage implements HandBuiltPlace {
       m.box(1.22, 0, -0.04, 1.05, 1.05, 0.16, shade(PALLET_WOOD, 0.90));
     }
 
+    const curb=m.pos.length/3;
     // Weathered grey concrete curb block near the SW driveway corner by the utility pole.
     m.noSnow();
     const gyCurb = this.g(this.site.store, STORE_CURB.u, STORE_CURB.v);
@@ -881,13 +907,14 @@ export class BrookVillage implements HandBuiltPlace {
     const underCurb = Math.min(-0.35, minCurb - gyCurb - 0.25);
     m.at(STORE_CURB.u, gyCurb, STORE_CURB.v, 0.25);
     m.box(0, (0.72 + underCurb) / 2, 0, 0.72, 0.72 - underCurb, 2.15, shade(CONCRETE, 0.86));
+    return {container,curb};
   }
 
   // ============================================================================================================
   // 2. ST. JOHN THE BAPTIST ROMAN CATHOLIC CHURCH (BUILDING 1570)
   // ============================================================================================================
 
-  private buildChurch(m: Mesher, s: Mesher): void {
+  private buildChurch(m: Mesher, s: Mesher) {
     const N = CHURCH_NAVE, W = CHURCH_WINGS, P = CHURCH_PORTICO, ST = CHURCH_STEPS, RP = CHURCH_RAMP, T = CHURCH_TOWER;
     const y = this.lift(this.site.church.level);
     const under = -0.9;
@@ -1095,6 +1122,7 @@ export class BrookVillage implements HandBuiltPlace {
 
     // ---- WEST LAWN: WHITE METAL FLAGPOLE WITH CANADIAN FLAG ----
     m.noSnow();
+    const pole=m.pos.length/3, flag=s.pos.length/3;
     const FP = CHURCH_FLAGPOLE;
     const gyF = this.g(this.site.church, FP.u, FP.v);
     const minF = Math.min(this.g(this.site.church, FP.u - 0.4, FP.v - 0.4), this.g(this.site.church, FP.u + 0.4, FP.v + 0.4));
@@ -1108,6 +1136,7 @@ export class BrookVillage implements HandBuiltPlace {
     s.plate(1.52, 0.76, this.signCells.flag, 0.02);
 
     // ---- WEST LAWN: WHITE TWO-POST CHURCH SIGNBOARD ----
+    const board=m.pos.length/3, sign=s.pos.length/3;
     const SB = CHURCH_SIGNBOARD;
     const gyS = this.g(this.site.church, SB.u, SB.v);
     const minS = Math.min(this.g(this.site.church, SB.u - 0.4, SB.v - 1.2), this.g(this.site.church, SB.u + 0.4, SB.v + 1.2));
@@ -1127,5 +1156,6 @@ export class BrookVillage implements HandBuiltPlace {
     s.at(SB.u, gyS + boardY, SB.v, SB.yaw + Math.PI / 2);
     s.within(s.frame, 0, 0, 0.075);
     s.plate(SB.w - 0.12, SB.h - 0.12, this.signCells.churchSign, 0.15);
+    return {pole,flag,board,sign};
   }
 }
