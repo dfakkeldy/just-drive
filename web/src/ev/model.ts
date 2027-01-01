@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Mesher, type RGB } from '../yard-kit';
 import type { Rig } from '../vehicle-spec';
 import { artTag } from '../art-tags';
+import { reflectSky } from '../vehicle-reflections';
 import type { EngineProfile } from '../engine-sound-rules';
 import { EV_SPEC } from './spec';
 
@@ -102,6 +103,7 @@ export function buildEV(low: boolean): Rig {
   const satin = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .08, roughness: .78, side: THREE.DoubleSide });
   const black = new THREE.MeshStandardMaterial({ color: 0x15161b, metalness: .3, roughness: .22, side: THREE.DoubleSide });
   const glazing = new THREE.MeshStandardMaterial({ color: 0x2b3d49, metalness: .25, roughness: .07, transparent: true, opacity: .52, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+  reflectSky(paint, black, glazing);
   const { parts: [skin, skirt] } = shell(low), [glass, roof, spine] = canopy(low);
   const window = new THREE.Mesh(glass, glazing); window.name = 'EV glass'; window.renderOrder = 2;
   body.add(new THREE.Mesh(skin, paint), new THREE.Mesh(spine, paint), new THREE.Mesh(skirt, black), new THREE.Mesh(roof, black), window);

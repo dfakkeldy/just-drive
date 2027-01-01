@@ -12,6 +12,7 @@
  */
 import { createCar, type Car } from './car';
 import { artTags, tagMailCar } from './art-tags';
+import { reflectMailCar } from './vehicle-reflections';
 
 export type MailCarModelLoader = () => Promise<typeof import('./car-model')>;
 
@@ -77,9 +78,9 @@ export async function readyMailCar(params: URLSearchParams, low: boolean, limitM
   } finally { clearTimeout(timer); }
 }
 
-/** The same signature as `createCar`, so the garage can use either. In an art style the car's paint is labelled. */
+/** The same signature as `createCar`, so the garage can use either. The car reflects the sky; in an art style its paint is labelled instead. */
 export function buildMailCar(mailTrim = true, cleanText = false): Car {
-  return artTags.on ? tagMailCar(buildCar(mailTrim, cleanText)) : buildCar(mailTrim, cleanText);
+  return artTags.on ? tagMailCar(buildCar(mailTrim, cleanText)) : reflectMailCar(buildCar(mailTrim, cleanText));
 }
 
 function buildCar(mailTrim: boolean, cleanText: boolean): Car {
