@@ -8,7 +8,7 @@ export type Runoff = {
   rig?:boolean;
   release():void;
 };
-type Spin = { car:Runoff; hit:Destruction; time:number; dx:number; dz:number; turn:number; yaw:number };
+type Spin = { car:Runoff; hit:Destruction; time:number; dx:number; dz:number; turn:number; yaw:number; floor:number; lift:number };
 type Burst = Destruction & { age:number; scale:number };
 
 const fire = [0xfff6b3,0xffbb35,0xff681e,0xc63e18,0x593f39,0x413d3c].map(c=>new THREE.Color(c));
@@ -44,18 +44,19 @@ export class ImpactEffects {
     const side=sign*(11+Math.min(5,Math.abs(across)*.16));
     const along=THREE.MathUtils.clamp(car.vx*s-car.vz*c,-58,58)*duration;
     const spin={car,hit,time:0,dx:c*side+s*along,dz:s*side-c*along,
-      turn:sign*(reduced?1.1:4.8),yaw:car.node.rotation.y};
+      turn:sign*(reduced?1.1:4.8),yaw:car.node.rotation.y,
+      floor:car.y,lift:car.rig ? car.node.position.y-car.y : .03};
     this.spins.push(spin);
     this.place(spin);
   }
   private place(f:Spin) {
     const {car}=f, t=Math.min(1,f.time/duration), travel=t*(1.28-.28*t);
     const x=car.x+travel*f.dx,z=car.z+travel*f.dz;
-    const land=this.ground(x,z,car.node.position.y);
-    // Keep the last height across missing tiles. Limit the drop at a deck edge.
-    const last=car.node.position.y-.03;
-    const y=!t ? car.y : land===null ? last : THREE.MathUtils.clamp(land,last-.18,last+.18);
-    car.node.position.set(x,y+.03,z);
+    // A bike's root sits at axle height. Sample the road at the wheels.
+    // Follow a rising bank but limit the drop off a deck or missing tile.
+    const land=this.ground(x,z,f.floor);
+    if(t && land!==null)f.floor=Math.max(land,f.floor-.18);
+    car.node.position.set(x,f.floor+f.lift,z);
     car.node.rotation.y=f.yaw-travel*f.turn;
   }
   private finish(i:number) {
@@ -94,11 +95,11 @@ export class ImpactEffects {
   }
   draw(reduced:boolean) {
     // The traffic and lot meshes face +X. Driver rigs face -Z.
-    for(const {car} of this.spins){
-      const {position:{x,y,z},rotation}=car.node;
+    for(const {car,floor} of this.spins){
+      const {position:{x,z},rotation}=car.node;
       const h=(car.rig?0:Math.PI/2)-rotation.y;
       const dx=1.4*Math.sin(h),dz=-1.4*Math.cos(h);
-      const front=this.ground(x+dx,z+dz,y),rear=this.ground(x-dx,z-dz,y);
+      const front=this.ground(x+dx,z+dz,floor),rear=this.ground(x-dx,z-dz,floor);
       if(front!==null && rear!==null){
         const pitch=THREE.MathUtils.clamp(Math.atan2(front-rear,2.8),-.4,.4);
         if(car.rig)rotation.x=pitch;

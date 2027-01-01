@@ -136,7 +136,8 @@ export class CrashDrive implements CrashResponse {
         }
       }
     }
-    if(target && !this.trial){
+    // The GT challenge still cuts holes in walls. Its fixtures can explode too.
+    if(target && (!this.trial || this.invincible && target.type!=='building')){
       if(target.down)return true;
       const v=this.vehicle, point=contact(v,s);
       if(!point)return false;

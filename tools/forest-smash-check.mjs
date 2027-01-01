@@ -125,6 +125,9 @@ near(loss[true],loss[false],.001,'Invincible changes the damage, never the blow'
 // Nose against a trunk from rest: it holds, then gives way to the engine. A car that only rolls up to it stops.
 {
   const at=()=>world({trees:stand({only:[[nose+.05,0,14]]})});
+  const shield=world({invincible:true,trees:stand({only:[[nose+.05,0,14]]})});
+  shield.run(3);
+  assert.ok(shield.drive.smashed===1 && shield.drive.damage===0 && shield.v.x>.2,'Invincible can push a trunk from rest');
   const push=at();
   push.run(.6);assert.equal(push.drive.smashed,0,'a 14 m tree does not fall at a touch');
   assert.ok(push.v.x<.2,'it holds the car');

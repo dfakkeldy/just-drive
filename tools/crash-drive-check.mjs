@@ -238,6 +238,18 @@ for(const low of [false,true])for(const reducedMotion of [false,true]){
       d.reset();assert.ok(!effects.mesh.visible && scene.children.length===base);
     }
   }
+  const bike=new THREE.Group(),slope=(x,z)=>3-z*.5;
+  bike.position.y=3.35;
+  const hill=new CrashDrive(v,new THREE.Scene(),low,false,false,slope);
+  hill.invincible=true;
+  Object.assign(v,{x:0,y:3,z:2+nose-.1,heading:0,vx:0,vz:-55,speed:55});
+  const rider={x:0,y:3,z:0,vx:0,vz:0,heading:0,spec:{halfLength:2,halfWidth:.5,height:1.5}};
+  assert.ok(hill.strikeDriver(rider,bike,()=>{}));
+  for(let i=0;i<70;i++){
+    hill.effects.step(1/120);
+    assert.ok(Math.abs(bike.position.y-slope(0,bike.position.z)-.35)<1e-6);
+  }
+  assert.equal(hill.effects.bursts.length,1);
   for(let i=0;i<300;i++)d.destroyedAt('hydrant',{x:i,z:0},23);
   d.draw(true);
   assert.equal(effects.mesh.count,(low?6:14)*(reducedMotion?10:low?20:40));

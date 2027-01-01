@@ -20,7 +20,7 @@ import { RoadPaint } from '../web/src/road-paint.ts';
 import { estateDetails, stationMast, cornerBoards } from '../web/src/hawkesbury-verges.ts';
 import { buildUnit } from '../web/src/mabou-main.ts';
 import { MabouMainSite, MAIN_PLACES } from '../web/src/mabou-main-site.ts';
-import { JudiqueVillageSite, VILLAGE_PLACES } from '../web/src/judique-village-site.ts';
+import { JudiqueVillageSite, VILLAGE_ITEMS, VILLAGE_PLACES } from '../web/src/judique-village-site.ts';
 import { buildPlace } from '../web/src/judique-village.ts';
 import { NovemberBuildings } from '../web/src/november-buildings.ts';
 
@@ -135,6 +135,19 @@ for(const low of [false,true]){
     for(const piece of pieces){aim(piece,2);pushOut(car,[piece],true);assert.equal(car.speed,2);}
     session.reset();geos.forEach((g,i)=>assert.deepEqual(g.attributes.position.array,initial[i]));
   }
+  // The hydrant beside the hall owns only its own pieces, including in the GT.
+  const hall=new JudiqueVillageSite([...VILLAGE_ITEMS.hydrant]);
+  buildPlace('hall',hall,()=>0,low,false,new Map([[null,new THREE.MeshBasicMaterial()]]));
+  const tap=hall.damage.get(VILLAGE_ITEMS.hydrant),hydrant=hall.solids.find(s=>targetOf(s)===tap);
+  assert.ok(hydrant && tap.pieces.length);
+  const trial=new CrashDrive(car,new THREE.Scene(),low,false,true,()=>0);
+  car.crashDrive=trial;
+  aim(hydrant);pushOut(car,[hydrant],true);assert.ok(!tap.down);
+  trial.invincible=true;
+  aim(hydrant);pushOut(car,[hydrant],true);trial.effects.step(.9);trial.draw(true);
+  assert.ok(tap.down && trial.effects.mesh.count && !hall.damage.get(VILLAGE_PLACES.hall).down);
+  trial.reset();assert.ok(!tap.down);car.crashDrive=drive;
+
   const paint=[],solids=[],origin=[628200,5052240];
   estateDetails('Nova Crt',(s,r)=>[origin[0]+s,origin[1]+r],origin,paint,solids,low,[]);
   stationMast(origin,paint,solids);cornerBoards(origin,paint,solids,low);
