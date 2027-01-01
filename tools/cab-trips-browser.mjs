@@ -22,6 +22,7 @@ async function drive(area, next, mode) {
   const inMap = await wait(s=>s.area===area && s.ready);
   console.log('In',area,inMap.mode,inMap.state,Math.round(inMap.left),inMap.why);
   assert.equal(inMap.mode,mode);
+  assert.equal(inMap.index, mode === 'crazy' ? 1 : 0);
   assert.equal(inMap.state,'driving');
   let last;
   for(let i=0;i<1200;i++) {
@@ -59,15 +60,33 @@ try {
     .flatMap(g=>g[2]).sort((a,b)=>a[5]-b[5])[0];
   const point = row ? row.slice(2) : null;
   console.log('Public address',!!row);
+  // Load a different map from the picker before leaving the first one.
+  await read(`mmm.cab.ui.open();cabArea.value='glencoe';cabArea.dispatchEvent(new Event('change'))`);
+  await wait(asyncState => asyncState.area === 'judique');
+  assert.ok(await read(`(async()=>{const c=mmm.cab;await c.load('glencoe');await new Promise(r=>setTimeout(r,50));
+    const ok=cabPick.innerText.includes('Rear Intervale Road');c.ui.close();return ok;})()`));
   const plan = await read(`(async()=>{const c=mmm.cab,m=await c.load('glencoe'),[e,n]=m.village;
     const [roadId,east,north,fe,fn]=${JSON.stringify(point)}??[24,620965,5087677.4,620965,5087677.4];
     const civic={area:'glencoe',street:'Rear Intervale Road',roadId,east,north,x:east-e,z:n-north,frontX:fe-e,frontZ:n-fn};
     const f=Math.min(1,3/(Math.hypot(east-fe,north-fn)||1));
     const target={area:'glencoe',label:'Road frontage',civic,east,north,x:fe-e+f*(east-fe),z:n-fn-f*(north-fn),reach:18};
-    const a=await c.startTrip([target],'crazy');
+    const v=mmm.vehicle,d=c.driver,here={x:v.x,z:v.z,area:'judique',label:'First stop'};
+    const hold=()=>{for(let i=0;i<75;i++)d.drive(1/60,v,{held:false,signal:Infinity,bodies:[],signalled:()=>false});};
+    let a=await c.startTrip([here,target],'crazy');
+    if(!a.ok)return a;
+    d.request(v,here,'Replacement');
+    hold();
+    if(c.itinerary||d.state!=='arrived')return {error:'stale replacement',state:d.state};
+    a=await c.startTrip([here,target],'crazy');
+    if(!a.ok)return a;
+    d.stop(v);hold();
+    if(d.state!=='stopped'||c.itinerary?.index!==0)return {error:'lost Stop',state:d.state};
+    c.resume();hold();
+    if(c.itinerary?.index!==1 || !d.trip)return {error:'lost next stop',state:d.state};
+    const second=d.trip;
     if(!a.ok)return a;
     const bad=await c.startTrip([{...target,x:1e6}]);
-    return {ok:!bad.ok && c.driver.trip===a.trip,gates:c.itinerary?.gates,stop:c.itinerary?.stop}})()`);
+    return {ok:!bad.ok && c.driver.trip===second,gates:c.itinerary?.gates,stop:c.itinerary?.stop}})()`);
   console.log('Plan',plan);
   assert.ok(plan.ok && plan.gates.length===2);
   await drive('judique','porthood','crazy');

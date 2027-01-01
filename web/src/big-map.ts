@@ -67,7 +67,7 @@ export class BigMap {
   private crossings: readonly CrossingContinuation[] = [];
   private neighbourPaths = new Map<string, Path2D[]>();
   /** The self-driving cab's own button on each card: go there on the streets. `go` gives the reason when it cannot. */
-  ride: { text: string; go(x: number, z: number, name: string, reach?: number): string | null } | null = null;
+  ride: { text: string; go(x: number, z: number, name: string, reach: number | undefined, current: () => boolean): Promise<string | null> } | null = null;
   readonly aerial?: AerialMap;
   readonly places: Place[] = [];
   readonly lines;
@@ -107,7 +107,7 @@ export class BigMap {
     }
     this.root.querySelector('#mapClose')!.addEventListener('click', () => this.close());
     if (area && Aerial) {
-      this.aerial = new Aerial(this.root, terrain, roads, area, () => this.traveller, hit => this.roadCard(hit), this.places, place => this.showCard(place));
+      this.aerial = new Aerial(this.root, terrain, roads, area, () => this.traveller, (hit, pin) => this.roadCard(hit, pin), this.places, place => this.showCard(place));
       const aerial = document.createElement('button');
       aerial.id = 'mapAerial'; aerial.textContent = 'Aerial';
       aerial.onclick = () => this.switchMap(true);
@@ -305,7 +305,14 @@ export class BigMap {
     this.canvas.addEventListener('pointerup', ev => {
       if (!this.pointers.has(ev.pointerId)) return;
       const p = local(ev); this.pointers.delete(ev.pointerId);
-      if (!this.moved) { const place = this.pick(p); if (place) this.showCard(place); }
+      if (this.moved) return;
+      const place = this.pick(p);
+      if (place) this.showCard(place);
+      else if (this.ride) {
+        const [e, n] = this.terrain.manifest.village;
+        this.roadCard(null, { x: this.center[0] - e + (p[0] - this.w / 2) / this.scale,
+          z: n - this.center[1] + (p[1] - this.h / 2) / this.scale });
+      }
     });
     for (const event of ['pointercancel', 'lostpointercapture']) this.canvas.addEventListener(event, ev => { this.pointers.delete((ev as PointerEvent).pointerId); this.moved = true; });
   }
@@ -337,19 +344,25 @@ export class BigMap {
     const ride = this.ride;
     if (!ride) return;
     const b = Object.assign(document.createElement('button'), { id: 'mapRide', textContent: ride.text });
-    b.addEventListener('click', () => {
-      const no = ride.go(x, z, name, radius ? Math.max(150, radius + 40) : undefined);
+    b.addEventListener('click', async () => {
+      const current = () => this.busy && this.ride === ride && !this.card.hidden && this.card.contains(b);
+      b.disabled = true;
+      b.textContent = 'Finding a route…';
+      const no = await ride.go(x, z, name, radius ? Math.max(150, radius + 40) : undefined, current);
+      b.disabled = false;
+      b.textContent = ride.text;
+      if (!current()) return;
       if (!no) { this.close(); return; }
       const status = this.card.querySelector('#mapStatus') ?? this.card.appendChild(Object.assign(document.createElement('p'), { id: 'mapStatus', role: 'status' }));
       status.textContent = no;
     });
     this.card.append(b);
   }
-  private roadCard(hit: RoadHit | null): void {
+  private roadCard(hit: RoadHit | null, pin: { x: number; z: number }): void {
     this.toggleIndex(false); this.card.hidden = false; this.card.replaceChildren();
     delete this.card.dataset.place;
     const heading = document.createElement('h3');
-    heading.textContent = hit ? hit.road.name || 'Road' : 'No road here';
+    heading.textContent = hit ? hit.road.name || 'Road' : this.ride ? 'Map pin' : 'No road here';
     this.card.append(heading);
     const back = document.createElement('button');
     back.textContent = 'Back to map';
@@ -365,8 +378,8 @@ export class BigMap {
         }
       };
       this.card.append(go);
-      this.rideButton(hit.x, hit.z, hit.road.name || 'the road here');
     }
+    this.rideButton(pin.x, pin.z, hit?.road.name || 'Map pin');
     this.card.append(back); this.card.querySelector('button')!.focus();
   }
   private trace(path: Path2D | CanvasRenderingContext2D, pts: readonly Point[]): void { if (!pts.length) return; path.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) path.lineTo(p[0], p[1]); }

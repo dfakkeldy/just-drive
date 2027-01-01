@@ -7,15 +7,15 @@
  * a place to turn round instead of a place to avoid.
  */
 import { buildTourGraph, projectOnEdge, sampleEdge, FORWARD_TURN_COS, type EdgeProjection, type TourEdge, type TourGraph, type TourRoad } from '../tour-rules';
-import { atWalls, directed } from './approaches';
+import { atWalls, carriageways, directed } from './approaches';
 import { railwayRoad } from '../railway-road';
 import type { Bounds } from '../playable-bounds';
 import type { ThroughLanes } from '../through-lanes';
 
 type Pt = readonly [number, number];
-export type CabRoad = TourRoad & { readonly railway?: string | boolean; readonly tags?: { railway?: string | boolean } };
+export type CabRoad = TourRoad & { readonly joinedIds?: readonly number[]; readonly railway?: string | boolean; readonly tags?: { railway?: string | boolean } };
 
-/** The map gives these carriageways no travel direction, so a driver cannot know the right way. The cab leaves them out. */
+/** These carriageways need a known direction. */
 const ONE_WAY = /\b(NB|SB|EB|WB)\b|Ramp|Rotary/;
 /** A piece shorter than this joins its neighbour. The graph drops pieces under 12 m: short bridges and road tapers. */
 const SHORT = 24;
@@ -35,10 +35,10 @@ function moved(road: CabRoad, pts: readonly Pt[], by: number): CabRoad {
 
 /** Public roads a cab may use, with the short pieces joined and the crossroads cut, so the graph links every street. */
 export function cabRoads(roads: readonly CabRoad[], deck: (x: number, z: number) => boolean = () => false): CabRoad[] {
-  const open = roads.map(directed).filter(r => r.startDirection !== 0 && r.tourRoute !== false && r.kind >= 1 && r.kind <= 3 && r.halfWidth >= 2.2 && r.pts.length > 1
+  const open = roads.flatMap(carriageways).map(directed).filter(r => r.startDirection !== 0 && r.tourRoute !== false && r.kind >= 1 && r.kind <= 3 && r.halfWidth >= 2.2 && r.pts.length > 1
     && !railwayRoad(r) && (r.startDirection || !ONE_WAY.test(r.name ?? '')))
     // A route of its own (two decks) keeps its own line.
-    .map(r => r.tourRoute ? { ...r, ...r.tourRoute, startDirection: undefined, tourRoute: undefined } as CabRoad : r);
+    .map(r => r.tourRoute ? { ...r, ...r.tourRoute, startDirection: r.tourRoute.throughLanes ? undefined : r.startDirection, tourRoute: undefined } as CabRoad : r);
   return cutCrossings(joinShort(open), deck);
 }
 
@@ -67,6 +67,7 @@ function joinShort(roads: readonly CabRoad[]): CabRoad[] {
       if (best < 0) continue;
       const r = list[best]!, add = flip ? [...s.pts].reverse() : s.pts;
       list[best] = atStart ? moved(r, [...add.slice(0, -1), ...r.pts], length(add)) : { ...r, pts: [...r.pts, ...add.slice(1)] };
+      if (s.name && r.name === s.name) list[best] = { ...list[best]!, joinedIds: [...(r.joinedIds ?? []), s.id, ...(s.joinedIds ?? [])] };
       list[i] = null; changed = true;
     }
   }
@@ -127,7 +128,7 @@ function cutCrossings(roads: readonly CabRoad[], deck: (x: number, z: number) =>
 
 /** A turn from one edge to the next. `round` is a turn round, back along the same street. */
 interface Link { readonly to: number; readonly cost: number; readonly round: boolean }
-export interface CabNetwork { readonly graph: TourGraph; readonly links: readonly (readonly Link[])[]; readonly speed: readonly number[] }
+export interface CabNetwork { readonly joinedIds?: ReadonlyMap<number, number>; readonly graph: TourGraph; readonly links: readonly (readonly Link[])[]; readonly speed: readonly number[] }
 
 /** Legal speed on an edge, m/s: 50 km/h in town, 70 km/h on an open highway, 30 km/h past a row of houses. */
 export function edgeSpeed(e: Pick<TourEdge, 'kind' | 'washboard' | 'halfWidth' | 'houseCount' | 'length'>): number {
@@ -143,7 +144,9 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = null, extension: Bounds | null = null,
   buildings: Parameters<typeof buildTourGraph>[1] = [], deck?: (x: number, z: number) => boolean): CabNetwork {
-  const graph = buildTourGraph(cabRoads(roads, deck).map(r => atWalls(r, bounds, extension)), buildings, bounds, extension, { boundsMargin: 0, directedRoads: true }), speed = graph.edges.map(edgeSpeed);
+  const open = cabRoads(roads, deck), joinedIds = new Map<number, number>();
+  for (const r of open) for (const id of r.joinedIds ?? []) joinedIds.set(id, r.id);
+  const graph = buildTourGraph(open.map(r => atWalls(r, bounds, extension)), buildings, bounds, extension, { boundsMargin: 0, directedRoads: true }), speed = graph.edges.map(edgeSpeed);
   const links = graph.edges.map(e => {
     if (e.wrongWay) return [];
     const end = e.pts[e.pts.length - 1], out: Link[] = [];
@@ -159,7 +162,7 @@ export function cabNetwork(roads: readonly CabRoad[], bounds: Bounds | null = nu
     if (!out.length) out.push({ to: e.twin, round: true, cost: ROUND_TIME });
     return out;
   });
-  return { graph, links, speed };
+  return { graph, links, speed, joinedIds };
 }
 
 /** A place to stop at the right-hand side of a street. */
@@ -223,7 +226,7 @@ export function curbsNear(net: CabNetwork, want: StopRequest, carHalf: number): 
       out.push({ edge: e.id, s: p.s, x: p.x, z: p.z, heading: p.heading, distance: p.dist, street: e.roadName, sameSide: true, exit: true });
       continue;
     }
-    if (want.civic && (e.roadId !== want.civic.roadId || e.roadName !== want.civic.street)) continue;
+    if (want.civic && (e.roadId !== (net.joinedIds?.get(want.civic.roadId) ?? want.civic.roadId) || e.roadName !== want.civic.street)) continue;
     if (want.street && e.roadName !== want.street) continue;
     if (e.wrongWay || e.bridge || e.length < 16 || projectOnEdge(e, want.x, want.z, p).dist > reach) continue;
     const room = Math.min(CORNER_CLEAR, e.length * .4), s = Math.max(room, Math.min(e.length - room, p.s));

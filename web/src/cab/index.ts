@@ -11,7 +11,7 @@ import type * as THREE from 'three';
 import type { Place } from '../places';
 import type { AreaCrossing, CrossingHandoff } from '../area-crossings-rules';
 import { cabAreas, destinations, mapLoader, mapPlaces, onDeck } from './maps';
-import { findTrip, gateKey, nextLeg, readTransfer, validStop, type CabMode, type Itinerary, type Transfer, type TripMap, type TripStop } from './trip';
+import { findTrip, gateKey, nextLeg, readTransfer, validStop, type CabMode, type Itinerary, type Path, type Transfer, type TripMap, type TripStop } from './trip';
 import { signalGap, type SignalHook } from '../traffic-signal-rules';
 import type { Solid } from '../parked';
 import { CabDriver, REFUSAL, type RoadBody, type TripAnswer } from './driver';
@@ -86,6 +86,7 @@ export class CabRide {
   private readonly map: TripMap;
   private readonly load: ReturnType<typeof mapLoader>;
   itinerary: Itinerary | null = null;
+  private retry: Transfer | null = null;
   constructor(private readonly world: CabWorld) {
     const { vehicle, signals } = world;
     // The graph takes about half a second. Build it now, behind the title card, and not at the first question.
@@ -105,29 +106,48 @@ export class CabRide {
       },
       ride: (d, area) => {
         const stop = { x: d.x, z: d.z, reach: d.reach, street: d.kind === 'street' ? d.name : undefined };
-        return area === world.area ? this.local(stop, d.name) : this.startTrip([{ ...stop, area, label: d.name }]);
+        return area === world.area ? this.toPoint(stop, d.name) : this.startTrip([{ ...stop, area, label: d.name }]);
       },
       dismiss: () => { this.generation++; },
-      stop: () => this.driver.stop(vehicle), resume: () => this.resume(), cancel: () => this.driver.cancel(vehicle), openMap: world.openMap,
+      stop: () => this.driver.stop(vehicle), resume: () => this.retry ? this.retryRide(this.retry) : this.resume(), cancel: () => { this.forget(); this.driver.cancel(vehicle); }, openMap: world.openMap,
       ...(world.town ? { shift: { start: (auto: boolean) => { void this.work(auto); }, press: (id: Parameters<NonNullable<CabRide['fares']>['press']>[0]) => this.press(id), main: () => this.working && (this.fares!.main(), true), refuse: () => world.refuse() } } : {}),
     });
     this.driver.onResult(result => {
-      if (result.end === 'cancelled' || result.end === 'moved') this.generation++;
-      if (result.end === 'arrived' && this.itinerary && !this.itinerary.gates.length) {
-        const { stops, index, mode } = this.itinerary;
-        this.itinerary = null;
-        if (index + 1 < stops.length) void this.begin(stops, index + 1, mode);
-      } else if (result.end !== 'replaced') this.itinerary = null;
+      if (result.end !== 'arrived') this.generation++;
+      const trip = this.itinerary;
+      this.itinerary = null;
+      if (result.end !== 'arrived' || !trip || trip.gates.length || !trip.onward.length || this.driver.trip) return;
+      // The next map can take seconds to load. Keep the verified onward
+      // gates with the ride so control never lapses between two stops.
+      const [path, ...onward] = trip.onward;
+      const next = { ...trip, index: trip.index + 1, gates: path.gates, stop: path.stop, onward };
+      const want = nextLeg(this.map, next);
+      if (!want || world.refuse()) { this.say(world.refuse() ?? 'The next stop is no longer available.'); return; }
+      const answer = this.driver.request(vehicle, want, next.stops[next.index].label);
+      if (!answer.ok) {
+        this.waitForRetry({ trip: next, progress: { metres: 0, seconds: 0, takeovers: 0, reroutes: 0, rounds: 0, recoveries: 0 }, control: 'stopped' }, answer.text);
+        return;
+      }
+      next.remaining = next.gates.length ? Math.max(0, path.metres - answer.metres) : 0;
+      this.itinerary = next;
     });
     const arrival = world.connected?.arrival;
     if (arrival?.cab) this.restore(arrival);
+    window.addEventListener('pageshow', this.returnToPage);
   }
   get network(): CabNetwork {
     // A span is known from the map before its deck is built.
     return this.net ??= cabNetwork(this.world.roads.roads, this.world.bounds, this.world.extension, this.world.houses, onDeck(this.world.roads.bridgeRuns()));
   }
+  // History can revive the old map, including its pre-navigation driving line.
+  private readonly returnToPage = (event: PageTransitionEvent) => {
+    if (event.persisted && !this.working) {
+      this.forget();
+      this.driver.moved(this.world.vehicle);
+    }
+  };
   /** The player changed to another vehicle on the road: the cab is gone, with its trip and its panel. */
-  dispose(): void { this.generation++; this.asked++; this.fares?.dispose(); this.fares = null; this.driver.cancel(this.world.vehicle); this.world.vehicle.canDrift = true; this.ui.dispose(); }
+  dispose(): void { window.removeEventListener('pageshow', this.returnToPage); this.generation++; this.asked++; this.fares?.dispose(); this.fares = null; this.driver.cancel(this.world.vehicle); this.world.vehicle.canDrift = true; this.ui.dispose(); }
   /** A cab shift is on. */
   get working(): boolean { return !!this.fares?.job.on; }
   /** Start a cab shift: `auto` lets the cab work by itself. */
@@ -139,6 +159,7 @@ export class CabRide {
     if (this.working) { if (auto) this.fares!.job.letDrive(); else this.fares!.job.takeWheel(); return true; }
     try { const part = await town.load(); if (ask !== this.asked) return false; this.fares ??= part.createFares(this, { ...this.world, town }, Math.floor(Math.random() * 2 ** 31)); }
     catch (error) { console.warn('The cab shift did not load.', error); this.say('The cab shift did not load. Try again.'); return false; }
+    this.forget();
     const on = this.fares.start(auto);
     if (!on) this.say('The cab cannot reach the town from here.');
     return on;
@@ -152,6 +173,12 @@ export class CabRide {
   go(x: number, z: number, label: string, reach?: number): TripAnswer {
     return this.local({ x, z, reach }, label);
   }
+  async toPoint(want: StopRequest, label: string, current?: () => boolean): Promise<TripAnswer> {
+    const answer = this.local(want, label);
+    // Some roads leave the current map and re-enter on a different component.
+    if (answer.ok || answer.reason !== 'not-connected' || !this.world.connected) return answer;
+    return this.begin([{ ...want, area: this.map.area, label }], 0, 'regular', undefined, current);
+  }
   private local(want: StopRequest, label: string): TripAnswer {
     this.generation++;
     const no = this.world.refuse();
@@ -159,8 +186,9 @@ export class CabRide {
       : this.working ? { ok: false, reason: 'not-ready', text: 'The cab is on shift. End the shift first.' }
       : this.driver.request(this.world.vehicle, want, label);
     if (answer.ok) {
+      this.retry = null;
       const { curb } = answer.trip, [e, n] = this.map.village, point = want.civic ?? want;
-      this.itinerary = { mode: 'regular', stops: [{ ...want, area: this.map.area, label }], index: 0, gates: [], remaining: 0,
+      this.itinerary = { mode: 'regular', onward: [], stops: [{ ...want, area: this.map.area, label }], index: 0, gates: [], remaining: 0,
         stop: { street: curb.street, east: e + curb.x, north: n - curb.z, distance: Math.hypot(curb.x - point.x, curb.z - point.z) } };
     }
     this.say(answer.ok ? '' : answer.text);
@@ -170,8 +198,8 @@ export class CabRide {
     return this.begin(stops, 0, mode);
   }
 
-  private async begin(stops: readonly TripStop[], index: number, mode: CabMode, manual?: Transfer['progress']): Promise<TripAnswer> {
-    const { vehicle } = this.world, generation = ++this.generation, placed = this.world.placements();
+  private async begin(stops: readonly TripStop[], index: number, mode: CabMode, manual?: Transfer['progress'], current?: () => boolean): Promise<TripAnswer> {
+    const { vehicle } = this.world, generation = ++this.generation, placed = this.world.placements(), revision = this.driver.revision;
     const refuse = (text: string): TripAnswer => {
       if (generation === this.generation) this.say(text);
       return { ok: false, reason: 'not-ready', text };
@@ -182,12 +210,14 @@ export class CabRide {
       const path = await findTrip(this.map, vehicle, target, vehicle.spec.halfWidth, this.load);
       // Check onward stops before replacing a ride. The driver will plan
       // again from the actual curb after each stop.
+      const onward: Pick<Path, 'gates' | 'metres' | 'stop'>[] = [];
       let previous = path;
       for (let i = index + 1; i < stops.length && typeof previous !== 'string'; i++) {
         const map = await this.load(stops[i - 1].area);
         previous = await findTrip(map, previous.curb, stops[i], vehicle.spec.halfWidth, this.load);
+        if (typeof previous !== 'string') onward.push({ gates: previous.gates, metres: previous.metres, stop: previous.stop });
       }
-      if (generation !== this.generation || placed !== this.world.placements()) return refuse('The ride changed.');
+      if (current && !current() || generation !== this.generation || revision !== this.driver.revision || placed !== this.world.placements()) return refuse('The ride changed.');
       if (this.working || this.world.refuse()) return refuse(this.world.refuse() ?? 'End the shift first.');
       if (typeof path === 'string' || typeof previous === 'string') {
         const reason = typeof previous === 'string' ? previous : 'not-connected';
@@ -195,12 +225,13 @@ export class CabRide {
         this.say(text);
         return { ok: false, reason, text };
       }
-      const trip: Itinerary = { stops, index, mode, gates: path.gates, remaining: 0, stop: path.stop };
+      const trip: Itinerary = { stops, index, mode, onward, gates: path.gates, remaining: 0, stop: path.stop };
       const want = nextLeg(this.map, trip);
       if (!want) return refuse('The road map changed. Try again.');
       const answer = this.driver.request(vehicle, want, target.label);
       if (!answer.ok) { this.say(answer.text); return answer; }
-      trip.remaining = Math.max(0, path.metres - answer.metres);
+      trip.remaining = trip.gates.length ? Math.max(0, path.metres - answer.metres) : 0;
+      this.retry = null;
       this.itinerary = trip;
       if (manual) this.driver.continueRide(manual, 'manual');
       this.say('');
@@ -212,25 +243,44 @@ export class CabRide {
 
   transfer(c: AreaCrossing): Transfer | undefined {
     const t = this.itinerary, d = this.driver;
-    if (!t || !d.trip || this.working || this.placed !== this.world.placements()) return;
+    if (!t || this.working || this.placed !== this.world.placements()) return;
+    if (this.retry) return { ...this.retry, control: 'manual', replan: true };
+    if (!d.trip) return;
     const control = d.state === 'manual' ? 'manual' : d.state === 'stopped' || d.state === 'stopping' ? 'stopped' : 'driving';
     if (t.gates[0] !== gateKey(c))
       return { trip: t, progress: d.progress(), control: 'manual', replan: true };
-    return { trip: { ...t, gates: t.gates.slice(1) }, control, progress: d.progress() };
+    const seam = Math.hypot(c.gateE - c.arriveE, c.gateN - c.arriveN);
+    return { trip: { ...t, gates: t.gates.slice(1), remaining: Math.max(0, t.remaining - seam) }, control, progress: d.progress() };
   }
 
+  private forget(): void {
+    this.generation++;
+    this.itinerary = this.retry = null;
+  }
+  private waitForRetry(data: Transfer, text: string): void {
+    this.retry = data;
+    this.itinerary = data.trip;
+    this.say(text);
+  }
+  private async retryRide({ trip, progress }: Transfer): Promise<void> {
+    const answer = await this.begin(trip.stops, trip.index, trip.mode);
+    if (answer.ok && answer.trip === this.driver.trip) this.driver.continueRide(progress, 'driving');
+  }
   private restore(handoff: CrossingHandoff): void {
     const data = readTransfer(handoff.cab, this.map);
-    if (!data || this.world.refuse()) { this.say('The previous ride could not be restored.'); return; }
+    if (!data) { this.say('The previous ride could not be restored.'); return; }
+    const no = this.world.refuse();
+    if (no) { this.waitForRetry(data, no); return; }
     const { trip, progress, control } = data;
     if (data.replan) {
+      this.waitForRetry(data, 'Finding a route from this crossing…');
       void this.begin(trip.stops, trip.index, trip.mode, progress);
       return;
     }
     const want = nextLeg(this.map, trip)!;
     const at = this.world.vehicle;
     const answer = this.driver.request({ x: at.x, z: at.z, heading: at.heading, surfaceName: at.surfaceName, speed: handoff.speed }, want, trip.stops[trip.index].label);
-    if (!answer.ok) { this.say(answer.text); return; }
+    if (!answer.ok) { this.waitForRetry(data, answer.text); return; }
     trip.remaining = trip.gates.length ? Math.max(0, trip.remaining - answer.metres) : 0;
     this.itinerary = trip;
     this.driver.continueRide(progress, control);
@@ -248,7 +298,8 @@ export class CabRide {
   input(dt: number, own: Input): Input {
     const { vehicle: v } = this.world, d = this.driver;
     const placed = this.world.placements();
-    if (placed !== this.placed) { this.generation++; this.placed = placed; if (d.state !== 'idle') d.moved(v); }
+    if (placed !== this.placed) { this.forget(); this.placed = placed; if (d.state !== 'idle') d.moved(v); }
+    if (this.retry && d.trip) this.forget();
     this.drove = true;
     const job = this.fares?.job;
     if (job?.on && this.world.refuse()) { this.fares!.end(); this.finish(false); }
@@ -296,9 +347,14 @@ export class CabRide {
     const turn = this.turn(), shift = fares?.view() ?? null;
     this.world.rig.setLight(shift ? shift.light : d.state === 'arrived' || d.state === 'stopped' ? 'rest' : d.engaged ? 'self' : 'player');
     const remaining = d.left + (this.itinerary?.remaining ?? 0);
+    if (this.itinerary && !this.itinerary.gates.length && d.trip) {
+      const { curb, want } = d.trip, point = want.civic ?? want;
+      this.itinerary.stop = { street: curb.street, east: this.map.village[0] + curb.x, north: this.map.village[1] - curb.z,
+        distance: Math.hypot(curb.x - point.x, curb.z - point.z) };
+    }
     const stop = this.itinerary?.stop;
     const offset = stop && stop.distance > 5 ? [stop.street ?? 'Curb', Math.round(stop.distance) + ' m from pin'].join(' · ') : '';
-    this.ui.update({ offset, state: d.state, label: d.trip?.label ?? d.result?.label ?? '', doing: d.doing, left: remaining, message: this.message, result: d.result, refuse: this.world.refuse(), turn }, visible, shift);
+    this.ui.update({ offset, state: this.retry ? 'manual' : d.state, label: this.retry?.trip.stops[this.retry.trip.index].label ?? d.trip?.label ?? d.result?.label ?? '', doing: d.doing, left: remaining, message: this.message, result: d.result, refuse: this.world.refuse(), turn }, visible, shift);
     const title = shift ? shift.title : d.trip?.label ?? (d.state === 'arrived' ? d.result?.label ?? '' : 'Where to?');
     const note = shift ? shift.note : d.state === 'arrived' ? 'You have arrived' : d.trip ? d.doing || turn || 'On the way' : this.world.touch ? 'Press WHERE TO' : 'Press J to choose';
     const view = { title, note, left: remaining, speed: Math.abs(v.speed) * 3.6, self: d.engaged, route: this.ahead(), x: v.x, z: v.z, heading: v.heading };

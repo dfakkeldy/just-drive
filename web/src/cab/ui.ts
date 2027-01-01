@@ -9,7 +9,7 @@ export interface CabActions {
   areas: readonly { id: string; name: string }[]; area: string;
   browse(id: string): Promise<{ items: Destination[]; here: { x: number; z: number } }>;
   dismiss(): void;
-  ride(d: Destination, area: string): TripAnswer | Promise<TripAnswer>; stop(): void; resume(): TripAnswer; cancel(): void; openMap?(): void;
+  ride(d: Destination, area: string): TripAnswer | Promise<TripAnswer>; stop(): void; resume(): void; cancel(): void; openMap?(): void;
   /** A cab shift in this town (fares/). Left out where there is none. */
   readonly shift?: { start(auto: boolean): void; press(id: ShiftButton['id']): void; main(): boolean; refuse(): string | null };
 }
@@ -107,7 +107,7 @@ export class CabUI {
         if (ev.code === 'Escape') { ev.preventDefault(); this.close(); }
         else if (ev.code === 'Tab') {
           ev.preventDefault();
-          const all = [...(this.card.hidden ? this.pick : this.card).querySelectorAll<HTMLElement>('input,select,button:not(:disabled)')], i = all.indexOf(document.activeElement as HTMLElement);
+          const all = [...(this.card.hidden ? this.pick : this.card).querySelectorAll<HTMLElement>('input,select:not([hidden]),button:not(:disabled)')], i = all.indexOf(document.activeElement as HTMLElement);
           all[(i + (ev.shiftKey ? all.length - 1 : 1)) % all.length]?.focus();
         } else if (!this.card.hidden && (ev.code === 'Enter' || ev.code === 'Space')) { ev.preventDefault(); if (!ev.repeat && document.activeElement instanceof HTMLButtonElement && this.card.contains(document.activeElement)) document.activeElement.click();
         } else if (document.activeElement !== this.area && this.card.hidden && (ev.code === 'ArrowDown' || ev.code === 'ArrowUp')) {

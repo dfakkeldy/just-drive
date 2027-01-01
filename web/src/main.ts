@@ -3813,7 +3813,10 @@ if (cabPart && cabRig) {
       open: (x, z) => { const s = terrain.surfaceAt(x, z); return !!s && s.canopy < .5 && roofAt(x, z) < s.ground + .5; },
       dark: nightLook?.level ?? 0, prepare: () => { const build = () => { renderer.compile(scene, camera); }; if (finish?.on) finish.onWorld(build); else build(); } } : null,
   });
-  if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: (x, z, name, reach) => { const answer = cab!.go(x, z, name, reach); return answer.ok ? null : answer.text; } };
+  if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: async (x, z, name, reach, current) => {
+    const answer = await cab!.toPoint({ x, z, reach }, name, current);
+    return answer.ok ? null : answer.text;
+  } };
   if (import.meta.env.DEV) expose({ cab }, false);
 }
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);

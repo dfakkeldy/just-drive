@@ -85,6 +85,28 @@ async function madeUp() {
   for (const e of main) { const seen = new Set([e.id]), list = [e.id]; for (const id of list) for (const l of net.links[id]) if (!seen.has(l.to)) { seen.add(l.to); list.push(l.to); } assert.equal(seen.size, main.length); }
 }
 
+// A known one-way ramp reaches a gate between samples. It never
+// offers the opposite lane or pulls over at the wall.
+{
+  const net = cabNetwork([street(1, 'Test Ramp', [[0,0], [170,0], [250,0]], { startDirection: 1 })], [-20,-20,200,20]);
+  const at = { x: 120, z: 1.6, heading: Math.PI / 2, speed: 0 };
+  const want = { x: 200, z: 0, exit: { road: 'Test Ramp', heading: at.heading } };
+  const route = planRoute(net,at,want,W);
+  assert.equal(typeof route,'object');
+  assert.equal(planRoute(net,at,{x:50,z:0},W),'not-connected');
+  assert.equal(curbsNear(net,{...want,exit:{...want.exit,heading:-at.heading}},W).length,0);
+  const [line] = driveLines(net,route,CAB_SPEC);
+  assert.ok(line.finish==='exit' && line.pts.at(-1).speed>1);
+  const d = new CabDriver(net,CAB_SPEC);
+  assert.ok(d.request(at,{x:120,z:1.6},'Here').ok);
+  d.stop(at);
+  for(let i=0;i<80;i++) d.drive(DT,at,quiet());
+  assert.equal(d.state,'stopped');
+  assert.ok(d.resume(at).ok);
+  for(let i=0;i<80;i++) d.drive(DT,at,quiet());
+  assert.equal(d.state,'arrived');
+}
+
 // ---- The curb ----
 {
   const net = cabNetwork([street(1, 'Long Street', [[0, 0], [0, -400]])]);

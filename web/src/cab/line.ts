@@ -218,13 +218,38 @@ function ease(pts: LinePoint[]): LinePoint[] {
 
 /** Keep each point's distance right of its street's centre line, for the room beside it. */
 function place(net: CabNetwork, pts: LinePoint[]): void {
+  // Bound groups of segments once. Start with the last match, then
+  // discard only boxes that cannot contain a nearer segment. This also
+  // works at hairpins and when a route uses the same edge twice.
+  const size = 24;
+  let edge = -1, last = 1;
+  const boxes: number[][] = [];
   for (const p of pts) {
     const e = net.graph.edges[p.edge];
+    if (edge !== e.id) {
+      edge = e.id; last = 1; boxes.length = 0;
+      for (let i = 1; i < e.pts.length; i += size) {
+        const box = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let j = i - 1; j < Math.min(i + size, e.pts.length); j++) {
+          const [x, z] = e.pts[j];
+          box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z);
+          box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z);
+        }
+        boxes.push(box);
+      }
+    }
     let best = Infinity;
-    for (let i = 1; i < e.pts.length; i++) {
+    const test = (i: number) => {
       const [ax, az] = e.pts[i - 1], [bx, bz] = e.pts[i], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
       const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / (l * l))), ex = p.x - ax - dx * t, ez = p.z - az - dz * t, d = ex * ex + ez * ez;
-      if (d < best) { best = d; p.side = (ex * -dz + ez * dx) / l; }
+      if (d < best || d === best && i < last) { best = d; last = i; p.side = (ex * -dz + ez * dx) / l; }
+    };
+    test(last);
+    for (let j = 0; j < boxes.length; j++) {
+      const b = boxes[j];
+      const dx = Math.max(0, b[0] - p.x, p.x - b[2]), dz = Math.max(0, b[1] - p.z, p.z - b[3]);
+      if (dx * dx + dz * dz > best + 1e-9) continue;
+      for (let i = j * size + 1; i < Math.min((j + 1) * size + 1, e.pts.length); i++) test(i);
     }
   }
 }

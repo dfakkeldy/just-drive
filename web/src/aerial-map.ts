@@ -56,7 +56,7 @@ export class AerialMap {
   private readonly pin = new Vector3();
 
   constructor(private root: HTMLElement, private terrain: Terrain, private roads: Roads, area: MapArea,
-              private traveller: () => Traveller, private select: (hit: RoadHit | null) => void,
+              private traveller: () => Traveller, private select: (hit: RoadHit | null, pin: { x: number; z: number }) => void,
               places: readonly Place[], private openPlace: (place: Place) => void) {
     this.view = new MapCamera(terrain, area);
     document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
@@ -144,7 +144,7 @@ export class AerialMap {
     const v = this.view, { bounds, boundsExtension } = v.area;
     const { x, z } = v.pick(p);
     const hit = this.roads.nearest(x, z, Math.min(45, 8 + 12 * v.metresPerPixel), drivable);
-    this.select(hit && insidePlayable(hit.x, hit.z, bounds, boundsExtension) ? hit : null);
+    this.select(hit && insidePlayable(hit.x, hit.z, bounds, boundsExtension) ? hit : null, { x, z });
   }
 
   private input(land: HTMLElement): void {

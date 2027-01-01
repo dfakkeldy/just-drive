@@ -112,6 +112,8 @@ export class CabDriver {
   private there = false;
   constructor(readonly net: CabNetwork, readonly spec: CabSpec) {}
 
+  /** A pending map lookup must not replace a newer trip or a reset. */
+  get revision(): number { return this.next; }
   progress() { return { ...this.count }; }
   continueRide(progress: typeof this.count, control: 'manual' | 'stopped' | 'driving'): void {
     this.count = { ...progress };
@@ -158,6 +160,7 @@ export class CabDriver {
   /** Pull over soon and wait. The destination stays. */
   stop(at: CabMotion): void {
     if (this.state !== 'driving' && this.state !== 'blocked') return;
+    this.there = false;
     if (this.round || this.state === 'blocked' || Math.abs(at.speed) < .5 || !this.line) { this.state = 'stopping'; this.round = null; this.line = null; return; }
     this.state = 'stopping'; this.pullOver(at);
   }

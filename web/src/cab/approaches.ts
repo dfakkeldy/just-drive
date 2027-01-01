@@ -5,6 +5,7 @@ import type { TourRoad } from '../tour-rules';
 // Check the ordered endpoints in local metres and vertex count before using the
 // direction. The closed loop runs counterclockwise in east/north coordinates.
 const approaches: readonly [string, number, number, number][] = [
+  ['Highway 104', 6, -15.4, -16.4],
   ['Highway 104 - Highway 105 Rotary Off', 40, -157, -2],
   ['Highway 105 NB', 92, 321.45, -49.75],
   ['Highway 105 Ramp SB', 8, -18.4, -21.7],
@@ -21,6 +22,18 @@ const approaches: readonly [string, number, number, number][] = [
   ['Highway 104 WB Exit 43 Off Ramp', 22, 75.66, 39.57],
   ['Highway 104 WB Exit 43 Off Ramp', 8, -21.1, -21.5],
 ];
+
+// Highway 104 splits at the return ramp. Only the section from that
+// junction to the rotary (or the westbound exit bridge) is one-way.
+export function carriageways<T extends TourRoad>(road: T): T[] {
+  const p = road.pts;
+  if (road.name !== 'Highway 104' || road.startDirection !== undefined || road.throughLanes || road.tourRoute) return [road];
+  for (const [count, dx, dz, fork] of [[153, 582.8, 80.3, 107], [1051, -2457.09, -2130.45, 863]]) {
+    if (p.length !== count || Math.hypot(p[count - 1][0] - p[0][0] - dx, p[count - 1][1] - p[0][1] - dz) > .03) continue;
+    return [{ ...road, pts: p.slice(0, fork + 1) }, { ...road, pts: p.slice(fork), startDirection: 1 }];
+  }
+  return [road];
+}
 
 export function directed<T extends TourRoad>(road: T): T {
   const p = road.pts;

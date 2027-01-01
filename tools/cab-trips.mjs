@@ -4,7 +4,7 @@ import { readMap, landDir } from './cab-world.mjs';
 import { cabAreas, remoteMap } from '../web/src/cab/maps.ts';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
 import { sampleEdge } from '../web/src/tour-rules.ts';
-import { approach, arrival, findTrip, gateKey, readTransfer } from '../web/src/cab/trip.ts';
+import { approach, arrival, findTrip, gateKey, nextLeg, readTransfer } from '../web/src/cab/trip.ts';
 import { curbsNear, planRoute } from '../web/src/cab/route.ts';
 import { mergeShoreAfterCrossings, evaluateCrossing } from '../web/src/area-crossings-rules.ts';
 import { judiqueHighway } from '../web/src/judique-highway.ts';
@@ -26,6 +26,13 @@ for (const {id} of cabAreas) {
     if (e.wrongWay) assert.equal(map.net.links[e.id].length,0);
     for (const l of map.net.links[e.id]) assert.ok(!edges[l.to].wrongWay);
   }
+}
+for (const id of ['pointtupper', 'cansocauseway']) {
+  const {net} = maps.get(id), {edges} = net.graph;
+  const inbound = edges.find(e => e.roadName === 'Highway 104' && net.links[e.id].some(l => edges[l.to].roadName === 'Highway 105 Rotary'));
+  assert.ok(inbound && edges[inbound.twin].wrongWay, id+' rotary approach');
+  assert.ok(edges.some(e=>e.roadName==='Highway 104' && !e.wrongWay && !edges[e.twin].wrongWay));
+  for (const e of edges.filter(e => /Ramp|Rotary| NB| SB/.test(e.roadName))) assert.notEqual(e.wrongWay,edges[e.twin].wrongWay);
 }
 const gates = mergeShoreAfterCrossings();
 let isolatedOut = 0, isolatedIn = 0;
@@ -57,6 +64,10 @@ for (const [id,map] of maps) for (const [other,stop] of starts) {
     area = c.to;
   }
   assert.equal(area, other);
+  if (id === 'judique' && other === 'glencoe') {
+    // Hillsdale reaches the area but its Judique end is on a different component.
+    assert.deepEqual(path.gates.map(k=>gates.find(g=>gateKey(g)===k).to),['porthood','glencoe']);
+  }
   console.log(id, other, Math.round(path.metres)+'m',Math.round(path.seconds)+'s',path.gates.map(k=>gates.find(g=>gateKey(g)===k).road).join(' / '));
   pairs++;
 }
@@ -68,4 +79,13 @@ assert.equal(await findTrip(start,here,{...stop,east:1,north:2},half,load),'no-s
 const wrong = { ...stop, area:'judique', x:622442.9-start.village[0], z:start.village[1]-5086806.97, street:'Hillsdale Road' };
 assert.equal(typeof planRoute(start.net,here,wrong,half),'string');
 assert.equal(readTransfer({trip:{stops:[stop],index:1}},end),null);
+const path = await findTrip(start,here,stop,half,load);
+const transfer = { control:'manual', progress:{metres:100,seconds:10,rounds:0,reroutes:0,recoveries:0,takeovers:1},
+  trip:{mode:'crazy',onward:[],stops:[here,stop],index:1,gates:[],remaining:0,stop:path.stop} };
+assert.equal(readTransfer(transfer,end),transfer);
+assert.equal(nextLeg(end,transfer.trip),stop);
+assert.equal(readTransfer(transfer,start),null);
+assert.equal(readTransfer({...transfer,progress:null},end),null);
+assert.equal(readTransfer({...transfer,trip:{...transfer.trip,gates:['bad']}},end),null);
+assert.equal(readTransfer({...transfer,trip:{...transfer.trip,mode:'bad'}},end),null);
 console.log('PASS',pairs,'ordered pairs and refusals');

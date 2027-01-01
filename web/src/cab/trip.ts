@@ -15,6 +15,7 @@ export interface Itinerary {
   mode: CabMode;
   gates: readonly string[];
   remaining: number;
+  onward: readonly Pick<Path, 'gates' | 'metres' | 'stop'>[];
   stop: { street: string | null; east: number; north: number; distance: number };
 }
 type Pose = { x: number; z: number; heading: number; speed?: number };
@@ -132,6 +133,9 @@ export function readTransfer(raw: unknown, map: TripMap): Transfer | null {
   const data = raw as Transfer, t = data?.trip;
   if (!t || !['regular', 'crazy'].includes(t.mode) || !['manual', 'stopped', 'driving'].includes(data.control) ||
     !Array.isArray(t.stops) || !t.stops.every(validStop) || !Number.isInteger(t.index) || !t.stops[t.index] ||
+    !Array.isArray(t.onward) || t.onward.length !== t.stops.length - t.index - 1 ||
+    !t.onward.every(p => p && Array.isArray(p.gates) && p.gates.every((key: string) => gates.has(key)) &&
+      Number.isFinite(p.metres) && p.stop && [p.stop.east, p.stop.north, p.stop.distance].every(Number.isFinite)) ||
     !Array.isArray(t.gates) || new Set(t.gates).size !== t.gates.length || !Number.isFinite(t.remaining) ||
     !t.stop || ![t.stop.east, t.stop.north, t.stop.distance].every(Number.isFinite) ||
     !data.progress || ![data.progress.metres, data.progress.seconds, data.progress.rounds, data.progress.reroutes,
