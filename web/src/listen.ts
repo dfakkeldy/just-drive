@@ -142,6 +142,7 @@ function page(radio: ListenRadio) {
     presets.replaceChildren();
     band.replaceChildren(needle);
     for (const key of [play, el<HTMLButtonElement>('down'), el<HTMLButtonElement>('up')]) key.disabled = !stations.length;
+    document.body.classList.toggle('noStations', !stations.length);
     band.hidden = !stations.length;
     save.set();
     // A station sits on the scale at its own frequency. A list whose dials are not frequencies gets even spacing.
@@ -210,7 +211,7 @@ function page(radio: ListenRadio) {
   const rows: HTMLButtonElement[] = [];
   const draw = () => {
     if (!stations.length) {
-      say(dial, '—'); say(name, 'All stations off'); say(state, 'Open Playlists → Stations');
+      say(el('sourceType'), ''); say(dial, '—'); say(name, 'All stations off'); say(state, 'Open Playlists → Stations');
       say(title, 'Show a station to listen again.'); say(next, '—');
       live.hidden = true;
       unit.dataset.state = 'silent';
@@ -276,9 +277,11 @@ async function begin(): Promise<void> {
   const got = await fetchStations(base, 'radio.json', christmas);
   const open = el<HTMLButtonElement>('openPlaylists');
   if (!got) {
-    open.disabled = true;
+    const retry = el('retry');
+    retry.hidden = false;
+    retry.onclick = () => location.reload();
     el('state').textContent = 'NO SIGNAL';
-    el('title').textContent = 'The radio is not here now. Try again in a while.';
+    el('title').textContent = 'Couldn’t load the stations. Check your connection.';
     return;
   }
   let draw = () => { /* the page is not built yet */ };
@@ -343,6 +346,7 @@ async function begin(): Promise<void> {
     } catch { say(open, 'Retry playlists'); }
     finally { open.disabled = false; }
   }
+  open.disabled = false;
   open.addEventListener('click', organize);
   const fromLink = () => {
     if (location.hash === '#playlists' || (!editor && location.hash.startsWith('#playlist='))) void organize();
