@@ -8,6 +8,7 @@ export interface Destination { readonly kind: 'place' | 'street' | 'corner' | 'a
 export interface CabActions {
   readonly touch: boolean;
   distance(civic: Civic): number;
+  previewCivic(p: Civic): Promise<string | { street: string | null; distance: number }>;
   civicSearch(): (id: string) => Promise<Search | null>;
   canOpen(): boolean; pause(paused: boolean): void;
   destinations(): readonly Destination[]; here(): { x: number; z: number };
@@ -231,9 +232,11 @@ export class CabUI {
     const addresses = loading ? [] : result?.matches ?? [];
     const unavailable = loading ? [] : result?.unavailable ?? [];
     for (const p of unavailable) {
-      const reason = !loading && result?.incomplete ? 'Could not check the road connection.' : 'No connected road to this address.';
+      const reason = !loading && result?.incomplete ? 'Could not check the road connection.'
+        : p.access === null ? 'No verified road entrance on this map.' : 'No connected road to this address.';
       rows.push(Object.assign(document.createElement('li'), {
-        className: 'unavailable', textContent: p.label + ', ' + p.community + ' · ' + reason,
+        className: 'unavailable', textContent: p.label + ', ' + p.community +
+          (unavailable.length > 1 || addresses.length ? ' · ' + Math.round(p.east) + ' E, ' + Math.round(p.north) + ' N' : '') + ' · ' + reason,
       }));
     }
     // A numbered road is a street destination in its own right.
@@ -263,9 +266,31 @@ export class CabUI {
     } else if (!rows.length) rows.push(Object.assign(document.createElement('li'), { textContent: 'Nothing here has that name.' }));
     this.rows.replaceChildren(...rows); this.rows.scrollTop = 0;
   }
-  private async choose(d: Destination): Promise<void> {
+  private async choose(d: Destination, confirmed = false): Promise<void> {
     const seq = this.sequence, choice = ++this.choice;
     this.status.textContent = 'Finding a route…';
+    if (d.civic?.access && !confirmed) {
+      this.act.dismiss();
+      const stop = await this.act.previewCivic(d.civic).catch(() => 'Road map unavailable. Try again.');
+      if (this.sequence !== seq || choice !== this.choice) return;
+      if (typeof stop === 'string') { this.status.textContent = stop; return; }
+      const { via, along } = d.civic.access;
+      const entrance = along === undefined ? '' : ' at ' + via + ' access';
+      this.status.textContent = '';
+      const note = Object.assign(document.createElement('li'), { textContent:
+        d.name + ' · Stop on ' + stop.street + entrance + ' · ' + Math.round(stop.distance) + ' m straight to the address.' });
+      const actions = document.createElement('li');
+      const ride = button('cabConfirm', 'Ride to this curb', () => {
+        if (this.sequence === seq && choice === this.choice) void this.choose(d, true);
+      });
+      const back = button('cabResults', 'Back to results', () => {
+        this.choice++; this.act.dismiss(); this.status.textContent = ''; this.fill(); this.search.focus();
+      });
+      actions.append(ride, back);
+      this.rows.replaceChildren(note, actions); this.rows.scrollTop = 0;
+      ride.focus();
+      return;
+    }
     const answer = await this.act.ride(d, this.area.value || this.act.area);
     if (this.sequence !== seq || choice !== this.choice) return;
     if (answer.ok) this.close(); else this.status.textContent = `${d.name}: ${answer.text}`;

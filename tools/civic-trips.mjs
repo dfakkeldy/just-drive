@@ -12,18 +12,28 @@ export async function checkCivicTrips(maps, starts, half) {
   const points = all.flatMap(i => [...i.matches('', [])]);
   const ids = new Set(points.map(p => p.id)), query = p => p.label + ', ' + p.community;
   const routes = new Set(), local = new Set(), labels = new Map();
+  const original = new Set(points.filter(p => p.access === undefined).map(p => p.id));
+  const originalRoutes = new Set(), oldBypass = new Set(), oldReverse = new Set();
+  const curbName = p => p.access?.street ?? p.street;
   let relaxed = 0;
+  assert.equal(ids.size, 6488);
+  assert.equal(original.size, 5213);
   for (const p of points) {
     const { net } = maps.get(p.area), target = civicStop(p);
+    const group = labels.get(query(p)) ?? new Set();
+    group.add(p.id); labels.set(query(p), group);
     const curbs = curbsNear(net, target, half);
-    assert.ok(curbs.length && curbs.every(c => c.street === p.street && net.graph.edges[c.edge].roadId === (net.joinedIds.get(p.roadId) ?? p.roadId)), p.id);
-    if (!curbsNear(net, { ...target, reach: 22 }, half).length) {
+    if (p.access === null) {
+      assert.deepEqual(curbs, []);
+      assert.equal(await findTrip(maps.get(p.area), starts.get(p.area), target, half, load), 'no-street');
+      continue;
+    }
+    assert.ok(curbs.length && curbs.every(c => c.street === curbName(p) && net.graph.edges[c.edge].roadId === (net.joinedIds.get(p.roadId) ?? p.roadId)), p.id);
+    if (!p.access && !curbsNear(net, { ...target, reach: 22 }, half).length) {
       assert.ok(curbs[0].sameSide && curbs[0].distance < 26);
       relaxed++;
     }
     if (typeof planRoute(net, starts.get(p.area), target, half) === 'object') local.add(p.id);
-    const group = labels.get(query(p)) ?? new Set();
-    group.add(p.id); labels.set(query(p), group);
   }
   console.log('Raw', points.length, 'distinct', ids.size, 'ambiguous', [...labels.values()].filter(g => g.size > 1).length, 'relaxed', relaxed, 'local', local.size);
   let first;
@@ -53,25 +63,28 @@ export async function checkCivicTrips(maps, starts, half) {
         found.add(p.id);
         if (p.area !== result.area) {
           (p.area < result.area ? bypass : reverse).add(p.id);
+          if (p.access === undefined) (p.area < result.area ? oldBypass : oldReverse).add(p.id);
           assert.ok(!can(p));
         }
         if (p.area === area && !local.has(p.id) && !routes.has(p.id)) {
           const path = await findTrip(start, at, civicStop(result), half, load);
-          assert.ok(path.gates?.length && path.curb.street === p.street, p.id);
+          assert.ok(path.gates?.length && path.curb.street === curbName(result), p.id);
           routes.add(p.id);
+          if (original.has(p.id)) originalRoutes.add(p.id);
         }
       }
     }
     console.log(area, 'found', found.size, 'isolated', ids.size - found.size, 'fallback', bypass.size, reverse.size);
     assert.deepEqual(found, expected);
     // The 22 remaining IDs must not be lost to the filter or to map ordering.
-    if (!first) for (const p of points) if (!can(p)) {
+    if (!first) for (const p of points) if (!can(p) && p.access !== null) {
       const path = await findTrip(maps.get(p.area), starts.get(p.area), civicStop(p), half, load);
       assert.equal(path, 'not-connected', p.id + ' filtered despite a route');
     }
-    assert.equal(found.size, 5191);
-    assert.equal(bypass.size, 68);
-    assert.equal(reverse.size, 1);
+    assert.equal([...original].filter(id => found.has(id)).length, 5191);
+    assert.equal(found.size, 6398);
+    assert.equal(oldBypass.size, 68);
+    assert.equal(oldReverse.size, 1);
     first ??= expected;
     assert.deepEqual(found, first);
     for (const [text, group] of labels) if (group.size > 1) {
@@ -80,7 +93,8 @@ export async function checkCivicTrips(maps, starts, half) {
     }
   }
   console.log('Return trips', routes.size);
-  assert.equal([...labels.values()].filter(g => g.size > 1).length, 6);
+  assert.equal([...labels.values()].filter(g => g.size > 1).length, 10);
+  assert.equal([...labels.values()].filter(g => [...g].filter(id => original.has(id)).length > 1).length, 6);
   assert.equal(relaxed, 1);
-  assert.equal(routes.size, 24);
+  assert.equal(originalRoutes.size, 24);
 }

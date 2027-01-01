@@ -110,6 +110,11 @@ export class CabRide {
     };
     this.ui = new CabUI({
       distance: p => Math.hypot(p.east - world.village[0] - vehicle.x, p.north - world.village[1] + vehicle.z),
+      previewCivic: async p => {
+        const path = await findTrip(this.map, vehicle, civicStop(p), vehicle.spec.halfWidth,
+          world.connected ? this.load : async () => this.map);
+        return typeof path === 'string' ? REFUSAL[path] : path.stop;
+      },
       civicSearch: () => {
         const picker = addressPicker(this.map, vehicle, vehicle.spec.halfWidth, world.connected ? this.load : undefined,
           async () => (await Promise.all(cabAreas.map(a => read(a.id)))).flat());

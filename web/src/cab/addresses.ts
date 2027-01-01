@@ -40,7 +40,7 @@ class Reach {
   accepts(p: Civic) {
     const stop = civicStop(p);
     if (curbsNear(this.net, stop, this.half).some(c => this.edges.has(c.edge))) return true;
-    return this.spurs.has(p.street) && this.entries.some(at => typeof planRoute(this.net, at, stop, this.half) === 'object');
+    return this.spurs.has(p.access?.street ?? p.street) && this.entries.some(at => typeof planRoute(this.net, at, stop, this.half) === 'object');
   }
 }
 

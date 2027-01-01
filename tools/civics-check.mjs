@@ -105,7 +105,7 @@ for (const map of all) {
     if (!local(pt.label + ', ' + pt.community).includes(pt)) continue;
     const route = planRoute(net, at, stop, CAB_SPEC.halfWidth);
     assert.equal(typeof route, 'object', pt.id + ' refused: ' + route);
-    assert.equal(route.curb.street, pt.street);
+    assert.equal(route.curb.street, pt.access?.street ?? pt.street);
     assert.ok(route.curb.distance <= stop.reach);
     offered++;
   }
@@ -117,6 +117,8 @@ for (const [abbr, full] of [['Dale Ave', 'Dale Avenue'], ['Aspen Crt', 'Aspen Co
   const matches = searchCivics(all, full);
   assert.ok(matches.length); assert.deepEqual(matches, searchCivics(all, abbr));
 }
+assert.equal(ids.size, 6488);
+assert.equal(all.flatMap(i => [...i.matches('', [])]).length, 7457);
 console.log(ids.size, 'distinct public stops');
 for (const [area, pid, lat, lon, east, north, degrees] of [
   ['pointtupper', 35300464, 45.61776161625339, -61.358254579082974, 628086.7, 5052826.7, 324],
