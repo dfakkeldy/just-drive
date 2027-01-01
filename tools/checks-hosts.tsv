@@ -478,6 +478,7 @@ cab-browser	unproven	no	Hardware WebGL on installed Point Tupper land
 fares	portable	yes	Node check on made-up streets; no land data needed
 fares-mutations	portable	yes	Node mutation controls of the cab shift; no land data needed
 fares-real	portable	yes	Node check on installed Point Tupper land; skips without it
+fares-browser	unproven	no	Hardware WebGL on installed Point Tupper land
 ev	portable	yes	Pure Node comparison drive with no land
 ev-mutations	portable	yes	Node mutation controls of the electric sports car; no land data needed
 ev-real	portable	yes	Node check on installed Mabou land; skips without it

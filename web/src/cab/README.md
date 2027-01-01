@@ -44,7 +44,8 @@ const off = d.onResult(r => {                 // once for each trip, at its end
 `side: 'same'` stops only on the point's own side of the street, so a passenger does not cross. Without it, the cab prefers
 that side but can stop across the street. `reach` is how far the curb may be from the point (150 m when left out).
 
-Call `cab.go(x, z, label)` instead of `request` for a player's own choice. It also refuses during a room race or game.
+Call `cab.go(x, z, label)` instead of `request` for a player's own choice. It also refuses during a room race or game, and
+during a cab shift. The shift in [fares/](fares/README.md) is the first user of these calls.
 
 ### An actual stop
 

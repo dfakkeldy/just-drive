@@ -108,6 +108,23 @@ ramps and the rotary no direction. It scores nothing while it drives itself, and
 itself during a room race or game. Other players see it as the ordinary car. Mail shifts and 1884 keep
 their own rides. Developers: see [web/src/cab/README.md](web/src/cab/README.md).
 
+## Cab shifts in Port Hawkesbury
+
+On the Port Hawkesbury map the cab can work. Press **Cab shift** on its panel, or choose one of the two
+lines in **Places** from any road vehicle.
+
+- **Drive the cab.** A call says who waits, where, and what the ride pays. Press **J** or tap **Take call**,
+  find the passenger, and stop with them on your right. Drive to the place they ask for and stop there. A
+  good route and a smooth ride earn a tip. The small map and a light at the curb show the stop.
+- **Watch the cab.** The cab takes the calls and drives every fare by itself, one after another. The view
+  changes to the side of the street at each stop. Press **V** to ride on the bench behind the passenger.
+
+**Pause** pulls over. Steer, brake or press **I drive** to take the wheel, also with a passenger on board, and
+**Let it drive** gives it back. **End shift** shows what you earned, and then you drive free. A reset keeps the
+passenger. A jump to another place ends the fare with no pay. Passengers are invented, and a shift changes
+nothing in the mail game and saves nothing. Developers: see
+[web/src/cab/fares/README.md](web/src/cab/fares/README.md).
+
 ## Crash Drive
 
 **Smash scenery** starts on in modern solo driving, including mail shifts and

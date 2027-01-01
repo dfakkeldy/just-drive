@@ -105,7 +105,7 @@ export class PlacesUI {
     for (const place of places) {
       if(this.places.some(p=>p.id===place.id))continue;
       this.onPlaceAdded?.(place);
-      this.places.push(place);if(!place.trip)this.marks.push({...placePosition(place,this.origin),label:place.name,rank:mapRank(place),radius:place.radius??ARRIVAL_RADIUS});
+      this.places.push(place);if(!place.trip&&place.mark!==false)this.marks.push({...placePosition(place,this.origin),label:place.name,rank:mapRank(place),radius:place.radius??ARRIVAL_RADIUS});
       const button = document.createElement('button'); button.type = 'button'; button.dataset.place = place.id;
       button.append(Object.assign(document.createElement('strong'), { textContent: place.name }), Object.assign(document.createElement('span'), { textContent: place.note }));
       button.addEventListener('click', () => {

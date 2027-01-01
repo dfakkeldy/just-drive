@@ -172,6 +172,7 @@ const suites = {
       ['a short stop is a stop', 'STILL_TIME = 1,', 'STILL_TIME = .05,', 'cab/fares/job.ts'],
       ['a stop by somebody else', "      else if (this.auto && d.state === 'stopped') this.paused = true;\n", '', 'cab/fares/job.ts'],
       ['a start by somebody else', "      else if (!this.auto && d.state === 'driving') { this.auto = true; this.paused = false; }\n", '', 'cab/fares/job.ts'],
+      ['paused on the move', '{ this.auto = true; this.paused = false; }', '{ this.auto = true; }', 'cab/fares/job.ts'],
       ['a trip ended by somebody else', "else if (r.end === 'cancelled') this.auto = false;", '', 'cab/fares/job.ts'],
       ['a trip after the shift', "dispose(): void { this.stopTrip();", 'dispose(): void {', 'cab/fares/job.ts'],
       ['the same curb again', 'used(s) || d < 60 ? 0 :', 'd < 0 ? 0 :', 'cab/fares/calls.ts'],

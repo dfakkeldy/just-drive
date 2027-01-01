@@ -17,7 +17,7 @@ async function waitFor(test, what, ms = 90000) {
   assert.fail('Timed out waiting for ' + what + ': ' + JSON.stringify(await read(state).catch(() => null)));
 }
 const state = `(()=>{const m=mmm,d=m.cab?.driver,v=m.vehicle;return {ride:m.vehicleId,model:v.car.root.name,state:d?.state,doing:d?.doing,left:d&&Math.round(d.left),x:v.x,z:v.z,speed:v.speed,result:d?.result,trip:d?.trip?.label,
-  title:document.querySelector('#cabPanel strong')?.textContent,note:document.querySelector('#cabPanel span')?.textContent,shown:[...document.querySelectorAll('#cabPanel button')].filter(b=>!b.hidden).map(b=>b.id).join()}})()`;
+  title:document.querySelector('#cabPanel strong')?.textContent,note:document.querySelector('#cabPanel div>span')?.textContent,shown:[...document.querySelectorAll('#cabPanel button')].filter(b=>!b.hidden).map(b=>b.id).join()}})()`;
 const key = (type, code) => send('Input.dispatchKeyEvent', { type, code, key: code, windowsVirtualKeyCode: { ArrowLeft: 37, ArrowDown: 40, KeyJ: 74, KeyR: 82, KeyV: 86 }[code] });
 const tap = async (code, ms = 250) => { await key('keyDown', code); await sleep(ms); await key('keyUp', code); };
 const settled = '!!window.mmm?.vehicle && document.title.startsWith("settled")';
@@ -35,7 +35,7 @@ if (parts.includes('desktop')) {
   await read(`(()=>{window.before=true;setTimeout(()=>document.querySelector('#settingsVehicleChoice [data-vehicle="cab"]').click(),0)})()`);
   await waitFor(`!window.before && ${settled}`, 'the page with the cab');
   const chosen = await read(state);
-  assert.ok(chosen.ride === 'cab' && chosen.model === 'Lantern cab' && chosen.state === 'idle' && chosen.shown === 'cabWhere', JSON.stringify(chosen));
+  assert.ok(chosen.ride === 'cab' && chosen.model === 'Lantern cab' && chosen.state === 'idle' && chosen.shown === 'cabWhere,cabShift', JSON.stringify(chosen));
   assert.equal(await read(`[...document.querySelectorAll('#settingsVehicleChoice [aria-pressed=true]')].map(b=>b.dataset.vehicle).join()`), 'cab');
   assert.match(await read(`document.getElementById('hud').textContent`), /where to/i, 'the help names the key');
 
