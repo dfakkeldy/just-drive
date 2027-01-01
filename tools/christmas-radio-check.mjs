@@ -191,25 +191,31 @@ function checkCatalogueAndWiring(mainSource = read('web/src/main.ts'), listenSou
   assert.ok(listenSource.includes("from './radio-season'"), 'listen.ts imports radio-season');
   assert.ok(listenSource.includes('fetchStations(base, \'radio.json\', christmas)'), 'listen.ts passes christmas state to fetchStations');
 
-  // Catalogue checks: require 105.3 POSTMARK NORTH (8 public tracks) and 3 seasonal tracks on each of 103.5, 107.3, 92.5, 88.3.
+  // Catalogue checks: Christmas music belongs on Postmark North. The Party Line keeps its seasonal calls.
   checkMusicContent(null, CATALOGUE.stations, CATALOGUE.credits);
   checkMusicCreditLength(MUSIC_CREDIT_TEXT, CATALOGUE.stations);
   const christmasStation = CATALOGUE.stations.find((s) => s.dial === '105.3');
   assert.ok(christmasStation, 'catalogue must include 105.3 POSTMARK NORTH');
   assert.equal(christmasStation.season, 'christmas', '105.3 is marked season: christmas');
   assert.equal(christmasStation.name, 'POSTMARK NORTH', '105.3 name is POSTMARK NORTH');
-  assert.equal(christmasStation.tracks.length, 8, '105.3 has 8 songs');
+  const songs = new Set([
+    'kitchen-party-in-the-snow', 'dark-at-four-oclock', 'parcels-to-the-ceiling',
+    'harbour-lights-in-december', 'snowbank-bounce', 'salt-truck-ahead',
+    'snow-on-the-porch', 'noreaster-on-boxing-day', 'midnight-plough',
+    'red-and-green-on-the-roof', 'parcel-rush-beat', 'frozen-latch-anthem',
+    'glencoe-winter-road', 'boxing-day-overtime', 'december-on-the-ceilidh-trail',
+    'winter-reel-at-west-mabou', 'two-days-of-mail', 'frost-on-the-causeway',
+    'port-hood-winter-groove', 'tinsel-on-the-dash',
+  ]);
+  assert.equal(christmasStation.tracks.length, songs.size, 'one slot per Christmas song');
+  assert.deepEqual(new Set(christmasStation.tracks.map((t) => t.source)), songs, '105.3 carries every Christmas song');
+  for (const station of CATALOGUE.stations) {
+    if (station !== christmasStation) assert.ok(station.tracks.every((t) => !songs.has(t.source)), 'no Christmas music on ' + station.dial);
+  }
   assert.ok(christmasStation.tracks.every((t) => t.public === true), 'every 105.3 track is public');
   const dials = CATALOGUE.stations.map((s) => s.dial);
   assert.equal(dials.indexOf('105.3'), dials.indexOf('103.5') + 1, '105.3 sits immediately after 103.5 on the dial');
-  for (const dial of ['103.5', '107.3', '92.5', '88.3']) {
-    const station = CATALOGUE.stations.find((s) => s.dial === dial);
-    assert.ok(station, `station ${dial} exists`);
-    const seasonal = station.tracks.filter((t) => t.season === 'christmas');
-    assert.equal(seasonal.length, 3, `${dial} has 3 December Christmas tracks`);
-    assert.ok(seasonal.every((t) => t.public === true), `every seasonal track on ${dial} is public`);
-  }
-  for (const dial of ['90.3', '96.1', '96.7', '99.1']) {
+  for (const dial of ['88.3', '90.3', '92.5', '96.1', '96.7', '99.1', '103.5', '105.7', '107.3']) {
     const station = CATALOGUE.stations.find((s) => s.dial === dial);
     assert.ok(station, `station ${dial} exists`);
     assert.equal(station.tracks.filter((t) => t.season === 'christmas').length, 0, `${dial} has no seasonal tracks`);

@@ -118,7 +118,8 @@
         "tinsel-on-the-dash",
         "frozen-latch-anthem",
         "boxing-day-overtime",
-        "red-and-green-on-the-roof"
+        "red-and-green-on-the-roof",
+        "nobody-knows-its-there"
       ],
       "requires": [
         "Claude",
@@ -324,6 +325,63 @@
         "Gemini",
         "instrumental",
         "Judique"
+      ]
+    },
+    {
+      "group": "codex-music",
+      "sources": [
+        "a-mile-of-yellow-line",
+        "backshift-breakfast",
+        "blue-hour-at-the-co-op",
+        "borrowed-light",
+        "clock-me-back-in",
+        "cutaway",
+        "dont-sell-the-boat",
+        "every-half-hour",
+        "every-other-september",
+        "gold-chain-on-a-work-shirt",
+        "half-a-tank-to-heaven",
+        "how-far-is-it-in-stitches",
+        "just-one-centimetre",
+        "last-bus-to-the-dance",
+        "leave-it-on",
+        "less-the-driver",
+        "low-gear-high-tide",
+        "meet-me-on-smokey",
+        "mirror-ball-at-the-rink",
+        "my-name-on-the-line",
+        "nothing-on-the-roof",
+        "one-good-earbud",
+        "over-the-hill-to-the-red-light",
+        "put-me-down-for-saturday",
+        "salt-on-the-gauge",
+        "saturday-at-the-laundromat",
+        "shes-a-boat-now",
+        "silver-boots-at-the-fire-hall",
+        "six-bays-on-nineteen",
+        "straight-up",
+        "take-five",
+        "ten-barrels-loose",
+        "the-bridge-is-one-car-wide",
+        "the-dyers-glen",
+        "the-good-scissors",
+        "the-last-house-on-the-plough-run",
+        "the-long-way-to-your-door",
+        "the-mill-across-the-river",
+        "the-moon-at-noon",
+        "the-quiet-side-of-the-strait",
+        "the-second-window",
+        "three-miles-to-the-harbour",
+        "till-it-gets-to-number-five",
+        "two-cars-at-a-four-way-stop",
+        "two-oclock-ferry-of-light",
+        "two-sets-of-keys",
+        "west-mabou-in-reverse",
+        "where-the-river-loses-count"
+      ],
+      "requires": [
+        "Codex",
+        "ElevenLabs Music"
       ]
     }
   ]
