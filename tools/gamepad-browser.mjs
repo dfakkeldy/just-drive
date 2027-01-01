@@ -151,14 +151,23 @@ const numbers = {};
       assert.ok(await p.read(`document.getElementById('replayPanel').hidden && !document.getElementById('pauseScreen').hidden`), 'B closes the replay, back to the pause screen');
       await p.read(`document.getElementById('resumeGame').focus()`);
     }
-    await p.pad.press(DOWN);
-    if (replayReady) await p.pad.press(DOWN);
+    // Full screen stands beside the replay. A controller press is no gesture to the browser, so it may say no: then the game explains it.
+    const fullscreen = await p.read(`!!document.getElementById('pauseFullscreen')`), toSettings = 1 + Number(replayReady) + Number(fullscreen);
+    const walk = async button => { for (let i = 0; i < toSettings; i++) await p.pad.press(button); };
+    if (fullscreen) {
+      for (let i = 1; i < toSettings; i++) await p.pad.press(DOWN);
+      assert.equal(await p.read('document.activeElement.id'), 'pauseFullscreen', 'd-pad down moves to Full screen');
+      await p.pad.press(A); await sleep(300);
+      assert.ok(await p.read(`document.fullscreenElement === document.documentElement || document.getElementById('pauseFullscreenNote').textContent !== ''`), 'A enters full screen or says why not');
+      await p.read(`document.fullscreenElement && document.exitFullscreen()`);
+      await p.read(`document.getElementById('resumeGame').focus()`);
+    }
+    await walk(DOWN);
     assert.equal(await p.read('document.activeElement.id'), 'pauseSettings', 'd-pad down moves to Settings');
     assert.ok(await p.read(`document.activeElement.classList.contains('padFocus')`), 'and marks it');
     if(await p.read(`!document.getElementById('pauseEndShift').hidden`)){await p.pad.press(DOWN);assert.equal(await p.read('document.activeElement.id'),'pauseEndShift','pad reaches End shift');await p.pad.press(UP);}
     await p.shot('desktop-pause');
-    await p.pad.press(UP);
-    if (replayReady) await p.pad.press(UP);
+    await walk(UP);
     assert.equal(await p.read('document.activeElement.id'), 'resumeGame', 'd-pad up moves back');
     await p.pad.set(A, 1); await sleep(200);
     assert.ok(await p.read(`document.getElementById('pauseScreen').hidden`), 'A on Resume resumes');
@@ -167,7 +176,7 @@ const numbers = {};
     await p.pad.set(A, 0); await sleep(150); await p.pad.set(A, 1); await sleep(150);
     assert.equal(await p.read('mmm.gamepad.state.handbrake'), true, 'a fresh A is');
     await p.pad.set(A, 0); await sleep(150);
-    await p.pad.press(START); await p.pad.press(DOWN); if (replayReady) await p.pad.press(DOWN); await p.pad.press(A);
+    await p.pad.press(START); await walk(DOWN); await p.pad.press(A);
     assert.ok(await p.read(`document.getElementById('settings').classList.contains('open')`), 'A on Settings opens Settings');
     await p.pad.press(B);
     assert.ok(await p.read(`!document.getElementById('settings').classList.contains('open') && document.getElementById('pauseScreen').hidden`), 'B goes back to the game');
