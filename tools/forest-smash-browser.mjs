@@ -100,7 +100,7 @@ try {
       document.getElementById('invincible').click();
       v.onSolidImpact(15);r.owed=owed();
       document.getElementById('invincible').click();
-      v.onSolidImpact(15);r.after=owed();
+      v.onSolidImpact(15);s.damage.hit('landing',9);r.after=owed();
       return r;
     })()`);
     console.log('Mail shift',shift);

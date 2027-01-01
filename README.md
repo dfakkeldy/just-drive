@@ -93,20 +93,22 @@ beam. Bridges, the causeway cable, tanks, special landmarks and job sites
 keep their own collisions.
 
 You can plough through the woods. Keep your foot down and an ordinary car
-holds about 45 to 60 km/h in a thick stand, with no run-up. Each trunk takes
-a bite of speed and adds damage. The ordinary car lasts about five minutes in
-thick woods. A faster or wider ride wears out sooner. A wooded hill is slower. From a stop,
-lean on a trunk and it gives way after a second or two. With Smash scenery off,
-woods still slow you to a 5 km/h crawl.
+holds about 45 to 60 km/h in a thick stand, with no run-up. The mail car is a
+little slower. Each trunk takes a bite of speed and adds damage. The ordinary
+car lasts about five minutes in thick woods. A faster or wider ride wears out
+sooner. A wooded hill is slower. From a stop, lean on a trunk and it gives way
+after a second or two. With Smash scenery off, woods still slow you to a
+5 km/h crawl.
 
 **Invincible** is a second switch, under Smash scenery. It starts off. While it
 is on, your vehicle takes no new damage and a mail shift adds no new repairs.
 Hits still slow you down and still break things, and mail complaints still
-count. A bad landing can still throw a dirt-bike rider. It repairs nothing: old damage stays until you reset. The screen shows
-**INVINCIBLE** while it works. The browser remembers the choice. Use
-`?invincible=1` or `?invincible=0` for a particular visit. Shared rooms and the
-timed Highway 19 sprint switch it off. A church parcel run with Invincible on,
-or with more than three seconds of ploughing, sets no best time.
+count. A bad landing can still throw a dirt-bike rider. It repairs nothing: old
+damage stays until you reset. The screen shows **INVINCIBLE** while it works.
+The browser remembers the choice. Use `?invincible=1` or `?invincible=0` for a
+particular visit. Shared rooms and the timed Highway 19 sprint switch it off. A
+church parcel run with Invincible on, or with more than three seconds of
+ploughing, sets no best time.
 
 Impacts can bend both cars. Damage adds up even if you keep hitting the same
 corner. At 100% the engine cuts out. Press **R** or tap **Reset** to repair
