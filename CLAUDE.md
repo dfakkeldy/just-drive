@@ -59,8 +59,12 @@ that is not live yet, follow "Checks on a land that is not live yet" in
 
 ## Privacy and licences
 
-- Real road names are fine. Civic numbers, real residents' names and real mail
-  route data are not: customers and addresses in the game are invented.
+- Use public Nova Scotia civic numbers and road names for map navigation,
+  cab destinations and the nearest number on the modern road display,
+  including during mail shifts. Keep mail customers and their addresses
+  fictional. Leave out real residents,
+  owners, personal records, private correspondence, private photos and real
+  mail routes. The changelog filter still applies.
 - Do not commit anything from `data/`, `reference/` or `/docs/` (all ignored).
   Do not commit private local paths, account names or secrets.
 - Music, 3D models, screenshots and the names and icon are not under the MIT

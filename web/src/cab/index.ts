@@ -4,6 +4,8 @@
  *
  * Another mode (a taxi job) uses `cab.driver` for its trips. See README.md in this folder.
  */
+import { addressPicker } from './addresses';
+import { civicStop, type CivicIndex } from '../civics';
 import type { Input, Vehicle } from '../vehicle';
 import type * as THREE from 'three';
 import type { Place } from '../places';
@@ -21,6 +23,7 @@ export { buildCab, CAB_SPEC, CAB_ENGINE, type CabRig } from './model';
 
 type MovingCar = { readonly active: boolean; readonly speed: number; readonly solid: Solid };
 export interface CabWorld {
+  civics(id: string): Promise<CivicIndex[]>;
   readonly area: string; readonly mid: readonly number[];
   readonly connected?: { arrival: CrossingHandoff | null; fit: Parameters<typeof mapLoader>[1] };
   readonly vehicle: Vehicle; readonly rig: CabRig;
@@ -91,7 +94,25 @@ export class CabRide {
     this.around = { bodies: this.bodies, signal: Infinity, held: false,
       signalled: (x, z) => !!signals?.stops.some(s => Math.hypot(s.x - x, s.z - z) < 32) };
     this.placed = world.placements(); this.assist = vehicle.assist;
+    const indexes = new Map<string, Promise<CivicIndex[]>>();
+    const read = (id: string) => {
+      const result = indexes.get(id) ?? world.civics(id).then(items => {
+        if (!items.length) indexes.delete(id);
+        return items;
+      });
+      indexes.set(id, result);
+      return result;
+    };
     this.ui = new CabUI({
+      distance: p => Math.hypot(p.east - world.village[0] - vehicle.x, p.north - world.village[1] + vehicle.z),
+      civicSearch: () => {
+        const picker = addressPicker(this.map, vehicle, vehicle.spec.halfWidth, world.connected ? this.load : undefined,
+          async () => (await Promise.all(cabAreas.map(a => read(a.id)))).flat());
+        return async id => {
+          const [index] = await read(id);
+          return index ? picker(index) : null;
+        };
+      },
       touch: world.touch, canOpen: () => world.canOpen(), pause: p => world.pause(p),
       destinations: () => this.destinations(), here: () => vehicle,
       areas: world.connected ? cabAreas : [], area: world.area,
@@ -100,6 +121,10 @@ export class CabRide {
         return { items: destinations(map, mapPlaces(map)), here: { x: vehicle.x + world.village[0] - map.village[0], z: vehicle.z - world.village[1] + map.village[1] } };
       },
       ride: (d, area) => {
+        if (d.civic) {
+          const stop = civicStop(d.civic);
+          return world.connected ? this.startTrip([stop]) : this.local(stop, stop.label);
+        }
         const stop = { x: d.x, z: d.z, reach: d.reach, street: d.kind === 'street' ? d.name : undefined };
         return area === world.area ? this.toPoint(stop, d.name) : this.startTrip([{ ...stop, area, label: d.name }]);
       },

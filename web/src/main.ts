@@ -1,3 +1,4 @@
+import { CivicHud, loadCivics, type CivicPack } from './civics';
 import { insidePlayable } from './playable-bounds';
 import { bikeKeys, horseKeys } from './vehicle-choice';
 import { installSettings, toggle } from './settings';
@@ -56,7 +57,7 @@ import { Buildings, applyBuildingFoundations, buildingSites, buildingAppearance,
 import { BuildingSolids, clearBuildingsForRoads } from './building-solids';
 import { buildingAnchorSeed, harmonizeSharedBuildings, isSharedBuildingPosition } from './shared-buildings';
 import { Animals, CatTileUnread, HIGHLAND_BULL_ENABLED } from './animals';
-import { loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
+import { AREAS, loadAreaManifest, readServedAreaBoxes, roadStart, utm20ToLatLon } from './area';
 import { areaScreen } from './area-screen';
 import { CAR_SPEC, regenBrake, type Rig } from './vehicle-spec';
 import { CAB, EV, GARAGE, RACING_CAR, isDroneVehicle, pickerCar, readVehicle } from './garage';
@@ -403,6 +404,14 @@ await storeRead.take();
 // to start its read now waits for it there (boot-tasks.ts), so the build order and the failures stay as they were.
 const landmarksRead = AREA.landmarks ? early(getJson('landmarks.json')) : null;
 const buildingsRead = manifest.buildings ? early(fetch(`${base}/${manifest.buildings.file}`).then(r => r.text())) : null;
+const civicPacks = __PUBLIC_APP__
+  ? Object.fromEntries(AREAS.map(area => [`./civics/${area.id}.json`, async () => {
+    const response = await fetch(`${import.meta.env.BASE_URL}${area.base}/civics.json`, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw Error('No civic index');
+    return response.json() as Promise<CivicPack>;
+  }]))
+  : import.meta.glob<CivicPack>('./civics/*.json', { import: 'default' });
+const localCivics = ERA.modern ? loadCivics(civicPacks, AREA.id, manifest.village) : null;
 // Start the active area's corrections with the other land reads. A clean build has no matching files.
 const foundationPacks = import.meta.glob<unknown>(
   ['../../data/baked/terrain/building-foundations.json', '../../data/baked/areas/*/building-foundations.json'],
@@ -1742,6 +1751,8 @@ const resolveYardSolids = () => {
   airportDrag?.step(1 / 120, vehicle);
   stuntScore?.step(1 / 120, vehicle, started && !shift.ended && !demo && !tour && !cab?.driver.engaged && mode === 'drive' && !interiors.busy && !scenePaused(), jumpPlacement);
 };
+let civicHud: CivicHud | undefined;
+void localCivics?.then(([index]) => { if (index) civicHud = new CivicHud(index, roads); });
 /** The self-driving cab's driver and its panel, when the player rides in it (built below, with the map). */
 let cab: import('./cab').CabRide | null = null, cabHeld = false;
 let engineThrottle = 0;   // the pedal the vehicle really got this frame, for the engine sound
@@ -3783,6 +3794,7 @@ if (cabPart && cabRig && roadSigns?.network) {
   const others: { x: number; z: number; heading: number; speed: number; spec: { halfLength: number; halfWidth?: number } }[] = [];
   const none: never[] = [];
   cab = cabPart.createCab({
+    civics: id => id === AREA.id ? localCivics ?? Promise.resolve([]) : loadCivics(civicPacks, id),
     area: AREA.id, mid: manifest.mid ?? [],
     connected: areaCrossings && !mailMode && !futurePortHastings ? {
       arrival: activeCrossingArrival,
@@ -5058,7 +5070,6 @@ function frame(now: number) {
   // The clock or report can end the shift above: these final HUD reads must use the new state.
   hudState.padHelp = !touchDevice && mode === 'drive' && gamepad.device === 'gamepad' ? ride.padHelp : '';
   if (mailButton) mailButton.hidden = mode !== 'drive' || shift.ended;
-  phoneMailHud?.update(shift, vehicle, mode === 'drive' && !scenePaused());
   if (mailScore && !bare && mailScore.textContent !== mail.tally) mailScore.textContent = mail.tally;
   if (!bare) {
     // Behind the title card the readout said "0 km/h off the map" while the land was still loading: keep it out of sight.
@@ -5069,7 +5080,7 @@ function frame(now: number) {
     hudState.hintsHidden = drove >= 60;
     if (mode === 'drive') {
       hudState.speed = vehicle.speed; hudState.activeTouchSpeedLimit = scenePaused() ? 0 : vehicle.activeTouchSpeedLimit; hudState.surfaceName = vehicle.surfaceName; hudState.airborne = vehicle.airborne;
-      hudState.roadName = vehicle.roadName ?? (yardSite?.surface(vehicle.x, vehicle.z) ? 'works yard' : homeSite?.surface(vehicle.x, vehicle.z) ? 'house yard' : 'off the map');
+      hudState.roadName = civicHud?.label(vehicle) ?? vehicle.roadName ?? (yardSite?.surface(vehicle.x, vehicle.z) ? 'works yard' : homeSite?.surface(vehicle.x, vehicle.z) ? 'house yard' : 'off the map');
       if (airportDrag?.onStrip(vehicle)) hudState.roadName = 'airport runway';
       if (driveIn?.inLot(vehicle)) hudState.roadName = driveIn.lotName;
       if (ERA.id === '1884') hudState.roadName = historyRoadName(hudState.roadName, AREA.id);
@@ -5092,6 +5103,7 @@ function frame(now: number) {
     ride.hud?.(hudState);
     setHud(hud, hudLine(hudState), drone.active && hudState.drone ? droneSpans : undefined);
   }
+  phoneMailHud?.update(shift, vehicle, mode === 'drive' && !scenePaused(), mode === 'drive' ? hudState.roadName : vehicle.roadName);
 
   requestAnimationFrame(frame);
   } catch (error) { page.fail(error); }

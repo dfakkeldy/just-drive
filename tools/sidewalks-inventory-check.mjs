@@ -22,8 +22,16 @@ function check(read) {
     try{return statSync(`${baked}/areas/${id}/READY`).size===0&&JSON.parse(read(`${baked}/areas/${id}/manifest.json`)).area.id===id;}catch{return false;}
   }).sort();
   assert.deepEqual(readdirSync(site+'/areas').sort(),areas,'exact READY/identity area guard');
-  assert.deepEqual(files(site+'/terrain'),files(baked+'/terrain'),'all Mabou source files published');
-  for(const area of areas)assert.deepEqual(files(site+'/areas/'+area),files(baked+'/areas/'+area).filter(f=>f!=='READY'),'all eligible area files published '+area);
+  const indexes = readdirSync(root+'/web/src/civics');
+  for (const area of ['mabou', ...areas]) {
+    const path = area === 'mabou' ? '/terrain' : '/areas/' + area;
+    const expected = files(baked + path).filter(f => area === 'mabou' || f !== 'READY');
+    if (indexes.includes(area + '.json')) {
+      expected.push('civics.json');
+      assert.deepEqual(read(site + path + '/civics.json'), read(root + '/web/src/civics/' + area + '.json'));
+    }
+    assert.deepEqual(files(site + path), expected.sort(), 'exact published map files ' + area);
+  }
   const inventories=[];
   for(const versionFile of ['version.json','version-just.json']) {
     const version=JSON.parse(read(site+'/'+versionFile)),index=JSON.parse(read(site+version.index));
