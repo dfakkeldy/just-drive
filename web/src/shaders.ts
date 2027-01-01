@@ -1240,6 +1240,17 @@ void main() {
 #endif
 /* MODERN_ROAD_PAINT_BEGIN */
 #ifdef JUDIQUE_ROADS
+  // The Flyer Trail parking entrances meet a straight length of Highway 19.
+  // Draw the edge at its surveyed offset through both openings. Choosing
+  // asphalt or gravel at the nearest sample would step sideways a metre.
+  if (p.y < -2267.0 && p.y > -2353.0 && (rflags == 65.0 || (rkind == 3.0 && abs(rhalf - 3.6) < 0.01))) {
+    float west = (431.44 - p.x - 0.3476 * (p.y + 2310.0)) * 0.9445;
+    if (west > 1.0 && west < 4.8) {
+      rkind = 1.0;
+      rflags = 1.0;
+      rdist = west;
+    }
+  }
   // Shore Road is the only minor paved road in this strip. Use the existing faded asphalt finish.
   bool shoreAsphalt = rkind == 2.0 && p.x < 780.0 && p.y > -5406.9 && p.y < -3095.0;
   // Chisholm-MacLean turns north at the brook. Stop short of James MacDonald Road on the west.

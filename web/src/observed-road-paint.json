@@ -730,6 +730,14 @@
   },
   {
    "area": "judique",
+   "name": "Rear Intervale Road",
+   "start": [617938.01, 5085740.44],
+   "surveyEnd": [619550.61, 5086883.84],
+   "lines": [{ "colour": "yellow", "form": "double", "worn": true, "pts": [[5.25, 0], [39, 0]] }],
+   "arrows": []
+  },
+  {
+   "area": "judique",
    "name": "River Denys Road",
    "start": [617136.41, 5081411.14],
    "surveyEnd": [618703.64, 5081322.48],
@@ -801,8 +809,7 @@
    "lines": [
     { "colour": "yellow", "form": "double", "worn": true, "pts": [[0, 0], [231.8, 0]] }
    ],
-   "arrows": [],
-   "bars": [["white", 232.5, -0.04, 232.5, -2.94, 0.54]]
+   "arrows": []
   },
   {
    "area": "judique",

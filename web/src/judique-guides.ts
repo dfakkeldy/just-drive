@@ -34,7 +34,8 @@ export const highway19Signs: readonly ObservedRoadSign[] = [
 
   panel(617351.1, 5083096.4, 20, 'Hillsdale Rd. →', 2.09, .57),
   panel(617448, 5083420.6, 199, '← Hillsdale Rd.', 2.09, .57),
-  panel(617551.6, 5083720.2, 199, 'Celtic Shores\nCoastal Trail\nP →', 1.55, 1.21, 'guide', 1.12),
+  // The southbound trail board stands beside the water, beyond the second gravel entrance.
+  panel(617537.1, 5083693.15, 221, 'Celtic Shores\nCoastal Trail\nP →', 1.68, 1.65, 'guide', 1.23),
   panel(617883.2, 5084425.7, 10, '← Shore Rd', 1.8, .56),
   panel(617914.6, 5084733.5, 188, 'Shore Rd →', 1.8, .56),
   panel(617926.8, 5085567.3, 7, 'Rear Intervale Rd. →\nGlencoe →', 2.82, 1.03),
@@ -51,7 +52,17 @@ function bend(e: number, n: number, bearing: number, reverse = false): ObservedR
     size: [.67, .88], bottom: 1.33, ...(reverse && { reverseChevron: true as const }) };
 }
 
+// Both westbound approaches have the same two-part destination board on
+// the far shoulder. Shore faces east and lists different destinations.
+function westbound(road: string, e: number, n: number, bearing: number): ObservedRoadSign {
+  return { road, at: [e, n], bearing, side: 1, exact: true,
+    kind: 'highway-guide', size: [2.43, 2.09], bottom: 2.1,
+    text: '19 SOUTH\n← Judique\n← Canso Causeway\n-\n19 NORTH\nPort Hood →\nMargaree Forks →' };
+}
+
 export const inlandSigns: readonly ObservedRoadSign[] = [
+  westbound('Hillsdale Road', 617387.8, 5083251.27, 292),
+  westbound('Rear Intervale Road', 617928.4, 5085742.9, 262),
   guide(630393.1, 5071104.1, 359, 'EXIT 2\nWest Bay Rd. →\nCleveland →', 2.52, 1.54),
   guide(630390.6, 5071172.7, 354, 'Riverside Rd. →', 2.66, .74),
   guide(630266, 5071479, 146, 'EXIT 2\n← West Bay Rd.\n← Cleveland', 2.52, 1.54),

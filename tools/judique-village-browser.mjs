@@ -11,14 +11,24 @@ const CENTRAL=['kelticBend','kelticSouthLawns','gardenLawns','highwayLawns','lau
 const EAST=['hallLawns','orchard','poplars','birches','eastLawns'];
 const YARDS=new Set([...CENTRAL,...EAST].map(name=>'judique-'+name));
 const OUTER={
- glendaleParish:{at:[13130.48,-5715.84,126],roofs:[[13203.34,-5776.26],[13024.1,-5813.56],[13263.57,-5748.61]]},
+ flyerMarsh:{extra:['westDrive'],desktop:['dormerLawn'],at:[563.5,3722.4,293],roofs:[[522.38,3729.83],[533.34,3748.33]]},
+ standDrive:{at:[108,-428,268],roofs:[[96.82,-427.9]]},
+ westEaves:{extra:['bayLawn','porchLawn'],at:[92,570,235],roofs:[[7.2,374.1],[30.18,465.64],[56.33,507.28],[125.75,752.57]]},
+ glendaleParish:{extra:['glendaleField','glendaleLoop'],at:[13130.48,-5715.84,126],roofs:[[13203.34,-5776.26],[13024.1,-5813.56],[13263.57,-5748.61]]},
+ westClearing:{at:[770.58,-6842.83,281],roofs:[[745.5,-6829.5]]},
  riversideBank:{at:[13361.62,-8698.78,41],roofs:[[13406.58,-8645.24],[13419.15,-8635.54]]},
  cornerSpruce:{at:[1141.2,-5853.34,353],roofs:[[1139.9,-5829.7],[1155.65,-5837.65]]},
  lookoff:{at:[1081.06,-8348.29,251],roofs:[[1070.4,-8361.5],[1060.93,-8345.74]]},
- shoreDrive:{at:[-1380.04,5947.28,55],roofs:[[-1372,5979.8],[-1337.8,5934.3]]},
+ shorePeaks:{at:[-1635.12,6648.8,80],extra:['shoreGarden'],
+   roofs:[[-1671.21,6743.12],[-1532.85,6607.2],[-1511.3,6607.6]],min:[7,8,2.8]},
+ shoreDrive:{at:[-1380.04,5947.28,55],extra:['shoreReturn','shoreWhite'],
+   roofs:[[-1372,5979.8],[-1337.8,5934.3],[-1509.12,6108.5],[-1343.15,5842.49]],min:[3.3,4.5,8,8]},
+ shoreCrest:{at:[-1225.47,5351.93,157],extra:['shoreField'],roofs:[[-1219.9,5467.4],[-1175.43,5227.02]],min:[8,7]},
+ shoreBirches:{at:[508.71,4655.04,14],roofs:[[472,4692],[544.4,4671.5],[558.35,4669]],min:[5,5.5,6.3]},
  riverBend:{at:[1126.7,1517.6,320],roofs:[[1067.3,1598.8],[1162.2,1571.8]]},
  hillClearing:{at:[1154,3390,304],roofs:[[1138.6,3403.3],[1129.9,3382.6]]},
- cedarLane:{at:[1819,3635,11],roofs:[[1830.6,3675.4],[1812.3,3659.2]]},
+ cedarLane:{at:[1819,3635,11],extra:['hillGarden'],roofs:[[1830.6,3675.4],[1812.3,3659.2]],min:[5,4]},
+ hillGarden:{at:[1677,3662,191],extra:['cedarLane'],roofs:[[1673.86,3605.53],[1662.8,3607.1],[1673,3611.7]],min:[7.9,4.7,6.2]},
 };
 const [out,...urls]=process.argv.slice(2);
 // Load the northern pair and the playing field independently of the starting village.
@@ -53,7 +63,9 @@ for(const url of urls){
    const north=name.startsWith('north-'),field=name.startsWith('field-'),hill=name.startsWith('hill-');
    const yard=Object.keys(OUTER).find(k=>name.startsWith(k+'-'));
    const glendale=yard==='glendaleParish';
-   const required=glendale?[yard,'glendaleField','glendaleLoop']:yard?[yard]:hill?['hillsdaleJunction']:north?[]:field?EAST:CENTRAL;
+   const match=OUTER[yard],low=params.get('q')==='low';
+   const required=match?[yard,...(match.extra??[]),...(low?[]:match.desktop??[])]
+     :hill?['hillsdaleJunction','westGables','westDrive','dormerLawn']:north?[]:field?EAST:CENTRAL;
    const gate=yard||hill?'!!mmm.village':north?'mmm.village?.northDone':field?'mmm.village?.fieldDone':'mmm.village?.done';
    const ready=gate+' && document.documentElement.dataset.mmmReady==="true" && '+JSON.stringify(required)+'.every(k=>mmm.village.group.getObjectByName("judique-"+k))';
    for(let i=0;i<180&&!await page.read(ready);i++)await sleep(500);
@@ -76,12 +88,28 @@ for(const url of urls){
     assert.equal(state.meshes,required.length);
     assert.equal(state.counted,state.triangles);
     const stop=yard==='lookoff';
-    if(glendale)assert.ok(state.triangles<=(level==='low'?780:1200));
+    if(yard==='flyerMarsh'){
+     assert.ok(state.places['judique-flyerMarsh'].triangles<=(level==='low'?630:1210));
+     assert.ok(state.places['judique-westDrive'].triangles<=(level==='low'?395:670));
+    }
+    else if(match.min)for(const id of required){
+     assert.ok(state.places['judique-'+id].triangles<=(id==='shoreDrive'?(low?440:800):(low?375:590)));
+    }
+    else if(yard==='westEaves')assert.ok(state.triangles<=(level==='low'?600:1200));
+    else if(glendale)assert.ok(state.triangles<=(level==='low'?780:1200));
     else assert.ok(state.triangles<=(stop?(level==='low'?640:1450):(level==='low'?440:800)));
     const surveyed=[...roofs,at].map(([e,n])=>[617000+e,5080000+n]);
     const heights=await roofCheck(surveyed);
-    if(stop)assert.ok(heights[0]>3&&heights[1]===null&&heights[2]===null,'the shelter has a roof, the panels and lane do not');
+    if(match.min){
+     assert.equal(heights.length, match.min.length+1);
+     assert.ok(heights.at(-1)===null && match.min.every((h,i)=>heights[i]>=h),yard+' has solid roofs and open road '+JSON.stringify(heights));
+    }
+    else if(yard==='flyerMarsh')assert.ok(heights[0]>3&&heights[1]>2.6&&heights[2]===null,'marsh shelter, kiosk and through lane');
+    else if(yard==='westEaves')assert.ok(heights[0]>9&&heights[1]>4&&heights[1]<5.5&&heights[2]>8&&heights[3]>9&&heights[4]===null,'porch, workshop, tall gable, bay and clear highway');
+    else if(yard==='standDrive')assert.ok(heights[0]>2.7&&heights[0]<3.5&&heights[1]===null,'small stand and clear road');
+    else if(stop)assert.ok(heights[0]>3&&heights[1]===null&&heights[2]===null,'the shelter has a roof, the panels and lane do not');
     else if(glendale)assert.ok(heights[0]>16&&heights[1]>6&&heights[1]<9&&heights[2]>7&&heights[2]<9&&heights[3]===null,'bell tower, hall, hipped roof and highway');
+    else if(yard==='westClearing')assert.ok(heights[0]>3.6&&heights[0]<4.6&&heights[1]===null,'low gable and unobstructed highway');
     else if(yard==='riversideBank')assert.ok(heights[0]>5&&heights[1]>3&&heights[1]<4.5&&heights[2]===null,'house, garage and through lane');
     else if(yard==='cornerSpruce')assert.ok(heights[0]>7&&heights[1]>2.1&&heights[1]<3.5&&heights[2]===null,'high gable, low shed and clear road');
     else assert.ok(heights[0]>3.3&&heights[1]>4.5&&heights[2]===null, 'roofs and clear road at '+yard);
@@ -99,9 +127,12 @@ for(const url of urls){
     continue;
    }
    if(hill){
-    assert.deepEqual(Object.keys(state.places),['judique-hillsdaleJunction']);
-    assert.equal(state.meshes,1);
-    assert.ok(state.triangles<=(level==='low'?340:750));
+    assert.deepEqual(Object.keys(state.places).sort(),required.map(k=>'judique-'+k).sort());
+    assert.equal(state.meshes,required.length);
+    assert.ok(state.places['judique-hillsdaleJunction'].triangles<=(level==='low'?340:750));
+    for(const id of ['westGables','westDrive','dormerLawn'])assert.ok(state.places['judique-'+id].triangles<=(level==='low'?395:670));
+    const west=await roofCheck([[617330.45,5083253.01],[617366.42,5083290.62],[617434.4,5083454.1],[617442,5083477.46],[617396,5083247],[617373.27,5083345.58],[617361.05,5083322.58]]);
+    assert.ok(west[0]>8&&west[1]>5&&west[2]>4.5&&west[3]>3.5&&west[4]===null&&west[5]>8&&west[6]>6,'two higher homes, low dormer, garage and clear highway');
     const h=await roofCheck([[617430.3,5083267.5],[617478.3,5083230.6],[617398,5083245]]);
     assert.ok(h[0]>=5.5&&h[1]>7&&!h[2],'Hillsdale roof heights and open side road');
     const hit=await page.read(`(()=>{
@@ -217,15 +248,16 @@ for(const url of urls){
    assert.ok(!signCheck.texts.some(t=>/\bICE\b/i.test(t)||/Judique General Store/i.test(t)),'no ICE or old store name drawn');
    if(level==='low'){const desktop=JSON.parse(readFileSync(`${out}/desktop.json`,'utf8'));
     for(const p of [...PLACES,...CENTRAL].map(p=>'judique-'+p))assert.ok(state.places[p].triangles<desktop.places[p].triangles,`${p}: LOW is simpler`);}
-   // The car is set just inside the end of every fifth solid (strips of one building share their ends), as a car arrives.
+   // Check every strip. The order can change when a new house joins the area.
    // The replaced baked boxes are not drawn: a fake list with one box on each spot and one 7 m away keeps only the far ones.
    const kept=await page.read(`(()=>{const spots=[[617126.6,5081683.9],[617075,5081537],[617029.3,5081588.6],[617145.3,5081641.7],[617107.2,5081472.6],[617181.4,5081286]];
     const list=spots.flatMap(([x,y],i)=>[{id:i*2,x,y},{id:i*2+1,x:x+7,y}]);return mmm.village.site.buildings(list).map(b=>b.id%2);})()`);
    assert.deepEqual(kept,[1,1,1,1,1,1]);
    const contacts=await page.read(`(()=>{const s=mmm.village.site,v=mmm.vehicle,saved={x:v.x,z:v.z,heading:v.heading,vx:v.vx,vz:v.vz,speed:v.speed};let tested=0;
-    try{for(const solid of s.solids.filter((_,i)=>i%5===0)){const x=solid.x+Math.sin(solid.heading)*solid.half*.85,z=solid.z-Math.cos(solid.heading)*solid.half*.85;Object.assign(v,{x,z,vx:0,vz:0,speed:0});mmm.village.resolveSolids(v);if(Math.hypot(v.x-x,v.z-z)<.1)throw Error('a Judique solid did not block the vehicle');tested++;}}
+    try{for(const solid of s.solids){const x=solid.x+Math.sin(solid.heading)*solid.half*.85,z=solid.z-Math.cos(solid.heading)*solid.half*.85;Object.assign(v,{x,z,vx:0,vz:0,speed:0});mmm.village.resolveSolids(v);if(Math.hypot(v.x-x,v.z-z)<.1)throw Error('a Judique solid did not block the vehicle at '+[x,z,v.heading]);tested++;}}
     finally{Object.assign(v,saved);}return tested;})()`);
    assert.ok(contacts>=6);
+   assert.equal(contacts,state.solids);
    console.log(name,JSON.stringify({...state,contacts}));
    if(level==='desktop')(await import('node:fs')).writeFileSync(`${out}/desktop.json`,JSON.stringify(state));
   } else {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { railStation } from './guardrail-rules';
+import { railPoint, railStation } from './guardrail-rules';
 import type { Road } from './roads';
 import type { Site, Terrain } from './terrain';
 
@@ -65,6 +65,18 @@ const MILL_TURN: Point[] = [
   [534.5, 241.1], [535.6, 247.8], [535.4, 252], [540.3, 252], [541.7, 244.2],
   [540, 235.9], [536.6, 229.4], [530.5, 221.8], [529.5, 218.6], [531.4, 215.6],
   [535.6, 214.4], [534, 210.3], [523.2, 210.2],
+];
+
+// Gravel between the west shoulder and the timber fence at the Judique Flyer Trail.
+// The ring follows both entries and comes back around the long wedge of grass.
+const FLYER_PARKING: Point[] = [
+  [552.92, 3692.2], [548.55, 3696.94], [547.14, 3700.61], [543.56, 3705.04], [537.76, 3710.24],
+  [532.61, 3715.2], [530.57, 3719.05], [531.58, 3725.02], [536.56, 3738.11], [540.72, 3748.3],
+  [544.29, 3757.66], [546.59, 3762.15], [550.97, 3763.79], [559.89, 3763.87], [568.43, 3765.15],
+  [573.33, 3768.74], [579.89, 3769.64], [572.58, 3748.57], [568.32, 3754.6], [564.1, 3757.39],
+  [558.87, 3757.88], [554.54, 3756.22], [551.36, 3752.03], [547.37, 3741.76], [544.17, 3731.24],
+  [542.58, 3723.32], [542.27, 3718.14], [544.67, 3714.4], [548.02, 3711.69], [552.31, 3710.47],
+  [559.88, 3712.01],
 ];
 
 /** Signed distance to a polygon edge, positive inside. */
@@ -271,6 +283,40 @@ export class NovemberRoadDetails {
             return depth < -1.2 ? null : { dist: Math.max(0, 4 - depth), half: 4, kind: 4, gravelDrive: true, replaceRoad: true };
           },
         });
+      }
+
+      // A pull-off beside the wetland. The trail itself stays separate and is never a tour road.
+      const flyer = data.find(r => r.id === 998 && r.name === 'Judique Flyer Trail' && r.kind === 5 &&
+        r.pts.length && Math.hypot(r.pts[0][0] - 617479.01, r.pts[0][1] - 5083665.74) < .1);
+      const north = data.find(r => r.id === 39 && r.kind === 1 && r.name === 'Highway 19' &&
+        r.halfWidth === 3.6 && !r.bridge && !r.taper && !r.correction);
+      const near = north?.pts.filter(([e,n]) => Math.hypot(e - 617566, n - 5083732) < 81);
+      if (flyer && north && near && near.length > 15) {
+        const pad = FLYER_PARKING.map(([e,n]) => world([617000 + e, 5080000 + n]));
+        const through = segments(near.map(world));
+        const joins = [[2868, 552.92, 3692.2], [2950, 579.89, 3769.64]];
+        if (joins.every(([m, e, n]) => {
+          const p = railPoint(north, m);
+          return Math.hypot(p.x - 617000 - e, p.z - 5080000 - n) < .1;
+        })) {
+          this.sites.push({
+            box: boxOf(pad, 1.5), maxTexel: 2, roadPaint: true, roadField: false,
+            height: (_x, _z, ground) => ground,
+            surface(x, z) {
+              const d = distance(through, x, z);
+              if (d < 2.25) return null;
+              const depth = edgeDepth(pad, x, z), half = north.halfWidth;
+              if (depth < -1.2) return null;
+              // The shoulder shares the highway's driving surface. The two
+              // openings keep the white stripe, even across a mixed texel.
+              if (d <= half + .2) {
+                const dist = Math.min(d, Math.max(2.35, half - depth));
+                return { dist, signedDist: -dist, half, kind: 1, plainPaint: true, replaceRoad: true };
+              }
+              return { dist: Math.max(0, half - depth), half, kind: 4, gravelDrive: true, replaceRoad: true };
+            },
+          });
+        }
       }
     }
     if (area === 'porthood') {

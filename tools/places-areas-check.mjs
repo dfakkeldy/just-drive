@@ -117,10 +117,27 @@ const boxDistance = (e, n, [e0, n0, e1, n1]) => Math.hypot(Math.max(e0 - e, 0, e
 
 const SITES = handBuiltSites();
 // The place is the look-off itself. Its shelter is off the loop and well away from the jump on Highway 19.
-// Match only that one footprint. Every other marker and building still needs the full separation.
+// Keep the full separation for unrelated places and buildings.
 const shelter = SITES.filter(s => s.name === 'Judique village buildings' && boxDistance(618070.4, 5071638.5, s.box) === 0);
 assert.equal(shelter.length, 1, 'one shelter in the rest stop');
-const separation = (p, s) => p.area === 'judique' && p.id === 'creignish-lookoff' && s === shelter[0] ? 15 : MIN_SITE;
+// The Flyer marker points at its own trailhead. Identify each of its two structures and three
+// clearings individually. Neither the marker nor its road jump can move inside the park.
+const trailheadBoxes = [[617522.38, 5083729.83], [617533.34, 5083748.33],
+  [617513, 5083709, 617553, 5083764], [617530, 5083690, 617549, 5083711], [617550, 5083712, 617564, 5083751]]
+  .map(([e, n, east, north]) => {
+    const matches = SITES.filter(s => s.name === 'Judique village buildings' && (east === undefined
+      ? Math.abs((s.box[0] + s.box[2])/2 - e) < .01 && Math.abs((s.box[1] + s.box[3])/2 - n) < .01
+      : s.box.every((value, k) => value === [e, n, east, north][k])));
+    assert.equal(matches.length, 1, 'one matching trailhead footprint');
+    return matches[0];
+  });
+const separation = (p, s) => {
+  if (p.area === 'judique') {
+    if (p.id === 'creignish-lookoff' && s === shelter[0]) return 15;
+    if (p.id === 'judique-flyer-trailhead' && trailheadBoxes.includes(s)) return 25;
+  }
+  return MIN_SITE;
+};
 // The PR sites lie outside these four lands (the deckhand) or are covered by a mutant (the canal), so prove them here.
 const sitesNear = (e, n) => SITES.filter(site => boxDistance(e, n, site.box) < MIN_SITE).map(site => site.name);
 assert.ok(sitesNear(DECKHAND.stopE + 120, DECKHAND.stopN).includes('deckhand'), 'the Finlay Point deckhand is a site');
@@ -173,6 +190,10 @@ function check(lists) {
       }
       const hit = nearestPlacement(roads, p, v);
       assert.ok(hit, `${where}: a road to jump to`);
+      if (p.id === 'judique-flyer-trailhead') {
+        assert.equal(hit.road.name, 'Highway 19', 'keep the Flyer jump off the trail');
+        for (const s of trailheadBoxes) assert.ok(boxDistance(v[0] + hit.x, v[1] - hit.z, s.box) > 32);
+      }
       if (p.id === 'creignish-lookoff') {
         assert.equal(hit.road.id, 40, 'keep the existing jump on Highway 19');
         assert.ok(boxDistance(v[0] + hit.x, v[1] - hit.z, shelter[0].box) > 40);
@@ -199,7 +220,7 @@ const lists = () => Object.fromEntries(AREA_IDS.map(id => [id, [...(id === 'judi
 assert.deepEqual(['mabou', 'westbay', 'fixture'].map(id => areaPlaces(id).length), [0, 0, 0], 'other areas keep their own lists');
 const report = check(lists());
 for (const line of report) console.log('  ' + line);
-console.log(`PASS ${report.length} researched places: sources, bounds, road jump and arrival, ${MIN_SITE} m from ${SITES.length} hand-built site boxes and from every other place`);
+console.log(`PASS ${report.length} researched places: sources, bounds, road jump and arrival, ${MIN_SITE} m from unrelated hand-built sites (${SITES.length} boxes) and from every other place`);
 
 if (process.argv.includes('--mutations')) {
   const pick = (all, area, id) => all[area].find(p => p.id === id);
@@ -211,6 +232,8 @@ if (process.argv.includes('--mutations')) {
     'a business web page as source': [all => { pick(all, 'judique', 'baxters-cove').sources.push('https://www.example-tearoom.ca/'); }, 'public source'],
     'a place outside its area': [all => { pick(all, 'pointtupper', 'pirate-harbour').e = LAND.pointtupper.manifest.mid[2] - 60; }, 'inside the drive bounds'],
     'a place 100 m from the home site': [all => Object.assign(pick(all, 'judique', 'baxters-cove'), { e: homeE + 100, n: homeN + 120 }), 'from the home'],
+    'the Flyer marker in the park': [all => Object.assign(pick(all, 'judique', 'judique-flyer-trailhead'), { e: 617523, n: 5083730 }), 'from the Judique village buildings'],
+    'a different marker near the trailhead': [all => Object.assign(pick(all, 'judique', 'judique-village'), { e: 617445, n: 5083630 }), 'from the Judique village buildings'],
     'a different marker by the look-off': [all => Object.assign(pick(all, 'judique', 'judique-village'), { e: 618075, n: 5071605 }), 'from the Judique village buildings'],
     'the look-off under its shelter': [all => Object.assign(pick(all, 'judique', 'creignish-lookoff'), { e: 618070, n: 5071638 }), 'from the Judique village buildings'],
     'a place beside the Judique store (#235)': [all => Object.assign(pick(all, 'judique', 'judique-village'), { e: 617107.2 + 60, n: 5081472.6 }), 'from the Judique village buildings'],
