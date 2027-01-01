@@ -107,6 +107,15 @@ async function planner(phone, mode) {
   }
   await press('#cabWhere'); await press('#cabPlan');
   await address('#rideFrom', pickup);
+  await press('#rideFrom'); await press('#ridePin');
+  await until("!!ridePlanner.querySelector('canvas')");
+  await read("ridePlanner.querySelector('canvas').focus()");
+  await key('ArrowRight', 39);
+  await press('#ridePlanner canvas + div button:last-child');
+  await until("rideFrom.textContent.includes(' E, ')");
+  await press('#rideFrom'); await press('#rideHere');
+  assert.ok(await read("rideFrom.textContent.includes('Current position')"));
+  await address('#rideFrom', pickup);
   await address('#rideTo', home);
   await address('#rideAdd', home);
   await address('#rideAdd', repeat);
@@ -137,13 +146,29 @@ async function planner(phone, mode) {
   await read('cabStop.click()');
   await wait(s=>s.state==='stopped');
   const kept = await read('mmm.cab.driver.trip.id');
-  await read('mmm.cab.ui.open();cabPlan.click()');
+  await until('!cabWhere.hidden');
+  await press('#cabWhere'); await press('#cabPlan');
   await address('#rideTo', refused);
   await until('!!ridePlanner.querySelector(".failed")');
   assert.ok(await read('rideStart.disabled'));
   await shot('refused');
   assert.equal(await read('mmm.cab.driver.trip.id'), kept);
-  await read('mmm.cab.ui.close();cabResume.click()');
+  await address('#rideTo', home);
+  await until('!rideStart.disabled');
+  // A slow second check must not install a replacement after Back.
+  assert.ok(await read(`(async()=>{
+    const c=mmm.cab, load=c.load;
+    let release;
+    const delay=new Promise(resolve=>{release=resolve});
+    c.load=async id=>{await delay;return load(id)};
+    try {
+      const recheck=rideStart.onclick();
+      rideBack.click();
+      release(); await recheck;
+      return c.driver.trip?.id===${kept} && c.driver.state==='stopped';
+    } finally { c.load=load; }
+  })()`));
+  await press('#cabClose'); await press('#cabResume');
   await wait(s=>s.state==='driving');
   await shot('active');
   await drive('judique','porthood',mode,0);

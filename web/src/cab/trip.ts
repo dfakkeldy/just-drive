@@ -64,6 +64,8 @@ export interface Path {
   metres: number;
   seconds: number;
   curb: Curb;
+  /** A stop within reach can leave the car exactly where it was. */
+  end: Pose;
   stop: Itinerary['stop'];
 }
 interface Visit { sections?: Section[]; via?: AreaCrossing; gates: string[]; seconds: number; metres: number; estimate: number }
@@ -78,7 +80,8 @@ function hopsTo(area: string): Map<string, number> {
 
 // Each directed arrival is a separate search state. A map can have several
 // disconnected pieces. Reaching one says nothing about the others.
-export async function findTrip(start: TripMap, at: Pose, target: TripStop, half: number, load: MapLoader, preview = false): Promise<Path | NoRoute> {
+export async function findTrip(start: TripMap, at: Pose, target: TripStop, half: number, load: MapLoader, options: { preview?: boolean; mode?: CabMode } = {}): Promise<Path | NoRoute> {
+  const { preview, mode } = options;
   if (!validStop(target)) return 'no-street';
   if (!locate(start.net, at.x, at.z, at.heading)) return 'off-road';
   const goal = await load(target.area);
@@ -105,23 +108,25 @@ export async function findTrip(start: TripMap, at: Pose, target: TripStop, half:
       v.seconds += seam / 15;
     }
     if (map.area === goal.area) {
-      const here = !v.via && stoppedCurb(map.net, pose, target, half);
+      const here = !v.via && pose.speed !== undefined && stoppedCurb(map.net, pose, target, half);
       const r = here ? { curb: here, metres: 0, seconds: 0, legs: [], startRound: false }
-        : planRoute(map.net, pose, target, half, { speed: pose.speed });
+        : planRoute(map.net, pose, target, half, { speed: mode === 'crazy' ? 0 : pose.speed });
       if (typeof r !== 'string') {
         const { curb } = r, seconds = v.seconds + r.seconds;
         const point = target.civic ?? target;
-        const stop = { east: map.village[0] + curb.x, north: map.village[1] - curb.z, street: curb.street, distance: Math.hypot(curb.x - point.x, curb.z - point.z) };
+        const { x, z, heading } = here ? pose : curb;
+        const end = { x, z, heading, speed: 0 };
+        const stop = { east: map.village[0] + x, north: map.village[1] - z, street: curb.street, distance: Math.hypot(x - point.x, z - point.z) };
         if (!best || stop.distance < best.stop.distance - 15 || stop.distance <= best.stop.distance + 15 && seconds < best.seconds)
           best = { sections: preview ? [...v.sections ?? [], { map, route: r }] : undefined,
-            gates: v.gates, seconds, metres: v.metres + r.metres, curb, stop };
+            gates: v.gates, seconds, metres: v.metres + r.metres, curb, end, stop };
       }
     }
     if (best && v.gates.length >= best.gates.length) continue;
     for (const gate of crossingsForArea(map.area, map.mid)) {
       const key = gateKey(gate), estimate = v.gates.length + 1 + (hops.get(gate.to) ?? Infinity);
       if (seen.has(key) || best && estimate > best.gates.length) continue;
-      const route = planRoute(map.net, pose, approach(map, gate), half, { speed: pose.speed });
+      const route = planRoute(map.net, pose, approach(map, gate), half, { speed: mode === 'crazy' ? 0 : pose.speed });
       if (typeof route === 'string') continue;
       pending.push({ sections: preview ? [...v.sections ?? [], { map, route }] : undefined,
         via: gate, gates: [...v.gates, key], estimate, metres: v.metres + route.metres, seconds: v.seconds + route.seconds });

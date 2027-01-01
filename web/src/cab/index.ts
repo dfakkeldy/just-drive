@@ -257,14 +257,14 @@ export class CabRide {
     if (!stops.length || !stops.every(validStop) || this.working || !this.world.connected) return refuse('A connected cab ride is unavailable here.');
     const target = stops[index];
     try {
-      const path = await findTrip(this.map, vehicle, target, vehicle.spec.halfWidth, this.load);
+      const path = await findTrip(this.map, vehicle, target, vehicle.spec.halfWidth, this.load, { mode });
       // Check onward stops before replacing a ride. The driver will plan
       // again from the actual curb after each stop.
       const onward: Pick<Path, 'gates' | 'metres' | 'stop'>[] = [];
       let previous = path;
       for (let i = index + 1; i < stops.length && typeof previous !== 'string'; i++) {
         const map = await this.load(stops[i - 1].area);
-        previous = await findTrip(map, previous.curb, stops[i], vehicle.spec.halfWidth, this.load);
+        previous = await findTrip(map, previous.end, stops[i], vehicle.spec.halfWidth, this.load);
         if (typeof previous !== 'string') onward.push({ gates: previous.gates, metres: previous.metres, stop: previous.stop });
       }
       if (current && !current() || generation !== this.generation || revision !== this.driver.revision || placed !== this.world.placements()) return refuse('The ride changed.');

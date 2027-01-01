@@ -127,7 +127,7 @@ export class CabUI {
       const header = Object.assign(document.createElement('div'), { className: 'rideTools' });
       card.prepend(header); header.append(card.querySelector('h2')!, plan);
       this.planner = new RidePlanner(act.planner, () => this.close(), () => {
-        this.planner!.hide(); card.hidden = false;
+        act.dismiss(); this.planner!.hide(); card.hidden = false;
         this.pick.setAttribute('aria-labelledby', 'cabPickTitle');
         this.status.textContent = ''; plan.focus();
       });
@@ -321,6 +321,8 @@ export class CabUI {
     this.note.textContent = v.message || v.refuse || (v.state === 'idle' ? 'You have the wheel.' : v.state === 'manual' ? 'You have the wheel. The trip waits.'
       : v.state === 'arrived' ? `Ready for the next trip.${far}` : v.state === 'stopped' ? 'Stopped. The trip waits.' : v.state === 'blocked' ? 'The road is blocked. Take over, or wait here.'
       : `${distanceText(v.left)} to go · ${v.doing || v.turn || v.offset || 'On the way'}`);
-    this.where.hidden = on || waits; this.shiftButton.hidden = on || waits || !this.act.shift; this.stopButton.hidden = v.state !== 'driving'; this.goButton.hidden = !waits; this.endButton.hidden = !waits;
+    this.where.hidden = on || waits && !(this.act.planner && (v.state === 'stopped' || this.act.touch));
+    this.panel.toggleAttribute('data-replan', waits && !this.where.hidden);
+    this.shiftButton.hidden = on || waits || !this.act.shift; this.stopButton.hidden = v.state !== 'driving'; this.goButton.hidden = !waits; this.endButton.hidden = !waits;
   }
 }

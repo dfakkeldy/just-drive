@@ -31,18 +31,17 @@ export async function previewRide(map: TripMap, at: Start, half: number, load: M
     }
     for (const stop of copies) {
       if (!current()) return false;
-      const path = await findTrip(start, pose, stop, half, load, true).catch(() => 'not-ready' as const);
+      const path = await findTrip(start, pose, stop, half, load, { preview: true, mode }).catch(() => 'not-ready' as const);
       if (typeof path === 'string') {
         if (i > best.legs.length || i === best.legs.length && best.failure !== 'not-ready')
           best = { stops: stops.slice(), legs: legs.slice(), failure: path };
         continue;
       }
       stops.push(stop); legs.push(path);
-      if (await visit(await load(stop.area), path.curb)) return true;
+      if (await visit(await load(stop.area), path.end)) return true;
       stops.pop(); legs.pop();
     }
     return false;
   }
-  const pose = mode === 'crazy' ? { x: at.x, z: at.z, heading: at.heading } : at;
-  return await visit(map, pose) ? { stops, legs } : best;
+  return await visit(map, at) ? { stops, legs } : best;
 }

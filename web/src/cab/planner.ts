@@ -41,6 +41,9 @@ export const plannerStyle = `
 #ridePlanner input,#ridePlanner select{box-sizing:border-box}
 #ridePlanner .rideTools select{flex:1}
 #ridePlanner li button{overflow-wrap:anywhere}
+#cabPanel[data-replan]{flex-wrap:wrap}
+#cabPanel[data-replan] div{flex:1 0 100%}
+#cabPanel[data-replan] button{flex:1;padding:4px}
 #cabPanel[data-order] strong{white-space:normal;overflow-wrap:anywhere;max-height:4.05em}
 @media(max-width:460px){#cabPick #ridePlanner{padding:12px}#cabPick .rideOrder .rideTools{gap:4px}}
 @media(max-height:430px){#cabPick #ridePlanner p:not(:empty){display:block}#cabPick #ridePlanner{padding:8px 12px}}
