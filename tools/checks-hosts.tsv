@@ -291,6 +291,7 @@ engine-sound-browser	unproven	no	new in the project brief; first runs on apple-c
 engine-sound-listen	unproven	no	new 20 Nov 2026; renders audio offline and reads the samples (no land, no heard sound); first runs on a Mac M1 Pro with Edge 157
 port-hawkesbury	portable	no	no browser; apple-check-host PASS on the Point Tupper delta branch
 port-hawkesbury-browser	unproven	no	apple-check-host Edge PASS on the Point Tupper delta branch; not yet run on the MacBook or on Linux
+street-lights-browser	portable	no	Linux GTX 980M hardware WebGL, Point Tupper land, desktop and phone LOW
 highland-browser	portable	no	Apple M4 Metal / Chrome 157 PASS during the project brief; Blender rebuilds deferred to MacBook
 highland-live-browser	portable	no	live cliff game check on apple-check-host
 highland-budget	portable	no	all four animal-home modes on apple-check-host; named per-mode evidence

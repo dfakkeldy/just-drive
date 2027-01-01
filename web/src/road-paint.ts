@@ -156,6 +156,8 @@ export class RoadPaint {
   private readonly material = new THREE.MeshLambertMaterial({
     vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
   });
+  /** Paint lies on the road, so the road's night light falls on it too (night.ts). */
+  get groundMaterials(): readonly THREE.MeshLambertMaterial[] { return [this.material]; }
   private readonly stale: Span[] = [];
   private disposed = false;
 

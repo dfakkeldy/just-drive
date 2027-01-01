@@ -12,6 +12,8 @@ import { PauseGate } from './pause';
 import { mountFullscreen } from './fullscreen';
 import { TrafficSignals } from './traffic-signals';
 import { StreetLanterns } from './street-lanterns';
+import { lampLights, poleLights } from './street-lights';
+import observedLamps from './observed-street-lamps.json';
 import { precipitation, updatePrecipitation } from './precipitation';
 import { CLEAR_HAZE, MOODS, moodLook, rainAmount, weatherClock, weatherMoment, weatherSettings, weatherUI, winterCover } from './weather';
 import { fetchLiveWeather, formatLiveWeatherSummary, hasSnowOnGround, LIVE_WEATHER_TTL_MS, readCachedLiveWeather, windVector, type LiveWeatherReading } from './live-weather';
@@ -639,6 +641,8 @@ if (coastalAir) {
   fogColor.setRGB(0.52, 0.67, 0.79).multiplyScalar(0.75 + 0.35 * low);
 }
 const nightShading = nightLook ? new NightShading(nightLook, LOW) : null;
+// Port Hawkesbury has a lamp on almost every street: one map holds their light on the ground (street-lights.ts).
+if (AREA.id === 'pointtupper' && ERA.modern) nightShading?.expectTown();
 
 const shared: Record<string, THREE.IUniform> = {
   sunDir: { value: sunDir }, sunColor: { value: sunColor }, skyColor: { value: skyColor }, fogColor: { value: fogColor },
@@ -1274,7 +1278,7 @@ const props = await (async () => {
       const skipPole = (e: number, n: number, road: number) => townStreets.excludesPole(e, n, road)
         || !!causewaySite?.excludesPole(e, n) || !!villageSite?.excludesPole(e, n);
       const excluded = (e: number, n: number, road: number) => !!cemeteries?.excludes(e, n) || skipPole(e, n, road);
-      const poles = townStreets.addSupports(futurePropsData.poles, moves, excluded);
+      const poles = hawkesburyPart!.lightPoles(townStreets.addSupports(futurePropsData.poles, moves, excluded));
       const serviceDrops = Array.isArray(futurePropsData.serviceDrops)
         ? townStreets.serviceLines(futurePropsData.serviceDrops, poles, moves, drawnOrdinaryBuildings ?? [], excluded)
         : futurePropsData.serviceDrops;
@@ -1449,7 +1453,10 @@ const yardDog = yardDogSite ? new YardDog(yardDogSite, terrain) : null;
 if (yardDog) scene.add(yardDog.group);
 // The town's own street lamps, where they were seen from the road.
 const mainLamps = StreetLanterns.forArea(AREA.id, manifest.village, terrain, ERA.modern, !!nightShading, LOW);
-const lights = townStreets ? StreetLanterns.clusters(townStreets.lamps, manifest.village, terrain, !!nightShading, LOW) : [];
+// The planned posts stand only where no surveyed lamp and no power pole lights the street (street-light-plan.ts).
+const lightingPosts = townStreets ? hawkesburyPart!.lightPosts(roadLines, drawnOrdinaryBuildings ?? []) : [];
+const townLamps = townStreets ? [...townStreets.lamps, ...lightingPosts] : [];
+const lights = townStreets ? StreetLanterns.clusters(townLamps, manifest.village, terrain, !!nightShading, LOW) : [];
 if (mainLamps) lights.unshift(mainLamps);
 for (const cluster of lights) scene.add(cluster.group);
 const parks = [townStreets?.recreation?.fixtures, townStreets?.play, townStreets?.diamond]
@@ -1471,13 +1478,17 @@ const streetLanterns = lights.length || parks.length || unityGate || barriers ? 
 const night = nightShading ? new Night(nightShading, {
   scene, sky, sunDir: directionFromAngles(sun.az, sun.el), car, fog: shared.fogColor,
   heightAt: (x, z) => terrain.heightAt(x, z), level: (x, z) => terrain.levelAt(x, z),
-  streets: props?.poleSites.filter(p => p.light) ?? [],
+  streets: nightShading.town
+    ? [...poleLights(props?.poleSites ?? []), ...lampLights([...(mainLamps ? observedLamps.areas.pointtupper : []), ...townLamps], manifest.village)]
+    : props?.poleSites.filter(p => p.light) ?? [],
   yards: props ? chooseYardLights(props.poleSites, {
     protectedPlaces: [...properties.map(b => ({ x: b.x - VE, z: VN - b.y })), ...props.mail, ...props.sites],
     excluded: [...placeBoxes(terrain.sites), ...(coast ? [coast.site.box] : [])], village: { x: 0, z: 0 },
   }) : [],
   village: { x: 0, z: 0 }, when, lat, lon,
 }) : null;
+if (import.meta.env.DEV && townStreets) expose({ townStreets, lightingPosts, streetLamps: lights }, false);   // for tools/street-lights-browser.mjs
+for (const material of [...roadPaint?.groundMaterials ?? [], ...sidewalks?.groundMaterials ?? [], ...roads.deckMaterials]) nightShading?.applyFlat(material);
 if (night) scene.onBeforeRender = (r, _scene, view) => night.update(r, view);
 const christmasModules = christmasSettings.active && ERA.modern ? await christmasChunk!.take().catch(partFailed) : null;
 const christmasCar = christmasModules ? new christmasModules[0].ChristmasCarTopper(christmasSettings.topper, mailMode, !!nightLook) : null;
@@ -1897,6 +1908,7 @@ if (smashEligible) {
   const [{ CrashDrive }, { SmashSession }, { CrashSites }, { RoadsideDamage }, { RailBreaks }] = await smashChunk!.take().catch(partFailed);
   const drive = new CrashDrive(vehicle,scene,LOW,!noHud,crashMode,(x,z)=>terrain.heightAt(x,z));
   const roadside = new RoadsideDamage(terrain,trees,props,roadSigns,lights,drive);
+  roadside.onPost = (x, z, down) => night?.setPost(x, z, down);
   drive.roadside = roadside;
   if (roads.guardrails) roads.guardrails.breaks = drive.rails = new RailBreaks(drive);
   if (props) props.onPostHit = (x,z,speed) => vehicle.crashDrive?.yardImpact(x,z,speed);

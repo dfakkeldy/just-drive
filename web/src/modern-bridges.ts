@@ -136,7 +136,7 @@ if (vApproach.x > 0.5) {
 `;
 /** Share the terrain lighting on unpaved approaches and on surveyed asphalt.
  *  Other decks, painted lines and rails keep plain vertex colours. */
-function applyApproachShader(material:THREE.MeshLambertMaterial,uniforms?:Record<string,THREE.IUniform>):void {
+export function applyApproachShader(material:THREE.MeshLambertMaterial,uniforms?:Record<string,THREE.IUniform>):void {
   const zero={value:0};
   const sunDir=uniforms?.sunDir??{value:new THREE.Vector3(0.4,0.7,0.5).normalize()};
   const sunColor=uniforms?.sunColor??{value:new THREE.Color(4,3.6,3.3)};
@@ -247,6 +247,8 @@ export class ModernBridges {
   // each span's listed cell rectangle (x0, z0, x1, z1 per span index), for the grid form of the same query.
   private clearanceGrid?: {x:number;z:number;w:number;h:number;members:(readonly number[]|undefined)[];spans:Int32Array};
   private readonly material=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  /** A deck carries its road, so the road's night light falls on it too (night.ts). */
+  get groundMaterials():readonly THREE.MeshLambertMaterial[] {return [this.material];}
   private mesh:THREE.Mesh|null=null;
   /** Road ids whose spans are left out of the drawn mesh (the canal swing span while a vessel passes). */
   private readonly hidden=new Set<number>();
