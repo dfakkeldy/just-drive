@@ -4,6 +4,9 @@
 // The page plays on with the screen locked: the phone's lock screen shows the station and the title, pauses and plays,
 // and its previous and next buttons move the dial down and up.
 
+import { saveButton } from './save-song';
+import { featured, localSongs, musicOf, stationPlan } from './playlist-stations';
+import { LIBRARY_KEY } from './playlist-library';
 import { RadioPlayer, clockAt, fetchStations, type RadioStation, type RadioTrack } from './radio-player';
 import { atlanticToday, readChristmasRadioSeason } from './radio-season';
 
@@ -37,9 +40,20 @@ class ListenRadio extends RadioPlayer {
   private stopped(): boolean { return this.on && !this.held && this.audio.paused && !this.audio.ended && this.mine(); }
 
   get list(): readonly RadioStation[] { return this.stations; }
+  refresh(stations: RadioStation[], start?: string): void {
+    const picked = this.stations[this.picked]?.dial;
+    this.picked = stations.findIndex(s => s.dial === picked);
+    this.revise(stations, start);
+    if (this.station < 0) {
+      this.on = false;
+      this.held = this.outside = false;
+      this.station = this.first;
+    }
+  }
+
   get loudness(): number { return this.volume; }
   /** On the station's clock, as a radio is. Off it, the station plays its pieces in order from the one the listener chose. */
-  private get onClock(): boolean { return !this.plain.has(this.station); }
+  private get onClock(): boolean { return !this.stations[this.station]?.playlist && !this.plain.has(this.station); }
 
   shown(): Shown {
     const wanted = this.on && !this.held, clock = clockAt(this.stations, this.station);
@@ -55,6 +69,7 @@ class ListenRadio extends RadioPlayer {
 
   /** The play button: start, pause, or play again. */
   toggle(play = !(this.on && !this.held) || this.stopped()): void {
+    if (this.station < 0) return;
     if (play && this.stopped()) this.held = true;   // stopped from outside, and not yet seen: play starts it again
     this.outside = false;
     if (!play) this.setHeld(true);
@@ -72,6 +87,7 @@ class ListenRadio extends RadioPlayer {
   /** Moves the dial to a station; past either end it comes round again. This page has no "off": the play button pauses. */
   to(station: number): void {
     const n = this.stations.length;
+    if (!n) return;
     station = ((station % n) + n) % n;
     if (station === this.station && this.on && !this.held && this.onClock && !this.stopped()) return;
     this.outside = false;
@@ -112,54 +128,65 @@ const say = (node: HTMLElement, text: string) => { if (node.textContent !== text
 
 const LOW = 87.5, HIGH = 108.5;   // the ends of the dial's scale, in MHz
 
-function page(radio: ListenRadio): () => void {
+function page(radio: ListenRadio) {
   const stations = radio.list;
   const unit = el('unit'), band = el('band'), needle = el('needle'), presets = el('presets'), programme = el('programme');
   const dial = el('dial'), name = el('name'), state = el('state'), title = el('title'), next = el('next'), bar = el('bar');
   const play = el<HTMLButtonElement>('play'), live = el<HTMLButtonElement>('live'), timeNow = el('timeNow'), timeAll = el('timeAll');
 
-  // A station sits on the scale at its own frequency. A list whose dials are not frequencies gets even spacing.
-  const numbers = stations.map((s) => parseFloat(s.dial));
-  const scale = numbers.every((f) => f >= LOW && f <= HIGH);
-  const place = (i: number) => scale ? (numbers[i] - LOW) / (HIGH - LOW) * 100 : (i + .5) / stations.length * 100;
-  if (scale) {
-    // A tick at each megahertz, a longer one and a number at each fourth.
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', `0 0 ${HIGH - LOW} 18`); svg.setAttribute('preserveAspectRatio', 'none');
-    for (let f = Math.ceil(LOW); f <= HIGH; f++) {
-      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('x1', String(f - LOW)); line.setAttribute('x2', String(f - LOW));
-      line.setAttribute('y1', '4'); line.setAttribute('y2', f % 4 ? '11' : '18');
-      svg.append(line);
-      if (f % 4 === 0) { const num = make('span', { className: 'num' }, String(f)); num.style.left = `${(f - LOW) / (HIGH - LOW) * 100}%`; band.append(num); }
+  const save = saveButton();
+  el('libraryKeys').prepend(save.button);
+  let keys: HTMLButtonElement[], marks: HTMLElement[], place: (i: number) => number;
+  function rebuild() {
+    listed = -1;
+    presets.replaceChildren();
+    band.replaceChildren(needle);
+    for (const key of [play, el<HTMLButtonElement>('down'), el<HTMLButtonElement>('up')]) key.disabled = !stations.length;
+    band.hidden = !stations.length;
+    save.set();
+    // A station sits on the scale at its own frequency. A list whose dials are not frequencies gets even spacing.
+    const numbers = stations.map((s) => parseFloat(s.dial));
+    const scale = numbers.every((f) => f >= LOW && f <= HIGH);
+    place = (i: number) => scale ? (numbers[i] - LOW) / (HIGH - LOW) * 100 : (i + .5) / stations.length * 100;
+    if (scale) {
+      // A tick at each megahertz, a longer one and a number at each fourth.
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', `0 0 ${HIGH - LOW} 18`); svg.setAttribute('preserveAspectRatio', 'none');
+      for (let f = Math.ceil(LOW); f <= HIGH; f++) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', String(f - LOW)); line.setAttribute('x2', String(f - LOW));
+        line.setAttribute('y1', '4'); line.setAttribute('y2', f % 4 ? '11' : '18');
+        svg.append(line);
+        if (f % 4 === 0) { const num = make('span', { className: 'num' }, String(f)); num.style.left = `${(f - LOW) / (HIGH - LOW) * 100}%`; band.append(num); }
+      }
+      band.prepend(svg);
     }
-    band.prepend(svg);
+    marks = stations.map((_, i) => {
+      const mark = make('i', { className: 'mark' });
+      mark.style.left = `${place(i)}%`;
+      band.append(mark);
+      return mark;
+    });
+    // A tap on the scale moves the needle to the nearest station. (The station keys below are the buttons with names.)
+    band.onclick = (ev) => {
+      const box = band.getBoundingClientRect(), at = (ev.clientX - box.left) / box.width * 100;
+      let near = 0;
+      stations.forEach((_, i) => { if (Math.abs(place(i) - at) < Math.abs(place(near) - at)) near = i; });
+      radio.to(near);
+    };
+    keys = stations.map((s, i) => {
+      const key = make('button', { className: 'preset', type: 'button' }, make('b', {}, s.playlist ? '♫' : s.dial), make('span', {}, s.name));
+      key.addEventListener('click', () => radio.to(i));
+      presets.append(key);
+      return key;
+    });
   }
-  const marks = stations.map((_, i) => {
-    const mark = make('i', { className: 'mark' });
-    mark.style.left = `${place(i)}%`;
-    band.append(mark);
-    return mark;
-  });
-  // A tap on the scale moves the needle to the nearest station. (The station keys below are the buttons with names.)
-  band.addEventListener('click', (ev) => {
-    const box = band.getBoundingClientRect(), at = (ev.clientX - box.left) / box.width * 100;
-    let near = 0;
-    stations.forEach((_, i) => { if (Math.abs(place(i) - at) < Math.abs(place(near) - at)) near = i; });
-    radio.to(near);
-  });
-  const keys = stations.map((s, i) => {
-    const key = make('button', { className: 'preset', type: 'button' }, make('b', {}, s.dial), make('span', {}, s.name));
-    key.addEventListener('click', () => radio.to(i));
-    presets.append(key);
-    return key;
-  });
   el('down').addEventListener('click', () => radio.step(-1));
   el('up').addEventListener('click', () => radio.step(1));
   play.addEventListener('click', () => radio.toggle());
   live.addEventListener('click', () => radio.goLive());
   addEventListener('keydown', (ev) => {
-    if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || (ev.target as HTMLElement | null)?.closest?.('input,a,button,summary')) return;
+    if (document.querySelector('dialog[open]') || ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey || (ev.target as HTMLElement | null)?.closest?.('input,a,button,summary')) return;
     if (ev.code === 'Space' || ev.code === 'KeyK') { ev.preventDefault(); radio.toggle(); }
     else if (ev.code === 'ArrowRight' || ev.code === 'KeyT') radio.step(1);
     else if (ev.code === 'ArrowLeft') radio.step(-1);
@@ -182,7 +209,23 @@ function page(radio: ListenRadio): () => void {
   let listed = -1, told = '', started = false;
   const rows: HTMLButtonElement[] = [];
   const draw = () => {
+    if (!stations.length) {
+      say(dial, '—'); say(name, 'All stations off'); say(state, 'Open Playlists → Stations');
+      say(title, 'Show a station to listen again.'); say(next, '—');
+      live.hidden = true;
+      unit.dataset.state = 'silent';
+      play.setAttribute('aria-pressed', 'false');
+      programme.replaceChildren();
+      say(el('programmeName'), '');
+      bar.style.width = '0%'; say(timeNow, '0:00'); say(timeAll, '0:00');
+      if (media) { media.metadata = null; media.playbackState = 'none'; }
+      told = '';
+      return;
+    }
     const now = radio.shown(), station = stations[now.station], tracks = station.tracks, piece: RadioTrack = tracks[now.track];
+    save.set(station.dial === '94.9' ? undefined : piece.file);
+    const label = station.playlist ? station.name : `${station.dial} ${station.name}`;
+    live.hidden = !!station.playlist;
     if (listed !== now.station) {
       listed = now.station;
       rows.length = 0;
@@ -192,9 +235,10 @@ function page(radio: ListenRadio): () => void {
         rows.push(row);
         return make('li', {}, row);
       }));
-      el('programmeName').textContent = `${station.dial} ${station.name}`;
+      el('programmeName').textContent = label;
     }
-    say(dial, station.dial); say(name, station.name);
+    say(dial, station.playlist ? '♫' : station.dial);
+    say(el('sourceType'), station.playlist ? 'PLAYLIST' : 'FM'); say(name, station.name);
     say(title, piece.title); say(next, tracks[(now.track + 1) % tracks.length].title);
     say(state, !now.wanted ? (now.onClock ? 'Press ▶ to listen' : 'PAUSED') : !now.sound ? 'TUNING…' : now.onClock ? 'NOW PLAYING' : 'FROM THE START');
     unit.dataset.state = !now.wanted ? 'silent' : now.sound ? 'sound' : 'tuning';
@@ -210,18 +254,19 @@ function page(radio: ListenRadio): () => void {
     if (started) bar.style.width = `${Math.min(100, now.at / piece.seconds * 100).toFixed(1)}%`;
     // Before the first Play the bar is empty, so the elapsed time reads 0:00 too.
     say(timeNow, started ? clock(Math.min(now.at, piece.seconds)) : clock(0)); say(timeAll, clock(piece.seconds));
-    const tab = `${station.dial} ${station.name} · Just Listen`;
+    const tab = station.playlist ? 'Playlist · Just Listen' : `${label} · Just Listen`;
     if (document.title !== tab) document.title = tab;
     if (media) {
       const key = `${station.dial}\n${piece.file}`;
       if (key !== told && 'MediaMetadata' in window) {
         told = key;
-        media.metadata = new MediaMetadata({ title: piece.title, artist: `${station.dial} ${station.name}`, album: 'Just Listen', artwork: [art(192), art(512)] });
+        media.metadata = new MediaMetadata({ title: piece.file.startsWith('local:') ? 'Personal audio' : piece.title, artist: station.playlist ? 'Playlist' : label, album: 'Just Listen', artwork: [art(192), art(512)] });
       }
       media.playbackState = now.wanted ? 'playing' : 'paused';
     }
   };
-  return draw;
+  rebuild();
+  return { draw, rebuild };
 }
 
 async function begin(): Promise<void> {
@@ -235,9 +280,58 @@ async function begin(): Promise<void> {
     return;
   }
   let draw = () => { /* the page is not built yet */ };
-  const radio = new ListenRadio(got.stations, base, got.start, () => draw());
-  draw = page(radio);
+  const personal = await localSongs(), plan = () => stationPlan(got.stations, personal);
+  const radio = new ListenRadio(plan(), base, got.start, () => draw());
+  const view = page(radio);
+  draw = view.draw;
   draw();
+  const refresh = () => {
+    // A revision may fire audio events. Draw only after the new keys are mounted.
+    draw = () => {};
+    radio.refresh(plan(), got.start);
+    view.rebuild();
+    draw = view.draw;
+    draw();
+  };
+  let revision = 0;
+  addEventListener('storage', async event => {
+    if (event.key !== LIBRARY_KEY && event.key !== null) return;
+    const ticket = ++revision, songs = await localSongs();
+    if (ticket !== revision) return;
+    personal.clear();
+    for (const [id, song] of songs) personal.set(id, song);
+    refresh();
+  });
+
+  // Keep the initial page light. Fetch the organizer only for a link or a tap.
+  const open = el<HTMLButtonElement>('openPlaylists');
+  let show: (() => void) | undefined;
+  async function organize() {
+    if (show) { show(); return; }
+    if (open.disabled) return;
+    open.disabled = true;
+    try {
+      const { mountEditor } = await import('./playlist-editor.js');
+      const preview = location.hash.startsWith('#playlist=');
+      const music = musicOf(got!.catalogue);
+      show = mountEditor({
+        music, stations: [...got!.catalogue, featured(music)], personal, refresh,
+        play: dial => {
+          const i = radio.list.findIndex(s => s.dial === dial);
+          if (i >= 0) radio.to(i);
+        },
+      });
+      if (!preview) show();
+      say(open, 'Playlists');
+    } catch { say(open, 'Retry playlists'); }
+    finally { open.disabled = false; }
+  }
+  open.addEventListener('click', organize);
+  const fromLink = () => {
+    if (location.hash === '#playlists' || (!show && location.hash.startsWith('#playlist='))) void organize();
+  };
+  addEventListener('hashchange', fromLink);
+  fromLink();
   document.documentElement.dataset.listen = 'ready';
   // The clock moves a silent radio's title too. A hidden page needs no drawing; it draws again when it is seen.
   setInterval(() => { if (!document.hidden) draw(); }, 1000);

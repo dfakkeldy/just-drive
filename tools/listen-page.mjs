@@ -1,9 +1,9 @@
 // Just Listen: the radio-only page of the public site, at /listen/ on both hosts. Its script is web/src/listen.ts.
-// Usage: node tools/listen-page.mjs <site folder>. Writes listen/index.html and listen/icon-{180,192,512}.png.
-// The page is one file: its style and its script are inside it, so a phone paints it after one request. It then asks
+// Usage: node tools/listen-page.mjs <site folder>. Writes the player, playlist editor and icons under listen/.
+// The initial player is one file: its style and its script are inside it, so a phone paints it after one request. It then asks
 // for the station list (audio/radio.json, the car radio's own) and for one song. It loads no land and no game.
 // The pictures are copies of the site's own icons (tools/pwa-icons.py): the lock screen shows one beside the title.
-import { copyFileSync, existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from '../web/node_modules/esbuild/lib/main.js';
@@ -72,6 +72,9 @@ a{color:var(--amber-soft);text-underline-offset:3px}
 .band .mark.on{background:var(--amber);box-shadow:0 0 8px var(--amber)}
 .needle{position:absolute;top:-4px;bottom:6px;left:50%;width:2px;margin-left:-1px;border-radius:1px;background:var(--needle);box-shadow:0 0 8px var(--needle);transition:left .38s cubic-bezier(.3,1.3,.5,1)}
 
+#libraryKeys{display:flex;gap:8px;margin:12px 0}
+#libraryKeys button{flex:1;min-height:44px;border-radius:9px;color:var(--amber-soft);border:1px solid #5e503a;background:var(--key);cursor:pointer;font:600 15px system-ui}
+#libraryKeys .saveSong{background:var(--glass);color:var(--amber)}
 .keys{display:flex;align-items:center;justify-content:center;gap:18px;margin:14px 0 12px}
 .key,.preset{border:1px solid #0a0c0e;border-radius:10px;background:linear-gradient(180deg,var(--key-top),var(--key));box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 0 #06080a;cursor:pointer;user-select:none;-webkit-user-select:none}
 .key:active,.preset:active{transform:translateY(1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 1px 0 #06080a}
@@ -155,7 +158,7 @@ export async function listenPage() {
   // The credit strings come from the game's own source, as on the About pages.
   const text = await build({ stdin: { contents: "export * from './credits'; export { PUBLIC_MUSIC_CREDIT } from './radio-credits.generated';", resolveDir: SRC, loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node' });
   const { ABOUT_URL, COFFEE_URL, COFFEE_TEXT, LISTEN_URL, PUBLIC_MUSIC_CREDIT } = await import('data:text/javascript;base64,' + Buffer.from(text.outputFiles[0].text).toString('base64'));
-  const script = await build({ entryPoints: [resolve(SRC, 'listen.ts')], bundle: true, minify: true, write: false, format: 'esm', platform: 'browser', target: 'es2020', legalComments: 'none' });
+  const script = await build({ external: ['./playlist-editor.js'], entryPoints: [resolve(SRC, 'listen.ts')], bundle: true, minify: true, write: false, format: 'esm', platform: 'browser', target: 'es2020', legalComments: 'none' });
   const title = 'Just Listen: the radio from Mabou Mail Madness', description = 'The car radio from Mabou Mail Madness and Just Drive, alone. Choose a station and listen. There is no game to load.';
   const tri = (points) => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${points}"/></svg>`;
   return `<!doctype html>
@@ -182,7 +185,7 @@ export async function listenPage() {
 <main id="unit" class="unit" data-state="silent">
 <div class="brand"><i class="lamp" aria-hidden="true"></i><h1>JUST LISTEN</h1><span>FM · MABOU</span></div>
 <section class="glass" aria-label="Now on the radio">
-<div class="tuned"><span id="dial" class="dial">--.-</span><span class="fm">FM</span><span id="name" class="name">&nbsp;</span></div>
+<div class="tuned"><span id="dial" class="dial">--.-</span><span id="sourceType" class="fm">FM</span><span id="name" class="name">&nbsp;</span></div>
 <div class="now"><span id="state" class="state">Press ▶ to listen</span><button id="live" type="button" aria-pressed="true">LIVE</button><p id="title" class="title" aria-live="polite">Finding the stations…</p></div>
 <div class="progress"><time id="timeNow">0:00</time><div><i id="bar"></i></div><time id="timeAll">0:00</time></div>
 <p class="next"><b>NEXT</b><span id="next"></span></p>
@@ -193,6 +196,7 @@ export async function listenPage() {
 <button id="play" class="key" type="button" aria-label="Play the radio" aria-pressed="false"><svg class="go" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3.5v13l11-6.5z"/></svg><svg class="pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 3.5h4v13h-4zM11.5 3.5h4v13h-4z"/></svg></button>
 <button id="up" class="key" type="button" aria-label="Station up">${tri('M7 3l8 7-8 7z')}</button>
 </div>
+<div id="libraryKeys"><button id="openPlaylists" type="button">Playlists</button></div>
 <label id="volumeRow" class="volume">VOLUME <input id="volume" type="range" min="0" max="1" step="0.05" value="0.7"></label>
 <div id="presets" class="presets" role="group" aria-label="Stations"></div>
 </main>
@@ -229,6 +233,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const page = await listenPage();
   mkdirSync(`${site}/listen`, { recursive: true });
   for (const size of LISTEN_ICONS) copyFileSync(`${site}/offline/icons/icon-${size}.png`, `${site}/listen/icon-${size}.png`);
+  // The development audio folder may include songs that cannot be shared.
+  // Even an older or more inclusive radio.json cannot put them in a link.
+  const plan = JSON.parse(readFileSync(new URL('./radio_stations.json', import.meta.url), 'utf8'));
+  const files = plan.stations.filter(s => s.dial !== '94.9')
+    .flatMap(s => s.tracks.filter(t => t.public === true).map(t => t.source + '.mp3'));
+  await build({ define: { PUBLIC_SONG_FILES: JSON.stringify([...new Set(files)]) }, entryPoints: [resolve(SRC, 'playlist-editor.ts')], bundle: true, minify: true, format: 'esm',
+    platform: 'browser', target: 'es2020', legalComments: 'none', outfile: `${site}/listen/playlist-editor.js` });
   writeFileSync(`${site}/listen/index.html`, page);
   console.log(`listen: ${Buffer.byteLength(page)} bytes`);
 }

@@ -9,6 +9,7 @@ import { autopilot, type Input, type Vehicle } from './vehicle';
 import { signalGap, type SignalHook } from './traffic-signal-rules';
 import type { Roads } from './roads';
 import type { Terrain } from './terrain';
+import { saveButton } from './save-song';
 import type { Radio } from './radio';
 import type { Bounds } from './playable-bounds';
 import { TourCamera } from './tour-camera';
@@ -22,7 +23,7 @@ import {
 export { readTour, type TourConfig } from './tour-rules';
 
 const FADE_SEC = 0.45, TOAST_SEC = 5.5, POLL_SEC = 0.5, XMAS_DIAL = '105.3';
-const CSS = 'body.tourMode>:not(#c):not(#tourFade):not(#tourRadio):not(#gameError):not(#pauseScreen):not(#tourPause){display:none!important}body.tourMode #pauseReplay,body.tourMode #pauseSettings,body.tourMode #pauseSun{display:none!important}#tourPause{position:fixed;z-index:6;top:calc(10px + var(--safe-top,env(safe-area-inset-top,0px)));right:max(10px,env(safe-area-inset-right,0px));min-width:56px;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.32);border-radius:999px;background:rgba(12,18,26,.68);color:#eef2f6;font:700 12px/1 var(--mono,system-ui);text-transform:uppercase;cursor:pointer;backdrop-filter:blur(6px)}#tourFade{position:fixed;inset:0;z-index:25;background:#04080e;opacity:0;pointer-events:none}#tourRadio{position:fixed;z-index:12;left:18px;bottom:18px;max-width:340px;padding:6px 10px;border-radius:6px;background:#080e14a3;color:#eef2f6;font:12px system-ui;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .6s}#tourRadio.show{opacity:1}#tourRadio b{color:#e9b65c;margin-right:6px}';
+const CSS = 'body.tourMode>:not(#c):not(#tourFade):not(#tourRadio):not(#gameError):not(#pauseScreen):not(#tourPause){display:none!important}body.tourMode #pauseReplay,body.tourMode #pauseSettings,body.tourMode #pauseSun{display:none!important}#tourPause{position:fixed;z-index:6;top:calc(10px + var(--safe-top,env(safe-area-inset-top,0px)));right:max(10px,env(safe-area-inset-right,0px));min-width:56px;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.32);border-radius:999px;background:rgba(12,18,26,.68);color:#eef2f6;font:700 12px/1 var(--mono,system-ui);text-transform:uppercase;cursor:pointer;backdrop-filter:blur(6px)}#tourFade{position:fixed;inset:0;z-index:25;background:#04080e;opacity:0;pointer-events:none}#tourRadio{position:fixed;z-index:12;left:18px;bottom:18px;max-width:min(340px,calc(100vw - 60px));padding:6px 10px;border-radius:6px;background:#080e14a3;color:#eef2f6;font:12px system-ui;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .6s}#tourRadio.show{opacity:1}#tourRadio button{pointer-events:auto;background:#10202c;color:#ffd292;min-height:44px;border:1px solid;border-radius:6px;margin-left:6px;cursor:pointer}#tourRadio:not(.show) button{visibility:hidden}#tourRadio b{color:#e9b65c;margin-right:6px}';
 const dtStep = (dt: number) => dt > 0 && Number.isFinite(dt) ? Math.min(dt, 0.1) : 0;
 
 type FadeJob = { out: boolean; alpha: number; target: Pose2D | null };
@@ -33,6 +34,7 @@ export class TourMode {
   readonly stuck = new StuckDetector();
   readonly camera: TourCamera;
   private readonly fadeEl: HTMLDivElement;
+  private readonly save = saveButton();
   private readonly radioEl: HTMLDivElement;
   private readonly dialEl: HTMLElement;
   private readonly songEl: HTMLSpanElement;
@@ -62,7 +64,7 @@ export class TourMode {
     document.head.appendChild(Object.assign(mk('style'), { textContent: CSS }));
     this.fadeEl = mk('div', 'tourFade'); this.radioEl = mk('div', 'tourRadio');
     this.dialEl = mk('b'); this.songEl = mk('span');
-    this.radioEl.append(this.dialEl, this.songEl); document.body.append(this.fadeEl, this.radioEl);
+    this.radioEl.append(this.dialEl, this.songEl, this.save.button); document.body.append(this.fadeEl, this.radioEl);
   }
 
   private place(v: Vehicle, p: Pose2D): boolean {
@@ -142,6 +144,7 @@ export class TourMode {
     if (this.toast > 0 && (this.toast = Math.max(0, this.toast - s)) === 0 && this.shown) { this.shown = false; this.radioEl.classList.remove('show'); }
     if ((this.poll -= s) > 0 || !this.radio) return;
     this.poll = POLL_SEC;
+    this.save.set(this.radio.currentSong);
     const dial = this.radio.tunedDial;
     if (!dial) return;
     const st = this.radio.stationNamed(dial) ?? dial, title = document.querySelector('#radio span')?.textContent?.trim() ?? '';

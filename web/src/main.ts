@@ -562,7 +562,8 @@ const driveIns = new Map<string, DriveIn>();
 const driveInLoading = new Set<string>();
 const driveInFailed = new Set<string>();
 let driveInExposed = false;
-let radioTuneOwner: string | null = null;
+// At a looping drive-in the film may start before the radio has loaded its playlists.
+let driveInTune: { owner: string; apply: (radio: Radio) => void } | null = null;
 function stopAllDriveIns(reason = ''): void {
   for (const cinema of driveIns.values()) {
     if (cinema.playing) cinema.stopFilm(reason);
@@ -598,10 +599,10 @@ function maybeLoadDriveIn(): void {
         },
         onExternalTune: (tune, onClick) => {
           if (tune) {
-            radioTuneOwner = id;
-            radio?.setExternalTune(tune, onClick);
-          } else if (radioTuneOwner === id) {
-            radioTuneOwner = null;
+            driveInTune = { owner: id, apply: r => r.setExternalTune(tune, onClick) };
+            if (radio) driveInTune.apply(radio);
+          } else if (driveInTune?.owner === id) {
+            driveInTune = null;
             radio?.setExternalTune(null);
           }
         },
@@ -3854,6 +3855,8 @@ if (!bare && params.get('radio') !== '0') {
     if (params.get('reception') === '0') radio?.useReception(null);   // every station everywhere, as on the Just Listen page
     if (activeCrossingArrival?.radioDial && radio && radio.tunedDial !== activeCrossingArrival.radioDial) radio.tuneTemporarily(activeCrossingArrival.radioDial);
     radio?.setPlace(vehicle.x + manifest.village[0], manifest.village[1] - vehicle.z);
+    if ([...driveIns.values()].some(d => d.playing)) radio?.setExternalHold(true);
+    if (radio) driveInTune?.apply(radio);
     if (import.meta.env.DEV && ferry?.ride) radio?.setExternalHold(true);
     if (import.meta.env.DEV) expose({ radio });   // for tools/radio-check.mjs
     if (started) radio?.start();

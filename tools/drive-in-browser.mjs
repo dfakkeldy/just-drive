@@ -230,6 +230,10 @@ async function openTracked(url, { settle = true } = {}) {
       assert.equal(playingState.radioPaused, true, 'car radio audio pauses while film plays');
     }
 
+    await trustedClick(p, '#driveInPanel .saveSong');
+    assert.equal(await p.read(`JSON.parse(localStorage.getItem('mmm.playlists')).inbox[0]`), 'word-is-bond.mp3');
+    assert.equal(await p.read('mmm.driveIn.snapshot().playing'), true, 'saving the soundtrack keeps the film playing');
+
     // Shot of film playing at dusk with the car parked in front!
     await p.shot(join(out, 'mabou-playing-dusk.png'));
 
@@ -293,6 +297,9 @@ async function openTracked(url, { settle = true } = {}) {
     await sleep(500);
     const afterNext = await p.read(`mmm.driveIn.snapshot()`);
     assert.notEqual(afterNext.activeFilm, firstId, 'Next button advances to another film');
+
+    await trustedClick(p, '#driveInPanel .saveSong');
+    assert.equal(await p.read(`JSON.parse(localStorage.getItem('mmm.playlists')).inbox[0]`), 'put-it-in-writing-2.mp3', 'the exact recording used by the film');
 
     // External OS pause (e.g. phone call / AirPods removed) stops playback and releases radio hold
     await p.read(`(() => { document.querySelector('video').pause(); })()`);
@@ -369,9 +376,20 @@ async function openTracked(url, { settle = true } = {}) {
   assert.ok(shoreSpec, 'judique-shore-drive-in must exist');
   const atShore = bayAt(shoreSpec, -4.5, DRIVE_IN_LOT.rowsV[1]);
   const url = `${baseOrigin}/?area=judique&mode=explore&drivein=1&at=${atShore}&weather=clear&date=2026-10-12&hour=18.85&night=1&exag=1.5&hud=1&demo=1`;
-  const p = await openTracked(url);
+  const p = await openTracked(url, { settle: false });
   try {
-    await waitForPage(p, `document.title === 'settled' && !!mmm.driveIn && mmm.driveIn.snapshot().visible && mmm.driveIn.snapshot().inLot && mmm.driveIn.snapshot().films.length >= 5`, 'Judique Shore Road drive-in');
+    // Force the film to win the race against the catalogue. The car must yield even on a slow load.
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const original = window.fetch;
+      window.fetch = async (...args) => {
+        if (String(args[0]).endsWith('/radio.json')) {
+          while (!window.mmm?.driveIn?.snapshot().playing) await new Promise(r => setTimeout(r, 50));
+          window.startedBeforeRadio = true;
+        }
+        return original(...args);
+      };` });
+    await p.navigate(url);
+    await waitForPage(p, `window.startedBeforeRadio && !!mmm.radio && mmm.driveIn.snapshot().visible && mmm.driveIn.snapshot().inLot && mmm.driveIn.snapshot().films.length >= 5`, 'Judique Shore Road drive-in');
     await waitForPage(p, `mmm.driveIn.snapshot().playing && mmm.driveIn.snapshot().radioTuned && mmm.driveIn.snapshot().readyState >= 2`, 'Judique 24/7 loop auto-play, media ready and radio auto-tune', 120);
     await sleep(600);
     const state = await p.read(`(() => ({
@@ -391,6 +409,10 @@ async function openTracked(url, { settle = true } = {}) {
     assert.equal(state.places.includes('judique-shore-drive-in'), true, 'Places lists Shore Road Drive-In');
     assert.equal(state.places.includes('judique-chisholm-drive-in'), true, 'Places lists Chisholm-MacLean Drive-In');
     assert.ok(state.radioDial.includes('99.3'), `radio chip shows 99.3 (got ${state.radioDial})`);
+    assert.ok(await p.read('mmm.radio.held && mmm.radio.audio.paused'), 'late radio stays silent under the film');
+    await trustedClick(p, '#radio .saveSong');
+    assert.equal(await p.read("JSON.parse(localStorage.getItem('mmm.playlists')).inbox[0]"),
+      (state.snap.activeFilm === 'put-it-in-writing' ? 'put-it-in-writing-2' : state.snap.activeFilm) + '.mp3');
     await p.shot(join(out, 'judique-shore-loop.png'));
 
     // Verify Stop stays stopped on a 24/7 loop site (does not immediately restart at 60 Hz)

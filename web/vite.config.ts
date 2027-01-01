@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { defineConfig, type Plugin } from 'vite';
 import { eraShaderBuild } from './era-shader-build';
 import { existsSync, readFileSync } from 'node:fs';
@@ -6,6 +7,34 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { mutationSources } from '../tools/mutation-source.mjs';
 import { showcasePageHtml } from '../tools/showcase-page.mjs';
+
+// Keep the organizer on the game's own origin during local play. Use the same
+// builder as the public site so links, credits and the share allowlist agree.
+function devListenPage(): Plugin {
+  return {
+    name: 'mmm-dev-listen', apply: 'serve',
+    configureServer(server) {
+      const out = resolve(server.config.cacheDir, 'radio');
+      const tool = (name: string) => resolve(server.config.root, '../tools', name);
+      server.middlewares.use('/listen', (req, res, next) => {
+        const path = req.url?.split('?')[0];
+        if (req.originalUrl?.split('?')[0] === '/listen') {
+          res.writeHead(308, { Location: '/listen/' }); res.end(); return;
+        }
+        const file = path === '/' ? '/index.html' : path;
+        if (!file || !/^\/(index\.html|playlist-editor\.js|icon-(180|192|512)\.png)$/.test(file)) return next();
+        const target = out + '/listen' + file;
+        if (file === '/index.html' || !existsSync(target)) {
+          const icons = resolve(out, 'offline/icons');
+          if (!existsSync(icons)) execFileSync('python3', [tool('pwa-icons.py'), icons]);
+          execFileSync(process.execPath, [tool('listen-page.mjs'), out]);
+        }
+        res.setHeader('Content-Type', file.endsWith('.html') ? 'text/html' : file.endsWith('.js') ? 'text/javascript' : 'image/png');
+        res.end(readFileSync(target));
+      });
+    },
+  };
+}
 
 // Serve /showcase/ during `vite serve`, matching tools/showcase-page.mjs on the built site.
 function devShowcasePage(): Plugin {
@@ -125,7 +154,7 @@ function servedMutation(file: string): Plugin {
 export default defineConfig(({ command }) => {
   if (command === 'build' && process.env.MMM_MUTATION !== undefined) throw Error('MMM_MUTATION is dev-only: unset it before vite build');
   return ({
-  plugins: [eraShaderBuild(), devAboutImages(), devShowcasePage(), ...(command === 'serve' && process.env.MMM_MUTATION
+  plugins: [eraShaderBuild(), devAboutImages(), devShowcasePage(), devListenPage(), ...(command === 'serve' && process.env.MMM_MUTATION
     ? [servedMutation(resolve(process.env.MMM_MUTATION))] : [])],
   base: './',
   define: { __PUBLIC_APP__: 'false' },

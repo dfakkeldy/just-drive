@@ -485,3 +485,4 @@ boot-tasks	portable	no	Pure Node check of the early boot reads and the lazy junc
 first-download	portable	yes	Pure Node import graph of the game's source; no land data needed
 terrain-worker	portable	yes	Pure Node check of the tile worker in a real thread; no land data needed
 canopy-rules	portable	yes	Pure Node check; without data/baked the causeway riprap and stockpile rules are not built and the rest run
+personal-audio	unproven	no	Private audio storage and format checks with generated WAV files in Chromium.

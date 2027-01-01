@@ -5,6 +5,7 @@
 // Follows iPhone Safari rules: playsinline + webkit-playsinline, muted fallback + one-tap sound for loop mode.
 
 import * as THREE from 'three';
+import { saveButton } from './save-song';
 import { untoned } from './finish-shaders';
 import {
   DRIVE_IN_BUILD_RANGE,
@@ -27,6 +28,15 @@ import type { DriveInSite } from './drive-in-site';
 import type { Device } from './gamepad-rules';
 import type { Terrain } from './terrain';
 import { Mesher, type RGB } from './yard-kit';
+
+// Film IDs and music filenames have separate manifests. The video uses the second take.
+const soundtracks = new Map([
+  ['word-is-bond', 'word-is-bond.mp3'],
+  ['put-it-in-writing', 'put-it-in-writing-2.mp3'],
+  ['the-tide-in-the-mine', 'the-tide-in-the-mine.mp3'],
+  ['where-two-rivers-meet-beat', 'where-two-rivers-meet-beat.mp3'],
+  ['the-train-came-over-on-a-boat', 'the-train-came-over-on-a-boat.mp3'],
+]);
 
 const CSS = `
 .driveInPanel{
@@ -198,7 +208,7 @@ export interface DriveInOptions {
   readonly videoBase: string;
   readonly night: boolean;
   readonly onPlaybackChange: (playing: boolean) => void;
-  readonly onExternalTune?: (tune: { dial: string; name: string; title: string } | null, onClick?: () => void) => void;
+  readonly onExternalTune?: (tune: { dial: string; name: string; title: string; song?: string } | null, onClick?: () => void) => void;
   readonly onExitScreenView?: () => void;
 }
 
@@ -211,7 +221,7 @@ export class DriveIn {
   private readonly videoBase: string;
   private readonly isLoop: boolean;
   private readonly onPlaybackChange: (playing: boolean) => void;
-  private readonly onExternalTune?: (tune: { dial: string; name: string; title: string } | null, onClick?: () => void) => void;
+  private readonly onExternalTune?: (tune: { dial: string; name: string; title: string; song?: string } | null, onClick?: () => void) => void;
   private readonly onExitScreenView?: () => void;
 
   // 3D components (compact static meshes when in range; 0 draws when hidden)
@@ -253,6 +263,7 @@ export class DriveIn {
 
   // UI elements
   private readonly panel = document.createElement('section');
+  private readonly save = saveButton();
   private readonly titleEl: HTMLElement;
   private readonly statusEl: HTMLElement;
   private readonly filmsEl: HTMLElement;
@@ -386,6 +397,7 @@ export class DriveIn {
         <button type="button" class="diView">Screen view</button>
         <button type="button" class="diSound" hidden>Tap for sound</button>
       </div>`;
+    this.panel.querySelector('.diControls')!.append(this.save.button);
     this.titleEl = this.panel.querySelector('.diTitle')!;
     this.statusEl = this.panel.querySelector('.diStatus')!;
     this.filmsEl = this.panel.querySelector('.diFilms')!;
@@ -683,7 +695,7 @@ export class DriveIn {
     const { dial, name } = driveInRadioLabel(this.spec);
     this.ownsRadioTune = true;
     this.onExternalTune(
-      { dial, name, title: this.needsSoundTap ? `Tap for sound · ${film.title}` : film.title },
+      { dial, name, song: soundtracks.get(film.id), title: this.needsSoundTap ? `Tap for sound · ${film.title}` : film.title },
       () => this.unmuteOnGesture(),
     );
   }
@@ -1015,6 +1027,7 @@ export class DriveIn {
 
   private syncUI(): void {
     const hasFilms = this.films.length > 0;
+    this.save.set(this.isPlaying ? soundtracks.get(this.films[this.activeIndex]?.id) : undefined);
     this.playBtn.disabled = !hasFilms;
     this.playBtn.textContent = this.isPlaying ? 'Restart' : 'Play';
     this.stopBtn.disabled = !this.isPlaying;

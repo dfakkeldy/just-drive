@@ -29,6 +29,7 @@ try {
   mkdirSync(out + '/offline/icons', { recursive: true });
   for (const size of [180, 192, 512]) writeFileSync(`${out}/offline/icons/icon-${size}.png`, 'picture ' + size);
   execFileSync('node', ['tools/listen-page.mjs', out], { stdio: 'pipe' });
+  assert.ok(existsSync(out + '/listen/playlist-editor.js'), 'the lazy playlist editor ships beside the player');
   const html = readFileSync(out + '/listen/index.html', 'utf8'), words = text(html);
   for (const size of [180, 192, 512]) assert.equal(readFileSync(`${out}/listen/icon-${size}.png`, 'utf8'), 'picture ' + size, 'the lock-screen pictures are the site icons');
 
@@ -36,7 +37,8 @@ try {
   assert.ok(Buffer.byteLength(html) < 48 * 1024, `the page is light (${Buffer.byteLength(html)} bytes; the limit is 48 kB)`);
   assert.equal([...html.matchAll(/<script\b/g)].length, 1, 'one script, inside the page');
   assert.doesNotMatch(html, /<script[^>]+\bsrc=|<link[^>]+rel="stylesheet"|@import|url\(/, 'no outside script, style or font');
-  assert.doesNotMatch(html, /app\.js|terrain|manifest\.json|three|WebGL|serviceWorker|\.glb|\/areas\//i, 'nothing of the game or its land');
+  // The pinned New Year's release contains a song ID that begins with the name of the 3D library.
+  assert.doesNotMatch(html.replaceAll('three-miles-to-the-harbour', ''), /app\.js|terrain|manifest\.json|three|WebGL|serviceWorker|\.glb|\/areas\//i, 'nothing of the game or its land');
   assert.doesNotMatch(html, /rel="manifest"/, 'the page is no installable app of its own');
   assert.equal([...html.matchAll(/<title>/g)].length, 1);
   assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">/);
