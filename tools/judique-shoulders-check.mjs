@@ -11,8 +11,8 @@ function write(before, options) {
 }
 for (const halfDiagonal of [.72, 1.42]) {
   const opts = { trackShoulder: halfDiagonal };
-  for (const [kind, width, factor] of [[4, 30, 1], [3, 52, 2]]) {
-    const last = Math.floor(width / 2 + halfDiagonal * factor * 10);
+  for (const [kind, width] of [[4, 30], [3, 52]]) {
+    const last = Math.floor(width / 2 + 4 + halfDiagonal * 20);
     for (const sign of [-1, 1]) {
       const near = [128 + sign * last, width, kind];
       assert.deepEqual(write(near, opts), near, 'keep the last side-road sample');
@@ -55,6 +55,20 @@ for (const [cells,u,v,level,kind] of [[mountain,.466,.371,8,3], [track,.499,.823
   for (const other of [cells.map(([d,w]) => [d,w,2]), cells.map(([d,w,k]) => [d,w,k|16]),
     cells.map(([d,w,k]) => [d,Math.min(60,w),k])]) {
     assert.deepEqual(probe(other,u,v,true,level), probe(other,u,v,false,level));
+  }
+}
+
+// A shoulder more than two metres beyond the highway cannot connect
+// to it. Even with a nearby wide texel these positions are in the grass.
+for (const [spur, beyond] of [[[150,30,4],[160,30,4]], [[160,52,3],[170,52,3]]]) {
+  const raw = [spur, beyond, spur, beyond];
+  const painted = raw.map((bytes, i) => write(bytes, {
+    half: 6.3, dist: [9.4,8.4,10.4,9.4][i], trackShoulder: .72,
+  }));
+  for (const cell of [raw, painted, [spur, [212,126,2], spur, [222,126,2]]]) {
+    const ordinary = probe(cell,.49,.25,false);
+    assert.ok(ordinary[2] > .4);
+    assert.deepEqual(probe(cell,.49,.25), ordinary, 'a dry shoulder cannot extend the spur');
   }
 }
 console.log('PASS Judique side roads, paved corners, bridges, other fields and coarse tiles');

@@ -546,7 +546,7 @@
     {
       "file": "web/src/terrain.ts",
       "before": "89849279eef6cc71766e7d94a9ccf530361ed49c3b6fc161daa96abd32ef42e0",
-      "sha256": "3c6445fc908ea1d97e57f3babc9db3b39970076e53c959133dbb6bc9070db5c8",
+      "sha256": "51c8de0624db202a99f13e3e68ded38e1da29fb772341540c682cacd011b4adb",
       "previous": [
         "216d82b5cba794924fd734e756197c17436cdca50a0ab0927ea972fb7d99f794",
         "2cbde261d81edd0099d111ac3eda69eb7acfa9fa426e5edcdb3c0baa21b0c400",
