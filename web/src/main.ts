@@ -396,14 +396,6 @@ const manifest = await loadAreaManifest<Manifest>(AREA, base).catch(error => {
   if (__PUBLIC_APP__ && error instanceof Error && error.name === 'GameUpdateRequired') return new Promise<never>(() => {});
   return showAreaScreen(error instanceof Error ? error.message : String(error));
 });
-const civicPacks = __PUBLIC_APP__
-  ? Object.fromEntries(AREAS.map(area => [`./civics/${area.id}.json`, async () => {
-    const response = await fetch(`${import.meta.env.BASE_URL}${area.base}/civics.json`, { signal: AbortSignal.timeout(8000) });
-    if (!response.ok) throw Error('No civic index');
-    return response.json() as Promise<CivicPack>;
-  }]))
-  : import.meta.glob<CivicPack>('./civics/*.json', { import: 'default' });
-const localCivics = ERA.modern ? loadCivics(civicPacks, AREA.id, manifest.village) : null;
 resolveSidewalkMid?.(manifest.mid);
 if (__PUBLIC_APP__) offlinePlay(document.getElementById('settings'), document.getElementById('startOver'), offlinePageKey, AREA.id, SITE.brand === 'just', localJust);
 const getJson = async (name: string) => (await fetch(`${base}/${name}`)).json();
@@ -412,6 +404,14 @@ await storeRead.take();
 // to start its read now waits for it there (boot-tasks.ts), so the build order and the failures stay as they were.
 const landmarksRead = AREA.landmarks ? early(getJson('landmarks.json')) : null;
 const buildingsRead = manifest.buildings ? early(fetch(`${base}/${manifest.buildings.file}`).then(r => r.text())) : null;
+const civicPacks = __PUBLIC_APP__
+  ? Object.fromEntries(AREAS.map(area => [`./civics/${area.id}.json`, async () => {
+    const response = await fetch(`${import.meta.env.BASE_URL}${area.base}/civics.json`, { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw Error('No civic index');
+    return response.json() as Promise<CivicPack>;
+  }]))
+  : import.meta.glob<CivicPack>('./civics/*.json', { import: 'default' });
+const localCivics = ERA.modern ? loadCivics(civicPacks, AREA.id, manifest.village) : null;
 // Start the active area's corrections with the other land reads. A clean build has no matching files.
 const foundationPacks = import.meta.glob<unknown>(
   ['../../data/baked/terrain/building-foundations.json', '../../data/baked/areas/*/building-foundations.json'],
