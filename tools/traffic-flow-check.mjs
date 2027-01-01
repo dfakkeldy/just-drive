@@ -339,7 +339,7 @@ for (const [end,heading,allowed] of [[540,0,true],[300,Math.PI,true],[300,0,fals
 
 // The landing closes after the first driver takes a gap. An approach
 // using a different exit must still be able to clear.
-for (const wreck of [false,true]) {
+for (const at of [17,16,14,12,10]) for (const wreck of at===17 ? [false,true] : [false]) {
   const t=make([street(1,[[-500,0],[0,0]],1),street(2,[[0,-500],[0,0]],2),street(3,[[10,500],[0,0]],3)]);
   const [west,out,north,,south]=t.paths;
   const waiting=start(t,west,483);
@@ -351,14 +351,38 @@ for (const wreck of [false,true]) {
   assert.ok(waiting.merging);
   const obstruction={speed:0};
   exit.path.at(exit.at+17,1.65,obstruction);
+  // A truck already past the waiting point must finish first
+  // once the player clears the exit. Nothing may cross its nose.
+  if (at<17) t.fleet.dress(waiting,'truck',0);
+  for (let tick=0;tick<5*120 && 500-waiting.along>at;tick++) t.step(step,bystander);
+  assert.ok(500-waiting.along<=at && waiting.path===west);
   if (wreck) t.crashes={move:c=>c===waiting,settled:c=>c===waiting};
   const other=start(t,south,460,1);
   other.speed=5;
   other.exitIndex=t.flow.routes.get(south).exits.findIndex(e=>e.path===out);
-  for (let i=0;i<30*120;i++) {
-    t.step(step,wreck ? bystander : obstruction);
-    assert.ok(!waiting.merging && waiting.path===west,'blocked driver gave up the turn');
-    assert.ok(separate(waiting.solid,other.solid) || separate(other.solid,waiting.solid));
+  t.fleet.dress(other,'truck',0);
+  for (let i=0;i<45*120;i++) {
+    const blocked=at===17 || i<20*120;
+    t.step(step,wreck || !blocked ? bystander : obstruction);
+    if (blocked) assert.equal(waiting.merging,at<17,'reserve only while inside the junction');
+    assert.ok(separate(waiting.solid,other.solid) || separate(other.solid,waiting.solid), 'blocked turn '+at+' '+wreck+' '+i);
   }
+  assert.equal(waiting.path===west,at===17);
   assert.ok(other.path===out && other.along>50,'clear exit beside a blocked driver');
+}
+
+// A follower can creep up to the yield point behind a wreck. It
+// cannot take a turn while the first car still occupies the approach.
+{
+  const t=make([street(1,[[-500,0],[0,0]],1),street(2,[[0,-500],[0,0]],2),street(3,[[10,500],[0,0]],3)]);
+  const wreck=start(t,t.paths[0],492);
+  wreck.speed=0;
+  t.crashes={move:c=>c===wreck,settled:c=>c===wreck};
+  const follower=start(t,t.paths[0],450,1);
+  follower.exitIndex=0;
+  for (let tick=0;tick<30*120;tick++) {
+    t.step(step,bystander);
+    assert.ok(!follower.merging,'claim behind a wreck');
+  }
+  assert.ok(follower.along>480 && follower.speed<.1);
 }

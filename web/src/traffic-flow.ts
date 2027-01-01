@@ -320,7 +320,13 @@ export class TrafficFlow {
            others:readonly TrafficOther[],extra:readonly TrafficOther[],line:number) {
     const r=this.routes.get(c.path)!, left=r.length-c.along;
     const exit=r.exits[c.exitIndex];
-    if (c.merging && left<=9) return Math.min(target,6);
+    if (c.merging && left<=9) {
+      // The player can close the landing too late to stop before the
+      // curve. Keep braking on the connector until the lane is clear.
+      exit.path.at(exit.at+9,1.65,this.to);
+      if (this.onLanding(c,player.x,player.z,player.heading,player.spec?.halfLength ?? 3)) return 0;
+      return Math.min(target,6);
+    }
     const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);
     // Leave room for a long truck to swing past another waiting at
     // the same junction. Stop before the yield point on a sharp turn.
@@ -339,10 +345,14 @@ export class TrafficFlow {
     // truck can already be in that lane twelve metres from the join.
     const hold=exit.at>9 && Math.abs(exit.turn)<.55 ? 18 : yieldAt;
     target=Math.min(target,Math.sqrt(36+6*Math.max(0,left-hold)));
+    // Release the turn only while we can stop at the waiting
+    // point (allow 10 cm for the last step). Farther in, another
+    // truck could catch our nose as it turns across this approach.
+    const canRelease=left-c.speed*c.speed/16>=yieldAt-.1;
     // A red bar can be closer to the node than the yield point.
     // Wait outside and leave the junction free for the green phase.
     if (r.junction && line<=left && left>9) {
-      c.merging=false;
+      if (canRelease) c.merging=false;
       return Math.min(target,Math.sqrt(6*Math.max(0,left-hold)));
     }
     // Yield to traffic reaching the merge during the next few seconds.
@@ -353,10 +363,7 @@ export class TrafficFlow {
       exit.path.at(exit.at+9,1.65,this.to);
       const conflict=(x:number,z:number,h:number,v:number,half:number)=>{
         const dx=exit.x-x,dz=exit.z-z,d=Math.hypot(dx,dz);
-        const lx=x-this.to.x, lz=z-this.to.z;
-        const across=lx*Math.cos(this.to.heading)+lz*Math.sin(this.to.heading);
-        const width=c.solid.halfWidth+1.3+half*Math.abs(Math.sin(h-this.to.heading));
-        if (d<10 || Math.abs(across)<width && Math.hypot(lx,lz)<c.solid.half+half+6) return true;
+        if (d<10 || this.onLanding(c,x,z,h,half)) return true;
         return d<14+Math.abs(v)*5 && (dx*Math.sin(h)-dz*Math.cos(h))*Math.sign(v)>.82*d;
       };
       let blocked=conflict(player.x,player.z,player.heading,player.speed,player.spec?.halfLength ?? 3);
@@ -369,7 +376,7 @@ export class TrafficFlow {
       for (const o of cars) {
         if (!o.active || o===c) continue;
         if (o.path===c.path) {
-          if (r.junction && o.merging && o.along>c.along) { blocked=true; break; }
+          if (r.junction && o.along>c.along) { blocked=true; break; }
           continue;
         }
         if (c.merging && (o.path!==exit.path || o.along<exit.at)) continue;
@@ -397,13 +404,17 @@ export class TrafficFlow {
           break;
         }
       }
-      // A new obstruction before the curve can stop the driver
-      // indefinitely. Free other approaches while the landing is blocked.
-      if (left>9 && (blocked || target===0)) c.merging=false;
+      if (canRelease && (blocked || target===0)) c.merging=false;
       if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-hold)));
       else if (left<=yieldAt && target>0 && (stop===undefined || stop<=c.stopAt)) c.merging=true;
     }
     return target;
+  }
+  private onLanding(c:TrafficCar,x:number,z:number,h:number,half:number) {
+    const lx=x-this.to.x, lz=z-this.to.z;
+    const across=lx*Math.cos(this.to.heading)+lz*Math.sin(this.to.heading);
+    const width=c.solid.halfWidth+1.3+half*Math.abs(Math.sin(h-this.to.heading));
+    return Math.abs(across)<width && Math.hypot(lx,lz)<c.solid.half+half+6;
   }
   private readonly from=pose();
   private readonly to=pose();
@@ -430,7 +441,11 @@ export class TrafficFlow {
       c.exitIndex=0;
       c.along=exit.at+9-travel;
       c.stopAt=c.passAt=-1;
-      c.merging=false;
+      // The connector ends in the new lane. Do not carry a passing
+      // offset from the old road into the next step.
+      c.side=1.65;
+      c.held=0;
+      c.passing=c.merging=false;
     }
   }
 }
