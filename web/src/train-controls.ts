@@ -1,4 +1,7 @@
 // This UI lives only on the private concert page. Walk and look stay with the ferry.
+import { SONG } from './train-score';
+import { saveButton } from './save-song';
+
 export function trainControls() {
   const ui = document.createElement('div');
   ui.id = 'trainConcert'; ui.className = 'ferryShow';
@@ -27,6 +30,8 @@ export function trainControls() {
     #trainConcert .exit {position:absolute;left:max(18px,env(safe-area-inset-left));top:var(--top)}
     #trainConcert .right {position:absolute;right:max(18px,env(safe-area-inset-right));top:var(--top);display:flex;gap:9px}
     #trainConcert .right button {padding:8px}
+    #trainConcert .saveSong::before {content:attr(data-icon)}
+    @media(max-width:380px){#trainConcert .exit span{display:none}}
     #trainConcert svg {width:20px;height:20px;fill:var(--gold)}
     #trainConcert .invite {position:absolute;top:calc(var(--top) + 68px);left:50%;transform:translateX(-50%);white-space:nowrap}
     #trainConcert .ticket {
@@ -72,7 +77,7 @@ export function trainControls() {
     </svg>
   </div>
   <button class="invite" hidden>Granville Green</button>
-  <button class="exit" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 1 0 10l9 9 2-2-6-6h15V9H5l6-6z"/></svg><span>Back to car</span></button>
+  <button class="exit" hidden aria-label="Leave concert"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 1 0 10l9 9 2-2-6-6h15V9H5l6-6z"/></svg><span>Back to car</span></button>
   <div class="right" hidden>
     <button class="mute" aria-label="Mute concert" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M2 8h5l6-5v18l-6-5H2z"/><path class="waves" d="M16 7q5 5 0 10m3-13q8 8 0 16" fill="none" stroke="currentColor" stroke-width="2"/>
@@ -87,6 +92,9 @@ export function trainControls() {
   const button = (name: string) => ui.querySelector<HTMLButtonElement>('.' + name)!;
   const invite = button('invite'), leave = button('exit'), action = button('action');
   const mute = button('mute'), pause = button('pause'), right = ui.querySelector<HTMLElement>('.right')!;
+  const save = saveButton(true);
+  save.button.setAttribute('style', 'font-size:21px');
+  right.prepend(save.button);
   const ticket = ui.querySelector<HTMLElement>('.ticket')!, steam = ui.querySelector<HTMLElement>('.steam')!;
   const arrival = ui.querySelector<HTMLElement>('.arrival')!, status = ui.querySelector<HTMLElement>('.status')!;
   steam.append(steam.firstElementChild!.cloneNode(true));
@@ -106,6 +114,7 @@ export function trainControls() {
       invite.hidden = !driving;
       leave.hidden = driving || onDeck;
       leave.querySelector('span')!.textContent = view === 'intro' ? 'Back to lawn' : 'Back to car';
+      save.set(SONG, true);
       ticket.hidden = view !== 'green'; right.hidden = !onDeck && view !== 'intro';
       action.querySelector('b')!.textContent = returned ? 'Play again' : 'Play song';
       arrival.hidden = view !== 'arrival';

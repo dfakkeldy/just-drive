@@ -90,6 +90,9 @@ async function run(phone) {
   const intro = await until(p => p.phase==='intro' && p.playing && p.peak>.001,'audible opening');
   assert.ok(intro.length>144 && intro.length<145);
   assert.equal(intro.context,'running');
+  await tap('#trainConcert .saveSong',phone);
+  assert.equal(await read("JSON.parse(localStorage.getItem('mmm.playlists')).inbox[0]"), 'the-train-came-over-on-a-boat.mp3');
+  assert.ok((await state()).playing, 'saving keeps the concert playing');
   const cue = t => process.env.FULL_SONG ? until(p=>p.seconds>=t,'real time '+t,65000) : seek(t);
   await cue(1.58); await shot('flight');
   await cue(5.31); await shot('steam');

@@ -209,6 +209,15 @@ const has = (state, name) => state.cls.includes(name);
   check(s.band === 'weak' && s.songShown && s.song.startsWith('WEAK · '), 'the open readout says WEAK');
   check(s.static > 0 && s.context === 'running', `static sounds after a tap (${s.context})`);
   check(s.box.x >= 0 && s.box.right <= width && s.box.bottom <= height, 'the open readout is inside the screen');
+  const save = await read(`(() => {
+    const b = document.querySelector('#phoneReadouts .saveSong').getBoundingClientRect();
+    return { x:b.x+b.width/2, y:b.y+b.height/2, width:b.width, height:b.height };
+  })()`);
+  check(save.width >= 44 && save.height >= 44, 'the phone has a separate finger target for saving');
+  await send('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[{ x:save.x, y:save.y }] });
+  await send('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+  await until(`JSON.parse(localStorage.getItem('mmm.playlists'))?.inbox[0] === mmm.radio.currentSong`, 'the phone saves the song it is playing', 3000);
+  check((await read(STATE)).station === weak && await read(playing), 'saving leaves the station playing');
   const open1 = s;
   await folded('the readout folds again');
   const clear = await read(STATE);

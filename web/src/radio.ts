@@ -7,6 +7,9 @@
 // the rules). The Just Listen page stands on the engine alone and hears every station. main.ts chooses where the rules
 // apply: it takes the map away in explore mode (just driving), so only the mail shift has reception.
 
+import { LIBRARY_KEY, readLibrary } from './playlist-library';
+import { localSongs, stationPlan } from './playlist-stations';
+import { saveButton } from './save-song';
 import { windGain } from './damage-rules';
 import { placePhoneReadout } from './phone-layout';
 import { RadioPlayer, fetchStations, type RadioStation } from './radio-player';
@@ -36,7 +39,18 @@ export async function loadRadio(base: string, options: RadioOptions = {}): Promi
   const got = await fetchStations(base, options.list, options.christmas);
   try {
     if (!got) return null;
-    const radio = new Radio(got.stations, base, got.start, options.storageKey ?? 'mmm.radio');
+    const plan = async () => {
+      const local = readLibrary().playlists.some(p => p.files.some(file => file.startsWith('local:')));
+      return stationPlan(got.stations, local ? await localSongs() : new Map());
+    };
+    const radio = new Radio(await plan(), base, got.start, options.storageKey ?? 'mmm.radio');
+    // The organizer opens in another tab. Never interrupt playback to save a song.
+    let revision = 0;
+    window.addEventListener('storage', async event => {
+      if (event.key !== LIBRARY_KEY && event.key !== null) return;
+      const ticket = ++revision, stations = await plan();
+      if (revision === ticket) radio.applyStations(stations, got.start);
+    });
     if (options.season) mountChristmasRadioSetting(options.season);
     return radio;
   } catch {
@@ -142,16 +156,37 @@ body.droneOn.droneSticks #radio.droneRadioCompact span{display:none}
 body.droneOn.droneSticks #radio.droneRadioHide{display:none}
 body.droneOn.droneSticks:has(#settings.open) #radio{visibility:hidden}
 body.droneOn:has(#miniMap.enlarged) #radio{visibility:hidden}
+body.tcOn #phoneHud #radio,body.tcOn #settings #radio{position:relative}
+#phoneReadouts>.saveSong{display:none}
+body.tcOn:not(.indoorOn) #phoneReadouts>#radio:not([hidden])+.saveSong:not([hidden]){
+  display:block;grid-column:1/-1;grid-row:5;min-height:44px;min-width:44px;max-width:100%;
+  color:#ffd389;background:var(--panel,#080e14da);border:1px solid #ffffff40;border-radius:6px;
+  font:700 12px system-ui;touch-action:manipulation;pointer-events:auto;cursor:pointer}
+#phoneReadouts>.saveSong[data-icon="+"]::after{content:" Save"}
+#phoneReadouts>.saveSong[data-icon="✓"]::after{content:" Saved"}
+#phoneReadouts>.saveSong[data-icon="!"]::after{content:" Failed"}
+body.tcOn:has(#settings.open) #phoneHud .saveSong{visibility:hidden}
+#radio button{position:absolute;inset:0;background:transparent;color:inherit;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+#radio button:focus-visible{outline:2px solid #ffd389;outline-offset:-3px}
+#radio .saveSong{left:auto;width:44px;color:#ffcc7a;font:700 21px system-ui;border-left:1px solid #ffffff35}
+.saveSong[data-icon]::before{content:attr(data-icon)}
+body #radio:has(.saveSong:not([hidden])){padding-right:47px!important;min-height:44px}
+#radio:has(.saveSong:not([hidden])) .changeStation{right:44px}
+#radio b,#radio span{overflow-wrap:anywhere}
+#playlistLink{display:block;color:inherit;line-height:44px;font-weight:bold}
 #radioVolume{display:block;margin-top:12px}
 `;
 
 export class Radio extends RadioPlayer {
-  private readonly chip = document.createElement('button');
+  private readonly chip = document.createElement('div');
+  private readonly change = document.createElement('button');
+  private readonly save = saveButton(true);
+  private readonly tourSave = document.body.classList.contains('tourMode') ? saveButton() : null;
   private readonly dial = document.createElement('b');
   private readonly song = document.createElement('span');
   private indoors = false;
   private externalHold = false;
-  private externalTune: { dial: string; name: string; title: string } | null = null;
+  private externalTune: { dial: string; name: string; title: string; song?: string } | null = null;
   private onExternalTuneClick: (() => void) | null = null;
   private playing = false;
   /** Music is really coming out now, turned up: the driving sounds duck under it. */
@@ -196,9 +231,13 @@ export class Radio extends RadioPlayer {
     document.head.appendChild(Object.assign(document.createElement('style'), { textContent: CSS }));
     this.held = document.hidden;   // out of the car, or the page is hidden
 
+    // The tour notice fades after a few seconds. Pause still offers the current song.
+    if (this.tourSave) document.getElementById('pauseRadio')?.after(this.tourSave.button);
     this.chip.id = 'radio';
+    this.chip.setAttribute('role', 'group');
     this.chip.title = 'Radio: next station (T)';
-    this.chip.append(this.dial, this.song);
+    this.change.className = 'changeStation';
+    this.chip.append(this.dial, this.song, this.change, this.save.button);
     this.chip.addEventListener('click', () => this.next());
     this.chip.hidden = true;
     placePhoneReadout(this.chip);
@@ -206,6 +245,12 @@ export class Radio extends RadioPlayer {
 
     // A phone sets its own volume; a mouse gets a slider in the settings panel.
     const panel = document.getElementById('settings');
+    if (panel) {
+      const link = Object.assign(document.createElement('a'), {
+        id: 'playlistLink', textContent: 'Saved songs & playlists ↗', href: '/listen/#playlists', target: '_blank', rel: 'noopener',
+      });
+      panel.insertBefore(link, document.getElementById('startOver'));
+    }
     if (panel && !matchMedia('(pointer: coarse)').matches) {
       const wrap = Object.assign(document.createElement('label'), { id: 'radioVolume', textContent: 'Radio volume' });
       const slider = Object.assign(document.createElement('input'), { type: 'range', min: '0', max: '1', step: '0.05', value: String(this.volume) });
@@ -217,10 +262,23 @@ export class Radio extends RadioPlayer {
     for (const type of GESTURES) document.addEventListener(type, this.wake, { capture: true, passive: true });
   }
 
+  applyStations(stations: RadioStation[], start?: string): void {
+    this.revise(stations, start);
+    this.receive(true);
+    this.save.set(this.currentSong, true);
+  }
+
+  get currentSong(): string | undefined {
+    if (this.externalTune) return this.externalTune.song;
+    if (this.station < 0 || this.band === 'lost' || this.callLine || this.externalHold) return;
+    const s = this.stations[this.station];
+    return s.dial === '94.9' ? undefined : s.tracks[this.track]?.file;
+  }
+
   /** The dial and name of a station, by dial; null when the list has no such station. */
   stationNamed(dial: string): string | null {
     const s = this.stations.find((x) => x.dial === dial);
-    return s ? `${s.dial} ${s.name}` : null;
+    return s ? s.playlist ? s.name : `${s.dial} ${s.name}` : null;
   }
 
   /** The dial the radio is on, when that station comes in here; null when it is off or lost. */
@@ -269,6 +327,7 @@ export class Radio extends RadioPlayer {
       this.onExternalTuneClick?.();
       return;
     }
+    if (!this.stations.length) return;
     this.turnTo(nextOnDial(this.stations.length, this.station, this.first,
       (i) => comesIn(signalAt(this.map, this.stations[i].dial, this.e, this.n))));
   }
@@ -394,6 +453,11 @@ export class Radio extends RadioPlayer {
     if (indoors !== this.indoors) { this.indoors = indoors; this.hold(); }
     const flight = visible && document.body.classList.contains('droneOn') && document.body.classList.contains('droneSticks');
     if (flight !== this.flight) this.setFlight(flight);
+    // The compact phone column may be only 68px wide. Keep its whole dial
+    // tappable and put Save on a separate row. A drone has its own wider readout.
+    const separate = !flight && this.chip.parentElement?.id === 'phoneReadouts' && document.body.classList.contains('tcOn');
+    if (separate && this.save.button.parentElement === this.chip) this.chip.after(this.save.button);
+    if (!separate && this.save.button.parentElement !== this.chip) this.chip.append(this.save.button);
     // Sit under the bladder gauge, wherever the layout has put it.
     if (!flight && visible && !document.body.classList.contains('tcOn') && --this.layout <= 0) {
       this.layout = 15;
@@ -558,6 +622,7 @@ export class Radio extends RadioPlayer {
     if (held === this.externalHold) return;
     this.externalHold = held;
     this.hold();
+    this.save.set(this.currentSong);
   }
 
   /**
@@ -565,7 +630,7 @@ export class Radio extends RadioPlayer {
    * while yielding normal station audio without altering the player's saved station or externalHold.
    * Passing null restores the player's station readout (and audio if nothing else holds the radio).
    */
-  setExternalTune(tune: { dial: string; name: string; title: string } | null, onClick?: () => void): void {
+  setExternalTune(tune: { dial: string; name: string; title: string; song?: string } | null, onClick?: () => void): void {
     if (!tune) {
       if (!this.externalTune) return;
       this.externalTune = null;
@@ -580,7 +645,7 @@ export class Radio extends RadioPlayer {
       || this.externalTune.dial !== tune.dial
       || this.externalTune.name !== tune.name
       || this.externalTune.title !== tune.title;
-    this.externalTune = { dial: tune.dial, name: tune.name, title: tune.title };
+    this.externalTune = { ...tune };
     this.onExternalTuneClick = onClick ?? null;
     this.chip.title = `Auto-tuned to ${tune.name}`;
     this.hold();
@@ -593,7 +658,14 @@ export class Radio extends RadioPlayer {
   /** Stops the sound while the carrier is indoors, another media plays, an external feed is tuned, or the page is hidden, and picks the station up again after. */
   private hold(): void { this.setHeld(this.indoors || this.externalHold || !!this.externalTune || document.hidden); this.sound(); }
 
+  private describe(text: string): void {
+    this.chip.setAttribute('aria-label', text);
+    this.change.setAttribute('aria-label', text);
+  }
+
   protected override label(): void {
+    this.save.set(this.currentSong);
+    this.tourSave?.set(this.currentSong, true);
     this.expandedUntil = performance.now() + 4000;
     const phone = document.body.classList.contains('tcOn') || document.body.classList.contains('droneSticks');
     if (this.externalTune) {
@@ -601,7 +673,7 @@ export class Radio extends RadioPlayer {
       this.chip.classList.add('live');
       this.dial.textContent = `${this.externalTune.dial} ${this.externalTune.name}${phone ? ' ♪' : ''}`;
       this.song.textContent = this.externalTune.title;
-      this.chip.setAttribute('aria-label', `Radio auto-tuned to ${this.externalTune.name}, playing ${this.externalTune.title}.`);
+      this.describe(`Radio auto-tuned to ${this.externalTune.name}, playing ${this.externalTune.title}.`);
       if (this.flight) this.placeDroneRadio();
       return;
     }
@@ -611,11 +683,11 @@ export class Radio extends RadioPlayer {
     this.chip.classList.toggle('weak', weak);
     this.chip.classList.toggle('call', !off && !lost && !!this.callLine);
     // The station's name keeps its place when the signal goes, so the readout keeps its size; only the song's line changes.
-    this.dial.textContent = off ? '♪ RADIO OFF' : `${this.stations[this.station].dial} ${this.stations[this.station].name}${phone ? ' ♪' : ''}`;
+    this.dial.textContent = !this.stations.length ? 'NO STATIONS · SETTINGS' : off ? '♪ RADIO OFF' : `${this.stationNamed(this.stations[this.station].dial)}${phone ? ' ♪' : ''}`;
     const title = off ? '' : this.callLine || this.stations[this.station].tracks[this.track].title;
     // A call line is shown as it is: the player's name has the room.
     this.song.textContent = lost ? 'NO SIGNAL' : weak && !this.callLine ? `WEAK · ${title}` : title;
-    this.chip.setAttribute('aria-label', off ? 'Radio is off. Press for the first station.'
+    this.describe(off ? 'Radio is off. Press for the first station.'
       : lost ? `Radio: ${this.stations[this.station].name} does not come in here. Press for the next station.`
         : `Radio: ${this.stations[this.station].name}, ${weak ? 'weak signal, ' : ''}playing ${title}. Press for the next station.`);
     if (this.flight) this.placeDroneRadio();

@@ -50,7 +50,7 @@ async function openTab(query, width = 1280, height = 720) {
     ready = await read("(document.documentElement.dataset.mmmReady === 'true' || (window.mmm?.tour?.stats?.elapsedSeconds ?? 0) >= 1.5) && !!window.mmm?.tour").catch(() => false);
   }
   assert.ok(ready, `${JSON.stringify(query)}: page failed to load and settle`);
-  return { read, shot, errors, close };
+  return { read, shot, errors, close, send: c.send };
 }
 
 // 1. Live clock & weather check (?tour=lights with no date/time or test keys)
@@ -112,6 +112,23 @@ let finalStats = null;
     if (boot.radioLoaded) {
       assert.equal(boot.reception.signal, 1, 'tour radio has clear reception everywhere');
       assert.equal(boot.reception.band, 'clear', 'tour radio never drops to static');
+      const saved = `(() => {
+        const r = mmm.radio, file = r.currentSong, src = r.audio.src;
+        const button = document.querySelector('#pauseScreen').hidden
+          ? document.querySelector('#tourRadio .saveSong') : document.querySelector('#pauseScreen .saveSong');
+        if (!file || !button || !button.offsetWidth || !button.offsetHeight) return false;
+        button.click();
+        return JSON.parse(localStorage.getItem('mmm.playlists'))?.inbox.join() === file && r.audio.src === src
+          && document.querySelector('#pauseScreen .saveSong').textContent.includes('Saved');
+      })()`;
+      assert.ok(await p.read(saved), 'saving from the tour notice also updates Pause');
+      await p.read("localStorage.removeItem('mmm.playlists')");
+      for (let i = 0; i < 120 && await p.read("!!document.querySelector('#tourRadio.show')"); i++) await sleep(150);
+      assert.ok(await p.read("!document.querySelector('#tourRadio.show')"), 'the notice has faded');
+      for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, code: 'KeyP', key: 'p' });
+      assert.ok(await p.read("!document.querySelector('#pauseScreen').hidden"), 'Pause is open');
+      assert.ok(await p.read(saved), 'Pause alone saves the current song without retuning after the notice fades');
+      await p.read("document.querySelector('#resumeGame').click()");
     }
 
     const startWall = Date.now();

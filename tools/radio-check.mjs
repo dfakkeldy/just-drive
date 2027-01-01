@@ -69,6 +69,56 @@ let end = next;
 for (let n = 3; n < (await read('window.mmm.radio.stations.length')) + 4 && end.chip && !has(end.chip, 'off'); n++) { await key('KeyT', 't'); await sleep(2500); end = await state(`after T (${n})`); }
 check(has(end.chip, 'off') && !has(end.chip, 'live'), 'after the last station the radio is off');
 check(!!end.song && end.song[3] === true, 'off is silent (the player is paused)');
+// The organizer can be open in another tab. A real same-origin storage event
+// updates the car without reloading the land or changing a saved off switch.
+const wait = async (expr, label) => {
+  for (const until = Date.now() + 15000; Date.now() < until; ) {
+    if (await read(expr)) { check(true, label); return; }
+    await sleep(100);
+  }
+  check(false, label);
+};
+const playlist = 'pl:2949e945-3756-4440-aef7-fd5a06daad15';
+const firstSong = 'shes-a-boat-now.mp3';
+const install = `(() => {
+  const tab = document.body.appendChild(document.createElement('iframe'));
+  const r = mmm.radio, library = {version:1, playlists:[{id:'${playlist}', name:'Test ride', files:['${firstSong}']}],
+    inbox:[], order:[], hidden:r.stations.filter(s=>!s.playlist).map(s=>s.dial).concat('new-year-2027')};
+  tab.contentWindow.localStorage.setItem('mmm.playlists', JSON.stringify(library));
+  tab.remove();
+})()`;
+for (const just of [false, true]) {
+  if (just) {
+    const route = new URL('/mabou?site=just&mode=explore&demo=1&hud=1&q=low', page);
+    route.hostname = 'localhost';
+    await send('Page.navigate', { url: route.href });
+    await wait("window.mmm?.radio?.storageKey === 'mmm.radio.just' && !document.querySelector('#radio').hidden", 'Just Drive radio ready');
+    await read('mmm.radio.turnTo(-1)');
+  }
+  const editor = await send('Runtime.evaluate', { expression: `(async () => {
+    const link = new URL(document.querySelector('#playlistLink').href);
+    const html = await (await fetch(link)).text();
+    const script = await fetch(new URL('playlist-editor.js', link));
+    return link.origin === location.origin && link.hash === '#playlists' && html.includes('id="openPlaylists"')
+      && script.ok && script.headers.get('Content-Type').includes('javascript');
+  })()`, awaitPromise: true, returnByValue: true });
+  check(editor.result.result.value, 'Settings links to the same site’s working organizer');
+  const stored = just ? 'mmm.radio.just' : 'mmm.radio';
+  await read(install);
+  await wait(`mmm.radio.stations.length===1 && mmm.radio.stations[0].dial==='${playlist}'`, stored + ' sees a playlist');
+  check(await read(`mmm.radio.station<0 && localStorage.getItem('${stored}')==='off'`), stored + ' stays off');
+  await key('KeyT', 't');
+  await wait(`mmm.radio.currentSong==='${firstSong}' && !mmm.radio.audio.paused && mmm.radio.audio.currentTime>0`, stored + ' plays the playlist');
+  check(await read(`(() => {
+    const r=mmm.radio, src=r.audio.src, save=document.querySelector('#radio .saveSong');
+    if (save.hidden || !save.getBoundingClientRect().width) return false;
+    save.click(); save.click();
+    return JSON.parse(localStorage.getItem('mmm.playlists')).inbox.join()==='${firstSong}' && r.audio.src===src && !r.audio.paused
+      && localStorage.getItem('${stored}')==='${playlist}' && !document.querySelector('#radio').textContent.includes('pl:');
+  })()`), stored + ' saves once without retuning');
+  await key('KeyT', 't');
+  check(await read(`localStorage.getItem('${stored}')==='off'`), stored + ' reaches off after the playlist');
+}
 check(logs.length === 0, `no script error${logs.length ? ': ' + logs.join(' | ').slice(0, 600) : ''}`);
 await cdpFetch(`http://127.0.0.1:${PORT}/json/close/${tab.id}`);
 ws.close();

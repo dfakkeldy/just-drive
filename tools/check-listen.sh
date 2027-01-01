@@ -34,3 +34,4 @@ for _ in $(seq 1 80); do
 done
 [[ "$ready" == 1 ]] || { echo 'listen: cannot start the owned site server' >&2; exit 2; }
 LISTEN_ORIGIN="http://127.0.0.1:$PUBLIC_PORT" CDP_PORT="$CDP" run_check node "$ROOT/tools/listen-browser.mjs" "$OUT"
+LISTEN_ORIGIN="http://127.0.0.1:$PUBLIC_PORT" CDP_PORT="$CDP" run_check node "$ROOT/tools/playlist-browser.mjs" "$OUT"

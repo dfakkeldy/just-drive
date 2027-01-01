@@ -9,10 +9,11 @@
 // would stop a phone from playing it at all, and would stop any browser from joining a song in the middle.
 // The songs are data (audio/radio.json and its files), not code.
 
+import { personalBlob } from './personal-audio';
 import { filterSeasonalStations, type RadioSeason } from './radio-season';
 
 export interface RadioTrack { file: string; title: string; seconds: number; season?: RadioSeason }
-export interface RadioStation { dial: string; name: string; tracks: RadioTrack[]; season?: RadioSeason }
+export interface RadioStation { dial: string; name: string; tracks: RadioTrack[]; season?: RadioSeason; playlist?: boolean; clock?: number }
 
 /** Reads audio/radio.json. Anything that is not a usable station is left out, so a bad file cannot stop the game.
  * When `christmas` is given, seasonal stations and tracks are filtered for that season state. */
@@ -48,13 +49,14 @@ export function readStart(json: unknown): string | undefined {
  * Fetches a station list. With no list, or a list with no usable station, the answer is null: one list never stands
  * in for another.
  */
-export async function fetchStations(base: string, list = 'radio.json', christmas?: boolean): Promise<{ stations: RadioStation[]; start?: string } | null> {
+export async function fetchStations(base: string, list = 'radio.json', christmas?: boolean): Promise<{ stations: RadioStation[]; catalogue: RadioStation[]; start?: string } | null> {
   try {
     const answer = await fetch(`${base}/${list}`);
     if (!answer.ok) return null;
     const json: unknown = await answer.json();
-    const stations = readRadio(json, christmas);
-    return stations.length ? { stations, start: readStart(json) } : null;
+    const catalogue = readRadio(json);
+    const stations = christmas === undefined ? catalogue : filterSeasonalStations(catalogue, christmas);
+    return stations.length ? { stations, catalogue, start: readStart(json) } : null;
   } catch {
     return null;
   }
@@ -71,7 +73,7 @@ const KEPT = 3;             // songs held in memory at once
 export function clockAt(stations: readonly RadioStation[], station: number, now = Date.now()): { track: number; at: number } {
   const tracks = stations[station].tracks;
   const total = tracks.reduce((sum, t) => sum + t.seconds, 0);
-  let at = (now / 1000 + station * SPREAD) % total, i = 0;
+  let at = (now / 1000 + (stations[station].clock ?? station) * SPREAD) % total, i = 0;
   while (i < tracks.length - 1 && at >= tracks[i].seconds) at -= tracks[i++].seconds;
   return { track: i, at };
 }
@@ -90,7 +92,7 @@ function silence(): string {
 export class RadioPlayer {
   protected readonly audio = new Audio();
   protected station = 0;            // -1 is off
-  protected readonly first: number; // the station a new player hears; off sits just before it on the dial
+  protected first: number; // the station a new player hears; off sits just before it on the dial
   protected track = 0;
   protected on = false;             // a real tap or key has started the radio, so sound may play
   protected held = false;           // something keeps the radio silent for now (see setHeld)
@@ -121,7 +123,7 @@ export class RadioPlayer {
   /** `storageKey`: where this radio keeps the listener's station and volume. A second radio (another game or page on the same site) takes its own. */
   constructor(protected readonly stations: RadioStation[], protected readonly base: string, start?: string, protected readonly storageKey = 'mmm.radio') {
     const saved = (() => { try { return [localStorage.getItem(this.storageKey), localStorage.getItem(`${this.storageKey}.vol`)]; } catch { return [null, null]; } })();
-    this.first = Math.max(0, stations.findIndex((s) => s.dial === start));
+    this.first = this.firstStation(start);
     const savedStation = stations.findIndex((s) => s.dial === saved[0]);
     this.station = saved[0] === 'off' ? -1 : savedStation >= 0 ? savedStation : this.first;
     const vol = parseFloat(saved[1] ?? '');
@@ -164,7 +166,7 @@ export class RadioPlayer {
       this.sounding(true);
       if (this.background && this.station >= 0) {
         const tracks = this.stations[this.station].tracks;
-        if (tracks.length > 1) void this.fetchSong(tracks[(this.track + 1) % tracks.length].file);
+        if (tracks.length > 1) void this.fetchSong(tracks[(this.track + 1) % tracks.length].file).catch(() => { /* advance retries */ });
       }
     });
     for (const type of ['pause', 'waiting', 'emptied', 'error'] as const) this.audio.addEventListener(type, () => this.sounding(false));
@@ -172,8 +174,40 @@ export class RadioPlayer {
     this.audio.addEventListener('error', () => { if (this.cut) this.cutEnd(true); else if (this.mine()) this.skipSoon(this.ticket); });
   }
 
+  private firstStation(start?: string): number {
+    return this.stations.length ? Math.max(0, this.stations.findIndex(s => s.dial === start)) : -1;
+  }
+
+  // Keep a playing song in place across edits. A hidden or removed station goes
+  // quiet without overwriting the saved dial. The next user tune owns that choice.
+  protected revise(stations: RadioStation[], start?: string): void {
+    const old = this.stations[this.station], file = old?.tracks[this.track].file;
+    const next = stations.findIndex(s => s.dial === old?.dial);
+    const tracks = stations[next]?.tracks;
+    const track = !tracks ? -1 : tracks[this.track]?.file === file ? this.track : tracks.findIndex(t => t.file === file);
+    const plain = [...this.plain].map(i => this.stations[i].dial);
+    if (next < 0 || track < 0) {
+      this.cutEnd(false);
+      this.ticket++;
+      this.audio.pause();
+    }
+    this.stations.splice(0, this.stations.length, ...stations);
+    this.first = this.firstStation(start);
+    this.plain.clear();
+    stations.forEach((s, i) => { if (plain.includes(s.dial)) this.plain.add(i); });
+    this.station = next;
+    if (next < 0) { this.track = 0; this.sounding(false); }
+    else if (track < 0) {
+      // Removing the current song leaves its successor at the same slot. Wrap at the end.
+      this.missed = 0;
+      this.tune(this.track, 0);
+    } else this.track = track;
+    this.label();
+  }
+
   /** The next piece after the end of one: the station clock decides, so the playlist never drifts from it. */
   protected advance(): void {
+    if (this.stations[this.station].playlist) { this.tune(this.track + 1, 0); return; }
     // If the clock says this same song is still on (the file was shorter than the list says), the next one starts.
     const live = this.live();
     if (this.behind || this.plain.has(this.station) || live.track === this.track) this.tune(this.track + 1, 0); else this.tune(live.track, live.at);
@@ -272,7 +306,8 @@ export class RadioPlayer {
     let song = this.songs.get(file);
     if (!song) {
       // The type is set by hand: the songs are always MP3, whatever a host calls them.
-      song = fetch(`${this.base}/${file}`).then((r) => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.arrayBuffer(); })
+      song = file.startsWith('local:') ? personalBlob(file).then(blob => URL.createObjectURL(blob))
+        : fetch(`${this.base}/${file}`).then((r) => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r.arrayBuffer(); })
         .then((bytes) => URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' })));
       const mine = song;
       song.catch(() => { if (this.songs.get(file) === mine) this.songs.delete(file); });
@@ -315,7 +350,11 @@ export class RadioPlayer {
     if (held === this.held) return;
     this.held = held;
     if (held) { this.cutEnd(false); this.audio.pause(); }
-    else if (this.on && this.station >= 0) this.tuneLive();
+    else if (this.on && this.station >= 0) {
+      if (!this.stations[this.station].playlist) this.tuneLive();
+      else if (this.mine() && !this.audio.ended) this.play();
+      else this.tune(this.track, 0);
+    }
   }
 
   /** Where the station's own clock is now: which song, and how many seconds into it. */
@@ -323,9 +362,10 @@ export class RadioPlayer {
 
   /** Joins the station where its own clock says it is. */
   protected tuneLive(): void {
+    this.missed = 0;
+    if (this.stations[this.station].playlist) { this.tune(0, 0); return; }
     this.behind = false;
     const live = this.live();
-    this.missed = 0;
     this.tune(live.track, live.at, true);
   }
 
@@ -339,7 +379,8 @@ export class RadioPlayer {
     this.label();
     if (this.held || !this.on) return;
     this.sounding(false);
-    this.fetchSong(tracks[this.track].file).then((url) => {
+    const file = tracks[this.track].file;
+    this.fetchSong(file).then((url) => {
       if (ticket !== this.ticket || this.held || this.station < 0) return;
       this.missed = 0;   // only a song this tune will play starts the count again
       if (live && !this.plain.has(this.station)) {
@@ -348,7 +389,7 @@ export class RadioPlayer {
         at = now.at;
       }
       this.seek = { ticket, at };
-      this.songUrl = url; this.songFile = tracks[this.track].file; this.songTicket = ticket;
+      this.songUrl = url; this.songFile = file; this.songTicket = ticket;
       this.audio.src = url;
       this.play();
     }).catch(() => {
@@ -374,8 +415,9 @@ export class RadioPlayer {
         if (!this.on || this.held || this.station < 0) return;
         // The song is already in the player: start it right here, inside the tap, at the clock's second.
         const now = this.live();
-        if (this.mine() && ticket === this.ticket && (now.track === this.track || this.plain.has(this.station))) {
-          if (!this.plain.has(this.station)) {
+        const ordered = this.stations[this.station].playlist || this.plain.has(this.station);
+        if (this.mine() && ticket === this.ticket && (now.track === this.track || ordered)) {
+          if (!ordered) {
             // Before the browser knows the song's length, the join waits in the seek record; after, it is set here.
             if (this.audio.readyState >= 1) { try { this.audio.currentTime = now.at; } catch { /* from where it stands */ } }
             else this.seek = { ticket, at: now.at };

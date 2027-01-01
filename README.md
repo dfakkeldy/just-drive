@@ -321,6 +321,18 @@ The largest wing keeps the ID and an unchanged `site` record. All wings carry `b
 Styles and property uses refer to that ID; only the wing rectangles change the visible shape.
 The old vegetation and prop exclusion also stays in place, so opening a corner adds no scenery.
 
+## Save songs and play a playlist
+
+Tap **+** beside the radio, **Save song** at a drive-in or on Just Listen, or **+** at the concert. The song goes into your inbox once. In the game, open **Settings → Saved songs & playlists**. On Just Listen, open **Playlists**.
+
+- **Inbox** holds saved songs, your own audio and a search of game music. Create or select a playlist and tap **Add** beside a song.
+- **Playlists** lets you play, rename, reorder, share or delete lists. Play **New Year’s Day 2027** here to put the 39-song release on the dial. Playlist stations start at the first song and repeat in order.
+- **Stations** lets you move or hide stations. **Restore defaults** brings back the original stations. An empty playlist waits until it has a playable song. Christmas songs follow the season setting.
+
+Songs you import stay in this browser on this site. The two game sites have separate storage. Keep your originals. Clearing site data also clears your playlists and imports. The limit is 32 MiB per file. MP3 and WAV are good choices. Other formats depend on the browser.
+
+A share link contains the public game song IDs in order. It leaves out your playlist name, your imports and talk radio. Open a link to preview the list before saving it. No account is needed.
+
 ## Edit the radio
 
 Change station names, dials, playlists and credits in `tools/radio_stations.json`, then run `tools/radio.sh`. See [the radio how-to](tools/RADIO.md) for adding, moving and removing songs or stations. Run this before `tools/build_site.sh`; publishing is separate.
