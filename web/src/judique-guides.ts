@@ -104,6 +104,8 @@ export const inlandSigns: readonly ObservedRoadSign[] = [
   westbound('Hillsdale Road', 617387.8, 5083251.27, 292),
   { road: 'Rear Intervale Road', at: [618764.7, 5086173.75], bearing: 222, side: 1, exact: true,
     kind: 'guide', text: '← Gussieville Rd', singlePost: true, size: [1.76, .4], bottom: 1.28 },
+  { road: 'Rear Intervale Road', roadPart: 91, at: [619399.78, 5086724.89], bearing: 63, side: 1, exact: true,
+    kind: 'warning', symbol: 'curve-left', colour: 'yellow', size: [.82, .82] },
   westbound('Rear Intervale Road', 617928.4, 5085742.9, 262),
   guide(630393.1, 5071104.1, 359, 'EXIT 2\nWest Bay Rd. →\nCleveland →', 2.52, 1.54),
   guide(630390.6, 5071172.7, 354, 'Riverside Rd. →', 2.66, .74),

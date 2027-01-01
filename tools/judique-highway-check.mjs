@@ -97,6 +97,15 @@ assert.ok(!resolveObservedSigns(world.filter(r => r.id !== 91), village, true, [
 const gravelGuide=panels.find(s=>s.roadId===91 && s.entry.kind==='guide');
 assert.ok(gravelGuide && !gravelGuide.twoPost && gravelGuide.entry.text==='← Gussieville Rd');
 assert.ok(Math.abs(gravelGuide.yaw + 222*Math.PI/180)<.001,'face the bend from the eastern approach');
+const lastBend=panels.filter(s=>s.roadId===91 && s.entry.kind==='warning');
+assert.equal(lastBend.length,1);
+const [curve]=lastBend;
+assert.ok(curve.entry.symbol==='curve-left' && !curve.entry.plaque && !curve.twoPost);
+assert.equal(curve.yaw,-63*Math.PI/180);
+const [curveX,curveZ]=local(at(91,1794.72,3.73));
+assert.ok(Math.hypot(curve.x-curveX,curve.z-curveZ)<.05,
+  'left curve warning on the right shoulder before the last bend');
+assert.equal(resolveObservedSigns(world.filter(r=>r.id!==91),village,true,[curve.entry]).length,0);
 const mountainPanels = panels.filter(s=>s.entry.road==='Glendale Mountain Road');
 assert.equal(mountainPanels.length,1,'no duplicate freestanding panels at the brook');
 assert.ok(mountainPanels.some(s=>s.roadId===25 && s.entry.symbol==='uneven-road' && s.entry.colour==='orange'));
@@ -1262,6 +1271,13 @@ for (const [m,side] of [[1057,-1],[1451,1],[2577,-1]]) {
     const [x,z] = nearestPoint([plant.x,plant.z],eye,[board.x,board.z]);
     assert.ok(Math.hypot(x-plant.x,z-plant.z) > plant.radius + board.width*.35,
       'clear view of the panel at '+m);
+  }
+}
+for (const m of [1760,1783]) {
+  const eye=local(at(91,m,1.5));
+  for (const plant of forest.planting) {
+    const [x,z]=nearestPoint([plant.x,plant.z],eye,[curve.x,curve.z]);
+    assert.ok(Math.hypot(x-plant.x,z-plant.z)>plant.radius+curve.width/2,'see the curve warning at '+m);
   }
 }
 const isolated = ids => judiqueVerges(roads.map(r => ids.includes(r.id) ? r : { ...r, name:null }), village, []).planting;
