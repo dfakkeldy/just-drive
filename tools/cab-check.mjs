@@ -437,6 +437,22 @@ for (const [mode, distance, delay] of [['restart',11,.2],['restart',15,.45],['st
   assert.equal(arrived(driver).reroutes, 0);
 }
 {
+  // A steady stream still leaves a shorter gap after a long wait.
+  const { world, v, driver } = start(grid, -80, 1.6, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 6, z: -115 }, 'left in a stream').ok);
+  const solids = [];
+  const traffic = t => {
+    const bodies = [-1,0,1,2].map(i => body(72 * i - 12 * (t % 6), -1.6, -Math.PI / 2, 12));
+    solids.length = 0;
+    for (const b of bodies) solids.push({ ...b, half: b.halfLength });
+    return { ...quiet(), bodies };
+  };
+  const { seconds, touched } = await ride(world, driver, v, traffic, { limit: 60, solids });
+  assert.equal(touched, 0);
+  assert.ok(seconds > 20);
+  assert.equal(arrived(driver).reroutes, 0);
+}
+{
   // A red light: the cab stops at the line, goes on green, and never backs up or goes another way.
   const { world, v, driver } = start(grid, -150, 1.6, Math.PI / 2), junction = { ...SIGNAL_JUNCTIONS[0], offset: 0 };
   const stops = [{ x: -6, z: 1.6, dx: -1, dz: 0, halfWidth: 3, phase: 1, junction }];
