@@ -90,6 +90,32 @@ if (parts.includes('desktop')) {
   await page.navigate(`${base}&q=low&vehicle=cab&playerDate=2026-10-20&playerTime=22:30&at=628086.7,5052826.7,140`);
   assert.ok(await read(`(()=>{let n=0;mmm.vehicle.car.root.traverse(o=>{if(o.isSpotLight)n++});return n})()`) >= 1, 'head lamps'); await shot('night');
   console.log('PASS desktop: picker, list, refusal, a ride, take over, resume, stop, the map card, reset, another ride, night');
+  // Select the variant in the actual place picker. Measure the whole
+  // ride from the vehicle positions after the world resolves contacts.
+  await page.navigate(base + '&q=low&vehicle=cab&at=628086.7,5052826.7,140');
+  await tap('KeyJ',60);
+  assert.equal(await read(`cabMode.value`),'regular');
+  await read(`cabMode.value='crazy';cabMode.dispatchEvent(new Event('change'));
+    const v=mmm.vehicle, step=v.guidedStep.bind(v);
+    window.run200={metres:0,steps:0,min:Infinity,max:0,partial:0};
+    v.guidedStep=(...args)=>{
+      const {x,y,z}=v,r=window.run200,stop=step(...args);
+      const metres=Math.hypot(x-v.x,y-v.y,z-v.z), kmh=metres*120*3.6;
+      if(metres){
+        r.metres+=metres;
+        if(kmh<199.99999) r.partial++;
+        else {r.steps++;r.min=Math.min(r.min,kmh);r.max=Math.max(r.max,kmh);}
+      }
+      return stop;
+    };true`);
+  assert.match(await find('Point Tupper'),/Point Tupper/);
+  assert.equal(await read('mmm.cab.itinerary.mode'),'crazy');
+  await ride('d=>d.state!=="driving"',90);
+  const fast=await read('({...run200,result:mmm.cab.driver.result})');
+  console.log('Reeves to Point Tupper',JSON.stringify(fast));
+  assert.ok(fast.steps>5000 && fast.partial<=1 && fast.min>199.99999 && fast.max<200.00001 &&
+    fast.result.end==='arrived' && fast.result.curbError<.01 && Math.abs(fast.result.metres-fast.metres)<.001);
+
   // Real traffic, with the same physics and contacts as a frame in the game.
   // Pause the frame clock so the hidden spawn search cannot replace the lead.
   await page.navigate(base + '&q=low&mp=0&vehicle=cab&aiDriverCheck=1&at=626500,5054410,148');
