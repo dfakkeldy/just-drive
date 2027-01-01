@@ -327,7 +327,12 @@ export function planRoute(net: CabNetwork, at: { x: number; z: number; heading: 
   const relax = (edge: number, cost: number, by: number) => {
     if (edges[edge].kind === 4) {
       const street = serves(edges[edge].roadName);
-      if (here.roadName !== street && here.roadName !== edges[edge].roadName && !curbs.some(c => c.street === street)) return;
+      // A pin can have curbs on the main road and on the spur. A trip
+      // that entered for the latter must not come back out as a shortcut.
+      if (here.roadName !== street && here.roadName !== edges[edge].roadName) {
+        if (by >= 0 && edges[by].roadName === street) return;
+        if (!curbs.some(c => c.street === street)) return;
+      }
     }
     if (avoid?.has(edge) || cost >= time[edge]) return;
     time[edge] = cost; from[edge] = by; heap.push(cost, edge);

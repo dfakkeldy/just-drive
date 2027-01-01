@@ -129,6 +129,16 @@ for (const [area, main, access, street, e, n, heading, toE, toN] of [
   await world.load(origin.x,origin.z);
   const v = car(world,CAB_SPEC,origin.x,origin.z,heading*Math.PI/180);
   const d = new CabDriver(net,CAB_SPEC);
+  if (access === 'Troy Hill Drive') {
+    const {edges,nodes} = net.graph;
+    const mainEdge = edges.find(e=>e.roadName===main && e.length>450 && nodes[e.from].outEdges.some(i=>edges[i].roadName===access));
+    const at = sampleEdge(edges[mainEdge.twin],mainEdge.length-35,1.6,{});
+    const pin = sampleEdge(mainEdge,90,3,{});
+    assert.ok(curbsNear(net,pin,half).some(c=>c.street===street));
+    const route = planRoute(net,at,pin,half);
+    assert.equal(route.curb.street,main);
+    assert.ok(route.legs.every(l=>edges[l.edge].kind!==4),'no turnaround on an access lane');
+  }
   if (access === 'Marina Road') {
     const lane = net.graph.edges.find(e => e.roadName === access && e.length > 500);
     const pin = sampleEdge(lane, lane.length / 2, 0, {});
