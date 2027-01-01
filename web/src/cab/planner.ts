@@ -22,19 +22,26 @@ export const plannerStyle = `
 #cabPick section[hidden]{display:none}
 #cabPick section{min-width:0;overflow:auto}
 #cabPick .rideTools{display:flex;align-items:center;justify-content:space-between;gap:6px}
-#cabPick #cabPlan,#cabPick #rideStart,#cabPick .rideTools button:last-child:not(:first-child):not(.remove){background:#1d5a52;border-color:#39e6c8}
-#cabPick #ridePlanner{overscroll-behavior:contain;overflow-wrap:anywhere}
+#cabPick #cabPlan,#cabPick #rideStart,#cabPick #ridePlanner canvas + .rideTools button:last-child{background:#1d5a52;border-color:#39e6c8}
+#cabPick #ridePlanner{max-height:100%;gap:7px;overscroll-behavior:contain;overflow-wrap:anywhere;scroll-padding-bottom:84px}
+#cabPick #ridePlanner .rideFooter{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0e1d23;box-shadow:0 10px 0 10px #0e1d23;padding-top:6px;border-top:1px solid #30504f}
+#cabPick #rideStart{flex:none;padding:8px 16px}
+#cabPick #ridePlanner [role=status]:empty{display:none}
+#ridePlanner .ridePreview canvas{max-width:360px;margin:4px auto}
+#cabPick #ridePlanner .rideFooter:has(#rideSummary:empty) button{flex:1}
+#cabPick #ridePlanner .rideOrder{gap:6px}
+#cabPick #ridePlanner .rideTools button:first-child{min-width:0}
 #ridePlanner select{font:16px system-ui;background:#071417;color:inherit;border:1px solid #6b7780;border-radius:8px;min-height:44px;max-width:100%;min-width:0}
 #ridePlanner canvas{display:block;width:100%;height:auto;background:#071417;border-radius:10px;margin:6px 0;touch-action:manipulation}
 #cabPick #ridePlanner button{min-width:44px;padding:7px 10px}
 #cabPick #ridePlanner button:disabled{opacity:.45;cursor:default}
-#ridePlanner .rideOrder{display:grid;gap:8px}
+#ridePlanner .rideOrder{display:grid}
 #ridePlanner .rideOrder button:first-child{flex:1;text-align:left;min-width:0}
 #ridePlanner b{display:block;color:#57e4cd;font-size:12px;letter-spacing:.055em;text-transform:uppercase}
 #ridePlanner .remove{color:#ffcf8a}
 #ridePlanner .leg{padding-left:10px;font-size:13px;color:#badbd7}
 #ridePlanner .leg.failed{color:#ffcf8a}
-#ridePlanner #rideSummary{color:#eef2f6;font-weight:650}
+#ridePlanner #rideSummary{color:#eef2f6;font-size:13px;font-weight:650}
 #cabPick #ridePlanner ul{min-height:110px;flex:1 0 140px}
 #cabPick #ridePlanner:has(ul){height:100%}
 #cabPick #ridePlanner input{flex-shrink:0;min-width:0}
@@ -167,11 +174,13 @@ export class RidePlanner {
       this.stops.push(s); this.show('rideStop' + (this.stops.length - 1));
     }), 'rideAdd'));
     field(this.to ? ++number + ' · To' : 'To', this.to, 'rideTo', s => this.to = s);
-    const preview = element('div'), summary = element('div'), status = element('p');
+    const preview = element('div', '', 'ridePreview'), summary = element('div'), status = element('p');
     summary.id = 'rideSummary'; status.role = 'status';
     const start = element('button', 'Start ride'); start.id = 'rideStart';
     start.disabled = true;
-    this.page.append(this.mode, order, preview, summary, status, start);
+    const footer = element('div', '', 'rideFooter');
+    footer.append(summary, start);
+    this.page.append(this.mode, order, preview, status, footer);
     this.page.querySelector<HTMLElement>('#' + focus)?.focus();
     const fields = [this.from, ...this.stops, this.to].filter((s): s is Field => !!s);
     if (!fields.length) { summary.textContent = 'Choose a place, address, junction or map pin.'; return; }

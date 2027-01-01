@@ -57,6 +57,7 @@ async function drive(area, next, mode, index) {
 // Exercise the same itinerary on both layouts. A repeated civic must get its own arrival.
 async function planner(phone, mode) {
   const layout = phone ? 'phone' : 'desktop';
+  const saved = await read("localStorage.getItem('mmm.vehicle')");
   const shot = name => process.env.CAB_SHOTS === '1' && page.shot(process.argv[2] + '/planner-' + layout + '-' + name + '.png');
   const { send } = page;
   await send('Emulation.setDeviceMetricsOverride', { width: phone ? 390 : 1280, height: phone ? 844 : 800, deviceScaleFactor: 1, mobile: phone });
@@ -148,9 +149,10 @@ async function planner(phone, mode) {
   const kept = await read('mmm.cab.driver.trip.id');
   await until('!cabWhere.hidden');
   await press('#cabWhere'); await press('#cabPlan');
+  await address('#rideAdd', pickup);
   await address('#rideTo', refused);
   await until('!!ridePlanner.querySelector(".failed")');
-  assert.ok(await read('rideStart.disabled'));
+  assert.ok(await read('rideStart.disabled && ridePlanner.querySelectorAll(".leg")[1].classList.contains("failed")'));
   await shot('refused');
   assert.equal(await read('mmm.cab.driver.trip.id'), kept);
   await address('#rideTo', home);
@@ -182,7 +184,20 @@ async function planner(phone, mode) {
   console.log(layout, mode, 'curb errors', arrivals.map(a=>a.error));
   assert.deepEqual(arrivals.map(a=>a.label), [pickup, repeat, repeat, home]);
   assert.ok(arrivals.every(a=>a.error<3 && Math.abs(a.speed)<.2));
+  await until("cabPanel.dataset.state==='arrived'");
   await shot('arrived');
+  assert.equal(await read("localStorage.getItem('mmm.vehicle')"), saved);
+  await press('#cabWhere'); await press('#cabPlan');
+  await address('#rideTo', pickup);
+  await until('!rideStart.disabled');
+  await press('#rideStart');
+  await wait(s=>s.state==='driving');
+  await until('!cabStop.hidden');
+  await press('#cabStop');
+  await wait(s=>s.state==='stopped');
+  await until('!cabEnd.hidden');
+  await press('#cabEnd');
+  assert.ok(await read("!mmm.cab.itinerary && !mmm.cab.driver.trip"));
 }
 
 async function checkPlanner() {
