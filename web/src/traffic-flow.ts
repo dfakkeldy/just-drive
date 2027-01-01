@@ -25,7 +25,8 @@ type Route = {
 export interface TrafficTrip {
   path: SceneRoad; along: number; speed: number; model: Model; paint: number; exitIndex: number;
 }
-const CELL = 320;
+const CELL = 320, STATION = 48, QUEUE_LIMIT = 40;
+const YIELD_AT = 12;
 const cell = (x: number, z: number) => x + 65536*z;
 const length = (p: SceneRoad) => p.cumulative[p.cumulative.length-1];
 const pose = () => ({x:0, z:0, heading:0});
@@ -93,7 +94,7 @@ export class TrafficFlow {
       if (p.road.startDirection) return -1.65;
       if (p.road.halfWidth < 3) return Math.max(1.18,p.road.halfWidth-1.12)-1.65;
     };
-    for (let m=0;; m=Math.min(m+48,end)) {
+    for (let m=0;; m=Math.min(m+STATION,end)) {
       path.at(m,0,this.probe);
       const { x,z }=this.probe;
       const key=cell(Math.floor(x/CELL),Math.floor(z/CELL));
@@ -234,7 +235,9 @@ export class TrafficFlow {
     if (this.elapsed<.2) return;
     const time=this.elapsed;
     this.elapsed=0;
-    if (Math.hypot(x-this.movedX,z-this.movedZ)>8) this.focus(x,z);
+    const moved=Math.hypot(x-this.movedX,z-this.movedZ)>8;
+    if (moved) this.focus(x,z);
+    const pending=this.waiting.length;
     for (const path of this.nearby) {
       const r=this.routes.get(path)!;
       path.at(r.near,0,this.probe);
@@ -253,7 +256,7 @@ export class TrafficFlow {
       // Seed the length already inside the window on arrival. The camera
       // gate still applies. Preserve fractional demand on quiet roads.
       r.due-=rate*(Math.abs(relative)+(fresh ? (end-start)/v : 0));
-      while (r.due<=0 && this.waiting.length<40) {
+      while (r.due<=0 && this.waiting.length-pending<QUEUE_LIMIT) {
         const along=fresh ? Math.min(end,start-r.due*v/rate) : upstream ? start : end;
         const next=this.at(path,along);
         if (next.daily) {
@@ -265,6 +268,15 @@ export class TrafficFlow {
         r.due+=.48+1.04*random(r);
       }
       if (r.due<0) r.due=0;
+    }
+    // When the pool fills, distant streets can crowd out both directions
+    // on the road in view. Keep the nearest scheduled trips first. Tie
+    // within one station interval so opposite lanes keep arrival order.
+    if (this.waiting.length && (moved || this.waiting.length>pending)) {
+      const rank=(trip:TrafficTrip)=>Math.max(STATION**2,this.routes.get(trip.path)!.distance);
+      this.waiting.sort((a,b)=>rank(a)-rank(b));
+      while (this.waiting.length && rank(this.waiting[this.waiting.length-1])===Infinity) this.waiting.pop();
+      if (this.waiting.length>QUEUE_LIMIT) this.waiting.length=QUEUE_LIMIT;
     }
   }
   take() { return this.waiting.shift(); }
@@ -284,7 +296,7 @@ export class TrafficFlow {
            others:readonly TrafficOther[],extra:readonly TrafficOther[]) {
     const r=this.routes.get(c.path)!, left=r.length-c.along;
     const exit=r.exits[c.exitIndex];
-    if (c.merging) return Math.min(target,6);
+    if (c.merging && left<=9) return Math.min(target,6);
     const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);
     // Once on a connector, the source road no longer controls the
     // driver. Observe any bar in those last nine metres before turning.
@@ -298,7 +310,7 @@ export class TrafficFlow {
     }
     if (!exit) return Math.min(target,Math.max(0,(left-15)*.5));
     if (left>110) return target;
-    target=Math.min(target,Math.sqrt(36+6*Math.max(0,left-12)));
+    target=Math.min(target,Math.sqrt(36+6*Math.max(0,left-YIELD_AT)));
     // Yield to traffic reaching the merge during the next few seconds.
     // A vehicle already inside the turn finishes to clear the junction.
     if (left<40) {
@@ -316,10 +328,15 @@ export class TrafficFlow {
       let blocked=conflict(player.x,player.z,player.heading,player.speed,player.spec?.halfLength ?? 3);
       for (const o of others) if (conflict(o.x,o.z,o.heading,o.speed,o.spec.halfLength)) blocked=true;
       for (const o of extra) if (conflict(o.x,o.z,o.heading,o.speed,o.spec.halfLength)) blocked=true;
+      // Accept the gap at the yield point. Reconsidering an approaching
+      // queue halfway to the curve can leave the nose across its lane,
+      // with both drivers waiting. Keep checking the landing and the
+      // player until the curve starts. Crossing brakes still apply.
       for (const o of cars) if (o.active && o.path!==c.path &&
+          (!c.merging || o.path===exit.path && o.along>=exit.at) &&
           conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed,o.solid.half)) { blocked=true; break; }
-      if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-12)));
-      else if (left<=9) c.merging=true;
+      if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-YIELD_AT)));
+      else if (left<=YIELD_AT && target>0 && (stop===undefined || stop<=c.stopAt)) c.merging=true;
     }
     return target;
   }
@@ -328,6 +345,7 @@ export class TrafficFlow {
   turn(c:TrafficCar,travel:number,out:ReturnType<typeof pose>) {
     const r=this.routes.get(c.path)!, exit=r.exits[c.exitIndex];
     const m=c.along+travel-r.length;
+    if (m<-9) { c.path.at(c.along+travel,1.65,out); return; }
     const a=this.from,b=this.to;
     c.path.at(r.length-9,1.65,a);
     exit.path.at(exit.at+9,1.65,b);

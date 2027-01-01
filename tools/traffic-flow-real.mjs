@@ -1,9 +1,9 @@
-// One hour at a fixed cross-section. Use installed road lines, signs and
+// Sample hours and a continuous day on Reeves. Use installed road lines, signs and
 // signal phases on level ground. Browser checks exercise the loaded tiles.
 import assert from 'node:assert/strict';
 import * as T from '../web/node_modules/three/build/three.module.js';
 import { AmbientTraffic } from '../web/src/ambient-traffic.ts';
-import { readMap, openLand } from './cab-world.mjs';
+import { readMap, openLand, mapSigns, network } from './cab-world.mjs';
 import { TrafficSignals } from '../web/src/traffic-signals.ts';
 import { resolveObservedSigns, OBSERVED_ROAD_SIGNS } from '../web/src/road-signs.ts';
 
@@ -14,11 +14,21 @@ const run=process.argv[2];
 for (const [area,id] of Object.entries(stations)) {
   if (run && run!==area) continue;
   const map=readMap(area,'data/baked/'+(area==='mabou'?'terrain':'areas/'+area));
-  const {roads,terrain}=openLand(map);
-  const signs=resolveObservedSigns(roads.roads,map.manifest.village,true,map.town?.withRoadSigns(OBSERVED_ROAD_SIGNS));
+  const world=openLand(map);
+  sampleMap(map,world,id);
+  if (area==='pointtupper') {
+    const net=network(world.roads,map.bounds);
+    for (const low of [false,true]) sampleMap(map,world,id,net,low);
+  }
+}
+
+function sampleMap(map,{roads,terrain},id,net,low=false) {
+  const {area}=map;
+  const day=!!net;
   let hour=16;
-  const t=new AmbientTraffic(roads,flat,false);
-  t.regional(area,()=>hour,signs);
+  const t=new AmbientTraffic(roads,flat,low);
+  if (day) t.regional(area,()=>hour,[...mapSigns(map,roads),...net.generated],net);
+  else t.regional(area,()=>hour,resolveObservedSigns(roads.roads,map.manifest.village,true,map.town?.withRoadSigns(OBSERVED_ROAD_SIGNS)));
   t.signals=TrafficSignals.forArea(area,map.manifest.village,roads,terrain,false,map.town?.signals);
   const routes=[...t.flow.routes.entries()].filter((_,i)=>i%2===0);
   for (const [,r] of routes) {
@@ -36,9 +46,11 @@ for (const [area,id] of Object.entries(stations)) {
   if (area==='westbay') {
     tests.push(routes.find(([,r])=>r.pieces.some(p=>p.road.id===15)));
   }
-  for (const [path,r] of tests) {
+  for (const [path,r] of day ? [trunk] : tests) {
     const selected=r.pieces.find(p=>p.road.id===id);
-    const at=selected ? Math.max(600,Math.min(r.length-600,(selected.start+selected.end)/2)) : r.length/2;
+    // The Reeves counter is 80 m west of MacSween.
+    const at=day ? path.alongAt(628010.05-map.manifest.village[0],map.manifest.village[1]-5052931.92)-80 :
+      selected ? Math.max(600,Math.min(r.length-600,(selected.start+selected.end)/2)) : r.length/2;
     const back=t.paths[t.paths.indexOf(path)+1];
     const points=[at,r.length-at];
     const player={speed:0,y:0};
@@ -47,13 +59,19 @@ for (const [area,id] of Object.entries(stations)) {
     camera.lookAt(player.x+Math.sin(player.heading),2,player.z-Math.cos(player.heading));
     camera.updateMatrixWorld();
     const totals=[0,0];
-    for (hour of [16,10,2]) {
-      t.reset();
+    if (day) {
+      assert.ok(t.signals);
+      assert.equal(t.flow.at(path,at).source,'4110');
+      assert.equal(t.flow.at(path,at).status,'measured');
+    }
+    for (hour of day ? Array.from({length:24},(_,i)=>i) : [16,10,2]) {
+      const warmup=!day || hour===0;
+      if (warmup) t.reset();
       const flows=[t.flow.at(path,at),t.flow.at(back,r.length-at)];
       const actual=[0,0], trucks=[0,0], pickups=[0,0];
       let peak=0, visible=0, samples=0;
-      for(let tick=-1200;tick<36000;tick++) {
-        if (t.signals) t.signals.seconds=tick/10;
+      for(let tick=warmup ? -1200 : 0;tick<36000;tick++) {
+        if (t.signals) t.signals.seconds=(day ? hour*3600 : 0)+tick/10;
         for(const c of t.cars) { c.previous=c.along; c.previousPath=c.active ? c.path : null; }
         t.step(.1,player);
         if(tick>=0) for(const c of t.cars) {
@@ -70,14 +88,20 @@ for (const [area,id] of Object.entries(stations)) {
         }
       }
       const target=flows.map(f=>+f.vehiclesPerHour.toFixed(2));
-      const row={area,road:r.pieces.find(p=>p.end>=at).road.name,at:Math.round(at),hour,source:flows[0].source,status:flows[0].status,target,actual,trucks,pickups,
+      const row={area,day,low,road:r.pieces.find(p=>p.end>=at).road.name,at:Math.round(at),hour,source:flows[0].source,status:flows[0].status,target,actual,trucks,pickups,
         expectedTruck:flows.map(f=>f.truckShare),meanVisible:+(visible/samples).toFixed(2),peak};
       console.log(JSON.stringify(row));
       for (const j of [0,1]) {
         totals[j]+=actual[j];
+        if (day) assert.ok(actual[j]>0,JSON.stringify(row));
         assert.ok(Math.abs(actual[j]-target[j])<=Math.max(6,target[j]*.22),JSON.stringify(row));
         if (actual[j]>=80) assert.ok(Math.abs(trucks[j]/actual[j]-flows[j].truckShare)<.07,JSON.stringify(row));
       }
+    }
+    if (day) {
+      const daily=[t.flow.at(path,at).daily,t.flow.at(back,r.length-at).daily];
+      console.log({area,low,daily,totals});
+      for (const j of [0,1]) assert.ok(Math.abs(totals[j]-daily[j])<daily[j]*.08,'daily flow '+totals);
     }
     assert.ok(totals.every(n=>n>0),area+' missing a direction at '+at);
   }

@@ -36,6 +36,28 @@ const horizontal=street(2,[[-500,0],[500,0]]);
   }
   assert.ok(gap>4 && pair.every(c=>c.along>550),'crossroads conflict '+gap);
 }
+// A side-road truck has served its stop. The through queue restarts
+// while the truck travels from the yield point to the turn curve.
+for (const hz of [10,120]) for (const queued of [true,false]) {
+  const main=street(1,[[0,-600],[0,600]],1,{halfWidth:6,throughLanes:[[0,4.1,4.1],[1200,4.1,4.1]]});
+  const t=make([main,street(2,[[-400,0],[0,0]])]);
+  const through=start(t,t.paths[0],584), truck=start(t,t.paths[2],388,1);
+  t.fleet.dress(through,'pickup',0);
+  t.fleet.dress(truck,'truck',1);
+  through.speed=queued ? 0 : 9;
+  truck.speed=0;
+  truck.stopAt=391;
+  let gap=Infinity;
+  for (let i=0;i<15*hz;i++) {
+    t.signals=queued && i<1.2*hz ? {stopDistance:(_x,_z,_fx,fz)=>fz>.9 ? 0 : Infinity} : null;
+    t.step(1/hz,bystander);
+    const a=through.solid,b=truck.solid;
+    gap=Math.min(gap,Math.hypot(a.x-b.x,a.z-b.z));
+  }
+  assert.equal(truck.along>through.along,queued,'a moving through vehicle goes first');
+  assert.ok(gap>7.5 && truck.path===through.path && Math.min(through.along,truck.along)>650,
+    'queue and turning truck must both clear at '+hz+' Hz, gap '+gap);
+}
 for (const driver of ['player','ai','extra']) {
   const t=make([street(1,[[0,600],[0,-600]],1),street(2,[[-400,0],[0,0]])]);
   const c=start(t,t.paths[2],300), exit=t.flow.routes.get(c.path).exits[0];
