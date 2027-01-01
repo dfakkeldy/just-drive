@@ -19,6 +19,7 @@ type Station = { path: SceneRoad; at: number; x: number; z: number };
 type Exit = { path: SceneRoad; across?: SceneRoad; at: number; x: number; z: number; turn: number };
 type Limit = { at: number; speed: number };
 type Route = {
+  junction?: Set<SceneRoad>;
   pieces: Piece[]; limits: Limit[]; stops: number[]; exits: Exit[]; length: number;
   due: number; initial: number; seed: number; mix: number; last: number; near: number; distance: number;
 };
@@ -115,6 +116,7 @@ export class TrafficFlow {
   }
   finish(signs: readonly PlacedRoadSign[], partners: ReadonlyMap<SceneRoad,SceneRoad>, network?: SignedRoads) {
     const p=pose(), q=pose();
+    const incoming=new Map<string,Set<SceneRoad>>();
     for (const [path,r] of this.routes) {
       path.at(r.length,1.65,p);
       const seen=new Set<SceneRoad>();
@@ -128,6 +130,11 @@ export class TrafficFlow {
         if (Math.abs(turn)>2.1 || Math.hypot(p.x-q.x,p.z-q.z)>7) return;
         r.exits.push({path:to, across:turn<0 ? partners.get(to) : undefined, at, x:q.x, z:q.z, turn});
       });
+      if (r.exits.length) {
+        const key=path.points[path.points.length-1].join(',');
+        if (!incoming.has(key)) incoming.set(key,new Set());
+        incoming.get(key)!.add(path);
+      }
       r.exits.sort((a,b)=>Math.abs(a.turn)-Math.abs(b.turn));
       for (const s of signs) {
         const { kind, bearing, text }=s.entry;
@@ -151,6 +158,10 @@ export class TrafficFlow {
       r.stops.sort((a,b)=>a-b);
       r.limits.sort((a,b)=>a.at-b.at);
     }
+    // Distinct approaches that all end here must take turns. A
+    // through lane that continues past the node keeps its priority.
+    for (const group of incoming.values()) if (group.size>1)
+      for (const path of group) this.routes.get(path)!.junction=group;
   }
   at(path:SceneRoad,m:number):TrafficDemand {
     const p=pieceAt(this.routes.get(path)!,m);
@@ -275,8 +286,17 @@ export class TrafficFlow {
     // side streets still get a turn when there is room.
     if (this.waiting.length && (moved || this.waiting.length>pending)) {
       const rank=(trip:TrafficTrip)=>{
-        const distance=this.routes.get(trip.path)!.distance;
-        return distance<=STATION**2 ? 0 : distance<Infinity ? 1 : 2;
+        const r=this.routes.get(trip.path)!;
+        if (r.distance===Infinity) return 3;
+        if (r.distance<=STATION**2) return 0;
+        // A visible junction may be the only way into the oncoming
+        // lane. Give its feeders the next free slots before back streets.
+        const exit=r.exits[trip.exitIndex];
+        if (exit) {
+          const to=this.routes.get(exit.path)!;
+          if (to.distance<=STATION**2 && exit.at<to.last && to.last-exit.at<500) return 1;
+        }
+        return 2;
       };
       this.waiting.sort((a,b)=>rank(a)-rank(b));
       while (this.waiting.length && !this.nearby.has(this.waiting[this.waiting.length-1].path)) this.waiting.pop();
@@ -297,15 +317,16 @@ export class TrafficFlow {
     return Math.min(trip.speed,Math.sqrt(6*Math.max(0,room)));
   }
   approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:{x:number;z:number;speed:number;heading:number;spec?:{halfLength:number}},
-           others:readonly TrafficOther[],extra:readonly TrafficOther[]) {
+           others:readonly TrafficOther[],extra:readonly TrafficOther[],line:number) {
     const r=this.routes.get(c.path)!, left=r.length-c.along;
     const exit=r.exits[c.exitIndex];
     if (c.merging && left<=9) return Math.min(target,6);
     const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);
-    // Once on a connector, the source road no longer controls the
-    // driver. Observe any bar in those last nine metres before turning.
+    // Leave room for a long truck to swing past another waiting at
+    // the same junction. Stop before the yield point on a sharp turn.
+    const yieldAt=r.junction ? 17 : YIELD_AT;
     const stop=exit && (sign!==undefined || Math.abs(exit.turn)>.55)
-      ? Math.min(sign ?? Infinity,r.length-9) : sign;
+      ? Math.min(sign ?? Infinity,r.length-(r.junction ? 15 : 9)) : sign;
     if (stop!==undefined && stop-c.along<120 && stop>c.stopAt) {
       const gap=stop-c.along-c.solid.half;
       if (gap<.6 && c.speed<.5) c.stopped+=dt;
@@ -314,7 +335,16 @@ export class TrafficFlow {
     }
     if (!exit) return Math.min(target,Math.max(0,(left-15)*.5));
     if (left>110) return target;
-    target=Math.min(target,Math.sqrt(36+6*Math.max(0,left-YIELD_AT)));
+    // At a shallow merge into a through lane, the nose of a waiting
+    // truck can already be in that lane twelve metres from the join.
+    const hold=exit.at>9 && Math.abs(exit.turn)<.55 ? 18 : yieldAt;
+    target=Math.min(target,Math.sqrt(36+6*Math.max(0,left-hold)));
+    // A red bar can be closer to the node than the yield point.
+    // Wait outside and leave the junction free for the green phase.
+    if (r.junction && line<=left && left>9) {
+      c.merging=false;
+      return Math.min(target,Math.sqrt(6*Math.max(0,left-hold)));
+    }
     // Yield to traffic reaching the merge during the next few seconds.
     // A vehicle already inside the turn finishes to clear the junction.
     if (left<40) {
@@ -339,18 +369,23 @@ export class TrafficFlow {
       for (const o of cars) {
         if (!o.active || o.path===c.path) continue;
         if (c.merging && (o.path!==exit.path || o.along<exit.at)) continue;
+        // When both roads end at the same node, both drivers must
+        // claim a connector. The first one ready at the yield point
+        // goes. The other can brake there until the connector clears.
+        const shared=r.junction?.has(o.path);
+        if (shared && o.merging) { blocked=true; break; }
         // A stopped queue can accelerate at 2 m/s² and cover another
         // 25 m in five seconds. Left turns cross the other lane first.
         const gap=o.path===exit.path ? exit.at-o.along :
           o.path===exit.across ? length(o.path)-exit.at-o.along : Infinity;
-        if (gap>0 && gap<5*o.speed+25 ||
+        if (!shared && gap>0 && gap<5*o.speed+25 ||
             conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed,o.solid.half)) {
           blocked=true;
           break;
         }
       }
-      if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-YIELD_AT)));
-      else if (left<=YIELD_AT && target>0 && (stop===undefined || stop<=c.stopAt)) c.merging=true;
+      if (blocked) target=Math.min(target,Math.sqrt(6*Math.max(0,left-hold)));
+      else if (left<=yieldAt && target>0 && (stop===undefined || stop<=c.stopAt)) c.merging=true;
     }
     return target;
   }

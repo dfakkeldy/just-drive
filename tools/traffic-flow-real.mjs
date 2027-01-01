@@ -104,5 +104,56 @@ function sampleMap(map,{roads,terrain},id,net,low=false) {
       for (const j of [0,1]) assert.ok(Math.abs(totals[j]-daily[j])<daily[j]*.08,'daily flow '+totals);
     }
     assert.ok(totals.every(n=>n>0),area+' missing a direction at '+at);
+    if (day) {
+      hour=16;
+      checkJunction(t,low,path);
+    }
   }
+}
+
+// Follow all three incoming queues through a continuous rush hour.
+// Count completed turns, including the through move between the two
+// halves of the highway. A green on Reeves alone cannot prove progress.
+function checkJunction(t,low,path) {
+  const approaches=new Map(), [x,z]=path.points.at(-1);
+  for (const [incoming,r] of t.flow.routes) {
+    const end=incoming.points.at(-1);
+    if (Math.hypot(end[0]-x,end[1]-z)<1)
+      approaches.set(incoming,{road:r.pieces.at(-1).road.name,length:r.length,turns:[0,0]});
+  }
+  assert.deepEqual([...approaches.values()].map(a=>a.road).sort(),['Highway 4','Industrial Park Road','Reeves Street']);
+  assert.equal(approaches.get(path).road,'Reeves Street');
+  const player={speed:0,y:0};
+  path.at(5788.970637,9,player);
+  camera.position.set(player.x,2,player.z);
+  camera.lookAt(player.x+Math.sin(player.heading),2,player.z-Math.cos(player.heading));
+  camera.updateMatrixWorld();
+  t.reset();
+  const hz=20, waiting=new Map();
+  let last=0;
+  for (let tick=-120*hz;tick<3600*hz;tick++) {
+    t.signals.seconds=16*3600+tick/hz;
+    for (const c of t.cars) {
+      c.before=c.active && approaches.get(c.path);
+      c.turn=c.exitIndex;
+    }
+    t.step(1/hz,player);
+    for (const c of t.cars) {
+      const a=c.before;
+      if (a && !approaches.has(c.path) && tick>=0) {
+        a.turns[c.turn]++;
+        last=tick;
+      }
+      if (tick%hz) continue;
+      if (a && approaches.has(c.path) && a.length-c.along<25 && c.speed<.2) {
+        const seconds=(waiting.get(c) ?? 0)+1;
+        assert.ok(seconds<180,a.road+' stopped for three signal cycles');
+        waiting.set(c,seconds);
+      } else waiting.delete(c);
+    }
+    assert.ok(tick-last<180*hz,'no traffic through the junction for three signal cycles');
+    t.update(camera,player);
+  }
+  console.log({low,approaches:[...approaches.values()].map(a=>[a.road,...a.turns])});
+  for (const a of approaches.values()) assert.ok(a.turns.every(n=>n>0),a.road+' missing turn');
 }

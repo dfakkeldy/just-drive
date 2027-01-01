@@ -76,6 +76,12 @@ for (const hz of [10,120]) for (const delay of [0,1.2,4]) {
   assert.ok(gap>7.5 && truck.path===through.path && Math.min(through.along,truck.along)>650,
     'queue and turning truck must both clear at '+hz+' Hz, gap '+gap);
 }
+const separate=(a,b)=>{
+  const dx=b.x-a.x,dz=b.z-a.z,fx=Math.sin(a.heading),fz=-Math.cos(a.heading);
+  const sin=Math.abs(Math.sin(b.heading-a.heading)),cos=Math.abs(Math.cos(b.heading-a.heading));
+  return Math.abs(dx*fx+dz*fz)>a.half+b.half*cos+b.halfWidth*sin ||
+    Math.abs(dx*fz-dz*fx)>a.halfWidth+b.halfWidth*cos+b.half*sin;
+};
 // A left turn must leave room for a queue restarting in the lane
 // it crosses. Check both rectangles on each truck's two axes.
 for (const hz of [10,120]) {
@@ -87,12 +93,6 @@ for (const hz of [10,120]) {
   }
   truck.stopAt=391;
   truck.exitIndex=1;
-  const separate=(a,b)=>{
-    const dx=b.x-a.x,dz=b.z-a.z,fx=Math.sin(a.heading),fz=-Math.cos(a.heading);
-    const sin=Math.abs(Math.sin(b.heading-a.heading)),cos=Math.abs(Math.cos(b.heading-a.heading));
-    return Math.abs(dx*fx+dz*fz)>a.half+b.half*cos+b.halfWidth*sin ||
-      Math.abs(dx*fz-dz*fx)>a.halfWidth+b.halfWidth*cos+b.half*sin;
-  };
   for (let i=0;i<20*hz;i++) {
     t.signals=i<.3*hz ? {stopDistance:(_x,_z,_fx,fz)=>fz>.9 ? 0 : Infinity} : null;
     t.step(1/hz,bystander);
@@ -272,4 +272,46 @@ for (const speed of [0,.2]) {
   const parked=t.cars.filter(c=>c.active && c.path===t.paths[0] && c.speed<.5);
   assert.equal(parked.length,1,'only one arrival parks at the visible end');
   assert.ok(parked[0].solid.z<16);
+}
+
+// A small bend between the north and south arms looks like a left
+// turn. With three loaded approaches the old gap checks formed a cycle.
+for (const hz of [20,120]) for (const first of [0,1,2]) {
+  const t=make([street(1,[[-500,0],[0,0]],1),street(2,[[0,-500],[0,0]],2),street(3,[[10,500],[0,0]],3)]);
+  const approaches=[t.paths[0],t.paths[2],t.paths[4]];
+  const leads=approaches.map((path,i)=>{
+    const r=t.flow.routes.get(path);
+    const c=start(t,path,r.length-30,(i+first)%3);
+    t.fleet.dress(c,'truck',0);
+    c.speed=5;
+    c.exitIndex=r.exits.findIndex(e=>e.path===t.paths[(2*i+3)%6]);
+    assert.ok(c.exitIndex>=0);
+    return c;
+  });
+  for (let tick=0;tick<45*hz;tick++) {
+    // First give the west arm a green with both other bars red.
+    t.signals=tick<8*hz ? {stopDistance:(x,z,fx,fz)=>Math.abs(fz)>.9 ? Math.max(0,-z*fz-13) : Infinity} : null;
+    t.step(1/hz,bystander);
+    if (tick<8*hz) assert.ok(!leads[1].merging && !leads[2].merging,'red queue claimed junction');
+    for (const c of leads) for (const o of leads) if (c.slot<o.slot)
+      assert.ok(separate(c.solid,o.solid) || separate(o.solid,c.solid),'truck clearance');
+  }
+  assert.ok(leads.every((c,i)=>c.path===t.paths[(2*i+3)%6] && c.along>50),'three approaches clear');
+}
+
+// Two well-spaced arrivals on a cut highway. An end in view parks
+// one car. An end beyond draw range or behind the camera can drain.
+for (const [end,heading,allowed] of [[540,0,true],[300,Math.PI,true],[300,0,false]]) {
+  const t=make([street(1,[[0,600],[0,-end]],1)]);
+  const p={x:9,y:0,z:0,speed:0,heading};
+  camera.position.set(9,2,0);
+  camera.lookAt(9,2,-Math.cos(heading));
+  camera.updateMatrixWorld();
+  t.update(camera,p);
+  t.reset();
+  const path=t.paths[0];
+  start(t,path,650);
+  const next=t.cars[1];
+  t.spawn(next,{path,along:110,speed:19,model:'car',paint:0,exitIndex:0},p,camera);
+  assert.equal(next.active,allowed,'road end at '+end+' facing '+heading);
 }
