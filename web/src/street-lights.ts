@@ -1,16 +1,9 @@
 /**
- * The town's street lighting (Port Hawkesbury today): which power poles carry a lamp, the few separate posts, and where
- * every lamp's head hangs, so that a lit lens also lights the road. No three.js, so a node check can run it.
- *
- * `inferred-street-lights.json` is a plan, not a survey. Lamps that were really seen stay in observed-street-lamps.json
- * and in the surveyed streets (hawkesbury-*.ts); the plan only fills the dark places between them. tools/street-lights-browser.mjs
- * makes it from the running game and checks it against the drawn town.
+ * The light of a town's street lamps: where every lamp's head hangs, so that a lit lens also lights the road, and one map of
+ * that light on the ground (night.ts reads it). No three.js, so a node check can run it. Which poles and posts carry the
+ * lamps that nobody surveyed is in street-light-plan.ts.
  */
-import plan from './inferred-street-lights.json';
 import type { Lamp } from './street-lanterns';
-import { siteChecks } from './hawkesbury-court-roads';
-import type { Road } from './roads';
-import type { Building } from './buildings';
 
 /** One light: the point below its head (world metres), the head's height over its own ground, and its strength. */
 export interface StreetLight {
@@ -18,35 +11,8 @@ export interface StreetLight {
   /** The foot of the post that carries it: a fallen post takes its lights with it. */
   foot: { x: number; z: number };
 }
-interface PlannedPole { x: number; y: number; heading: number; wireHeading?: number; road: number; n: number; light: boolean }
-/** [road id, pole number, baked east, baked north, compass bearing of the arm] */
-export type PoleRow = readonly number[];
-export type PostRow = readonly number[];
-
 /** props.ts draws a pole's lamp 1.5 m out and 7.82 m up; night.ts lights it this strongly. */
 export const POLE_LAMP = { out: 1.5, rise: 7.82, power: 150 } as const;
-export const POST_HEIGHT = 8;
-
-/**
- * Hang the planned lamps on the poles. A pole keeps its place, its wires and its crossarm; only the lamp's arm turns toward
- * the street. A row whose pole is gone, or stands elsewhere after a new bake, does nothing.
- */
-export function lightPoles<P extends PlannedPole>(poles: readonly P[], rows: readonly PoleRow[] = plan.poles): P[] {
-  const planned = new Map(rows.map(r => [r[0] + ':' + r[1], r]));
-  return poles.map(p => {
-    const row = planned.get(p.road + ':' + p.n);
-    if (!row || Math.hypot(p.x - row[2], p.y - row[3]) > .05) return p;
-    return { ...p, light: true, heading: row[4], wireHeading: p.wireHeading ?? p.heading };
-  });
-}
-
-/** The planned separate posts, [east, north, bearing to the street]. One that a later survey builds over is left out. */
-export function lightPosts(roads: readonly Road[], buildings: readonly Building[], rows: readonly PostRow[] = plan.posts): Lamp[] {
-  if (!rows.length) return [];
-  const open = siteChecks(roads);
-  return rows.filter(([e, n]) => open(buildings, e, n, 0, .2, .2))
-    .map(([east, north, road]) => ({ kind: 'straight', east, north, height: POST_HEIGHT, road }));
-}
 
 /** How far out the heads of each kind of lamp hang, and how far below the top of the post (street-lanterns.ts draws them).
  * Signals and pennants give no light. Floodlights belong to the ball fields: they are aimed at the grass, not at a street. */

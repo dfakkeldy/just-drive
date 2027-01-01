@@ -197,7 +197,8 @@ export function streetBeside(world, e, n, reach = 18) {
  */
 export function choosePoles(world, inside) {
   const heads = [...world.heads], chosen = [];
-  const free = world.poles.filter(p => !p.light && inside(...p.at)).map(p => ({ pole: p, side: streetBeside(world, ...p.at) })).filter(c => c.side)
+  // A negative road id is a pole of the cross-country power line: the game adds those itself, after the lamps are hung.
+  const free = world.poles.filter(p => !p.light && p.road >= 0 && inside(...p.at)).map(p => ({ pole: p, side: streetBeside(world, ...p.at) })).filter(c => c.side)
     .map(c => ({ ...c, head: poleHead(c.pole.at, c.side.bearing) }));
   const crowded = head => heads.some(h => Math.hypot(h[0] - head[0], h[1] - head[1]) < 26 && h[3] > 90);
   const take = (c, why) => { heads.push(c.head); free.splice(free.indexOf(c), 1); chosen.push({ ...c, why }); };

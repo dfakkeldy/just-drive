@@ -560,7 +560,9 @@ export class Night {
     // Lamp heights wait for the fine ground (as the props do), then stay. A glow takes any loaded ground first.
     const at = camera.position;
     let placed = false;
-    if (++this.placeWait >= PLACE_EVERY && this.ready.length + this.mapped.length < this.lamps.length) for (let i = (this.placeWait = 0); i < this.lamps.length; i++) {
+    this.placeWait = (this.placeWait + 1) % PLACE_EVERY;
+    // A share of the lamps each frame, so that a town of hundreds never makes one frame slow.
+    if (this.ready.length + this.mapped.length < this.lamps.length) for (let i = this.placeWait; i < this.lamps.length; i += PLACE_EVERY) {
       const lamp = this.lamps[i];
       if (lamp.y !== null) continue;
       const far = Math.hypot(lamp.x - at.x, lamp.z - at.z);

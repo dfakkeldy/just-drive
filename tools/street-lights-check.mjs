@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from '../web/node_modules/three/build/three.module.js';
 import * as lights from '../web/src/street-lights.ts';
+import { lightPoles, lightPosts } from '../web/src/street-light-plan.ts';
 import plan from '../web/src/inferred-street-lights.json';
 import observed from '../web/src/observed-street-lamps.json';
 import { inPortHawkesbury } from '../web/src/port-hawkesbury-mail.ts';
@@ -36,14 +37,16 @@ function planFile() {
 function poles() {
   const list = [{ x: 100, y: 200, heading: 30, road: 7, n: 2, light: false, transformer: true }, { x: 150, y: 200, heading: 30, wireHeading: 12, road: 7, n: 3, light: true },
     { x: 180, y: 200, heading: 30, road: 7, n: 4, light: false }, { x: 9, y: 9, heading: 0, road: 8, n: 2, light: false }];
-  const copy = structuredClone(list), lit = lights.lightPoles(list, [[7, 2, 100, 200, 120], [7, 3, 150, 200, 121], [7, 4, 181, 200, 122], [9, 1, 0, 0, 0]]);
+  const copy = structuredClone(list), lit = lightPoles(list, [[7, 2, 100, 200, 120], [7, 3, 150, 200, 121], [7, 4, 181, 200, 122], [9, 1, 0, 0, 0]]);
   assert.deepEqual(list, copy, 'the baked poles are not changed');
   assert.deepEqual(lit[0], { ...list[0], light: true, heading: 120, wireHeading: 30 }, 'the arm turns; the wires and the place stay');
   assert.equal(lit[1].wireHeading, 12, 'a measured crossarm stays');
   assert.equal(lit[2], list[2], 'a pole that a new bake moved gets no lamp'); assert.equal(lit[3], list[3]);
-  const road = { id: 1, name: 'A', kind: 2, halfWidth: 3, pts: [[0, 0], [100, 0]], bridge: false }, house = { x: 50, y: 12, length: 8, width: 8 };
-  const rows = [[20, 6, 180], [50, 12, 180], [70, 2, 180]];
-  assert.deepEqual(lights.lightPosts([road], [house], rows), [{ kind: 'straight', east: 20, north: 6, height: 8, road: 180 }], 'no post in a house or a road');
+  const road = { id: 1, name: 'A', kind: 2, halfWidth: 3, pts: [[0, 0], [100, 0]], bridge: false }, house = { x: 50, y: 12, footprint: [[46, 8], [54, 8], [54, 16], [46, 16]] };
+  const slope = { id: 2, halfWidth: 3, pts: [[200, 0], [260, 60]] };
+  const rows = [[20, 6, 180], [50, 12, 180], [54.4, 12, 180], [70, 2, 180], [230 + 3.2, 30 - 3.2, 315], [230 + 2.4, 30 - 2.4, 315]];
+  assert.deepEqual(lightPosts([road, slope], [house], rows), [[20, 6, 180], [233.2, 26.8, 315]].map(([east, north, bearing]) => ({ kind: 'straight', east, north, height: 8, road: bearing })),
+    'no post in or against a house or in a road; the true distance counts beside a slanting street');
 }
 
 /** The light comes from where the lens is drawn, for every kind of lamp. */
@@ -179,7 +182,7 @@ function wiring() {
   const main = read('web/src/main.ts');
   assert.match(main, /if \(AREA\.id === 'pointtupper' && ERA\.modern\) nightShading\?\.expectTown\(\);\n/, 'before the terrain is made, and only in the lit town');
   assert.ok(main.indexOf('expectTown()') < main.indexOf('const terrain = new Terrain('));
-  assert.ok(main.includes('lightPoles(townStreets.addSupports(') && main.includes('roadside.onPost = (x, z, down) => night?.setPost(x, z, down);'));
+  assert.ok(main.includes('hawkesburyPart!.lightPoles(townStreets.addSupports(') && main.includes('roadside.onPost = (x, z, down) => night?.setPost(x, z, down);'));
 }
 planFile(); poles(); heads(); map(); nightPage(); smash(); coverage(); wiring();
 console.log(`PASS street lights: ${plan.poles.length} planned poles (${plan.turned} only turned), ${plan.posts.length} posts; lens and light agree; map, falls, reset and coverage rules.`);

@@ -78,7 +78,7 @@ async function plan(url) {
   console.log('BEFORE, all lamps connected:', line(rules.audit(world, inside)));
   // The lamps that hang on poles now turn to their street; then the new ones.
   const row = (p, bearing) => [p.road, p.n, +p.from[0].toFixed(3), +p.from[1].toFixed(3), +bearing.toFixed(1)], turned = [];
-  for (const p of world.poles) if (p.light && inside(...p.at)) {
+  for (const p of world.poles) if (p.light && p.road >= 0 && inside(...p.at)) {
     const side = rules.streetBeside(world, ...p.at);
     if (!side || Math.cos((side.bearing - p.heading) * Math.PI / 180) > .8) continue;
     turned.push(row(p, side.bearing)); p.turn = side.bearing;
@@ -103,7 +103,10 @@ async function check(url) {
   writeFileSync(`${out}/town-${name}.json`, JSON.stringify(world));
   console.log(name, line(result));
   for (const j of result.junctions.filter(j => j.light < rules.LIT)) console.log('  DARK JUNCTION', j.names.join(' and '), j.at.join());
-  for (const d of result.dark.filter(d => d.length > rules.GAP)) console.log('  DARK STREET', d.road.name, d.length + ' m', d.mid.slice(0, 2).map(v => v.toFixed(0)).join());
+  for (const d of result.dark.filter(d => d.length > rules.GAP)) {
+    const count = {}; for (const w of await blocked(page, rules.postSites(world, { gaps: [d], junctions: [] }), false)) count[w || 'clear'] = (count[w || 'clear'] ?? 0) + 1;
+    console.log('  DARK STREET', d.road.name, d.length + ' m', d.mid.slice(0, 2).map(v => v.toFixed(0)).join(), 'places for a post:', JSON.stringify(count));
+  }
   writeFileSync(`${out}/coverage-${name}.json`, JSON.stringify({ ...result, dark: result.dark.map(d => ({ ...d, road: d.road.name })) }, null, 1));
   const poles = new Map(world.poles.map(p => [p.road + ':' + p.n, p]));
   const lost = rows.poles.filter(r => !poles.get(r[0] + ':' + r[1])?.light);
@@ -114,5 +117,26 @@ async function check(url) {
   assert.ok(result.litJunctions >= result.junctions.length * .97 && result.litMetres >= result.metres * .74, `${name}: coverage fell`);
   await page.close();
 }
-if (planning) await plan(urls[0]); else for (const url of urls) await check(url);
+/** A Smash drive at night: a planned post and a planned pole go down with their light, and R brings both back. */
+async function falls(url) {
+  const page = await open(url), rows = JSON.parse(readFileSync(file)); await settle(page, 600);
+  const post = rows.posts[rows.posts.length >> 1];
+  for (const what of ['post', 'pole']) {
+    const at = what === 'post' ? [post[0], post[1]] : JSON.parse(await page.read(`(()=>{const V=mmm.terrain.manifest.village,own=new Set(${JSON.stringify(rows.poles.map(r => r[0] + ':' + r[1]))});
+      const p=mmm.props.poleSites.map((p,i)=>({p,d:mmm.props.data.poles[i]})).filter(q=>own.has(q.d.road+':'+q.d.n)).map(q=>q.p).sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z))[20];return JSON.stringify([p.x+V[0],V[1]-p.z])})()`));
+    await page.read(`(()=>{const V=mmm.terrain.manifest.village;mmm.vehicle.placeAt(${at[0]}-V[0]+40,V[1]-${at[1]},0);return 1})()`); await sleep(900); await settle(page); await sleep(900);
+    const state = `(()=>{const V=mmm.terrain.manifest.village,x=${at[0]}-V[0],z=V[1]-${at[1]},n=mmm.night,l=n.map.lights.findIndex(l=>Math.hypot(l.foot.x-x,l.foot.z-z)<.06),L=n.map.lights[l];
+      return{down:!!n.lamps[l].down,light:+n.map.at(L.x,L.z).toFixed(3),glows:mmm.scene.getObjectByName('night lamp glow').geometry.drawRange.count,placed:n.lamps.filter(q=>q.glowY!==null).length,gl:mmm.renderer.getContext().getError()}})()`;
+    const before = await page.read(state);
+    await page.read(`(()=>{const V=mmm.terrain.manifest.village,v=mmm.vehicle;v.placeAt(${at[0]}-V[0],V[1]-${at[1]}+9,0);v.speed=22;v.vx=0;v.vz=-22;for(let i=0;i<120;i++)mmm.driveVehicle(1/120,{throttle:0,steer:0,handbrake:false});v.crashDrive.draw(true);return 1})()`);
+    await sleep(1200);
+    const hit = await page.read(state);
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', code: 'KeyR', key: 'r' }); await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code: 'KeyR', key: 'r' }); await sleep(900);
+    const after = await page.read(state);
+    console.log('SMASH', what, JSON.stringify({ before, hit, after }));
+    assert.ok(!before.down && before.light > 1 && hit.down && hit.light < before.light * .5 && hit.glows < hit.placed && !after.down && after.light === before.light && after.glows === after.placed && !after.gl, `${what}: light and post fall and stand together`);
+  }
+  await page.close();
+}
+if (planning) await plan(urls[0]); else for (const url of urls) await (new URL(url).searchParams.get('crash') === '1' ? falls : check)(url);
 console.log('PASS street lights');

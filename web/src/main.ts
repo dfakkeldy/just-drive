@@ -11,7 +11,7 @@ import { KEYS, TOUCH, DRIVING_KEYS, DRIVING_TOUCH, padKeys } from './controls';
 import { PauseGate } from './pause';
 import { TrafficSignals } from './traffic-signals';
 import { StreetLanterns } from './street-lanterns';
-import { lampLights, lightPoles, lightPosts, poleLights } from './street-lights';
+import { lampLights, poleLights } from './street-lights';
 import observedLamps from './observed-street-lamps.json';
 import { precipitation, updatePrecipitation } from './precipitation';
 import { CLEAR_HAZE, MOODS, moodLook, rainAmount, weatherClock, weatherMoment, weatherSettings, weatherUI, winterCover } from './weather';
@@ -1274,7 +1274,7 @@ const props = await (async () => {
       const skipPole = (e: number, n: number, road: number) => townStreets.excludesPole(e, n, road)
         || !!causewaySite?.excludesPole(e, n) || !!villageSite?.excludesPole(e, n);
       const excluded = (e: number, n: number, road: number) => !!cemeteries?.excludes(e, n) || skipPole(e, n, road);
-      const poles = lightPoles(townStreets.addSupports(futurePropsData.poles, moves, excluded));
+      const poles = hawkesburyPart!.lightPoles(townStreets.addSupports(futurePropsData.poles, moves, excluded));
       const serviceDrops = Array.isArray(futurePropsData.serviceDrops)
         ? townStreets.serviceLines(futurePropsData.serviceDrops, poles, moves, drawnOrdinaryBuildings ?? [], excluded)
         : futurePropsData.serviceDrops;
@@ -1446,8 +1446,8 @@ const yardDog = yardDogSite ? new YardDog(yardDogSite, terrain) : null;
 if (yardDog) scene.add(yardDog.group);
 // The town's own street lamps, where they were seen from the road.
 const mainLamps = StreetLanterns.forArea(AREA.id, manifest.village, terrain, ERA.modern, !!nightShading, LOW);
-// The planned posts stand only where no surveyed lamp and no power pole lights the street (street-lights.ts).
-const lightingPosts = townStreets ? lightPosts(roadLines, drawnOrdinaryBuildings ?? []) : [];
+// The planned posts stand only where no surveyed lamp and no power pole lights the street (street-light-plan.ts).
+const lightingPosts = townStreets ? hawkesburyPart!.lightPosts(roadLines, drawnOrdinaryBuildings ?? []) : [];
 const townLamps = townStreets ? [...townStreets.lamps, ...lightingPosts] : [];
 const lights = townStreets ? StreetLanterns.clusters(townLamps, manifest.village, terrain, !!nightShading, LOW) : [];
 if (mainLamps) lights.unshift(mainLamps);
