@@ -380,6 +380,8 @@ async function openTracked(url, { settle = true } = {}) {
   try {
     // Force the film to win the race against the catalogue. The car must yield even on a slow load.
     await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      // Earlier film checks saved two songs. A duplicate correctly keeps its old inbox position.
+      localStorage.removeItem('mmm.playlists');
       const original = window.fetch;
       window.fetch = async (...args) => {
         if (String(args[0]).endsWith('/radio.json')) {
