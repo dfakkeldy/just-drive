@@ -1,32 +1,23 @@
 import { AREAS, validateAreaManifest } from '../area';
-import { buildingSites, type Building } from '../buildings';
-import { filterCanalLockBuildings } from '../canal-lock';
-import { creignishHallReplaceBuildings } from '../creignish-hall-data';
-import { applyPropertyLookPack, type AreaPropertyLooks } from '../property-looks-apply';
 import { TroyTrailheadSite } from '../troy-trailhead';
 import type { Road } from '../roads';
 import type { Manifest } from '../terrain';
 import { areaPlaces, churchPlaces, homePlaces, placesFor, westBayPlaces, placePosition, type Place } from '../places';
-import { cabNetwork, CURB_REACH } from './route';
+import { resolveObservedSigns, type ObservedRoadSign } from '../road-signs';
+import { signedNetwork } from '../speed-signs';
+import { CURB_REACH } from './route';
 import type { TripMap } from './trip';
 import type { Destination } from './ui';
 
 export const cabAreas = AREAS.filter(a => a.id !== 'fixture');
-type RoadData = { roads: Road[]; bridgeSpans?: Road[]; houses?: ReturnType<typeof cansoHouses> };
-type Fit = (area: string, manifest: Manifest, roads: Road[]) => void | Promise<void>;
-
-// The row of houses on Highway 19 affects the ETA from Judique. Count
-// properties as the modern Canso scene does, including changes of use.
-export function cansoHouses([e, n]: Manifest['village'], buildings: Building[], looks: AreaPropertyLooks) {
-  const kept = creignishHallReplaceBuildings(filterCanalLockBuildings(buildings));
-  return buildingSites(applyPropertyLookPack(looks, kept)?.buildings ?? kept)
-    .map(b => ({ id: b.buildingId ?? b.id, x: b.x - e, z: n - b.y, kind: b.kind }));
-}
+type RoadData = { roads: Road[]; bridgeSpans?: Road[] };
+type Entries = readonly ObservedRoadSign[] | undefined;
+type Fit = (area: string, manifest: Manifest, roads: Road[]) => Entries | Promise<Entries>;
 
 // No scene, terrain or vehicles from the other map. Rebuild the live leg
 // against the game's own roads when the map actually opens.
-export function remoteMap(area: string, m: Manifest, data: RoadData): TripMap {
-  const { village, mid, playableExtension: ext } = m, [e, n] = village;
+export function remoteMap(area: string, m: Manifest, data: RoadData, entries?: Entries): TripMap {
+  const { village, mid } = m, [e, n] = village;
   if (!mid || ![...mid, e, n].every(Number.isFinite)) throw Error('Missing map bounds');
   const local = ([a, b]: [number, number]): [number, number] => [a - e, n - b];
   const site = TroyTrailheadSite.forArea(area, village, mid);
@@ -34,18 +25,27 @@ export function remoteMap(area: string, m: Manifest, data: RoadData): TripMap {
   const lines = roads.map(r => ({ ...r, pts: (r.openRange ? r.pts.slice(...r.openRange) : r.pts).map(local),
     tourRoute: r.tourRoute && { ...r.tourRoute, pts: r.tourRoute.pts.map(local) } }));
   const spans = [...roads.filter(r => r.bridge), ...data.bridgeSpans ?? []];
-  const net = cabNetwork(lines, [mid[0] - e + 120, n - mid[3] + 120, mid[2] - e - 120, n - mid[1] - 120],
-    ext ? [ext[0] - e, n - ext[3], ext[2] - e, n - ext[1]] : null, data.houses, onDeck(spans.map(r => ({ ...r, pts: r.pts.map(local) }))));
+  // A remote trip has no terrain or render grid. Only test roads whose
+  // bounding boxes touch the proposed sign. The verge test itself is shared.
+  const boxes = lines.map(road => {
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const [x,z] of road.pts) {
+      left = Math.min(left,x); right = Math.max(right,x);
+      top = Math.min(top,z); bottom = Math.max(bottom,z);
+    }
+    return { road, left, right, top, bottom };
+  });
+  const net = signedNetwork({
+    roads: lines, bridgeRuns: () => spans.map(r => ({ ...r, pts: r.pts.map(local) })),
+    forEachNearbySegment(x, z, reach, visit) {
+      for (const {road, left, right, top, bottom} of boxes) {
+        const r = reach + road.halfWidth;
+        if (x+r < left || x-r > right || z+r < top || z-r > bottom) continue;
+        for (let i=1; i<road.pts.length; i++) visit(road, i-1);
+      }
+    },
+  }, m, resolveObservedSigns(lines, village, true, entries));
   return { area, village, mid, net };
-}
-
-export function onDeck(runs: readonly { pts: readonly (readonly [number, number])[]; halfWidth: number }[]) {
-  return (x: number, z: number) => runs.some(r => r.pts.some((b, i) => {
-    if (!i) return false;
-    const a = r.pts[i - 1], dx = b[0] - a[0], dz = b[1] - a[1];
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < r.halfWidth + 1;
-  }));
 }
 
 export function mapLoader(current: TripMap, fit: Fit) {
@@ -62,17 +62,9 @@ export function mapLoader(current: TripMap, fit: Fit) {
     const m: Manifest = await json('manifest.json');
     validateAreaManifest(area, m);
     if (!m.roads) throw Error('Missing roads');
-    const looks = import.meta.glob<AreaPropertyLooks>('../property-looks/cansocauseway.json', { import: 'default' });
-    const [data, houses] = await Promise.all([
-      json(m.roads.file) as Promise<RoadData>,
-      id === 'cansocauseway' && m.buildings
-        ? Promise.all([json(m.buildings.file), looks['../property-looks/cansocauseway.json']()])
-          .then(([survey, pack]) => cansoHouses(m.village, survey.buildings, pack))
-        : undefined,
-    ]);
-    data.houses = houses;
-    await fit(id, m, data.roads);
-    return remoteMap(id, m, data);
+    const data: RoadData = await json(m.roads.file);
+    const entries = await fit(id, m, data.roads);
+    return remoteMap(id, m, data, entries);
   }
   return (id: string) => {
     let pending = cache.get(id);

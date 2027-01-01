@@ -4,6 +4,7 @@
  *
  * The calls for a taxi job are `request`, `stop`, `resume`, `cancel`, `state` and `onResult` (see cab/README.md).
  */
+import { CAB_SPEC } from './spec';
 import { Overtake } from './passing';
 import { canPass, driveLine, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
 import { CURB_REACH, curbAt, curbsNear, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
@@ -377,7 +378,8 @@ export class CabDriver {
     this.lost = Math.sqrt(best) > 3.2 || Math.cos(at.heading - p.heading) < .2 ? this.lost + dt : 0;
     if (this.lost > 1.2) return this.again(at, 'Finding the way again');
 
-    let target = this.speedAt(this.along + v * .25), why = '';
+    // Look ahead for braking only. Do not accelerate on the approach to a higher limit.
+    let target = Math.min(pts[Math.max(0, this.at(this.along) - 1)].speed, this.speedAt(this.along + v * (v > 10 ? .38 : .25))), why = '';
     // A stop line or a body is a place to stop: metres from the front bumper.
     const brakeTo = (gap: number, moving = 0) => { const s = Math.sqrt(moving * moving + 2 * EASY * Math.max(0, gap)); if (s < target) target = s; return s; };
     if (Number.isFinite(around.signal)) { brakeTo(around.signal - L - .8); if (around.signal < 60) why = 'Waiting for the light'; }
@@ -390,7 +392,7 @@ export class CabDriver {
       if (!this.clearWay(merge, around, 10)) { brakeTo(gap); why ||= 'Giving way'; }
       else if (gap <= 0) this.gaveWay.add(merge.at);
     }
-    const way = line.giveWays.find(g => g.at > this.along - 2 && g.at < this.along + 45 && !this.gaveWay.has(g.at));
+    const way = line.giveWays.find(g => g.at > this.along - 2 && g.at < this.along + Math.max(45, v * v / (2 * EASY) + 18) && !this.gaveWay.has(g.at));
     if (way && !around.signalled(way.x, way.z)) {
       // After a long wait it takes a shorter gap, like any driver. It never goes without one.
       const bar = this.bar(way.at), gap = bar - this.along - L, clear = this.clearWay(way, around, this.waited > 20 ? 3.4 : 5.5);
@@ -402,7 +404,8 @@ export class CabDriver {
       } else if (!way.stop && gap > v * v / 7 + 1.5) { brakeTo(gap - 3, 6.5);
       } else if (gap < 2 || !way.stop) { this.gaveWay.add(way.at); this.waited = 0; }
     }
-    let block = this.nearestBody(around.bodies, i);
+    const look = Math.max(LOOK, v * v / (2 * EASY) + 20);
+    let block = this.nearestBody(around.bodies, i, look);
     if (!this.pass && block && this.state === 'driving' && p.across) {
       this.pass = Overtake.begin(line, this.net.graph.edges[p.edge], i, this.along, at, block.body, block.gap, block.speed, around);
     }
@@ -414,7 +417,7 @@ export class CabDriver {
         this.pass = undefined;
       } else if (cap === null) this.pass = undefined;
       else {
-        block = this.nearestBody(around.bodies, i);
+        block = this.nearestBody(around.bodies, i, look);
         target = Math.min(target, cap);
         why ||= cap < 1 ? 'Waiting to merge' : 'Passing traffic';
         // A queue reaches the actual lane drop. Try another road when
@@ -451,7 +454,8 @@ export class CabDriver {
     const reach = clamp(3 + v * .6, 3, 14), goal = this.point(this.along + reach);
     const dx = goal.x - at.x, dz = goal.z - at.z, err = wrap(Math.atan2(dx, -dz) - at.heading), d = Math.max(1.5, Math.hypot(dx, dz));
     // Far off the line the cab goes slowly until it is back.
-    target = Math.min(target, 1.8 + 16 / (1 + Math.sqrt(best) * 2.4) + (Math.sqrt(best) < .5 ? 20 : 0));
+    const lateral = Math.abs((at.x - p.x) * Math.cos(p.heading) + (at.z - p.z) * Math.sin(p.heading));
+    if (lateral >= .5) target = Math.min(target, 1.8 + 16 / (1 + lateral * 2.4));
     const aim = Math.atan2(2 * this.spec.wheelbase * Math.sin(err), d), slow = clamp((8.5 - v) / 3, 0, 1);
     this.out.steer = this.wheel(slow ? aim + (this.trace(at, v) - aim) * slow : aim, at);
     this.pedal(target, at.speed, target < .25);
@@ -510,7 +514,10 @@ export class CabDriver {
   }
   private pedal(target: number, speed: number, rest: boolean): void {
     const gain = target - speed;
-    this.out.throttle = clamp(gain > 0 ? .12 + gain * .4 : gain * .38, -.9, .75);
+    // Balance rolling resistance and air drag at cruise. The motor is power-limited at speed.
+    const cruise = (.013 * 9.81 + CAB_SPEC.aeroDrag * speed * speed)
+      / Math.min(CAB_SPEC.engineAcceleration, CAB_SPEC.enginePower / (Math.abs(speed) + 1));
+    this.out.throttle = clamp(gain > 0 ? (speed > 10 ? cruise + gain * .55 : .12 + gain * .4) : gain * .38, -.9, .75);
     this.out.handbrake = rest && Math.abs(speed) < .5;
     if (rest && Math.abs(speed) < .25) this.out.throttle = 0;
   }
@@ -536,12 +543,12 @@ export class CabDriver {
     return true;
   }
   /** The first body that the cab's own width would touch along the line. */
-  private nearestBody(bodies: readonly RoadBody[], from: number): { gap: number; speed: number; start: number; end: number; lean: number; body: RoadBody } | null {
+  private nearestBody(bodies: readonly RoadBody[], from: number, look: number): { gap: number; speed: number; start: number; end: number; lean: number; body: RoadBody } | null {
     const { pts, along } = this.line!, w = this.spec.halfWidth, L = this.spec.halfLength;
     let best: { gap: number; speed: number; start: number; end: number; lean: number; body: RoadBody } | null = null;
     for (const b of bodies) {
-      if (Math.hypot(b.x - pts[from].x, b.z - pts[from].z) > LOOK + 12) continue;
-      for (let i = from; i < pts.length && along[i] < this.along + LOOK; i++) {
+      if (Math.hypot(b.x - pts[from].x, b.z - pts[from].z) > look + 12) continue;
+      for (let i = from; i < pts.length && along[i] < this.along + look; i++) {
         const p = pts[i], dx = b.x - p.x, dz = b.z - p.z;
         if (dx * dx + dz * dz > 60) continue;
         const sin = Math.sin(p.heading), cos = Math.cos(p.heading), fore = dx * sin - dz * cos, side = dx * cos + dz * sin;

@@ -1322,7 +1322,7 @@ const judiqueSigns = judiqueHighways && OBSERVED_ROAD_SIGNS.concat(judiqueHighwa
   judiqueHighways.shoreSigns, judiqueHighways.inlandSigns, bridgeMarkers);
 const roadSigns = ERA.modern ? new RoadSigns(roads, terrain, manifest.village, LOW, true,
   judiqueSigns ? highway105?.turns.withStops(judiqueSigns) ?? judiqueSigns
-    : townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS), props) : null;
+    : townStreets?.withRoadSigns(OBSERVED_ROAD_SIGNS), props, nightLook?.level ?? 0) : null;
 if (import.meta.env.DEV) expose({ roadSigns }, false);
 if (roadSigns) scene.add(roadSigns.group);
 // Optional scenery starts after a drawn frame and Start; it never delays boot.
@@ -3801,7 +3801,7 @@ if (bigMap && placesUI) {
   placesUI.mapButton(() => bigMap.open(null));
   placesUI.onPlaceAdded = place => bigMap.addPlace(place);
 }
-if (cabPart && cabRig) {
+if (cabPart && cabRig && roadSigns?.network) {
   const others: { x: number; z: number; heading: number; speed: number; spec: { halfLength: number; halfWidth?: number } }[] = [];
   const none: never[] = [];
   cab = cabPart.createCab({
@@ -3810,13 +3810,21 @@ if (cabPart && cabRig) {
     connected: areaCrossings && !mailMode && !futurePortHastings ? {
       arrival: activeCrossingArrival,
       async fit(id, m, lines) {
-        if (id === 'pointtupper') (await import('./port-hawkesbury-site')).townStreets(lines, m.village, LOW, m.origin)?.applyToRoads(lines);
-        if (id === 'judique') (await import('./judique-highway')).judiqueHighway(lines, m.village, LOW)?.applyToRoads(lines);
+        if (id === 'pointtupper') {
+          const town = (await import('./port-hawkesbury-site')).townStreets(lines, m.village, LOW, m.origin);
+          town?.applyToRoads(lines);
+          return town?.withRoadSigns(OBSERVED_ROAD_SIGNS);
+        }
+        if (id === 'judique') {
+          const j = await import('./judique-highway');
+          j.judiqueHighway(lines, m.village, LOW)?.applyToRoads(lines);
+          return OBSERVED_ROAD_SIGNS.concat(j.highway19Signs, j.shoreSigns, j.inlandSigns, j.paintLocalBridges(lines));
+        }
         if (id === 'mabou') lines.splice(0, lines.length, ...mabouRoadOverrides(lines, true, id));
       },
     } : undefined,
-    vehicle, rig: cabRig, roads, bounds: vehicle.bounds, extension: vehicle.boundsExtension, village: manifest.village, touch: touchDevice,
-    houses: properties.map(b => ({ id: b.buildingId ?? b.id, x: b.x - manifest.village[0], z: manifest.village[1] - b.y, kind: b.kind })), places: () => placesUI?.places ?? placeList, signals: trafficSignals,
+    vehicle, rig: cabRig, network: roadSigns.network, village: manifest.village, touch: touchDevice,
+    places: () => placesUI?.places ?? placeList, signals: trafficSignals,
     cars: () => ambientTraffic?.cars ?? none,
     drivers: () => {
       others.length = 0;
