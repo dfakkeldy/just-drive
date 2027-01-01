@@ -304,7 +304,32 @@ for (const low of [false, true]) {
   assert.ok(approach.throughLane(approach.length - 25) > 3.5);
 
   const junctions = plan.turns;
-  assert.equal(junctions.sites.length, 36);
+  assert.equal(junctions.sites.length, 37);
+  // The Maple Brook arm tapers back to gravel. It must not paint across
+  // the centre of Highway 105 or reach either of the nearest poles.
+  const mapleRoads = [road(76),road(89),road(34)];
+  const corner = lines => judiqueTurns(lines,village,lines[2]).sites;
+  const maple = corner(mapleRoads);
+  assert.equal(maple.length,1);
+  const spur = (e,n) => maple[0].surface(...local([630000+e,5074000+n]));
+  for (const xy of [[881.17,848.15],[880.17,847.5],[874.85,840.48],[875.89,843.28]]) {
+    const contact = spur(...xy);
+    assert.ok(contact && contact.kind===2 && contact.dist<contact.half && contact.replaceRoad,'Maple Brook turn '+xy);
+  }
+  assert.equal(spur(898,846.3)?.kind,3,'back to gravel past the paved approach');
+  for (const xy of [[882.92,850.11],[867.89,848.4],[871.81,842.74],[902,847],[872,836.2],[893,850.5]]) {
+    assert.equal(spur(...xy),null,'preserve highway, adjacent ground and poles '+xy);
+  }
+  for (const [i,r] of mapleRoads.entries()) {
+    const pts = r.pts.slice(), index = [pts.length-4,1,516][i];
+    pts[index] = [pts[index][0]+.25,pts[index][1]];
+    for (const edit of [{bridge:true},{washboard:true},{correction:'replaced'},{halfWidth:7},{name:'changed'},
+      {pts:r.pts.slice(1,5)},{pts},{turnLanes:[]},{openRange:[0,1]},{pavement:'gravel'},{tourRoute:false}]) {
+      const lines = mapleRoads.slice();
+      lines[i] = {...r,...edit};
+      assert.equal(corner(lines).length,0,'leave a changed crossing alone');
+    }
+  }
   const edge = judiqueTurns([road(29),road(30)],village).sites;
   assert.equal(edge.length,1);
   for(const side of [-2.1,0,2.1])for(let m=-7;m<9;m+=.25) {
@@ -537,7 +562,7 @@ for (const low of [false, true]) {
     }
     const stale = roads.map(r => r.id===id ? { ...r, pts:r.pts.slice(1) } : r);
     const skip=judiqueHighway(stale,village,low).turns;
-    assert.equal(skip.sites.length,j<2 ? 34 : 35);
+    assert.equal(skip.sites.length,j<2 ? 35 : 36);
     const lines=stale.slice();
     skip.update(lines);
     assert.equal(lines.find(r=>r.id===id),stale.find(r=>r.id===id));
@@ -1037,40 +1062,58 @@ try {
 // Test both wheel lines as well as the centre of each approach.
 for (const level of [7,8]) {
   const step = 2**(8-level), size = step*256;
-  const {field} = judiqueHighway(roads,village,level===7);
+  const {field,turns} = judiqueHighway(roads,village,level===7);
   const cache = new Map(), heights = new Float32Array(257*257);
   let tile;
   const sampler = Object.assign(Object.create(Terrain.prototype), {
     manifest, judiqueRoads:true, surveying:true, sites:[], find:()=>tile,
     groundClassAt:()=>0, withDeck:(x,z,h)=>h,
   });
+  function contacts([e,n],extra) {
+    const [x,z]=local([e,n]);
+    const i=Math.floor((e-manifest.origin[0])/size), j=Math.floor((manifest.origin[1]-n)/size);
+    const key=level+'/'+i+'_'+j;
+    if (!cache.has(key)) {
+      const bytes=png(readFileSync('data/baked/areas/judique/'+key+'.r.png')).pixels;
+      cache.set(key,{x0:manifest.origin[0]+i*size-village[0],z0:village[1]-manifest.origin[1]+j*size,
+        level,size,ground:heights,canopy:heights,base:bytes,paint:bytes.slice(),done:new Set()});
+    }
+    tile=cache.get(key);
+    const a=Math.floor((x-tile.x0)/step), b=Math.floor((z-tile.z0)/step);
+    for (const u of [a,a+1]) for (const v of [b,b+1]) {
+      const index=4*(257*v+u);
+      if (tile.done.has(index)) continue;
+      const px=tile.x0+u*step, pz=tile.z0+v*step;
+      const highway=field.surface(px,pz,0,level);
+      if (highway) paintSiteSurface(tile.paint,index,highway,128,.1,.05);
+      for (const site of extra) {
+        const [left,top,right,bottom]=site.box;
+        if (px<left || px>right || pz<top || pz>bottom) continue;
+        const f=site.surface(px,pz,0,level);
+        if (f) paintSiteSurface(tile.paint,index,f,128,.1,.05);
+      }
+      tile.done.add(index);
+    }
+    tile.road=tile.base;
+    const prior=sampler.surfaceAt(x,z);
+    tile.road=tile.paint;
+    return [prior,sampler.surfaceAt(x,z)];
+  }
+  // The centre of a vehicle can stay on the road while a wheel drops
+  // off this acute turn. Test the real packed distances at the wheels.
+  for (const xy of [[630881.17,5074848.15],[630880.17,5074847.5],[630874.85,5074840.48],
+      [630875.89,5074843.28],[630871.99,5074838.93]]) {
+    const [,now]=contacts(xy,turns.sites);
+    assert.ok(now.kind && now.roadDist<=now.halfWidth+.4,'Maple Brook wheel at '+[...xy,level]);
+  }
+  cache.clear();
   for (const [id,from,to] of [[220,0,12],[227,0,13],[230,1163,1176],[444,76,110],[614,890,922],
     [674,411,436],[675,251,264],[705,494,505],[782,0,13],[783,0,15],[783,117,132],[784,0,14],
     [788,0,15],[789,0,14],[796,0,12],[797,0,13],[798,0,14],[802,129,141],[805,0,13],
     [806,0,13],[921,0,15],[925,134,162],[926,51,86],[927,0,13]]) {
     assert.equal(road(id).kind,4);
     for(let k=from*20;k<=to*20;k++)for(const d of [0,-.8,.8]) {
-      const [e,n]=at(id,k/20,d), [x,z]=local([e,n]);
-      const i=Math.floor((e-manifest.origin[0])/size), j=Math.floor((manifest.origin[1]-n)/size);
-      const key=level+'/'+i+'_'+j;
-      if (!cache.has(key)) {
-        const bytes=png(readFileSync('data/baked/areas/judique/'+key+'.r.png')).pixels;
-        cache.set(key,{x0:manifest.origin[0]+i*size-village[0],z0:village[1]-manifest.origin[1]+j*size,
-          level,size,ground:heights,canopy:heights,base:bytes,paint:bytes.slice(),done:new Set()});
-      }
-      tile=cache.get(key);
-      const a=Math.floor((x-tile.x0)/step), b=Math.floor((z-tile.z0)/step);
-      for (const u of [a,a+1]) for (const v of [b,b+1]) {
-        const index=4*(257*v+u);
-        if (tile.done.has(index)) continue;
-        const f=field.surface(tile.x0+u*step,tile.z0+v*step,0,level);
-        if (f) paintSiteSurface(tile.paint,index,f,128,.1,.05);
-        tile.done.add(index);
-      }
-      tile.road=tile.base;
-      const prior=sampler.surfaceAt(x,z);
-      tile.road=tile.paint;
-      const now=sampler.surfaceAt(x,z);
+      const [prior,now]=contacts(at(id,k/20,d),[]);
       if (prior.kind && prior.roadDist<=prior.halfWidth+.4) {
         assert.ok(now.kind && now.roadDist<=now.halfWidth+.4, 'track '+id+' at '+[k/20,d,level]);
       }

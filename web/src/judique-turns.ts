@@ -586,6 +586,47 @@ export function flyerBend(roads: readonly Road[], village: readonly [number, num
   return { road, pts, site };
 }
 
+// Maple Brook fans into 105 across from Old Trunk 5. It is paved as
+// far as the white bar, then tapers to the original gravel road.
+// Leave the approach to the brook bridge and all three routes in place.
+function mapleApron(roads: readonly Road[], highway: Road | undefined, village: readonly [number, number]): Site | undefined {
+  const branch = roads.find(r => r.id === 76), opposite = roads.find(r => r.id === 89);
+  if (!highway || highway.id !== 34 || highway.name !== 'Highway 105' || highway.kind !== 2 ||
+      !branch || branch.name !== 'Maple Brook Road' || branch.kind !== 3 || branch.halfWidth !== 2.6 ||
+      !opposite || opposite.name !== 'Old Trunk 5' || opposite.kind !== 2 || opposite.halfWidth !== 3 ||
+      branch.pts.length < 8 || opposite.pts.length < 2 || highway.pts.length < 521 || highway.halfWidth !== 3 ||
+      [branch, opposite, highway].some(r => r.bridge || r.washboard || r.pavement || r.correction || r.taper || r.openRange ||
+        r.deckSection || r.sideJunctions || r.throughLanes || r.turnLanes || r.tourRoute !== undefined)) return;
+  const line = branch.pts.slice(-8).reverse();
+  const near = highway.pts.slice(508,521);
+  const matches = (arr: Point[], expected: Point[]) => arr.every((pt,i) => dist(pt,grid(expected[i])) < .05);
+  if (!matches(line, [[13871.81,4842.74], [13877.75,4843.55], [13881.71,4844.09], [13885.67,4844.63],
+        [13889.62,4845.17], [13893.58,4845.71], [13897.54,4846.24], [13901.5,4846.78]]) ||
+      !matches(opposite.pts.slice(0,2), [[13871.81,4842.74], [13867.85,4842.12]]) ||
+      !matches(near, [[13856.68,4826.54], [13859.41,4829.46], [13862.12,4832.4], [13864.8,4835.37],
+        [13867.45,4838.37], [13870.03,4841.42], [13872.57,4844.51], [13875.07,4847.63], [13877.54,4850.78],
+        [13880,4853.93], [13882.45,4857.09], [13884.91,4860.25], [13887.36,4863.41]])) return;
+  const join = line[0], through = path(near);
+  const lane = path(line, [[5.6,4.4],[6.1,4.6],[5.55,4.05],[4.2,3.8],[3.6,3.65],[3.15,3.4],[2.73,2.95],[2.6]]);
+  const x = join[0]-village[0], z = village[1]-join[1];
+  return {
+    box: [x-4,z-13,x+33,z+9], roadPaint: true, roadField: false, maxTexel: 2,
+    height: (_x,_z,ground) => ground,
+    surface(x,z) {
+      const e = village[0]+x, n = village[1]-z;
+      const trunk = through(e,n), arm = lane(e,n);
+      if (trunk.side < 2.25 || arm.station < .05 || arm.station > 29.8) return null;
+      const gap = arm.distance - arm.half;
+      if (gap > 0) return null;
+      const paved = arm.station < 24, half = paved ? 3 : 2.6;
+      // The original road points toward the highway. Keep the sign of
+      // that distance where the sampler blends old and new pavement.
+      const d = Math.max(0,half+gap);
+      return { kind: paved ? 2 : 3, half, dist:d, signedDist: arm.side > 0 ? -d : d, replaceRoad:true };
+    },
+  };
+}
+
 export function judiqueTurns(roads: readonly Road[], village: readonly [number,number], highway105?: Road, low = false) {
   const sites: Site[] = [], changes: { road: Road; pts: Point[]; spec: Turn }[] = [];
   function prepare<T extends Turn | Flare>(spec: T, highway: number) {
@@ -691,6 +732,8 @@ export function judiqueTurns(roads: readonly Road[], village: readonly [number,n
   if (hill) sites.push(hill);
   const turnout = mountainTurnout(roads, village);
   if (turnout) sites.push(turnout);
+  const maple = mapleApron(roads, highway105, village);
+  if (maple) sites.push(maple);
   const austins = austinsLane(roads, village);
   if (austins) sites.push(austins.site);
   const flyer = flyerBend(roads, village);
