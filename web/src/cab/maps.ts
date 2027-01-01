@@ -82,12 +82,23 @@ export function mapPlaces({ area, village }: TripMap): Place[] {
   return [...(area === 'judique' ? [...homePlaces(), ...churchPlaces()] : []), ...areaPlaces(area)];
 }
 
+export function menuStop(d: Destination, area: string, label = d.entrance ? d.name : d.name + (d.detail ?? '')) {
+  return { area, label, x: d.x, z: d.z, reach: d.reach, junction: d.junction,
+    street: d.kind === 'street' ? d.name : d.street, entrance: d.entrance };
+}
+
 export function destinations(map: TripMap, places: readonly Place[]): Destination[] {
   const out: Destination[] = [], { graph } = map.net;
   for (const p of places) {
     if (p.trip || p.mission) continue;
     const at = p.spawn ?? p, q = placePosition(at, map.village);
-    out.push({ kind: 'place', name: p.name, ...q, reach: Math.max(CURB_REACH, (p.radius ?? 0) + 40) });
+    // The wharf lane (922) and park track (1672) end at these roads.
+    // Show the walk before selection. The cab stays on the public road.
+    const access = p.id === 'harbour-wharf-view' ? { street: 'Mabou Harbour Road', e: 618800.52, n: 5105101.83 }
+      : p.id === 'sugar-camp' ? { street: 'Long Stretch Road', e: 632107.81, n: 5061678.64 } : undefined;
+    const entrance = access && placePosition(access, map.village);
+    const detail = access && ' · entrance on ' + access.street + ' · about ' + Math.round(Math.hypot(at.e - access.e, at.n - access.n)) + ' m straight to site';
+    out.push({ kind: 'place', name: p.name, ...q, street: access?.street, entrance, detail, reach: Math.max(CURB_REACH, (p.radius ?? 0) + 40) });
   }
   const streets = new Map<string, { length: number; best: number; x: number; z: number }>();
   for (const e of graph.edges) {
@@ -98,10 +109,21 @@ export function destinations(map: TripMap, places: readonly Place[]): Destinatio
     if (row.best < 0 || value > row.length) { row.length = value; row.best = e.id; [row.x, row.z] = m; }
     streets.set(e.roadName, row);
   }
-  for (const [name, s] of [...streets].sort((a, b) => a[0].localeCompare(b[0]))) out.push({ kind: 'street', name, x: s.x, z: s.z });
+  for (const [name, s] of [...streets].sort((a, b) => a[0].localeCompare(b[0]))) {
+    // West Bay includes two distant roads with this name. Keep both choices.
+    const west = map.area === 'westbay' && name === 'Cameron Mountain Road' &&
+      graph.edges.find(e => e.roadName === name && !e.wrongWay && !e.bridge &&
+        graph.nodes[e.from].outEdges.some(i => graph.edges[i].roadName === 'Highway 105'));
+    const split = west && Math.hypot(s.x - west.pts[0][0], s.z - west.pts[0][1]) > 10000;
+    if (split) {
+      const [x, z] = west.pts[west.pts.length >> 1];
+      out.push({ kind: 'street', name, x, z, detail: ' · near Highway 105' });
+    }
+    out.push({ kind: 'street', name, x: s.x, z: s.z, detail: split ? ' · eastern section' : undefined });
+  }
   for (const n of graph.nodes) {
     const names = [...new Set(n.outEdges.filter(id => graph.edges[id].kind !== 4).map(id => graph.edges[id].roadName).filter((q): q is string => !!q))].sort();
-    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) out.push({ kind: 'corner', name: `${names[i]} at ${names[j]}`, x: n.x, z: n.z });
+    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) out.push({ kind: 'corner', junction: [names[i], names[j]], name: `${names[i]} at ${names[j]}`, x: n.x, z: n.z });
   }
   return out;
 }

@@ -1,7 +1,8 @@
 // Run with node tools/run-node-check.mjs tools/cab-trips.mjs
 import assert from 'node:assert/strict';
 import { mapEntries, readMap, landDir, car, openLand, network } from './cab-world.mjs';
-import { cabAreas, remoteMap, destinations, mapPlaces } from '../web/src/cab/maps.ts';
+import { cabAreas, remoteMap, destinations, mapPlaces, menuStop } from '../web/src/cab/maps.ts';
+import { previewRide } from '../web/src/cab/plan.ts';
 import { CabDriver } from '../web/src/cab/driver.ts';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
 import { sampleEdge, FORWARD_TURN_COS } from '../web/src/tour-rules.ts';
@@ -345,6 +346,116 @@ for (const [label, e, n, heading, toE, toN, street] of [
   assert.ok(steps>100 && slow<=1 && d.result.curbError<.01 && rise>1);
   if(street) assert.ok(access>40);
   console.log(label,{metres,steps,seconds:steps/120,peak,turn,rise,access,slow,curb:d.result.curbError});
+}
+
+// No gate leads straight back to Judique. Drive out of the arrival spur on
+// the mapped track. Never turn it into a passenger stop or a route in.
+{
+  const area = 'cansocauseway', map = maps.get(area), {net} = map;
+  const gate = gates.find(g=>g.from==='judique' && g.to===area && g.road==='General Line Road');
+  const at = arrival(map,gate), street = gate.road;
+  const track = net.graph.edges.find(e=>e.kind===4 && e.roadName===street && !e.wrongWay);
+  assert.ok(track && track.length>3019 && net.graph.edges[track.twin].wrongWay);
+  assert.deepEqual(curbsNear(net,sampleEdge(track,1500,0,{}),half),[]);
+  assert.equal(typeof await findTrip(map,at,starts.get(area),half,load),'object');
+  const out = net.links[track.id].map(l=>net.graph.edges[l.to]).find(e=>e.roadName===street);
+  const world = openLand(readMap(area,landDir(area)));
+  await world.load(at.x,at.z);
+  const v = car(world,CAB_SPEC,at.x,at.z,at.heading), d = new CabDriver(net,CAB_SPEC);
+  const want = {...sampleEdge(out,140,1.3,{}),street,reach:8};
+  assert.ok(d.request(v,want,street).ok);
+  let steps = 0;
+  for(let i=0;i<1200*60 && d.state==='driving';i++){
+    if(i%60===0) await world.load(v.x,v.z);
+    v.update(1/60,d.drive(1/60,v,{bodies:[],signal:Infinity,held:false,signalled:()=>false}));
+    const hit=world.roads.nearest(v.x,v.z,10,r=>r.name===street);
+    assert.ok(hit && hit.dist <= hit.road.halfWidth);
+    if(hit.road.kind===4) steps++;
+  }
+  assert.ok(steps>40000 && d.result?.end==='arrived' && d.result.curbError<1 && !d.result.recoveries);
+  console.log('General Line return',d.result.metres,'m, curb error',d.result.curbError);
+}
+
+// Every published destination, including both parts of Cameron Mountain Road.
+// Recheck the actual accepted stop after serialization and route home from it.
+const totals = { place: 0, street: 0, corner: 0 }, copies = {}, refused = [];
+let returns = 0;
+for (const [area, map] of maps) {
+  const at = { ...starts.get(area), speed: 0 };
+  for (const d of destinations(map, mapPlaces(map))) {
+    totals[d.kind]++;
+    const field = menuStop(d, area);
+    const ride = await previewRide(map, at, half, load, [field], [], 'regular', () => true);
+    if (ride.failure) {
+      assert.ok(['no-street','not-connected'].includes(ride.failure));
+      refused.push(area + '/' + field.label);
+      continue;
+    }
+    const stop = JSON.parse(JSON.stringify(ride.stops[0])), [leg] = ride.legs, target = maps.get(stop.area);
+    assert.equal(stop.label, field.label);
+    assert.equal(stop.reach, field.reach);
+    assert.ok(Math.hypot(target.village[0] + stop.x - (map.village[0] + d.x),
+      target.village[1] - stop.z - (map.village[1] - d.z)) < .001);
+    if (d.kind === 'street') assert.equal(leg.stop.street, d.name);
+    if (d.entrance) {
+      assert.ok(Math.hypot(leg.curb.x - d.entrance.x, leg.curb.z - d.entrance.z) <= 18);
+      assert.equal(leg.stop.street, d.street);
+      assert.ok(leg.stop.distance > 150 && leg.stop.distance < 270);
+    }
+    assert.ok(Math.abs(leg.stop.distance - Math.hypot(leg.end.x - stop.x, leg.end.z - stop.z)) < .001);
+    if (area !== stop.area) {
+      const key = [area,stop.area,d.kind].join('/');
+      copies[key] = (copies[key] ?? 0) + 1;
+      if (d.junction) {
+        const {nodes,edges} = target.net.graph;
+        assert.ok(nodes.some(n=>Math.hypot(n.x-stop.x,n.z-stop.z)<.5 &&
+          d.junction.every(name=>n.outEdges.some(i=>edges[i].roadName===name))));
+        assert.ok(d.junction.includes(leg.stop.street));
+      }
+      const raw = await findTrip(map, at, field, half, load);
+      assert.equal(raw,'not-connected');
+    }
+    const repeat = await findTrip(map, at, stop, half, load);
+    assert.deepEqual(repeat.stop,leg.stop,field.label);
+    const back = await findTrip(target, leg.end, at, half, load);
+    assert.equal(typeof back,'object',field.label);
+    returns++;
+  }
+}
+assert.deepEqual(totals,{place:58,street:417,corner:608});
+assert.deepEqual(copies,{'mabou/porthood/street':1,'judique/westbay/street':11,
+  'judique/westbay/corner':14,'westbay/pointtupper/street':1});
+assert.deepEqual(refused.sort(),[
+  'mabou/Cape Mabou Road','mabou/Rosedale Road','judique/River Denys Mountain church',
+  'judique/MacIntyre Mountain Road','judique/Glendale Mountain Road at MacInnis Road',
+  'pointtupper/Hannahs Way','pointtupper/Orion Cres','pointtupper/Walkerville Road','pointtupper/Orion Cres at Walkerville Road',
+  'westbay/West Wall Lookoff','westbay/East Top Lookoff','westbay/Active Rail Road','westbay/Cameron Mountain Road · eastern section',
+  'cansocauseway/Blue Ridge Road','cansocauseway/Havre Boucher Road',
+].sort());
+console.log('Menu',totals,copies,returns,'returns, refused',refused);
+
+// A pinned first stop, a junction and a street on the same overlap.
+for (const mode of ['regular','crazy']) {
+  const map = maps.get('judique'), at = starts.get(map.area);
+  const items = destinations(map, []);
+  const pick = name => menuStop(items.find(d=>d.name===name),map.area);
+  const corner = pick('Maple Brook Road at Old Trunk 5'), street = pick('Highway 105');
+  const road = pick('Cameron Mountain Road');
+  const pin = {area:map.area,label:'Map pin',x:road.x+.25,z:road.z-.61,reach:8};
+  const fields = [pin, corner, street, at];
+  const ride = await previewRide(map, at, half, load, fields, [], mode, () => true);
+  assert.deepEqual(ride.stops.map(s=>s.area),['westbay','westbay','westbay','judique']);
+  assert.equal(ride.stops[0].east,map.village[0]+pin.x);
+  assert.equal(ride.stops[0].north,map.village[1]-pin.z);
+  assert.equal(ride.legs[0].stop.street,road.street);
+  assert.ok(corner.junction.includes(ride.legs[1].stop.street));
+  const again = await previewRide(map, at, half, load, ride.stops, [], mode, () => true, false);
+  assert.deepEqual(again.legs.map(l=>l.stop),ride.legs.map(l=>l.stop));
+  for (const wrong of [{...corner,junction:[corner.junction[0],'Cameron Mountain Road']},
+    {...pin,reach:.01}, {...pin,street:'Cameron Mountain Road',x:pin.x+200}]) {
+    const bad = await previewRide(map, at, half, load, [wrong], [], mode, () => true);
+    assert.ok(bad.failure);
+  }
 }
 
 if (process.argv.includes('--civics')) {

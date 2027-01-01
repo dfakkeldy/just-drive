@@ -1,7 +1,7 @@
 import { civicCurb, civicStop, searchCivics, type CivicIndex } from '../civics';
 import { CRAZY_SPEED } from './crazy';
 import { REFUSAL, REST_TIME, type TripAnswer } from './driver';
-import { cabAreas } from './maps';
+import { cabAreas, menuStop } from './maps';
 import { previewRide, type Field } from './plan';
 import { pinPicker, routeView } from './ride-map';
 import { distanceText } from './screen';
@@ -219,8 +219,10 @@ export class RidePlanner {
         const time = REST_TIME + (mode === 'crazy' ? leg.metres / CRAZY_SPEED : leg.seconds);
         metres += leg.metres; seconds += time;
         const via = leg.sections!.slice(1, -1).map(s => areaName(s.map.area));
+        if (plan.stops[i].area !== fields[i].area) via.push(areaName(plan.stops[i].area));
         const civic = plan.stops[i].civic;
         const offset = civic?.access ? ' · ' + civicCurb(civic.access, leg.stop)
+          : plan.stops[i].entrance ? ' · ' + leg.stop.street + ' · ' + Math.round(leg.stop.distance) + ' m straight to site'
           : leg.stop.distance > 5 ? ' · curb ' + Math.round(leg.stop.distance) + ' m away' : '';
         note.textContent = distanceText(leg.metres) + ' · ~' + duration(time) + (via.length ? ' via ' + via.join(' → ') : '') + offset;
       }
@@ -292,12 +294,12 @@ export class RidePlanner {
       }
       for (const { area: id, d } of all) {
         if (area.value && area.value !== id || !query && d.kind !== 'place') continue;
-        const label = d.name + ', ' + areaName(id);
+        const label = d.name + (d.entrance ? '' : d.detail ?? '') + ', ' + areaName(id);
         if (!words.every(w => label.toLowerCase().includes(w))) continue;
         if (/^#?\d/.test(query) && d.name.toLowerCase() !== query.toLowerCase()) continue;
         const duplicate = all.some(o => o.area === id && o.d !== d && o.d.name === d.name);
-        const suffix = duplicate ? ' · ' + Math.round(d.x) + ' m east, ' + Math.round(-d.z) + ' m north of centre' : '';
-        add(d.kind, { area: id, x: d.x, z: d.z, reach: d.reach, street: d.kind === 'street' ? d.name : undefined, label: label + suffix });
+        const suffix = duplicate && !d.detail ? ' · ' + Math.round(d.x) + ' m east, ' + Math.round(-d.z) + ' m north of centre' : '';
+        add(d.kind, menuStop(d, id, label + suffix));
         if (results.length >= 100) break;
       }
       status.textContent = loading ? 'Loading maps…' : !results.length ? 'No matches. Check the name or map.' : '';

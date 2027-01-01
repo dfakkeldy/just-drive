@@ -39,6 +39,11 @@ export function arrival(map: TripMap, c: AreaCrossing): Pose | null {
 export function validStop(s: TripStop): boolean {
   return !!s && Object.hasOwn(AREA_SIGN_LABELS, s.area) && typeof s.label === 'string' && !!s.label &&
     !s.exit && Number.isFinite(s.x) && Number.isFinite(s.z) &&
+    (s.junction === undefined || Array.isArray(s.junction) && s.junction.length === 2 &&
+      s.junction[0] !== s.junction[1] && s.junction.every(name => typeof name === 'string' && !!name)) &&
+    (s.accepted === undefined || !!s.accepted && [s.accepted.x, s.accepted.z, s.accepted.heading].every(Number.isFinite)) &&
+    (s.entrance === undefined || !!s.entrance && !!s.street && [s.entrance.x, s.entrance.z].every(Number.isFinite)) &&
+    (s.frontage === undefined || !!s.frontage && [s.frontage.x, s.frontage.z].every(Number.isFinite)) &&
     (s.reach === undefined || Number.isFinite(s.reach) && s.reach > 0) &&
     (s.east === undefined && s.north === undefined || Number.isFinite(s.east) && Number.isFinite(s.north));
 }

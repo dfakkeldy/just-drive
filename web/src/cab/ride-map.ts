@@ -110,8 +110,9 @@ export function pinPicker(map: TripMap, half: number, name: string, choose: (sto
     const curb = curbsNear(map.net, { x, z }, half)[0];
     const label = (curb?.street || 'Map pin') + ', ' + name + ' · ' + Math.round(e + x) + ' E, ' + Math.round(n - z) + ' N';
     stop = { area: map.area, x, z, east: e + x, north: n - z, label };
-    note.textContent = curb ? label : 'No road near this pin. Tap a road or zoom in.';
-    use.disabled = !curb;
+    const inside = e + x >= l && e + x <= r && n - z >= b && n - z <= t;
+    note.textContent = curb ? label : inside ? 'Use pin to check overlapping maps.' : 'Pin outside this map.';
+    use.disabled = !curb && !inside;
   }
   canvas.onclick = ev => {
     const rect = canvas.getBoundingClientRect();
