@@ -28,6 +28,7 @@ export const RECEPTION: ReceptionMap = {
   transmitters: {
     '103.5': { ...WIDE, clear: 27000, edge: 35000 },
     '105.3': { ...WIDE, clear: 27000, edge: 35000 },
+    '105.7': { e: 652000, n: 5165000, clear: 20000, edge: 27000 }, // The Lift, near Chéticamp
     '107.3': { ...SHORE, clear: 8500, edge: 11500 },
     '88.3': { ...TOWN, clear: 20000, edge: 27000 },
     '92.5': { ...TOWN, clear: 20000, edge: 27000 },
