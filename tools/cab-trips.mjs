@@ -1,0 +1,167 @@
+// Run with node tools/run-node-check.mjs tools/cab-trips.mjs
+import assert from 'node:assert/strict';
+import { readMap, landDir, car, openLand } from './cab-world.mjs';
+import { cabAreas, remoteMap } from '../web/src/cab/maps.ts';
+import { CabDriver } from '../web/src/cab/driver.ts';
+import { CAB_SPEC } from '../web/src/cab/spec.ts';
+import { sampleEdge } from '../web/src/tour-rules.ts';
+import { approach, arrival, findTrip, gateKey, nextLeg, readTransfer } from '../web/src/cab/trip.ts';
+import { curbsNear, planRoute } from '../web/src/cab/route.ts';
+import { mergeShoreAfterCrossings, evaluateCrossing } from '../web/src/area-crossings-rules.ts';
+import { judiqueHighway } from '../web/src/judique-highway.ts';
+import { mabouRoadOverrides } from '../web/src/november-bridges.ts';
+const maps = new Map(), starts = new Map(), half = CAB_SPEC.halfWidth;
+const load = async id => maps.get(id);
+for (const {id} of cabAreas) {
+  const {manifest, data} = readMap(id, landDir(id));
+  if (id === 'judique') judiqueHighway(data.roads, manifest.village, true)?.applyToRoads(data.roads);
+  if (id === 'mabou') data.roads = mabouRoadOverrides(data.roads, true, id);
+  const map = remoteMap(id, manifest, data), {edges} = map.net.graph;
+  maps.set(id, map);
+  const road = edges.filter(e => !e.wrongWay && !e.bridge && e.length > 150 && e.kind === (id === 'glencoe' ? 3 : 1))
+    .sort((a,b) => Math.hypot(...a.pts[0]) - Math.hypot(...b.pts[0]))[0];
+  const p = sampleEdge(road, road.length/2, 1.6, {});
+  starts.set(id, { ...p, area:id, label:road.roadName, street:road.roadName });
+  console.log(id, road.roadName, Math.round(map.village[0]+p.x), Math.round(map.village[1]-p.z), Math.round(p.heading*180/Math.PI));
+  for (const e of edges) {
+    if (e.wrongWay) assert.equal(map.net.links[e.id].length,0);
+    for (const l of map.net.links[e.id]) assert.ok(!edges[l.to].wrongWay);
+  }
+}
+for (const id of ['pointtupper', 'cansocauseway']) {
+  const {net} = maps.get(id), {edges} = net.graph;
+  const inbound = edges.find(e => e.roadName === 'Highway 104' && net.links[e.id].some(l => edges[l.to].roadName === 'Highway 105 Rotary'));
+  assert.ok(inbound && edges[inbound.twin].wrongWay, id+' rotary approach');
+  assert.ok(edges.some(e=>e.roadName==='Highway 104' && !e.wrongWay && !edges[e.twin].wrongWay));
+  for (const e of edges.filter(e => /Ramp|Rotary| NB| SB/.test(e.roadName))) assert.notEqual(e.wrongWay,edges[e.twin].wrongWay);
+}
+const gates = mergeShoreAfterCrossings();
+let isolatedOut = 0, isolatedIn = 0;
+for (const c of gates) {
+  const src = maps.get(c.from), dst = maps.get(c.to), q = approach(src,c), p = arrival(dst,c);
+  const end = curbsNear(src.net,q,half)[0];
+  assert.ok(end && p,gateKey(c));
+  const edge = src.net.graph.edges[end.edge];
+  const from = sampleEdge(edge, Math.max(0,end.s-40), 1, {});
+  assert.equal(typeof planRoute(src.net,from,q,half),'object',gateKey(c));
+  const dx = Math.sin(end.heading), dz = -Math.cos(end.heading);
+  const event = evaluateCrossing({prevX:q.x-3*dx,prevZ:q.z-3*dz,x:q.x-2*dx,z:q.z-2*dz,vx:dx*10,vz:dz*10,speed:10,heading:end.heading},src.village,gates.filter(g=>g.from===c.from),'auto');
+  assert.equal(event?.crossing,c,gateKey(c));
+  if (typeof planRoute(src.net,starts.get(c.from),q,half) === 'string') isolatedOut++;
+  if (typeof planRoute(dst.net,p,starts.get(c.to),half) === 'string') isolatedIn++;
+}
+assert.equal(gates.length,68);
+console.log('PASS',gates.length,'directed approaches and arrivals. From/to reference points, isolated departures',isolatedOut,'arrivals',isolatedIn);
+let pairs = 0;
+for (const [id,map] of maps) for (const [other,stop] of starts) {
+  if (id === other) continue;
+  const path = await findTrip(map, starts.get(id), stop, half, load);
+  assert.equal(typeof path,'object',id+' to '+other+' '+path);
+  assert.equal(new Set(path.gates).size,path.gates.length);
+  let area = id;
+  for (const key of path.gates) {
+    const c = gates.find(g => gateKey(g) === key);
+    assert.equal(area,c.from);
+    area = c.to;
+  }
+  assert.equal(area, other);
+  if (id === 'judique' && other === 'glencoe') {
+    // Hillsdale reaches the area but its Judique end is on a different component.
+    assert.deepEqual(path.gates.map(k=>gates.find(g=>gateKey(g)===k).to),['porthood','glencoe']);
+  }
+  console.log(id, other, Math.round(path.metres)+'m',Math.round(path.seconds)+'s',path.gates.map(k=>gates.find(g=>gateKey(g)===k).road).join(' / '));
+  pairs++;
+}
+assert.equal(pairs,42);
+const start = maps.get('judique'), end = maps.get('porthood');
+const stop = starts.get('porthood'), here = starts.get('judique');
+assert.equal(await findTrip(start,here,{...stop,x:1e6},half,load),'no-street');
+assert.equal(await findTrip(start,here,{...stop,east:1,north:2},half,load),'no-street');
+const wrong = { ...stop, area:'judique', x:622442.9-start.village[0], z:start.village[1]-5086806.97, street:'Hillsdale Road' };
+assert.equal(typeof planRoute(start.net,here,wrong,half),'string');
+assert.equal(readTransfer({trip:{stops:[stop],index:1}},end),null);
+const path = await findTrip(start,here,stop,half,load);
+const transfer = { control:'manual', progress:{metres:100,seconds:10,rounds:0,reroutes:0,recoveries:0,takeovers:1},
+  trip:{mode:'crazy',onward:[],stops:[here,stop],index:1,gates:[],remaining:0,stop:path.stop} };
+assert.equal(readTransfer(transfer,end),transfer);
+assert.equal(nextLeg(end,transfer.trip),stop);
+assert.equal(readTransfer(transfer,start),null);
+assert.equal(readTransfer({...transfer,progress:null},end),null);
+const onward = [{gates:path.gates,metres:path.metres,stop:path.stop}];
+assert.equal(readTransfer({...transfer,trip:{...transfer.trip,stops:[here,stop,stop],onward}},end),null);
+assert.equal(readTransfer({...transfer,trip:{...transfer.trip,gates:['bad']}},end),null);
+assert.equal(readTransfer({...transfer,trip:{...transfer.trip,mode:'bad'}},end),null);
+console.log('PASS',pairs,'ordered pairs and refusals');
+
+// These side roads meet the main road just beside another junction or bridge.
+// Follow each turn on the real road surface, with no other traffic.
+const west = readMap('westbay', landDir('westbay')), world = openLand(west);
+for (const [street, e, n, heading, toE, toN] of [
+  ['Barren Road', 641588.61, 5077382.83, -29, 641519.55, 5077512.73],
+  ['Southside River Denys Road', 641666.85, 5077025.36, -166.62, 641523.29, 5076963.97],
+]) {
+  const start = west.at(e, n), target = { ...west.at(toE, toN), street, reach: 8 };
+  await world.load(start.x, start.z, 430);
+  const vehicle = car(world, CAB_SPEC, start.x, start.z, heading * Math.PI / 180);
+  const driver = new CabDriver(maps.get('westbay').net, CAB_SPEC);
+  assert.ok(driver.request(vehicle, target, street).ok, street);
+  for (let step = 0; step < 60 * 60 && driver.state === 'driving'; step++) {
+    const pedals = driver.drive(1/60, vehicle, { bodies: [], signal: Infinity, held: false, signalled: () => false });
+    vehicle.update(1/60, pedals);
+    const road = world.roads.nearest(vehicle.x, vehicle.z, 15, r => r.kind <= 3);
+    assert.ok(road && road.dist <= road.road.halfWidth, street);
+  }
+  assert.equal(driver.state, 'arrived', street);
+  assert.ok(driver.result.curbError < 1 && driver.result.street === street);
+  console.log('PASS', street, Math.round(driver.result.metres), 'm in', driver.result.seconds.toFixed(1), 's');
+}
+
+// A narrow approach serves only the street at its end. Drive to a curb and
+// back to the main road. Check both copies of the overlap independently.
+for (const [area, main, access, street, e, n, heading, toE, toN] of [
+  ['cansocauseway','Highway 19','Troy Hill Drive','Troy Drive',621970.24,5059675.22,142.73,622053.52,5059732.11],
+  ['pointtupper','Highway 19','Troy Hill Drive','Troy Drive',621970.24,5059675.22,142.73,622053.52,5059732.11],
+  ['westbay','West Bay Road','Marina Road','Ballams Point Lane',648176.23,5062242.82,86.13,648632.20,5062634.45],
+  ['westbay','Marble Mountain Road','Tranquil Shore Road','Golden Shore Lane',642991.96,5064889.34,30.03,643705.53,5064664.18],
+]) {
+  const land = readMap(area, landDir(area)), world = openLand(land), net = maps.get(area).net;
+  const origin = land.at(e,n), target = land.at(toE,toN);
+  await world.load(origin.x,origin.z);
+  const v = car(world,CAB_SPEC,origin.x,origin.z,heading*Math.PI/180);
+  const d = new CabDriver(net,CAB_SPEC);
+  if (access === 'Troy Hill Drive') {
+    const {edges,nodes} = net.graph;
+    const mainEdge = edges.find(e=>e.roadName===main && e.length>450 && nodes[e.from].outEdges.some(i=>edges[i].roadName===access));
+    const at = sampleEdge(edges[mainEdge.twin],mainEdge.length-35,1.6,{});
+    const pin = sampleEdge(mainEdge,90,3,{});
+    assert.ok(curbsNear(net,pin,half).some(c=>c.street===street));
+    const route = planRoute(net,at,pin,half);
+    assert.equal(route.curb.street,main);
+    assert.ok(route.legs.every(l=>edges[l.edge].kind!==4),'no turnaround on an access lane');
+  }
+  if (access === 'Marina Road') {
+    const lane = net.graph.edges.find(e => e.roadName === access && e.length > 500);
+    const pin = sampleEdge(lane, lane.length / 2, 0, {});
+    const stop = planRoute(net, {...origin, heading:heading*Math.PI/180}, pin, half);
+    assert.equal(typeof stop,'object');
+    assert.ok(stop.curb.street === main || stop.curb.street === street);
+    assert.ok(stop.curb.distance > 150 && Math.abs(stop.curb.distance - Math.hypot(stop.curb.x - pin.x,stop.curb.z - pin.z)) < .01);
+    assert.equal(planRoute(net, {...origin, heading:heading*Math.PI/180}, {...pin,reach:22}, half),'no-street');
+  }
+  for (const want of [{...target,street,reach:8}, {...origin,street:main,reach:10}]) {
+    assert.ok(d.request(v,want,want.street).ok, street);
+    const lane = d.route.legs.map(l=>net.graph.edges[l.edge]).filter(e=>e.kind===4);
+    assert.ok(lane.length && lane.every(e=>e.roadName===access && !net.links[e.id].some(l=>l.round)));
+    assert.ok(net.graph.edges[d.trip.curb.edge].kind <= 3);
+    for (let step=0;step<300*60 && d.state==='driving';step++) {
+      if (!(step%60)) await world.load(v.x,v.z);
+      const pedals = d.drive(1/60,v,{bodies:[],signal:Infinity,held:false,signalled:()=>false});
+      v.update(1/60,pedals);
+      const hit = world.roads.nearest(v.x,v.z,10,r=>[main,access,street].includes(r.name));
+      assert.ok(hit && hit.dist <= hit.road.halfWidth + 1.1, street+' left the road corridor');
+    }
+    assert.equal(d.state,'arrived',street);
+    assert.ok(d.result.curbError<1 && d.result.street===want.street);
+    console.log('PASS',area,access,'to',want.street,Math.round(d.result.metres),'m in',Math.round(d.result.seconds),'s');
+  }
+}

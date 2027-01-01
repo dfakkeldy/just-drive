@@ -106,6 +106,7 @@ export interface CrossingHost {
   readonly boundsExtension?: () => Bounds | null;
   readonly onRoadCorridor?: RoadCorridorCheck;
   readonly resolveCrossing?: (crossing: AreaCrossing) => Promise<AreaCrossing>;
+  readonly cabTransfer?: (crossing: AreaCrossing) => unknown;
   readonly captureFrame?: () => string;
   readonly navigate?: (url: string) => void;
 }
@@ -322,7 +323,7 @@ export class AreaCrossings {
     const search = new URLSearchParams(location.search);
     const finish = (resolved: AreaCrossing) => {
       if (gen !== this.navGen) return;
-      writeCrossingHandoff(resolved, speed, radioDial, undefined, Date.now(), runtime.multiplayer ?? null, undefined, runtime.multiplayerStored);
+      writeCrossingHandoff(resolved, speed, radioDial, undefined, Date.now(), runtime.multiplayer ?? null, undefined, runtime.multiplayerStored, this.host.cabTransfer?.(resolved));
       const url = buildCrossingUrl(this.host.site, resolved, pathname, new URLSearchParams(search), runtime);
       this.navigate(url);
     };
@@ -352,7 +353,7 @@ export class AreaCrossings {
       }, NAVIGATE_DELAY_MS);
       return;
     }
-    writeCrossingHandoff(crossing, speed, radioDial, undefined, Date.now(), runtime.multiplayer ?? null, undefined, runtime.multiplayerStored);
+    writeCrossingHandoff(crossing, speed, radioDial, undefined, Date.now(), runtime.multiplayer ?? null, undefined, runtime.multiplayerStored, this.host.cabTransfer?.(crossing));
     const url = buildCrossingUrl(this.host.site, crossing, pathname, search, runtime);
     this.navTimer = setTimeout(() => {
       this.navTimer = null;

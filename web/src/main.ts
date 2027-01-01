@@ -2656,6 +2656,7 @@ const resolveServedCrossing = async (crossing: AreaCrossing): Promise<AreaCrossi
 const areaCrossings = ERA.modern && !tourConfig && !droneVehicle ? new AreaCrossings({
   areaId: AREA.id, site: SITE, village: manifest.village, loadedMid: manifest.mid, arrival: activeCrossingArrival,
   resolveCrossing: resolveServedCrossing,
+  cabTransfer: crossing => cab?.transfer(crossing),
   captureFrame: () => {
     ambientTraffic?.saveCrossing(AREA.id, manifest.village, vehicle);
     try { drawWorld(); } catch { /* ignore */ }
@@ -3789,6 +3790,15 @@ if (cabPart && cabRig) {
   const others: { x: number; z: number; heading: number; speed: number; spec: { halfLength: number; halfWidth?: number } }[] = [];
   const none: never[] = [];
   cab = cabPart.createCab({
+    area: AREA.id, mid: manifest.mid ?? [],
+    connected: areaCrossings && !mailMode && !futurePortHastings ? {
+      arrival: activeCrossingArrival,
+      async fit(id, m, lines) {
+        if (id === 'pointtupper') (await import('./port-hawkesbury-site')).townStreets(lines, m.village, LOW, m.origin)?.applyToRoads(lines);
+        if (id === 'judique') (await import('./judique-highway')).judiqueHighway(lines, m.village, LOW)?.applyToRoads(lines);
+        if (id === 'mabou') lines.splice(0, lines.length, ...mabouRoadOverrides(lines, true, id));
+      },
+    } : undefined,
     vehicle, rig: cabRig, roads, bounds: vehicle.bounds, extension: vehicle.boundsExtension, village: manifest.village, touch: touchDevice,
     houses: properties.map(b => ({ id: b.buildingId ?? b.id, x: b.x - manifest.village[0], z: manifest.village[1] - b.y, kind: b.kind })), places: () => placesUI?.places ?? placeList, signals: trafficSignals,
     cars: () => ambientTraffic?.cars ?? none,
@@ -3810,7 +3820,10 @@ if (cabPart && cabRig) {
       open: (x, z) => { const s = terrain.surfaceAt(x, z); return !!s && s.canopy < .5 && roofAt(x, z) < s.ground + .5; },
       dark: nightLook?.level ?? 0, prepare: () => { const build = () => { renderer.compile(scene, camera); }; if (finish?.on) finish.onWorld(build); else build(); } } : null,
   });
-  if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: (x, z, name, reach) => { const answer = cab!.go(x, z, name, reach); return answer.ok ? null : answer.text; } };
+  if (bigMap) bigMap.ride = { text: 'Ride here in the cab', go: async (x, z, name, reach, current, area) => {
+    const answer = await cab!.toPoint({ x, z, reach }, name, current, area);
+    return answer.ok ? null : answer.text;
+  } };
   if (import.meta.env.DEV) expose({ cab }, false);
 }
 if (mapCrossings.length) bigMap?.setCrossings(mapCrossings);

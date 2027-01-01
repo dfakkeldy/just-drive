@@ -39,7 +39,7 @@ if (parts.includes('desktop')) {
   assert.equal(await read(`[...document.querySelectorAll('#settingsVehicleChoice [aria-pressed=true]')].map(b=>b.dataset.vehicle).join()`), 'cab');
   assert.match(await read(`document.getElementById('hud').textContent`), /where to/i, 'the help names the key');
 
-  // The list: a key opens it, it holds the game, a place over the strait is refused with its reason.
+  // The list: a key opens it, it holds the game, a place over the strait goes by the rotary and the causeway.
   await page.navigate(`${base}&q=low&vehicle=cab&at=628086.7,5052826.7,140`);
   await tap('KeyJ', 60); await waitFor(`!cabPick.hidden`, 'the list');
   const box = await read(`(()=>{const r=document.querySelector('#cabPick section').getBoundingClientRect(),n=k=>document.querySelectorAll('#cabPick [data-kind='+k+']').length;return {x:r.x,y:r.y,r:r.right,b:r.bottom,w:innerWidth,h:innerHeight,places:n('place'),streets:n('street'),corners:n('corner'),front:!!document.elementFromPoint(r.x+r.width/2,r.y+30)?.closest('#cabPick section')}})()`);
@@ -48,7 +48,8 @@ if (parts.includes('desktop')) {
   await sleep(300); await shot('list');
   const find = text => read(`(()=>{const i=document.querySelector('#cabPick input');i.value=${JSON.stringify(text)};i.dispatchEvent(new Event('input'));const b=document.querySelector('#cabPick li button');b?.click();return b?.firstChild.textContent})()`);
   assert.equal(await find('mcnairs'), 'McNairs Cove');
-  assert.match(await read(`document.querySelector('#cabPick [role=status]').textContent`), /McNairs Cove: The cab cannot get there/); assert.equal((await read(state)).state, 'idle');
+  assert.ok(await read(`mmm.cab.driver.route.legs.some(l=>mmm.cab.network.graph.edges[l.edge].roadName==='Highway 105 Rotary')`));
+  await read('mmm.cab.driver.cancel(mmm.vehicle);mmm.cab.ui.open()');
 
   // A real ride with a turn, past the lights, to an actual stop.
   assert.match(await find('granville green'), /Granville Green/);

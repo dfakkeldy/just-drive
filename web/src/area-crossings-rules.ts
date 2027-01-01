@@ -446,6 +446,7 @@ export const HANDOFF_TTL_MS = 120_000;
 export const MAX_CARRY_SPEED = 35;
 
 export interface CrossingHandoff {
+  readonly cab?: unknown;
   readonly from: string;
   readonly to: string;
   readonly road: string;
@@ -491,9 +492,11 @@ export function writeCrossingHandoff(
   multiplayer: MultiplayerChoice | null = null,
   win?: WindowNameLike | null,
   multiplayerStored?: StoredMultiplayerChoice | null,
+  cab?: unknown,
 ): void {
   const clamped = Number.isFinite(speed) && speed > 0 ? Math.min(speed, MAX_CARRY_SPEED) : 0;
   const payload: CrossingHandoff = {
+    cab,
     from: crossing.from,
     to: crossing.to,
     road: crossing.road,
@@ -558,6 +561,7 @@ function parseCrossingHandoff(
     };
     const multiplayerStored = parseStoredSnap(parsed.multiplayerStored);
     return {
+      ...(parsed.cab ? { cab: parsed.cab } : {}),
       from: parsed.from,
       to: parsed.to,
       road: typeof parsed.road === 'string' ? parsed.road : '',
