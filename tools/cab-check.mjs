@@ -418,15 +418,15 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
 }
 // Both drivers stop. A left turn waits for an oncoming driver who
 // has started across, even during the first metre of acceleration.
-for (const mode of ['restart','steady','parked']) {
+for (const [mode, distance, delay] of [['restart',11,.2],['restart',15,.45],['steady',65,0],['parked',11,0]]) {
   const { world, v, driver } = start(grid, -80, 1.6, Math.PI / 2);
   assert.ok(driver.request(v, { x: 6, z: -115 }, 'left across traffic').ok);
   let startTime, crossed = false;
   const traffic = t => {
-    if (startTime === undefined && driver.waited >= .2) startTime = t;
+    if (startTime === undefined && driver.waited >= delay) startTime = t;
     const elapsed = startTime === undefined ? 0 : t - startTime;
     const speed = mode === 'restart' ? 2 * elapsed : mode === 'steady' ? 5 : 0;
-    const x = mode === 'steady' ? 38 - 5 * t : 11 - speed * elapsed / 2;
+    const x = distance - (mode === 'steady' ? 5 * t : speed * elapsed / 2);
     if (x < -5) crossed = true;
     return { ...quiet(), bodies: [body(x, -1.6, -Math.PI / 2, speed)] };
   };

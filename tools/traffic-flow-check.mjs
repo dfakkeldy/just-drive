@@ -121,18 +121,19 @@ for (const offset of [-6,4.7,6]) {
 }
 // A through car delays the side road after it leaves the sign.
 // The player reaches the same crossing just as the queue restarts.
-{
+for (const far of [false,true]) {
   const {t,c}=atSign('car');
   c.stopped=.86;
-  const lead=start(t,t.paths[2],455.5,1);
+  const lead=start(t,far ? t.paths[3] : t.paths[2],far ? 450 : 455.5,1);
   lead.speed=13.2;
-  const player={heading:Math.PI/2,speed:16.67,spec:{halfLength:2.1,halfWidth:.93},z:1.65,x:0};
+  const player={heading:Math.PI/2,speed:far ? 14 : 16.67,spec:{halfLength:2.1,halfWidth:.93},z:1.65,x:0};
   let stopped=false;
   for (let i=0;i<15*120;i++) {
     player.x=1.65-100+i*step*player.speed;
     t.step(step,player);
     if (c.speed<.1 && c.along>489) stopped=true;
-    if (Math.abs(player.x-1.65)<3) assert.ok(c.solid.z>1.65+c.solid.half+.93,'restart contact');
+    if (Math.abs(player.x-c.solid.x)<player.spec.halfLength+c.solid.halfWidth)
+      assert.ok(Math.abs(c.solid.z-player.z)>c.solid.half+player.spec.halfWidth,'restart contact');
   }
   assert.ok(stopped && c.along>530 && lead.along>550,'both drivers clear');
 }

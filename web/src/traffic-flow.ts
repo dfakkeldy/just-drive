@@ -78,7 +78,7 @@ function crossingLimit(c:TrafficCar, player:Player, straight:number) {
   const width=player.spec?.halfWidth ?? 1;
   const margin=half+(width+halfWidth*Math.abs(cos))/skew;
   const room=here-margin;
-  if (c.speed>.5 && room<c.speed*c.speed/16) return Infinity;
+  if (room<=0 || c.speed>.5 && room<c.speed*c.speed/16) return Infinity;
   const reach=(player.spec?.halfLength ?? 3)+(halfWidth+width*Math.abs(cos))/skew;
   // At 2 m/s², travel = speed*t + t². Allow one extra second to clear.
   const time=Math.sqrt(here+margin+c.speed*c.speed/4)-c.speed/2+1;

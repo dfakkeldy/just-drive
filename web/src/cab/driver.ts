@@ -540,10 +540,10 @@ export class CabDriver {
       const dx = way.x - b.x, dz = way.z - b.z, d = Math.hypot(dx, dz);
       if (d > Math.max(90, speed * seconds)) continue;
       const toward = (dx * b.vx + dz * b.vz) / (d * speed || 1);
-      // A driver pulling away opposite us can cover another nine metres
-      // in three seconds at 2 m/s². A parked car keeps its place.
+      // A driver pulling away opposite us can cover another 16 metres
+      // in four seconds at 2 m/s². A parked car keeps its place.
       if (leftFrom !== undefined && Math.cos(b.heading - leftFrom) < -.8 && toward > .8 &&
-          d < b.halfLength + 3 * speed + 9) return false;
+          d < b.halfLength + 4 * speed + 16) return false;
       if (speed >= 1 && (toward > .6 && d / speed < seconds || d < 9)) return false;
     }
     return true;
