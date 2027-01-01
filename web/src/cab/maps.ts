@@ -1,4 +1,5 @@
 import { AREAS, validateAreaManifest } from '../area';
+import { TroyTrailheadSite } from '../troy-trailhead';
 import type { Road } from '../roads';
 import type { Manifest } from '../terrain';
 import { areaPlaces, churchPlaces, homePlaces, placesFor, westBayPlaces, placePosition, type Place } from '../places';
@@ -19,9 +20,11 @@ export function remoteMap(area: string, m: Manifest, data: RoadData, entries?: E
   const { village, mid } = m, [e, n] = village;
   if (!mid || ![...mid, e, n].every(Number.isFinite)) throw Error('Missing map bounds');
   const local = ([a, b]: [number, number]): [number, number] => [a - e, n - b];
-  const lines = data.roads.map(r => ({ ...r, pts: (r.openRange ? r.pts.slice(...r.openRange) : r.pts).map(local),
+  const site = TroyTrailheadSite.forArea(area, village, mid);
+  const roads = site ? data.roads.concat(site.added.filter(a => !data.roads.some(r => r.id === a.id))) : data.roads;
+  const lines = roads.map(r => ({ ...r, pts: (r.openRange ? r.pts.slice(...r.openRange) : r.pts).map(local),
     tourRoute: r.tourRoute && { ...r.tourRoute, pts: r.tourRoute.pts.map(local) } }));
-  const spans = [...data.roads.filter(r => r.bridge), ...data.bridgeSpans ?? []];
+  const spans = [...roads.filter(r => r.bridge), ...data.bridgeSpans ?? []];
   // A remote trip has no terrain or render grid. Only test roads whose
   // bounding boxes touch the proposed sign. The verge test itself is shared.
   const boxes = lines.map(road => {

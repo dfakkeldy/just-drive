@@ -10,6 +10,7 @@ import { townStreets } from '../web/src/hawkesbury-streets.ts';
 import { OBSERVED_ROAD_SIGNS, resolveObservedSigns } from '../web/src/road-signs.ts';
 import { highway19Signs, shoreSigns, inlandSigns } from '../web/src/judique-guides.ts';
 import { signedNetwork } from '../web/src/speed-signs.ts';
+import { TroyTrailheadSite } from '../web/src/troy-trailhead.ts';
 import { cabNetwork } from '../web/src/cab/route.ts';
 
 const EDGE = 120, SEA = -.2;
@@ -55,7 +56,12 @@ export function openLand(map, read = readFileSync) {
   const terrain = new Terrain(manifest, dir, {}, 1.5, SEA);
   terrain.low = true;
   if (town) terrain.sites.push(...town.sites);
-  const roads = new Roads(map.data, manifest.village, terrain);
+  // Fit the loaded world separately. The remote map must start with the
+  // original survey, without the scene's extra road already in its input.
+  const trail = TroyTrailheadSite.forArea(map.area, manifest.village, manifest.mid);
+  if (trail) terrain.sites.push(...trail.sites);
+  const data = trail ? { ...map.data, roads: [...map.data.roads, ...trail.added] } : map.data;
+  const roads = new Roads(data, manifest.village, terrain);
   maps.set(roads, map);
   const have = new Set(), [e, n] = manifest.village;
   const levels = Object.fromEntries(Object.entries(manifest.levels).map(([k, v]) => [k, new Set(v)]));
