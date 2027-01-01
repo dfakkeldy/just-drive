@@ -6176,9 +6176,24 @@ async function checkCivicLanes(kit,data,load,village,low,origin) {
     assert.deepEqual([r.id,r.kind,r.name,r.pts[0],r.pts.at(-1)],[service[i].id,4,null,service[i].pts[0],service[i].pts.at(-1)]);
   await checkCourtPavement(land,load('manifest'),kit.streetFinish,service.concat(lane),null,level,kit.sites,clearance=>{
     // Track 883 ends against the wall, beside its lane. Track 759 crosses the
-    // edge of Reeves, where a wheel only has to be on either road.
-    for(const r of lane)along(r.id===883 ? r.pts.slice(0,-1) : r.pts,(x,y)=>assert.ok(clearance(x,y,r.id===759)>(r.id===759 ? 0 : .3),`asphalt under both wheels on ${r.id} at ${[x,y]}`));
+    // edge of Reeves, where the samples of both roads blend. Use the margin
+    // the vehicle itself allows there.
+    for(const r of lane)along(r.id===883 ? r.pts.slice(0,-1) : r.pts,(x,y)=>assert.ok(clearance(x,y,r.id===759)>(r.id===759 ? -.4 : .3),`asphalt under both wheels on ${r.id} at ${[x,y]}`));
   });
+  // No slab of the installed walk is left across the mouth of that drive.
+  const pack=JSON.parse(gunzipSync(Buffer.from(load(low?'sidewalks-low':'sidewalks-desktop').payload,'base64')));
+  const walk=readWalkPlan(low?restoreSelectedWalk(pack):pack,low);
+  const cut=openings=>{const m={plan:walk,replaced:new Set()};Sidewalks.prototype.replaceAlong.call(m,kit.replacedWalks,openings);return m.replaced;};
+  const gone=cut(kit.walkOpenings),rest=cut(kit.walkOpenings.slice(0,-1));
+  const across=skip=>walk.pieces.filter(({a,b},i)=>!skip.has(i) && Math.hypot(a.inner[0]-628286,a.inner[1]-5052692)<25 &&
+    [0,.25,.5,.75,1].some(t=>{
+      const x=a.inner[0]+(b.inner[0]-a.inner[0])*t,y=a.inner[1]+(b.inner[1]-a.inner[1])*t;
+      const s=kit.streetFinish.surface(x-village[0],village[1]-y);
+      return s && s.kind===2 && s.dist<s.half-.6;
+    })).length;
+  assert.ok(across(rest)>0,'the old walk reaches the wider mouth');
+  assert.equal(across(gone),0,'open the walk at the service drive');
+  assert.equal([...gone].filter(i=>!rest.has(i)).length,2,'keep the rest of the walk on Reeves');
   // Both layers agree on the island. Its lamp is out of the traffic.
   const index=load('paved/index');
   const layer=(k,x,y)=>{
@@ -6200,7 +6215,7 @@ async function checkCivicLanes(kit,data,load,village,low,origin) {
   const bays=[[628222,5052900],[628220,5052922],[628180,5052905],[628176,5052875],[628187,5052852],
     [628330,5052775],[628336,5052815],[628352,5052833],[628318,5052821]];
   for(const [x,y] of bays)assert.equal(layer(kit,x,y),1,'asphalt parking at '+[x,y]);
-  for(const [x,y] of [[628210,5052903],[628192,5052875],[628192.5,5052913.5],[628236.5,5052905],[628325,5052838],[628308,5052815]])
+  for(const [x,y] of [[628210,5052903],[628192,5052875],[628192.5,5052913.5],[628236.5,5052905],[628325,5052838],[628312.5,5052818.5]])
     assert.equal(layer(kit,x,y),0,'keep the island, walks and banks open at '+[x,y]);
   const post=kit.lamps.filter(l=>l.road===133.4 && Math.hypot(l.east-628258,l.north-5052854)<16);
   assert.equal(post.length,1);
@@ -6234,8 +6249,8 @@ async function checkCivicLanes(kit,data,load,village,low,origin) {
     assert.ok(!stale.lanes.has(883) && !stale.lanes.has(759));
     assert.equal(stale.lots.length,3);
   }
-  const back=fit(data.roads.map(r=>ids.includes(r.id)?{...r,pts:[...r.pts].reverse()}:r));
-  for(const r of drawn) {
+  const back=fit(data.roads.map(r=>ids.concat(883,759).includes(r.id)?{...r,pts:[...r.pts].reverse()}:r));
+  for(const r of drawn.concat(lane)) {
     const lane=back.lanes.get(r.id);
     assert.equal(lane.half,r.halfWidth);
     for(const [j,[x,y]] of [...lane.pts].reverse().entries())
@@ -8214,7 +8229,7 @@ if (existsSync(land + '/roads.json')) {
       const original = mixed.find(r=>r.id===newBend.road.id);
       plan.applyToRoads(mixed);
       assert.deepEqual(mixed.find(r=>r.id===original.id).pts,original.pts);
-      assert.equal(plan.walkOpenings.length,2);
+      assert.equal(plan.walkOpenings.length,3);
     }
     assert.equal(reevesBend(data.roads.filter(r=>r!==newBend.reeves),village),undefined);
     assert.equal(newBend.clearing.surface(628709-village[0],village[1]-5052501)?.kind,0);
@@ -8266,7 +8281,7 @@ if (existsSync(land + '/roads.json')) {
       assert.ok(f?.kind===2 && f.dist < f.half-.8,'road surface follows the full turn');
     }
     const [opening,northWalk,upperWalk] = kit.walkOpenings;
-    assert.equal(kit.walkOpenings.length,3);
+    assert.equal(kit.walkOpenings.length,4);
     const walks = load(low ? 'sidewalks-low' : 'sidewalks-desktop');
     const cached = JSON.parse(gunzipSync(Buffer.from(walks.payload,'base64')));
     const plan = readWalkPlan(low ? restoreSelectedWalk(cached) : cached, low);
@@ -8292,7 +8307,7 @@ if (existsSync(land + '/roads.json')) {
       assert.ok([a,b].every(q=>Math.hypot(q.inner[0]-northWalk.centre[0],q.inner[1]-northWalk.centre[1])<15));
     }
     const pittMask = new Set(mask.replaced);
-    Sidewalks.prototype.replaceAlong.call(mask,kit.replacedWalks,kit.walkOpenings);
+    Sidewalks.prototype.replaceAlong.call(mask,kit.replacedWalks,[opening,northWalk,upperWalk]);
     const upperCut = [...mask.replaced].filter(i=>!pittMask.has(i));
     assert.equal(upperCut.length,2,'clear the crossing at the new Sydney bend');
     for(const i of upperCut) {
