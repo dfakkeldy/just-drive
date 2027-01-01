@@ -65,9 +65,10 @@ export class BigMap {
   private labels: Rect[] = [];
   private hitMarks: { place: Place; x: number; y: number; rect?: Rect }[] = [];
   private crossings: readonly CrossingContinuation[] = [];
+  private readonly neighbourLines = new Map<string, readonly NeighbourRoadPolyline[]>();
   private neighbourPaths = new Map<string, Path2D[]>();
   /** The self-driving cab's own button on each card: go there on the streets. `go` gives the reason when it cannot. */
-  ride: { text: string; go(x: number, z: number, name: string, reach: number | undefined, current: () => boolean): Promise<string | null> } | null = null;
+  ride: { text: string; go(x: number, z: number, name: string, reach: number | undefined, current: () => boolean, area?: string): Promise<string | null> } | null = null;
   readonly aerial?: AerialMap;
   readonly places: Place[] = [];
   readonly lines;
@@ -167,6 +168,7 @@ export class BigMap {
       const k = r.kind > 5 ? 4 : r.kind;
       if (paths[k]) this.trace(paths[k], r.pts.map(([x, z]): Point => [x + ve, vn - z]));
     }
+    this.neighbourLines.set(to, roads);
     this.neighbourPaths.set(to, paths);
     this.cached = null;
     if (this.busy) this.redraw();
@@ -340,7 +342,25 @@ export class BigMap {
     this.rideButton(at.x, at.z, place.name, place.radius);
     this.card.append(back, Object.assign(document.createElement('p'), { id: 'mapStatus', role: 'status' })); go.focus();
   }
-  private rideButton(x: number, z: number, name: string, radius = 0): void {
+  // Borrowed road lines use this map's coordinates, but the cab must
+  // look up the curb on the map that supplied the line.
+  private pinArea(x: number, z: number): string | undefined {
+    const [e, n] = this.terrain.manifest.village, m = this.terrain.manifest.mid;
+    if (!m || x + e >= m[0] && x + e <= m[2] && n - z >= m[1] && n - z <= m[3]) return;
+    let best = 150, area: string | undefined;
+    const check = (to: string, pts: readonly Point[]) => {
+      for (let i = 1; i < pts.length; i++) {
+        const [a, b] = pts[i - 1], dx = pts[i][0] - a, dz = pts[i][1] - b;
+        const t = Math.max(0, Math.min(1, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1)));
+        const distance = Math.hypot(x - a - t * dx, z - b - t * dz);
+        if (distance < best) { best = distance; area = to; }
+      }
+    };
+    for (const [to, lines] of this.neighbourLines) for (const line of lines) if (line.kind <= 3) check(to, line.pts);
+    for (const c of this.crossings) if (!this.neighbourLines.has(c.to)) check(c.to, c.worldPts);
+    return area;
+  }
+  private rideButton(x: number, z: number, name: string, radius = 0, area?: string): void {
     const ride = this.ride;
     if (!ride) return;
     const b = Object.assign(document.createElement('button'), { id: 'mapRide', textContent: ride.text });
@@ -348,7 +368,7 @@ export class BigMap {
       const current = () => this.busy && this.ride === ride && !this.card.hidden && this.card.contains(b);
       b.disabled = true;
       b.textContent = 'Finding a route…';
-      const no = await ride.go(x, z, name, radius ? Math.max(150, radius + 40) : undefined, current);
+      const no = await ride.go(x, z, name, radius ? Math.max(150, radius + 40) : undefined, current, area);
       b.disabled = false;
       b.textContent = ride.text;
       if (!current()) return;
@@ -379,7 +399,7 @@ export class BigMap {
       };
       this.card.append(go);
     }
-    this.rideButton(pin.x, pin.z, hit?.road.name || 'Map pin');
+    if (this.ride) this.rideButton(pin.x, pin.z, hit?.road.name || 'Map pin', 0, this.pinArea(pin.x, pin.z));
     this.card.append(back); this.card.querySelector('button')!.focus();
   }
   private trace(path: Path2D | CanvasRenderingContext2D, pts: readonly Point[]): void { if (!pts.length) return; path.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) path.lineTo(p[0], p[1]); }

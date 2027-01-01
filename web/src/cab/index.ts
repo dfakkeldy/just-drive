@@ -173,7 +173,17 @@ export class CabRide {
   go(x: number, z: number, label: string, reach?: number): TripAnswer {
     return this.local({ x, z, reach }, label);
   }
-  async toPoint(want: StopRequest, label: string, current?: () => boolean): Promise<TripAnswer> {
+  async toPoint(want: StopRequest, label: string, current?: () => boolean, area?: string): Promise<TripAnswer> {
+    if (area && area !== this.map.area && this.world.connected) {
+      const generation = ++this.generation, placed = this.world.placements(), revision = this.driver.revision;
+      const east = this.map.village[0] + want.x, north = this.map.village[1] - want.z;
+      let map: TripMap;
+      try { map = await this.load(area); }
+      catch { return { ok: false, reason: 'not-ready', text: 'The road map did not load. Try again.' }; }
+      if (generation !== this.generation || revision !== this.driver.revision || placed !== this.world.placements() || current && !current())
+        return { ok: false, reason: 'not-ready', text: 'The ride changed.' };
+      return this.begin([{ ...want, area, label, east, north, x: east - map.village[0], z: map.village[1] - north }], 0, 'regular', undefined, current);
+    }
     const answer = this.local(want, label);
     // Some roads leave the current map and re-enter on a different component.
     if (answer.ok || answer.reason !== 'not-connected' || !this.world.connected) return answer;
@@ -307,7 +317,7 @@ export class CabRide {
     if (job?.on && job.locked) { if (dt > 0) d.drive(dt, v, this.around); return { throttle: 0, steer: 0, handbrake: true }; }
     if (job?.hold && !(Math.abs(own.throttle) > TAKE || Math.abs(own.steer) > TAKE || own.handbrake)) { if (dt > 0) d.drive(dt, v, this.around); return { throttle: v.speed > .5 ? -.4 : v.speed < -.5 ? .4 : 0, steer: 0, handbrake: Math.abs(v.speed) < .6 }; }
     const push = Math.abs(own.throttle) > TAKE || Math.abs(own.steer) > TAKE || own.handbrake;
-    if (push && d.engaged) this.generation++;
+    if (push && (d.engaged || this.retry)) this.generation++;
     if (push && job?.on && job.auto) job.takeWheel();
     if (d.engaged && push) {
       // A parked cab simply belongs to the player again. On the way, the trip waits.

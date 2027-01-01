@@ -129,23 +129,28 @@ export interface Transfer {
   control: 'manual' | 'stopped' | 'driving';
   progress: { metres: number; seconds: number; rounds: number; reroutes: number; recoveries: number; takeovers: number };
 }
+function connects(keys: readonly string[], from: string, to: string): boolean {
+  if (!Array.isArray(keys) || new Set(keys).size !== keys.length) return false;
+  let area = from;
+  for (const key of keys) {
+    const c = gates.get(key);
+    if (!c || c.from !== area) return false;
+    area = c.to;
+  }
+  return area === to;
+}
+
 export function readTransfer(raw: unknown, map: TripMap): Transfer | null {
   const data = raw as Transfer, t = data?.trip;
   if (!t || !['regular', 'crazy'].includes(t.mode) || !['manual', 'stopped', 'driving'].includes(data.control) ||
     !Array.isArray(t.stops) || !t.stops.every(validStop) || !Number.isInteger(t.index) || !t.stops[t.index] ||
     !Array.isArray(t.onward) || t.onward.length !== t.stops.length - t.index - 1 ||
-    !t.onward.every(p => p && Array.isArray(p.gates) && p.gates.every((key: string) => gates.has(key)) &&
+    !t.onward.every((p, i) => p && connects(p.gates, t.stops[t.index + i].area, t.stops[t.index + i + 1].area) &&
       Number.isFinite(p.metres) && p.stop && [p.stop.east, p.stop.north, p.stop.distance].every(Number.isFinite)) ||
-    !Array.isArray(t.gates) || new Set(t.gates).size !== t.gates.length || !Number.isFinite(t.remaining) ||
+    !Array.isArray(t.gates) || !Number.isFinite(t.remaining) || t.remaining < 0 ||
     !t.stop || ![t.stop.east, t.stop.north, t.stop.distance].every(Number.isFinite) ||
     !data.progress || ![data.progress.metres, data.progress.seconds, data.progress.rounds, data.progress.reroutes,
       data.progress.recoveries, data.progress.takeovers].every(v => Number.isFinite(v) && v >= 0)) return null;
   if (data.replan === true) return data.control === 'manual' ? data : null;
-  let area = map.area;
-  for (const key of t.gates) {
-    const c = gates.get(key);
-    if (!c || c.from !== area) return null;
-    area = c.to;
-  }
-  return area === t.stops[t.index].area && nextLeg(map, t) ? data : null;
+  return connects(t.gates, map.area, t.stops[t.index].area) && nextLeg(map, t) ? data : null;
 }

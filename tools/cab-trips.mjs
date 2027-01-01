@@ -86,6 +86,8 @@ assert.equal(readTransfer(transfer,end),transfer);
 assert.equal(nextLeg(end,transfer.trip),stop);
 assert.equal(readTransfer(transfer,start),null);
 assert.equal(readTransfer({...transfer,progress:null},end),null);
+const onward = [{gates:path.gates,metres:path.metres,stop:path.stop}];
+assert.equal(readTransfer({...transfer,trip:{...transfer.trip,stops:[here,stop,stop],onward}},end),null);
 assert.equal(readTransfer({...transfer,trip:{...transfer.trip,gates:['bad']}},end),null);
 assert.equal(readTransfer({...transfer,trip:{...transfer.trip,mode:'bad'}},end),null);
 console.log('PASS',pairs,'ordered pairs and refusals');

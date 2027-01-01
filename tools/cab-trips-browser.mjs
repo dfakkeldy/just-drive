@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { open, sleep } from './cdp.mjs';
 const base = new URL(process.argv[3]).origin + '/?q=low&mode=explore&radio=0&vehicle=cab&test=1&hud=1';
-const page = await open(base + '&area=judique&at=619498.69,5086767.87,35');
+const start = base + '&area=judique&at=619498.69,5086767.87,35';
+const page = await open(start);
 const { read } = page;
 const state = `(()=>{const m=window.mmm,c=m?.cab,v=m?.vehicle,d=c?.driver,t=c?.itinerary;
   return {area:c?.map.area, ready:!!c&&!m.crossingCurtain?.active&&!v.awaitingGround,mode:t?.mode,index:t?.index,gates:t?.gates,state:d?.state,
@@ -60,9 +61,22 @@ try {
     .flatMap(g=>g[2]).sort((a,b)=>a[5]-b[5])[0];
   const point = row ? row.slice(2) : null;
   console.log('Public address',!!row);
+  for (let i=0;i<100 && !await read("mmm.bigMap.neighbourLines.has('porthood')");i++) await sleep(150);
+  assert.ok(await read("mmm.bigMap.neighbourLines.has('porthood')"));
+  // Click a road shown beyond this map. The pin stays in world metres.
+  const pin = await read(`(()=>{const m=mmm.bigMap;m.open();mapWhole.click();m.view(619767.02,5087314.17,40);
+    const r=bigMapCanvas.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  await wait(s=>s.ready);
+  await sleep(250);
+  for (const type of ['mousePressed','mouseReleased']) await page.send('Input.dispatchMouseEvent',{type,...pin,button:'left',clickCount:1});
+  await read('document.querySelector("#mapRide").click()');
+  await wait(s=>s.state==='driving' || !!s.why);
+  assert.equal(await read(`(()=>{const c=mmm.cab,t=c.itinerary?.stops[0];c.driver.cancel(mmm.vehicle);
+    return t?.area==='porthood'&&Math.hypot(t.east-619767.02,t.north-5087314.17)<3;})()`),true);
+  await page.navigate(start);
   // Load a different map from the picker before leaving the first one.
   await read(`mmm.cab.ui.open();cabArea.value='glencoe';cabArea.dispatchEvent(new Event('change'))`);
-  await wait(asyncState => asyncState.area === 'judique');
+
   assert.ok(await read(`(async()=>{const c=mmm.cab;await c.load('glencoe');await new Promise(r=>setTimeout(r,50));
     const ok=cabPick.innerText.includes('Rear Intervale Road');c.ui.close();return ok;})()`));
   const plan = await read(`(async()=>{const c=mmm.cab,m=await c.load('glencoe'),[e,n]=m.village;
