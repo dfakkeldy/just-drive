@@ -54,6 +54,9 @@ for (const file of ['mail-car.glb', 'mail-car-low.glb']) {
 assert.ok(shiny(buildMailCar().root).some(m => m.name === 'Body paint'), "the game's own builder gives the mail car its sky");
 assert.match(shader.fragmentShader, /radiance \+= skyMirror\(.*\* \(1\.0 - smoothstep\(0\.6, 0\.9, material\.roughness\)\);/, 'a matte part mirrors nothing');
 
+// The electric car's nose in the driver's view has a paint of its own. It must not lose the sky when the view changes.
+assert.match(readFileSync(join(process.env.MMM_ROOT ?? process.cwd(), 'web/src/ev/cockpit.ts'), 'utf8'), /reflectSky\(paint\);/, "the nose in the driver's view reflects");
+
 // ---- an art style keeps its own light
 artTags.on = true;
 for (const root of [buildMailCar().root, buildCab(false).root, buildEV(false).root]) assert.equal(shiny(root).length, 0, 'no sky in an art style');
