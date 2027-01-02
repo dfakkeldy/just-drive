@@ -332,6 +332,24 @@ function choice(text){
   assert.deepEqual(shapes('topo'),{trees:'none',grid:true,grass:false,mirror:false},'the map has no trees');
 }
 
+/** LS5 takes these three files at a fixed commit. An import of any other file would break its build. TypeScript finds the
+ * imports. Its quick search misses `export * as`, so the statements are read too. */
+const SHARED=['art-style-list.ts','art-styles.ts','art-map.ts'];
+const ts=require('typescript');
+function sharedFiles(text){
+  const files=text.split(/^\/\/ FILE .*\n/m).slice(1);
+  assert.equal(files.length,SHARED.length,'every shared file');
+  const from=new Set(files.flatMap(file=>[...ts.preProcessFile(file,true,true).importedFiles.map(f=>f.fileName),
+    ...ts.createSourceFile('a.ts',file,ts.ScriptTarget.Latest).statements.flatMap(s=>s.moduleSpecifier?[s.moduleSpecifier.text]:[])]));
+  assert.ok(from.size>=2,'the imports were found');
+  for(const f of from)assert.ok(SHARED.includes(f.replace('./','')+'.ts'),'a file that LS5 uses imports '+f);
+}
+// Each of these must be found in a shared file.
+for(const line of ["import { a, // one; two\n  b } from './mode';","import { a } from\n  './mode';","import type { ArtStyleId } from './art-style-list'; import './mode';",'import "./mode";',"  export * from './mode';",
+  "const a = import( /* late */ './mode');","import mode = require('./mode');","type A = import('./mode').Mode;",
+  "export * as mode from './mode';","export type * as mode from './mode';"])
+  assert.throws(()=>sharedFiles(SHARED.map(f=>`// FILE ${f}\n`+read(f)+(f==='art-map.ts'?line+'\n':'')).join('\n')),/imports \.\/mode/,'not found: '+line);
+
 // three.js r170: the roller material in plant-art has instanceColor, but no vertex colour attribute.
 // Test the actual guards added to <common> with each stage's defines, including the room programs.
 function clayVaryings(common,vertex,fragment){
@@ -841,7 +859,8 @@ function tideEngine(text){
 }
 const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')],[clayMaterials,read('art-style.ts')],[otherMaterials,read('art-style.ts')],[clayPhone,read('art-style.ts')],[tideEngine,read('art-style.ts')],[settings,read('art-styles.ts')],
   [doughPaints,read('art-styles.ts')],[doughSearch,read('art-style.ts')],[doughShapes,read('trees.ts')],[wideLand,read('terrain.ts')],
-  [mapNumbers,read('topo-labels.ts')],[rockStrokes,read('art-map.ts')],[treeless,read('main.ts')],[handTrees,handMade.map(f=>`// FILE ${f}\n`+read(f)).join('\n')+'\n// FILE end\n']];
+  [mapNumbers,read('topo-labels.ts')],[rockStrokes,read('art-map.ts')],[treeless,read('main.ts')],[handTrees,handMade.map(f=>`// FILE ${f}\n`+read(f)).join('\n')+'\n// FILE end\n'],
+  [sharedFiles,SHARED.map(f=>`// FILE ${f}\n`+read(f)).join('\n')]];
 for(const [test,text] of parts)test(text);
 console.log('PASS art-styles: choice, every replaced shader line, loaded on demand, no pass on a phone, 16 dough paints and simple dough shapes, a map with contours and no trees');
 if(process.argv.includes('--mutations')){
@@ -1055,6 +1074,8 @@ if(process.argv.includes('--mutations')){
     ['numbers keep the land',15,', undefined, false);',');'],
     ['a figure on the road',15,'for (let at = -wide / 2, n = Math.max(1, Math.ceil(wide / 12)), k = 0; k <= n; k++) {','for (let at = 0, n = 1, k = 0; k < 1; k++) {'],
     ...handMade.filter(f=>f!=='judique-village-site.ts').map(f=>[`trees at ${f}`,18,'artTags.treeless','false','// FILE '+f+'\n']),
+    ['the list needs the page',19,"from './art-style-list'","from './art-style-choice'",'// FILE art-styles.ts'],
+    ['a shared file loads three.js',19,"import type { ArtStyle } from './art-styles';","import type { ArtStyle } from './art-styles';\nimport * as THREE from 'three';",'// FILE art-map.ts'],
     ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],
   ]){
     // `after`, when given, starts the search for the anchor at that text.
