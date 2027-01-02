@@ -189,7 +189,7 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
     finish: { shade: 1, glow: 0, from: 1, corners: 0, grain: 0 },
   },
   // Modelling dough: sixteen bright paints, rolled flat and laid on top of each other. A road is a black sheet with
-  // yellow strips on it. The sky is three sheets, and each sheet of ground has a rounded edge.
+  // yellow and white strips on it. The sky is three sheets, and each sheet of ground has a rounded edge.
   playdoh: {
     ...FILM_STYLES.village,
     tubs: Object.values(TUBS),
@@ -206,7 +206,7 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
         shade: 0xaeb4d2, lit: 0xeef2fb, bright: 0xf7faff, level: 0.86 },
     },
     ground: { grass: TUBS.lime, grass2: TUBS.green, rough: TUBS.lime, forest: TUBS.green, conifer: TUBS.pine, green: TUBS.green, red: TUBS.red, gold: TUBS.orange },
-    road: { asphalt: TUBS.black, gravel: TUBS.sand, white: TUBS.yellow, yellow: TUBS.yellow },
+    road: { asphalt: TUBS.black, gravel: TUBS.sand, white: TUBS.white, yellow: TUBS.yellow },
     palette: Object.values(TUBS),
     snap: 1, colour: 1, haze: 0.9, lamp: TUBS.yellow,
     sun: { size: 6, halo: 0, rays: 0 }, waves: { lines: 0.9, spacing: 12, path: 0, mirror: 0 },
