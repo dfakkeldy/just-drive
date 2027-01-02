@@ -545,10 +545,13 @@ export class TrafficFlow {
     // entering from a side street can take the open arm of the same
     // junction instead. Choose before committing, then yield as usual.
     if (exit && !c.merging && !r.loop && r.exits.length>1 && exit.from===r.length && r.length-c.along<35) {
-      const dest=this.routes.get(exit.path)!;
-      if (dest.parkingWidth && !dest.exits.length && dest.length-exit.at<150 &&
-          cars.some(o=>o.active && o.path===exit.path && dest.length-o.along<parkingGap(o)+.5 && o.speed<.2)) {
-        const next=r.exits.findIndex(e=>e.from===exit.from && this.routes.get(e.path)!.exits.length>0);
+      const full=(e:Exit)=>{
+        const dest=this.routes.get(e.path)!;
+        return dest.parkingWidth && !dest.exits.length &&
+          cars.some(o=>o.active && o.path===e.path && dest.length-o.along<parkingGap(o)+.5 && o.speed<.2);
+      };
+      if (full(exit)) {
+        const next=r.exits.findIndex(e=>e.from===exit.from && !full(e));
         if (next>=0) {
           c.exitIndex=next;
           exit=r.exits[next];
@@ -569,7 +572,10 @@ export class TrafficFlow {
     const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);
     // Leave room for a long truck to swing past another waiting at
     // the same junction. Stop before the yield point on a sharp turn.
-    const yieldAt=junction ? (r.narrow ? 22 : 17) : YIELD_AT;
+    // A shallow left turn crosses the opposing lane well before the
+    // node. Decide at the waiting point, before the nose enters it.
+    const shallow=exit && exit.at>9 && Math.abs(exit.turn)<.55;
+    const yieldAt=junction ? (r.narrow ? 22 : 17) : shallow && exit.across && !r.loop ? 18 : YIELD_AT;
     if (r.crossing) {
       const {at,path,other}=r.crossing;
       const room=at-c.along-c.solid.half-7;
@@ -613,7 +619,7 @@ export class TrafficFlow {
     if (left>110) return target;
     // At a shallow merge into a through lane, the nose of a waiting
     // truck can already be in that lane twelve metres from the join.
-    const hold=exit.at>9 && Math.abs(exit.turn)<.55 ? 18 : yieldAt;
+    const hold=shallow ? 18 : yieldAt;
     target=Math.min(target,Math.sqrt(36+6*Math.max(0,left-hold)));
     // Release the turn only while we can stop at the waiting
     // point (allow 10 cm for the last step). Farther in, another

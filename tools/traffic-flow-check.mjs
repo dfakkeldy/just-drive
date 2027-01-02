@@ -183,6 +183,22 @@ const separate=(a,b)=>{
   return Math.abs(dx*fx+dz*fz)>a.half+b.half*cos+b.halfWidth*sin ||
     Math.abs(dx*fz-dz*fx)>a.halfWidth+b.halfWidth*cos+b.half*sin;
 };
+// A shallow left turn crosses the opposite lane before the connector.
+// Do not accept a gap six metres past the point where a truck must wait.
+for (const hz of [20,120]) for (const [speed,gap] of [[0,50],[6,100],[6,110],[19,135]]) {
+  const t=make([street(1,[[0,600],[0,-600]],1),street(2,[[-196,349],[0,0]])]);
+  const [main,opposite,side]=t.paths, r=t.flow.routes.get(side);
+  const turn=r.exits[0];
+  assert.ok(turn.path===main && turn.across===opposite);
+  const a=start(t,side,r.length-35), b=start(t,opposite,1200-turn.at-gap,1);
+  for (const c of [a,b]) t.fleet.dress(c,'truck',0);
+  b.speed=speed;
+  for (let i=0;i<22*hz;i++) {
+    t.step(1/hz,bystander);
+    assert.ok(separate(a.solid,b.solid) || separate(b.solid,a.solid),'shallow turn contact at '+gap);
+  }
+  assert.ok(a.path===main && b.along>1200-turn.at+25,'both clear the shallow turn at '+gap);
+}
 // A left turn must leave room for a queue restarting in the lane
 // it crosses. Check both rectangles on each truck's two axes.
 for (const hz of [10,120]) {

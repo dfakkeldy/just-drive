@@ -935,6 +935,27 @@ for (const leaves of ['follower', 'obstruction']) {
   }
 }
 {
+  // Yield after the initial reverse. Waiting for the oncoming driver
+  // must not restart the reverse behind the parked pickup.
+  const road = street(1, 'Court', [[0, 0], [0, -200]], { halfWidth: 4.44 });
+  const { world, v, driver } = start([road], 3.2, -188, 0);
+  assert.ok(driver.request(v, { x: -3, z: -50, side: 'same' }, 'return').ok);
+  const pickup = { ...body(3.24, -196.9), half: 2.85, halfLength: 2.85, halfWidth: 1 };
+  const other = { ...body(-1.65, -197, Math.PI), half: 2.25 };
+  let reverse = 0, waited = false;
+  const run = await ride(world, driver, v, t => {
+    other.vz = t < 6 ? 0 : 4;
+    other.z = -197 + 4 * Math.max(0, t - 6);
+    return { ...quiet(), bodies: [pickup, other] };
+  }, { solids: [pickup, other], limit: 80, each(t) {
+    if (v.speed < 0) reverse -= v.speed * DT;
+    if (t >= 6 && driver.doing === 'Waiting to turn round') waited = true;
+  } });
+  assert.ok(waited && reverse > 4 && reverse < 10, 'one reverse before yielding, travelled ' + reverse);
+  assert.equal(run.touched, 0);
+  assert.equal(arrived(driver).turnsRound, 1);
+}
+{
   // A car behind rules out even the first reverse step at a dead end.
   const { v, driver } = start(grid, 398.6, 86, Math.PI);
   assert.ok(driver.request(v, { x: 340, z: -6 }, 'leave the end').ok);

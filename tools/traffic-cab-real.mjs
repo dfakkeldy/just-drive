@@ -349,3 +349,28 @@ for (const [number, low, model] of [[54, false, 'truck'], [62, true, 'pickup'], 
   }
   assert.ok(parked,'saw the parked vehicle at the turn');
 }
+
+// Both directions on MacSween end in parking. A queue short of the
+// curb still has its turn. A parked arrival at the end fills that arm.
+{
+  const t = new AmbientTraffic(world.roads,world.terrain,false);
+  t.regional(area,()=>16,[...mapSigns(map,world.roads),...net.generated],net);
+  const [side,r] = [...t.flow.routes].find(([,r]) =>
+    r.pieces.some(p=>p.road.name==='Crandall Drive') && r.exits.length===2);
+  const [turn,other] = r.exits, dest = t.flow.routes.get(turn.path);
+  assert.ok(dest.parkingWidth && dest.length-turn.at>150 && t.flow.routes.get(other.path).parkingWidth);
+  const [lead,arrival] = t.cars;
+  function place(c,path,along) {
+    t.fleet.dress(c,'car',0);
+    Object.assign(c,{path,active:true,along,speed:0,pace:1,merging:false,exitIndex:0});
+    path.at(along,1.65,c.solid);
+  }
+  for (const parked of [false,true]) {
+    place(lead,turn.path,dest.length-(parked ? 2.5 : 35));
+    place(arrival,side,r.length-28);
+    t.step(1/120,{...pickup,speed:0});
+    assert.equal(arrival.exitIndex,parked ? 1 : 0);
+    assert.equal(lead.active,true);
+    assert.equal(lead.path,turn.path);
+  }
+}

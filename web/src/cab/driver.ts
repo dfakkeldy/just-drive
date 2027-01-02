@@ -287,9 +287,11 @@ export class CabDriver {
     // length. Leave the same turning room behind its rear bumper.
     if (this.net.links[e.id].some(l => l.round)) {
       for (const b of occupied) if (b.stopped && b.left >= 0 && b.from > r.s + L &&
-          Math.abs(b.to - e.length) < 1) {
-        r.room = Math.min(r.room, b.from - r.s);
-        r.backUp = clamp(TURN_ROOM - r.room, 0, Math.max(0, r.s - 4));
+          Math.abs(b.to - e.length) < 1 && b.from - r.s < r.room) {
+        r.room = b.from - r.s;
+        // A passing car can make us check again after backing up.
+        const forward = (at.x - r.x) * Math.sin(r.way) - (at.z - r.z) * Math.cos(r.way);
+        r.backUp = clamp(TURN_ROOM - r.room + forward, 0, Math.max(0, r.s + forward - 4));
       }
     }
     // Near a dead end include the initial reverse, but never extend
