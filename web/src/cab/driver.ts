@@ -502,7 +502,7 @@ export class CabDriver {
       const gap = way.bar - this.along - L;
       // Keep looking during the first metre if a stopped vehicle faces
       // the crossing. It can pull away just as we release the brake.
-      const watch = way.stop && (gap > -1 && v < 2 || this.opposing.length > 0);
+      const watch = way.stop && v < 2 && gap > (this.opposing.length ? -1.5 : -1);
       const clear = this.clearWay(way, around, this.waited > 20 ? 3.4 : 5.5, way.left ? at.heading : undefined, watch ? at.heading : undefined);
       if (way.stop && (this.waited < .6 || this.state === 'stopping' && way.at >= line.end) || !clear) {
         brakeTo(gap); why ||= way.left && !way.stop ? 'Waiting to turn left' : 'Giving way';
@@ -665,7 +665,7 @@ export class CabDriver {
         this.opposing.push({ x: b.x, z: b.z, speed });
       }
       // A longer run to the turn needs the whole gap. An opposing car
-      // moving away has cleared it once its tail is four metres beyond.
+      // moving away can release it earlier once its tail has cleared.
       const room = opposite && toward < -.8 ? Math.min(9, b.halfLength + 4) : 9;
       if (speed >= 1 && (toward > .6 && d / speed < seconds || d < room)) return false;
     }

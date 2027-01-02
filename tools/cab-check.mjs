@@ -483,7 +483,11 @@ for (const restart of [false, true, 'pair']) {
     const b = { ...body(x, 1.6, Math.PI / 2, 2 * elapsed), halfLength: 4, halfWidth: 1.16 };
     solids[0] = { ...b, half: b.halfLength };
     const bodies = [b];
-    if (restart === 'pair') bodies.unshift(body(8 - .4 * elapsed, -1.6, -Math.PI / 2, .4));
+    if (restart === 'pair') {
+      const other = body(8 - .4 * elapsed, -1.6, -Math.PI / 2, .4);
+      bodies.unshift(other);
+      solids[1] = { ...other, half: other.halfLength };
+    }
     return { ...quiet(), bodies };
   };
   const run = await ride(world, driver, v, traffic, { limit: 45, solids, each: () => {
@@ -492,6 +496,29 @@ for (const restart of [false, true, 'pair']) {
   } });
   assert.ok(released !== undefined && (!restart || cleared));
   if (!restart) assert.ok(moved - released < 1, 'leave a parked truck behind');
+  assert.equal(run.touched, 0);
+  assert.equal(arrived(driver).reroutes, 0);
+}
+// The cab has committed to the right turn when a car in the far lane
+// picks up speed. A parked truck must not keep it watching mid-turn.
+for (const delay of [1.75, 2, 2.5]) {
+  const { world, v, driver } = start(grid, 1.6, 100, 0);
+  assert.ok(driver.request(v, { x: 150, z: 6 }, 'clear the crossing').ok);
+  const truck = { ...body(-10, 1.6, Math.PI / 2), halfLength: 4, halfWidth: 1.16 };
+  const solids = [{ ...truck, half: truck.halfLength }];
+  let released, x = 14, speed = .4;
+  const run = await ride(world, driver, v, t => {
+    if (released === undefined && driver.waited >= .6) released = t;
+    if (released !== undefined) {
+      if (t - released > delay) speed = Math.min(6, speed + DT);
+      x -= speed * DT;
+    }
+    const other = body(x, -1.6, -Math.PI / 2, speed);
+    solids[1] = { ...other, half: other.halfLength };
+    return { ...quiet(), bodies: [truck, other] };
+  }, { limit: 45, solids, each: () => {
+    if (v.z < 5 && v.x < 10) assert.ok(v.speed > .3, 'stopped across the near lane');
+  } });
   assert.equal(run.touched, 0);
   assert.equal(arrived(driver).reroutes, 0);
 }
