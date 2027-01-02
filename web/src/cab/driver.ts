@@ -958,10 +958,15 @@ export class CabDriver {
       const dx = b.x - at.x, dz = b.z - at.z, d = Math.hypot(dx, dz), speed = Math.hypot(b.vx, b.vz);
       // Take a gap before pulling out. A distant approach is no reason
       // to stop broadside once the turn is under way.
-      if (!r.moves && r.pulled < .5 && speed > 1.5 && dx * b.vx + dz * b.vz < 0) {
+      if (!r.moves && r.pulled < .5 && speed > .1 && dx * b.vx + dz * b.vz < 0) {
+        // A driver restarting opposite a dead end can reach the swing
+        // before the cab gets round, even at walking speed.
+        if (speed <= 1.5 && b.vx * lx + b.vz * lz < -.8 * speed &&
+            d < TURN_ROOM + L + b.halfLength + 2 && Math.abs(dx * b.vz - dz * b.vx) < TURN_ROOM * speed)
+          return true;
         // Leave a full turn plus braking room for traffic in the return lane.
         const braking = b.vx * lx + b.vz * lz < 0 ? speed * speed / (2 * EASY) : 0;
-        if (d < speed * 6.5 + braking && (d < LOOK || Math.abs(dx * b.vz - dz * b.vx) < TURN_ROOM * speed)) return true;
+        if (speed > 1.5 && d < speed * 6.5 + braking && (d < LOOK || Math.abs(dx * b.vz - dz * b.vx) < TURN_ROOM * speed)) return true;
       }
       const fore = (dx * fx + dz * fz) * go, side = Math.abs(dx * rx + dz * rz);
       return fore > 0 && fore < L + b.halfLength + 1.2 && side < w + b.halfWidth + .6;

@@ -185,12 +185,15 @@ const separate=(a,b)=>{
 };
 // A shallow left turn crosses the opposite lane before the connector.
 // Do not accept a gap six metres past the point where a truck must wait.
-for (const hz of [20,120]) for (const [speed,gap] of [[0,50],[6,100],[6,110],[19,135]]) {
+for (const hz of [20,120]) for (const [speed,gap,restart] of [
+  [0,50], [6,100], [6,110], [19,135], [0,27,true], [6,55,true],
+]) {
   const t=make([street(1,[[0,600],[0,-600]],1),street(2,[[-196,349],[0,0]])]);
   const [main,opposite,side]=t.paths, r=t.flow.routes.get(side);
   const turn=r.exits[0];
   assert.ok(turn.path===main && turn.across===opposite);
-  const a=start(t,side,r.length-35), b=start(t,opposite,1200-turn.at-gap,1);
+  const a=start(t,side,r.length-(restart ? 18 : 35)), b=start(t,opposite,1200-turn.at-gap,1);
+  if (restart) a.speed=0;
   for (const c of [a,b]) t.fleet.dress(c,'truck',0);
   b.speed=speed;
   for (let i=0;i<22*hz;i++) {
@@ -198,6 +201,23 @@ for (const hz of [20,120]) for (const [speed,gap] of [[0,50],[6,100],[6,110],[19
     assert.ok(separate(a.solid,b.solid) || separate(b.solid,a.solid),'shallow turn contact at '+gap);
   }
   assert.ok(a.path===main && b.along>1200-turn.at+25,'both clear the shallow turn at '+gap);
+}
+// On a shallower on-ramp the two lanes overlap at 18 m. Leave a
+// truck outside the through lane, including a start from rest.
+for (const hz of [20,120]) for (const rolling of [false,true]) {
+  const t=make([street(1,[[0,600],[0,-600]],1),street(2,[[102,593],[0,0]])]);
+  const [main,,ramp]=t.paths, r=t.flow.routes.get(ramp), turn=r.exits[0];
+  assert.ok(turn.path===main && turn.waitAt>18);
+  const distance=rolling ? 60 : turn.waitAt;
+  const a=start(t,ramp,r.length-distance), b=start(t,main,turn.at-(rolling ? 116 : 44),1);
+  for (const c of [a,b]) t.fleet.dress(c,'truck',0);
+  a.speed=rolling ? 12 : 0;
+  b.speed=rolling ? 6 : 0;
+  for (let i=0;i<35*hz;i++) {
+    t.step(1/hz,bystander);
+    assert.ok(separate(a.solid,b.solid) || separate(b.solid,a.solid),'on-ramp contact');
+  }
+  assert.ok(a.path===main && a.along>turn.at+25 && b.along>turn.at+25,'both clear the on-ramp');
 }
 // A left turn must leave room for a queue restarting in the lane
 // it crosses. Check both rectangles on each truck's two axes.

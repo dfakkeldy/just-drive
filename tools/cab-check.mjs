@@ -955,6 +955,34 @@ for (const leaves of ['follower', 'obstruction']) {
   assert.equal(run.touched, 0);
   assert.equal(arrived(driver).turnsRound, 1);
 }
+// The car in the opposite lane can start while the cab is backing
+// up, or later when the cab is already swinging across the lane.
+for (const [delay,half,halfWidth] of [[6,2.85,1],[7,2.85,1],[5.5,4,1.16]]) {
+  const { world,v,driver } = start([street(1,'Court',[[0,0],[0,-200]],{halfWidth:4.44})],3.2,-188,0);
+  assert.ok(driver.request(v,{x:-3,z:-50,side:'same'},'return').ok);
+  const parked = { ...body(4.44-halfWidth-.2,-200+half+.25), half, halfLength:half, halfWidth };
+  const traffic = new AmbientTraffic(world.roads,world.terrain,false);
+  traffic.regional('fixture',()=>16,[]);
+  const other = traffic.cars[0];
+  traffic.fleet.dress(other,'car',0);
+  Object.assign(other,{path:traffic.paths[1],along:3,active:true,pace:1,speed:0});
+  other.path.at(3,1.65,other.solid);
+  assert.ok(other.solid.z < -196 && other.solid.x < 0);
+  let reverse=0;
+  for (let i=0;i<60*120 && driver.state!=='arrived';i++) {
+    const bodies=[parked,{...other.solid,halfLength:other.solid.half,vx:0,vz:other.speed}];
+    const input=driver.drive(1/120,v,{...quiet(),bodies});
+    v.update(1/120,input,()=>{
+      if (i>=120*delay) traffic.step(1/120,v);
+      const {x,z}=v;
+      pushOut(v,[parked,other.solid]);
+      assert.ok(Math.hypot(x-v.x,z-v.z)<1e-6,'contact after '+delay+' s release');
+    });
+    reverse+=Math.max(0,-v.speed)/120;
+  }
+  assert.ok(reverse<10 && other.along>20);
+  assert.equal(arrived(driver).turnsRound,1);
+}
 {
   // A car behind rules out even the first reverse step at a dead end.
   const { v, driver } = start(grid, 398.6, 86, Math.PI);

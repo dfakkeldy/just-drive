@@ -17,7 +17,7 @@ export type SignedRoads = {
 };
 type Piece = { road: Road; start: number; end: number; dir: 1 | -1 };
 type Station = { path: SceneRoad; at: number; x: number; z: number };
-type Exit = { from: number; path: SceneRoad; across?: SceneRoad; at: number; x: number; z: number; turn: number };
+type Exit = { waitAt?: number; from: number; path: SceneRoad; across?: SceneRoad; at: number; x: number; z: number; turn: number };
 type Player = {x:number;z:number;speed:number;heading:number;spec?:{halfLength:number;halfWidth?:number}};
 type Limit = { at: number; speed: number };
 type Route = {
@@ -274,6 +274,22 @@ export class TrafficFlow {
           if (this.routes.get(side)!.directed && Math.hypot(p.x-q.x,p.z-q.z)<5) r.narrow=true;
         }
       }
+    // At an oblique merge the waiting truck must fit outside the first
+    // through lane. Measure the fitted paths once, including bends.
+    for (const [path,r] of this.routes) if (!r.loop && !r.junction) for (const e of r.exits) {
+      if (e.from!==r.length || e.at<=9 || Math.abs(e.turn)>=.55 || this.routes.get(e.path)!.loop) continue;
+      const lane=e.across ?? e.path;
+      for (let d=18;d<=Math.min(e.from-9,45);d++) {
+        path.at(e.from-d,1.65,p);
+        lane.at(lane.alongAt(p.x,p.z),1.65,q);
+        const angle=p.heading-q.heading;
+        // Two truck half-widths, the turning truck's front half
+        // along this axis, and space for the last braking step.
+        const width=1.16*(1+Math.abs(Math.cos(angle)))+4*Math.abs(Math.sin(angle));
+        const offset=(p.x-q.x)*Math.cos(q.heading)+(p.z-q.z)*Math.sin(q.heading);
+        if (offset>width+1.5) { e.waitAt=d; break; }
+      }
+    }
   }
   private fitForks(partners:ReadonlyMap<SceneRoad,SceneRoad>) {
     const p=pose(), q=pose();
@@ -436,7 +452,7 @@ export class TrafficFlow {
       const relative=time-delta/v;
       const upstream=relative>=0;
       const extent=Math.sqrt(Math.max(0,495**2-r.distance));
-      const start=Math.max(10,a-extent), end=Math.min(a+extent,r.length-30);
+      const start=Math.max(10,a-extent), end=Math.min(a+extent,r.length-Math.max(30,r.exits[0]?.waitAt ?? 0,r.exits[1]?.waitAt ?? 0));
       if (end<=start) continue;
       // Seed the length already inside the window on arrival. The camera
       // gate still applies. Preserve fractional demand on quiet roads.
@@ -487,7 +503,8 @@ export class TrafficFlow {
   entrySpeed(trip:TrafficTrip) {
     const r=this.routes.get(trip.path)!;
     const stop=r.stops.find(s=>s>=trip.along) ?? Infinity;
-    const room=Math.min(stop-trip.along-5,r.length-trip.along-16);
+    const margin=r.exits[trip.exitIndex]?.waitAt ?? 16;
+    const room=Math.min(stop-trip.along-5,r.length-trip.along-margin);
     return Math.min(trip.speed,Math.sqrt(6*Math.max(0,room)));
   }
   private inLane(path:SceneRoad,o:Player,start:number,end:number) {
@@ -570,12 +587,10 @@ export class TrafficFlow {
       return Math.min(target,6);
     }
     const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);
-    // Leave room for a long truck to swing past another waiting at
-    // the same junction. Stop before the yield point on a sharp turn.
-    // A shallow left turn crosses the opposing lane well before the
-    // node. Decide at the waiting point, before the nose enters it.
+    // Leave room for a truck to swing past another at a shared junction.
+    // At a shallow angle decide where the truck can still wait.
     const shallow=exit && exit.at>9 && Math.abs(exit.turn)<.55;
-    const yieldAt=junction ? (r.narrow ? 22 : 17) : shallow && exit.across && !r.loop ? 18 : YIELD_AT;
+    const yieldAt=junction ? (r.narrow ? 22 : 17) : exit?.waitAt ?? YIELD_AT;
     if (r.crossing) {
       const {at,path,other}=r.crossing;
       const room=at-c.along-c.solid.half-7;
@@ -619,7 +634,7 @@ export class TrafficFlow {
     if (left>110) return target;
     // At a shallow merge into a through lane, the nose of a waiting
     // truck can already be in that lane twelve metres from the join.
-    const hold=shallow ? 18 : yieldAt;
+    const hold=shallow ? Math.max(18,yieldAt) : yieldAt;
     target=Math.min(target,Math.sqrt(36+6*Math.max(0,left-hold)));
     // Release the turn only while we can stop at the waiting
     // point (allow 10 cm for the last step). Farther in, another
@@ -633,7 +648,7 @@ export class TrafficFlow {
     }
     // Yield to traffic reaching the merge during the next few seconds.
     // A vehicle already inside the turn finishes to clear the junction.
-    if (left<40) {
+    if (left<Math.max(40,(exit.waitAt ?? 0)+22)) {
       // The connector lands nine metres beyond the node. Reserve its
       // full length and enough space to stop behind a waiting vehicle.
       exit.path.at(exit.at+9,1.65,this.to);
@@ -684,11 +699,13 @@ export class TrafficFlow {
           }
           continue;
         }
-        // A stopped queue can accelerate at 2 m/s² and cover another
-        // 25 m in five seconds. Left turns cross the other lane first.
+        // From rest it takes 3 s to reach 6 m/s over the first 9 m.
+        // Clear the connector 9 m past the join, plus half a second
+        // for the tail. The other driver can accelerate at 2 m/s².
+        const seconds=exit.waitAt ? 3.5+exit.waitAt/6 : 5;
         const gap=o.path===exit.path ? exit.at-o.along :
           o.path===exit.across ? length(o.path)-exit.at-o.along : Infinity;
-        if (!shared && gap>0 && gap<5*o.speed+25 ||
+        if (!shared && gap>0 && gap<seconds*(o.speed+seconds) ||
             conflict(o.solid.x,o.solid.z,o.solid.heading,o.speed,o.solid.half)) {
           blocked=true;
           break;
