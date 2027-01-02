@@ -417,6 +417,56 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
   await ride(world, driver, v, other, { each: (t, c) => { if (c.z > 4 && c.z < 14 && Math.abs(c.speed) < .2) { rest += DT; far.push(c.z); } } });
   arrived(driver); assert.ok(rest > 5, `it waited at the corner: ${rest.toFixed(1)} s`); assert.ok(Math.min(...far) - CAB_SPEC.halfLength > 3.4, 'with its nose outside the other street');
 }
+// A side street meets a through road at an angle. A truck passes the
+// cab's front corner while it waits. Keep the same stop on an empty road.
+for (const angle of [.65, .85, 1.05]) for (const truck of [false, true]) {
+  const s = Math.sin(angle), c = Math.cos(angle);
+  const roads = [street(1, 'Side', [[0, 150], [0, 0]], { kind: 3, halfWidth: 2.6 }),
+    street(2, 'Through', [[-180*s, -180*c], [0, 0], [180*s, 180*c]], { halfWidth: 3.6 })];
+  const { world, v, driver } = start(roads, 1.2, 100, 0);
+  assert.ok(driver.request(v, { x: -110*s + 5*c, z: -110*c - 5*s }, 'skew').ok);
+  let rest = 0, clearance = Infinity;
+  const solids = [];
+  const traffic = t => {
+    const m = 12 * (t - 14);
+    const b = { ...body(m*s - 1.8*c, m*c + 1.8*s, Math.PI - angle, 12), halfLength: 4, halfWidth: 1.16 };
+    if (truck) solids[0] = { ...b, half: b.halfLength };
+    return { ...quiet(), bodies: truck ? [b] : [] };
+  };
+  const run = await ride(world, driver, v, traffic, { limit: 55, solids, each: () => {
+    if (driver.doing !== 'Giving way' || Math.abs(v.speed) > .4) return;
+    rest += DT;
+    const skew = v.heading + angle;
+    clearance = Math.min(clearance, v.z*s - v.x*c - CAB_SPEC.halfLength*Math.sin(skew) - W*Math.abs(Math.cos(skew)));
+  } });
+  assert.equal(run.touched, 0);
+  assert.ok(clearance > 3.6 && clearance < 5.5);
+  assert.ok(truck ? rest > 1 : rest > .5 && rest < 1);
+  assert.equal(arrived(driver).reroutes, 0);
+}
+// The truck on the left starts a quarter second after the cab releases
+// the brake. The same truck staying parked must not hold up the turn.
+for (const restart of [false, true]) {
+  const { world, v, driver } = start(grid, 1.6, 100, 0);
+  assert.ok(driver.request(v, { x: 150, z: 6 }, 'right across a queue').ok);
+  let released, cleared = false;
+  const solids = [];
+  const traffic = t => {
+    if (released === undefined && driver.waited >= .6) released = t;
+    const elapsed = restart && released !== undefined ? Math.max(0, t - released - .25) : 0;
+    const x = -10 + elapsed * elapsed;
+    if (x > 6) cleared = true;
+    const b = { ...body(x, 1.6, Math.PI / 2, 2 * elapsed), halfLength: 4, halfWidth: 1.16 };
+    solids[0] = { ...b, half: b.halfLength };
+    return { ...quiet(), bodies: [b] };
+  };
+  const run = await ride(world, driver, v, traffic, { limit: 45, solids, each: () => {
+    if (restart && !cleared) assert.ok(v.z > 4, 'turn across the restarting truck');
+  } });
+  assert.ok(released !== undefined && (!restart || cleared));
+  assert.equal(run.touched, 0);
+  assert.equal(arrived(driver).reroutes, 0);
+}
 // Both drivers stop. A left turn waits for an oncoming driver who
 // has started across, even during the first metre of acceleration.
 for (const [mode, distance, delay] of [['restart',11,.2],['restart',15,.45],['steady',65,0],['parked',11,0]]) {
