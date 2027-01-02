@@ -102,6 +102,12 @@ function dough(land,snow,style){
   assert.match(land,/#ifdef QUARRY\n[^#]*w\.yz = vec2\(0\.0\);[^#]*#endif\n    float cliff/,'no beds round the quarry lakes');
   assert.match(land,/#ifdef ROAD_PAVEMENT\n    if \(rough > 0\.5\) gravel = vec3\([^\n]*\n#endif\n    albedo = mix\(albedo, gravel/,'no stone beside a rough stretch');
   assert.ok(land.includes('artStripe *= 1.0 - dent;')||!land.includes('float hole ='),'a pothole breaks the strip');
+  // Yellow in the middle of a road. White on its edges, on a runway and between parked cars.
+  const three=String.raw`vec3\(([\d.]+), ([\d.]+), ([\d.]+)\)`,strips=land.match(new RegExp('surface = mix\\('+three+', strip\\.x > strip\\.y \\? '+three+' : '+three+', mark\\);'));
+  const stalls=land.match(new RegExp('albedo=mix\\(albedo,'+three+',min\\(1\\.0,1\\.9\\*pavedStallPaint')),isWhite=c=>c[0]>0.35&&new Set(c).size===1;
+  assert.ok(strips,'road strips');const paints=strips.slice(1).map(Number);
+  assert.ok(paints[5]<0.1*paints[3]&&isWhite(paints.slice(6)),'yellow in the middle, white on the edges');
+  assert.ok(!land.includes('pavedStallPaint(p,stallAA)')||stalls&&isWhite(stalls.slice(1).map(Number)),'white parking lines');
 }
 /** 16 paints, and each thing in the settings is one of them. Air may be a darker tone of one. */
 function doughPaints(text){
@@ -110,7 +116,7 @@ function doughPaints(text){
   const {ground,road,clay,palette,lamp}=s;
   for(const [name,hex] of Object.entries({...ground,...road,...clay,lamp,sun:s.air.day.sun}))assert.ok(tubs.includes(hex),name+' is one of the 16');
   assert.deepEqual(palette,tubs,'models too');
-  assert.equal(road.asphalt,TUBS.black,'a black road');assert.deepEqual([road.white,road.yellow],[TUBS.yellow,TUBS.yellow],'with yellow strips only');
+  assert.equal(road.asphalt,TUBS.black,'a black road');assert.deepEqual([road.white,road.yellow],[TUBS.white,TUBS.yellow],'with white and yellow strips');
   const split=hex=>[hex>>16,hex>>8&255,hex&255];
   // Bright: the strongest channel is high and the weakest is low. Black, white, brown and sand are the plain ones.
   for(const [name,hex] of Object.entries(TUBS)){const c=split(hex),most=Math.max(...c),least=Math.min(...c);
@@ -1022,7 +1028,9 @@ if(process.argv.includes('--mutations')){
     ['a pothole keeps its strip',1,'artStripe *= 1.0 - dent;',''],
     ['17 paints',11,'plum: 0xb1006f','plum: 0xb1006f, grey: 0x808080'],
     ['a pale tub',11,'red: 0xf2142d','red: 0xf2848d'],
-    ['a white strip',11,'white: TUBS.yellow, yellow','white: TUBS.white, yellow'],
+    ['no white strip',11,'white: TUBS.white, yellow','white: TUBS.yellow, yellow'],
+    ['a yellow edge line',1,'strip.x > strip.y ? ${yellow} : ${white}, mark','strip.x > strip.y ? ${yellow} : ${yellow}, mark'],
+    ['yellow parking lines',1,'mix(albedo,${white},min(1.0,1.9','mix(albedo,${yellow},min(1.0,1.9'],
     ['a paint from outside the tubs',11,'gravel: TUBS.sand','gravel: 0xffb35b'],
     ['sky from outside the tubs',11,'mid: TUBS.pink, low: TUBS.orange','mid: 0xff6060, low: TUBS.orange'],
     ['dull paint read too strongly',12,'mix(1.7, 1.0, smoothstep(0.38, 0.60','mix(1.7, 1.7, smoothstep(0.38, 0.60'],
