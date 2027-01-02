@@ -9,6 +9,7 @@ import { breach, collide, type Motion } from './impact';
 import { Debris } from './debris';
 import { DamageDisplay } from './damage-display';
 import { Steam } from './smoke';
+import { Flames } from './flames';
 import { ParkedImpact } from './parked-impact';
 import { ImpactEffects, type Destruction, type Runoff } from './impact-effects';
 
@@ -22,6 +23,7 @@ export class CrashDrive implements CrashResponse {
   private readonly debris: Debris;
   private readonly panel?: DamageDisplay;
   private readonly steam: Steam;
+  readonly flames: Flames;
   private readonly parked: ParkedImpact;
   rails?: import('../areas/rail-breaks').RailBreaks;
   private strikes=0;
@@ -32,7 +34,7 @@ export class CrashDrive implements CrashResponse {
   onBuilding?: (target:Destructible,x:number,z:number) => void;
   destroyedAt(type:string, point:{x:number;z:number}, impact:number, car?:Runoff) {
     const event={type,impact,x:point.x,y:this.vehicle.y,z:point.z};
-    if(this.invincible)this.effects.start(event,this.vehicle.reducedMotion,car);
+    if(this.invincible){this.effects.start(event,this.vehicle.reducedMotion,car);this.flames.feed();}
     this.onDestruction?.(event);
   }
   collapse(target:Destructible, point:Hit, impact:number) {
@@ -65,9 +67,10 @@ export class CrashDrive implements CrashResponse {
     this.player=this.panels(vehicle);
     this.debris=new Debris(low ? 28 : 76);
     this.steam=new Steam(low);
+    this.flames=new Flames(low);
     this.parked=new ParkedImpact(scene,(x,z)=>ground(x,z),this.hit,(p,speed)=>this.destroyedAt('parked',p,speed),trial);
     this.effects=new ImpactEffects(low,ground);
-    scene.add(this.debris.mesh,this.steam.mesh,this.effects.mesh);
+    scene.add(this.debris.mesh,this.steam.mesh,this.effects.mesh,this.flames.mesh);
     if(hud)this.panel=new DamageDisplay();
   }
   private panels(v:Vehicle) {
@@ -78,6 +81,7 @@ export class CrashDrive implements CrashResponse {
     this.vehicle=v;
     this.player=this.panels(v);
     this.steam.reset();
+    this.flames.reset();
     this.start=undefined;
   }
   /** A small break that knocks a prop away, without the abrupt stop of a solid wall. */
@@ -277,6 +281,7 @@ export class CrashDrive implements CrashResponse {
     if(!this.notice)this.message='';
     this.debris.step(dt);
     this.effects.step(dt);
+    this.flames.step(dt,this.invincible && !this.wrecked,this.vehicle.speed);
     // A bent body drags and loses top speed. Coasting cannot add energy.
     if(this.damage>0) {
       const drag=Math.exp(-(this.wrecked ? .86 : .105*this.damage)*dt);
@@ -287,6 +292,7 @@ export class CrashDrive implements CrashResponse {
   draw(visible: boolean) {
     const count=this.strikes+(this.sites?.count??0);
     this.panel?.show(visible && (this.trial || this.invincible || this.damage>0 || this.notice>0),this.damage,count,this.message,this.invincible);
+    this.flames.draw(this.vehicle,visible && this.invincible && !this.wrecked);
     if(!visible)return;
     for(const f of this.falling)f.target.showFall(.08+.92*(f.time/.34)**2,f.ground);
     this.effects.draw(this.vehicle.reducedMotion);
@@ -297,7 +303,7 @@ export class CrashDrive implements CrashResponse {
     for(const other of this.wrecks.values())other.body.draw();
   }
   reset() {
-    this.solidCooldown=this.impact=0;this.detailed=false;this.player.reset();this.debris.reset();this.effects.reset();
+    this.solidCooldown=this.impact=0;this.detailed=false;this.player.reset();this.debris.reset();this.effects.reset();this.flames.reset();
     for(const car of this.wrecks.keys()){this.recycle(car);car.active=car.mesh.visible=false;}
     for(const target of this.destroyed)target.setDown(false);
     this.destroyed.clear();this.falling.length=0;

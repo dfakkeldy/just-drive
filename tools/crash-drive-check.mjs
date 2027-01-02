@@ -270,6 +270,41 @@ for(const low of [false,true])for(const reducedMotion of [false,true]){
   assert.ok(!d.parked.count && effects.spins.length===1 && d.damage===old);
   d.reset();assert.ok(!lot.displaced.size && scene.children.length===base && !effects.spins.length);
 }
+// Fire burns on the ride only while Invincible is on.
+for(const low of [false,true])for(const reducedMotion of [false,true]){
+  const scene=new THREE.Scene(), root=new THREE.Group(), body=new THREE.Group();
+  const shell=new THREE.Mesh(new THREE.BoxGeometry(1.8,1.2,4.4,4,4,12));
+  shell.position.y=.7;body.add(shell);root.add(body);scene.add(root);
+  const v={...player,car:{root,body},reducedMotion,x:40,y:5,z:-20,heading:1,vx:0,vz:0,speed:0};
+  root.position.set(v.x,v.y,v.z);root.rotation.y=-v.heading;
+  const d=new CrashDrive(v,scene,low,false,false,()=>5), fire=scene.getObjectByName('Invincible flames');
+  const run=()=>{for(let i=0;i<60;i++)d.step(1/120);d.draw(true);};
+  run();assert.ok(!fire.visible && !fire.count,'no fire without Invincible');
+  d.invincible=true;run();
+  const full=fire.count;
+  assert.ok(fire.visible && full>10 && full<=fire.instanceMatrix.count);
+  assert.ok(new THREE.Vector3().setFromMatrixPosition(fire.matrixWorld).distanceTo(root.position)<1e-6,'the fire follows the ride');
+  const m=new THREE.Matrix4(), at=new THREE.Vector3();
+  for(let i=0;i<full;i++){
+    fire.getMatrixAt(i,m);at.setFromMatrixPosition(m);
+    assert.ok(Math.abs(at.x)<2 && Math.abs(at.z)<3 && at.y>0 && at.y<4,'the fire stays on the body');
+  }
+  // Seen from the seat, only a few flames remain.
+  const eye=new THREE.PerspectiveCamera();
+  eye.position.set(0,1.1,0).applyMatrix4(root.matrixWorld);eye.updateMatrixWorld();
+  fire.onBeforeRender(null,scene,eye);
+  assert.ok(fire.count>0 && fire.count<full);
+  eye.position.set(0,3,8).applyMatrix4(root.matrixWorld);eye.updateMatrixWorld();
+  fire.onBeforeRender(null,scene,eye);
+  assert.equal(fire.count,full);
+  d.draw(false);assert.ok(!fire.visible,'a replay or a map hides the fire');
+  d.draw(true);assert.ok(fire.visible);
+  d.invincible=false;d.draw(true);assert.ok(!fire.visible);
+  d.invincible=true;run();d.reset();assert.ok(!fire.visible);
+  run();assert.ok(fire.visible,'the fire comes back after a reset');
+  d.replaceVehicle({...v,spec:{...GT_SPEC,locomotion:'horse'}});run();
+  assert.ok(!fire.visible,'a horse does not burn');
+}
 const road={id:1,name:'road',kind:2,halfWidth:3,bridge:false,pts:[[0,0],[400,0]]};
 const cliff=(x,z)=>100-Math.max(0,z-4)*.8;
 const land={dataRevision:1,cartRoads:false,low:false,exag:1,seaLevel:0,

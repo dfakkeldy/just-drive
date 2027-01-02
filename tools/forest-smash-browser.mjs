@@ -30,7 +30,11 @@ async function until(test,limit=12000) {
 const state=()=>read(`(()=>{const v=mmm.vehicle,d=v.crashDrive,b=document.getElementById('invincible');return {x:v.x,z:v.z,kmh:v.speed*3.6,smash:!!d,
   on:!!d?.invincible,trees:d?.smashed??0,damage:d?.damage??0,checked:b.checked,disabled:b.disabled,note:document.getElementById('invincibleHelp').textContent,
   hud:document.getElementById('crashStatus').hidden?'':document.getElementById('crashStatus').innerText,saved:localStorage.getItem('mmm.invincible'),
+  flames:mmm.scene.getObjectByName('Invincible flames').visible,
   gl:mmm.renderer.getContext().getError()};})()`);
+// The Invincible card keeps to a top corner: right on a desktop, left on a touch screen.
+const cornered=phone=>read(`(()=>{const r=document.getElementById('crashStatus').getBoundingClientRect();
+  return r.width>0 && r.top<innerHeight*.2 && (${phone} ? r.right<innerWidth*.6 && r.top<70 : r.right>innerWidth-30 && r.left>innerWidth*.6);})()`);
 // Drop the last page's land before the next load, so a long run stays inside a small memory budget.
 const load=async url=>{await send('Page.navigate',{url:'about:blank'});await sleep(300);await send('HeapProfiler.collectGarbage');await page.navigate(url);};
 const far=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -66,7 +70,7 @@ try {
     const first=await state();
     assert.ok(first.smash && !first.on && !first.checked && !first.disabled && first.saved===null,'Invincible starts off');
     const ordinary=await drive();
-    assert.ok(ordinary.damage>0 && !/INVINCIBLE/.test(ordinary.hud),'ordinary smashing wears the car');
+    assert.ok(ordinary.damage>0 && !ordinary.flames && !/INVINCIBLE/.test(ordinary.hud),'ordinary smashing wears the car');
     // The control sits right under Smash scenery. Switching it on mends nothing.
     await press('gear');await sleep(350);
     assert.ok(await read(`(()=>{const a=document.getElementById('smashScenery').getBoundingClientRect(),b=document.getElementById('invincible').getBoundingClientRect();return b.top>a.top && b.top-a.top<150;})()`),'beside Smash scenery');
@@ -84,12 +88,14 @@ try {
     // The choice outlives a page load, as on a map or ride change.
     const shielded=await drive();
     assert.ok(shielded.on && shielded.damage===0 && /INVINCIBLE/.test(shielded.hud),'no damage, and the state is on the screen');
+    assert.ok(shielded.flames,'the Invincible car burns');
+    assert.ok(await cornered(phone),'the Invincible card is in a corner');
     const fallen='[...mmm.vehicle.crashDrive.roadside.broken].length';
     assert.ok(await read(fallen)>=3);
     await reset();await until(`mmm.vehicle.crashDrive.smashed===0 && ${fallen}===0`);
     assert.ok((await state()).on,'reset keeps the choice');
     await press('gear');await sleep(350);await press('invincible');now=await state();
-    assert.ok(!now.smash && !now.on && now.saved==='0' && !/INVINCIBLE/.test(now.hud),'off restores Smash off');
+    assert.ok(!now.smash && !now.on && !now.flames && now.saved==='0' && !/INVINCIBLE/.test(now.hud),'off restores Smash off');
   }
   if(cases.includes('rules')) {
     await send('Emulation.setTouchEmulationEnabled',{enabled:false});

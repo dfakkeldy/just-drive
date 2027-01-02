@@ -192,7 +192,9 @@ to your usual **Smash scenery** choice.
 Your vehicle takes no new damage while Invincible is on. A mail shift adds
 no new repairs. Hits still slow you down and mail complaints still count.
 A bad landing can still throw a dirt-bike rider. Old damage stays until you
-reset. The screen shows **INVINCIBLE** while it works.
+reset. **INVINCIBLE** shows in a top corner while it works: on the right
+with a keyboard, on the left on a touch screen. Your vehicle burns with
+flames while it is on. A horse does not burn.
 The browser remembers the choice. Use `?invincible=1` or `?invincible=0` for a
 particular visit. Shared rooms and the timed Highway 19 sprint switch it off. A
 church parcel run with Invincible on, or with more than three seconds of
