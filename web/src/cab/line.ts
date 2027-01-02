@@ -26,7 +26,7 @@ export interface DriveLine {
   readonly end: number;
   readonly finish: 'curb' | 'round' | 'exit';
   readonly giveWays: GiveWay[];
-  readonly merges: { at: number; x: number; z: number }[];
+  readonly merges: { at: number; x: number; z: number; ring?: TourEdge[] }[];
   /** The leg (index in the route) below each point. */
   readonly legs: readonly Leg[];
 }
@@ -67,7 +67,7 @@ export function driveLines(net: CabNetwork, route: Route, body: CabBody): DriveL
 export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, finish: 'curb' | 'round' | 'exit', previous = -1): DriveLine {
   const { edges } = net.graph, ids = legs.map(l => l.edge), planner = new LanePlanner(net, ids);
   let pts: LinePoint[] = [];
-  const giveWays: { i: number; crossing: TourEdge[]; way: Omit<GiveWay, 'at' | 'bar'> }[] = [];
+  const giveWays: { i: number; crossing: TourEdge[]; ring?: TourEdge[]; way: Omit<GiveWay, 'at' | 'bar'> }[] = [];
   // First point index of each leg, moved when a corner is cut short.
   for (let k = 0; k < legs.length; k++) {
     const leg = legs[k], e = edges[leg.edge], start = pts.length;
@@ -92,7 +92,7 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
     if (k) {
       const before = edges[legs[k - 1].edge], turn = wrap(e.startHeading - before.endHeading);
       const way = priority(net, before, e, turn);
-      if (way) giveWays.push({ i: start, crossing: way.crossing, way: { stop: way.stop, left: way.left, x: e.pts[0][0], z: e.pts[0][1], node: e.from } });
+      if (way) giveWays.push({ i: start, crossing: way.crossing, ring: way.ring, way: { stop: way.stop, left: way.left, x: e.pts[0][0], z: e.pts[0][1], node: e.from } });
       if (start > 1 && pts.length > start + 1) {
         const size = pts.length, kept = roundCorner(pts, start, turn, before, e, body);
         for (const g of giveWays) if (g.i > kept) g.i += pts.length - size;
@@ -109,8 +109,11 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
   // The existing crossing detector owns navigation. Aim through the gate without braking for a curb.
   const through = finish === 'exit';
   limits(pts, along, through ? Infinity : stop);
-  const merges = slips.map(({ index }) => ({ at: along[index], x: pts[index].x, z: pts[index].z }));
-  const ordinary = giveWays.filter(g => !slips.some(s => s.node === g.way.node));
+  const merges: DriveLine['merges'] = slips.map(({ index }) => ({ at: along[index], x: pts[index].x, z: pts[index].z }));
+  for (const { i, way, ring } of giveWays) {
+    if (ring) merges.push({ at: along[Math.min(i, along.length - 1)], x: way.x, z: way.z, ring });
+  }
+  const ordinary = giveWays.filter(g => !g.ring && !slips.some(s => s.node === g.way.node));
   return { pts, along, end: through ? stop + OVERRUN : stop, finish, legs, merges,
     giveWays: ordinary.map(({ i, crossing, way }) => {
       i = Math.min(i, along.length - 1);
@@ -138,11 +141,29 @@ function stopBar(pts: LinePoint[], along: number[], i: number, bar: number, body
   return Math.min(bar, first + body.halfLength);
 }
 
+// Follow the reverse edges of the same one-way road. Only a closed
+// loop has priority over every approach, regardless of road class.
+function enteringRing(net: CabNetwork, from: TourEdge, to: TourEdge): TourEdge[] | undefined {
+  const { nodes, edges } = net.graph;
+  if (from.roadId === to.roadId || !edges[to.twin].wrongWay) return;
+  const ring: TourEdge[] = [];
+  let node = to.from;
+  for (;;) {
+    const back = nodes[node].outEdges.map(id => edges[id]).find(e => e.roadId === to.roadId && e.wrongWay);
+    if (!back || ring.includes(back)) return;
+    ring.push(back);
+    if (back.twin === to.id) return ring;
+    node = back.to;
+  }
+}
+
 /** Who goes first where the route leaves `from` for `to`. Null: the cab has the road. */
-function priority(net: CabNetwork, from: TourEdge, to: TourEdge, turn: number): { stop: boolean; left: boolean; crossing: TourEdge[] } | null {
+function priority(net: CabNetwork, from: TourEdge, to: TourEdge, turn: number): { stop: boolean; left: boolean; crossing: TourEdge[]; ring?: TourEdge[] } | null {
   const others = net.graph.nodes[to.from].outEdges.map(id => net.graph.edges[id]).filter(e => e.id !== to.id && e.id !== from.twin);
   if (!others.length) return null;
   const same = (a: TourEdge, b: TourEdge) => a.roadId === b.roadId || a.roadName !== null && a.roadName === b.roadName;
+  const ring = enteringRing(net, from, to);
+  if (ring) return { stop: false, left: false, crossing: [], ring };
   const main = Math.min(to.kind, ...others.map(e => e.kind));
   // A through road crosses here, and the cab comes from a smaller street or from the end of one.
   const crossing = [to, ...others].filter((a, i, all) => !same(a, from) && a.kind <= from.kind && all.some((b, j) => j !== i && same(a, b)));
