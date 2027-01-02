@@ -262,7 +262,7 @@ if(process.argv.includes('--mutations')){
  const bikeApi=await import('data:text/javascript;base64,'+Buffer.from(bikeBundle.outputFiles[0].text).toString('base64'));
  assert.throws(()=>bikeDriving(bikeApi.BikeRide),{message:/confirmed mineral uses the bike gravel response/});
  console.log('KILLED bike mineral gravel feel removed');
- const surfaceGrid=`const t = this.find(x, z);
+ const surfaceGrid=`const t = this.find(x, z, keep);
     if (!t) return null;
     const fa = ((x - t.x0) / t.size) * T, fb = ((z - t.z0) / t.size) * T;`;
  for(const [name,filename,exportName,anchor,check,expected,replacement=''] of [
