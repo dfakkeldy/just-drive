@@ -26,7 +26,7 @@ export interface DriveLine {
   readonly end: number;
   readonly finish: 'curb' | 'round' | 'exit';
   readonly giveWays: GiveWay[];
-  readonly merges: { at: number; x: number; z: number; ring?: TourEdge[] }[];
+  readonly merges: { at: number; x: number; z: number; ring?: { edges: TourEdge[]; bar: number } }[];
   /** The leg (index in the route) below each point. */
   readonly legs: readonly Leg[];
 }
@@ -111,7 +111,13 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
   limits(pts, along, through ? Infinity : stop);
   const merges: DriveLine['merges'] = slips.map(({ index }) => ({ at: along[index], x: pts[index].x, z: pts[index].z }));
   for (const { i, way, ring } of giveWays) {
-    if (ring) merges.push({ at: along[Math.min(i, along.length - 1)], x: way.x, z: way.z, ring });
+    if (ring) {
+      const k = Math.min(i, along.length - 1);
+      // The angle of the approach determines where the front corner
+      // would enter the circulating lane.
+      const bar = stopBar(pts, along, k, along[k], body, ring);
+      merges.push({ at: along[k], x: way.x, z: way.z, ring: { edges: ring, bar } });
+    }
   }
   const ordinary = giveWays.filter(g => !g.ring && !slips.some(s => s.node === g.way.node));
   return { pts, along, end: through ? stop + OVERRUN : stop, finish, legs, merges,

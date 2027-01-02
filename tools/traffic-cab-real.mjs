@@ -192,10 +192,13 @@ for (const [origin, x, z, heading, exit, offset] of [
   const start = { x, z, heading };
   let solo, free;
   const hz = 120;
-  for (const shift of [null, offset, 'distant', 'restart', 'parked', 'queue', 'late']) {
-    const stopped = typeof shift === 'string' && shift !== 'distant';
-    const distant = shift === 'distant';
-    const delay = shift === 'queue' ? .75 : shift === 'late' ? 1.75 : 0;
+  // Stopped starts specify the cab centre's distance to the entry,
+  // then how long the circulating truck waits before it starts.
+  for (const [shift, setback, delay = 0] of [
+    [null], [offset], ['distant'], ['restart', 22], ['parked', 22],
+    ['queue', 18, .75], ['queue', 14.25, .45], ['late', 24, 1.75],
+  ]) {
+    const stopped = setback !== undefined, distant = shift === 'distant';
     const driver = new CabDriver(net,CAB_SPEC);
     await world.load(start.x,start.z,540);
     const v = car(world,CAB_SPEC,start.x,start.z,start.heading);
@@ -235,7 +238,7 @@ for (const [origin, x, z, heading, exit, offset] of [
       // Both vehicles are still when the cab first looks. The parked
       // truck stays put. In the queue case the cab already accepted a gap.
       const line = driver.line;
-      driver.along = merge.at - (shift === 'queue' ? 18 : shift === 'late' ? 24 : 22);
+      driver.along = merge.at - setback;
       if (shift === 'queue') driver.gaveWay.add(merge.at);
       const p = driver.point(driver.along);
       await world.load(x,z,260);
@@ -264,7 +267,7 @@ for (const [origin, x, z, heading, exit, offset] of [
       });
     }
     if(shift===null)solo=cabAt;
-    const label = [area, origin, shift ?? 'empty'].join(' ');
+    const label = [area, origin, shift ?? 'empty', setback].join(' ').trim();
     assert.ok(cleared, 'both pass the entry ' + label);
     assert.equal(contacts, 0, 'cab and truck overlap ' + label);
     if (shift === 'restart' || shift === 'queue' || shift === 'late') {
