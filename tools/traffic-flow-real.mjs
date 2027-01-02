@@ -281,7 +281,7 @@ function checkRotary(map,{roads},low) {
 
   // Block each departure separately. Other vehicles can still leave,
   // including drivers who need to circle past the last exit.
-  for(const [id,at] of [[36,20],[43,15],[32,20],[36,45]]) {
+  for(const [id,at] of [[36,20],[43,15],[32,20],[36,45],[36,4.5],[36,5],[36,5.5],[43,4.5],[43,5],[43,5.5]]) {
     t.reset();
     player.speed=0;
     lane(id).at(at,1.65,player);
@@ -289,7 +289,14 @@ function checkRotary(map,{roads},low) {
     camera.lookAt(player.x+Math.sin(player.heading),2,player.z-Math.cos(player.heading));
     camera.updateMatrixWorld();
     let last=0,passed=0;
-    for(let i=0;i<360*hz;i++) {
+    // At a shallow exit the tail is still in the lane. Let the
+    // driver pull clear, then check that the queue restarts.
+    const occupied=at<6 ? 90*hz : 0;
+    for(let i=0;i<(occupied ? 240 : 360)*hz;i++) {
+      if(occupied && i>=occupied && i<occupied+5*hz) {
+        player.speed=3;
+        lane(id).at(at+3*(i-occupied)/hz,1.65,player);
+      } else player.speed=0;
       for(const c of t.cars) c.before=c.active && c.path;
       t.step(1/hz,player);
       for(const c of t.cars) if(c.active) {
@@ -297,7 +304,7 @@ function checkRotary(map,{roads},low) {
         if(c.before===through && c.path!==through) passed++;
         assert.ok(!touchesPlayer(c.solid,player),'blocked exit contact on '+id);
       }
-      assert.ok(i-last<120*hz,'stalled circle at '+id);
+      assert.ok(i-Math.max(last,occupied)<120*hz,'stalled circle at '+id);
       t.update(camera,player);
     }
     if(at===45) assert.ok(passed>0,'stalled through lane before fork');

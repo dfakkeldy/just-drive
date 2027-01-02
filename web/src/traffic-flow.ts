@@ -488,10 +488,35 @@ export class TrafficFlow {
     path.at(at,1.65,this.probe);
     return Math.hypot(o.x-this.probe.x,o.z-this.probe.z)<2.4;
   }
+  // A rear corner can still occupy the circle when the driver's
+  // centre is already on the exit. Project the whole body onto the
+  // circulating lane before deciding whether it is safe to go past.
+  private circleLimit(c:TrafficCar,r:Route,o:Player) {
+    if (Math.abs(o.speed)>.5 || Math.hypot(o.x-c.solid.x,o.z-c.solid.z)>50) return Infinity;
+    const at=c.path.alongAt(o.x,o.z);
+    const gap=(at-c.along+r.length)%r.length;
+    if (gap>50) return Infinity;
+    c.path.at(at,1.65,this.probe);
+    const angle=o.heading-this.probe.heading, half=o.spec?.halfLength ?? 3;
+    const width=(o.spec?.halfWidth ?? 1)*Math.abs(Math.cos(angle))+half*Math.abs(Math.sin(angle));
+    if (Math.hypot(o.x-this.probe.x,o.z-this.probe.z)>width+c.solid.halfWidth+.4) return Infinity;
+    return Math.sqrt(6*Math.max(0,gap-c.solid.half-half-3));
+  }
   approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:Player,
            others:readonly TrafficOther[],extra:readonly TrafficOther[],line:number) {
     const r=this.routes.get(c.path)!;
     let exit=r.exits[c.exitIndex];
+    if (r.loop) {
+      target=Math.min(target,this.circleLimit(c,r,player));
+      for (const o of others) target=Math.min(target,this.circleLimit(c,r,o));
+      for (const o of extra) target=Math.min(target,this.circleLimit(c,r,o));
+      // A leader just beyond station zero is still ahead of this car.
+      if (r.length-c.along<30) for (const o of cars) {
+        if (!o.active || o.path!==c.path || o.along>=c.along) continue;
+        const room=r.length-c.along+o.along-c.solid.half-o.solid.half-3;
+        target=Math.min(target,Math.max(0,room*.68),Math.sqrt(Math.max(0,o.speed*o.speed+6*room)));
+      }
+    }
     // Pick a clear exit before committing. A driver stopped just
     // beyond the curve can close it before a queue even forms.
     if (exit && !c.merging && exit.from-c.along<35) {
