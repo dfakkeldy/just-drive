@@ -21,6 +21,7 @@ type Exit = { from: number; path: SceneRoad; across?: SceneRoad; at: number; x: 
 type Player = {x:number;z:number;speed:number;heading:number;spec?:{halfLength:number;halfWidth?:number}};
 type Limit = { at: number; speed: number };
 type Route = {
+  parkingWidth?: number;
   directed?: boolean;
   loop?: boolean;
   crossing?: {at:number; path:SceneRoad; other:number};
@@ -33,6 +34,8 @@ type Route = {
 export interface TrafficTrip {
   path: SceneRoad; along: number; speed: number; model: Model; paint: number; exitIndex: number;
 }
+// Keep the nose just inside the end of a local street.
+export const parkingGap = (c:TrafficCar) => c.solid.half+.25;
 const CELL = 320, STATION = 48, QUEUE_LIMIT = 40;
 const YIELD_AT = 12;
 const cell = (x: number, z: number) => x + 65536*z;
@@ -237,6 +240,11 @@ export class TrafficFlow {
         const at=path.alongAt(...edge.pts[0]);
         const end=path.alongAt(...edge.pts[edge.pts.length-1]);
         if (end<=at || Math.abs(end-at-edge.length)>10) continue;
+        // Only pull up to the curb at a real local dead end. A cut
+        // highway or an unconnected turn still needs its stopping margin.
+        if (!r.exits.length && !r.directed && edge.kind===2 && !edge.bridge && !edge.parallelLane &&
+            !edge.throughLane && !edge.turnLane && edge.length>=25 && r.length-end<.5 &&
+            network.graph.nodes[edge.to].outEdges.length===1) r.parkingWidth=edge.halfWidth;
         const entry=network.entryAt?.get(edge.id) ?? 0;
         for (const step of network.profiles[edge.id]) {
           r.limits.push({at:at+Math.max(entry,step.at),speed:step.kmh/3.6});
@@ -533,6 +541,20 @@ export class TrafficFlow {
         exit=r.exits[0];
       }
     }
+    // Direct arrivals already leave a parked dead end alone. A car
+    // entering from a side street can take the open arm of the same
+    // junction instead. Choose before committing, then yield as usual.
+    if (exit && !c.merging && !r.loop && r.exits.length>1 && exit.from===r.length && r.length-c.along<35) {
+      const dest=this.routes.get(exit.path)!;
+      if (dest.parkingWidth && !dest.exits.length && dest.length-exit.at<150 &&
+          cars.some(o=>o.active && o.path===exit.path && dest.length-o.along<parkingGap(o)+.5 && o.speed<.2)) {
+        const next=r.exits.findIndex(e=>e.from===exit.from && this.routes.get(e.path)!.exits.length>0);
+        if (next>=0) {
+          c.exitIndex=next;
+          exit=r.exits[next];
+        }
+      }
+    }
     const end=exit?.from ?? r.length, left=end-c.along;
     const junction=end===r.length ? r.junction : undefined;
     if (c.merging && left<=9) {
@@ -584,7 +606,10 @@ export class TrafficFlow {
     }
     if (c.stopAt>=0 && c.along<c.stopAt+25 && r.stops.includes(c.stopAt))
       target=Math.min(target,crossingLimit(c,player,left-9));
-    if (!exit) return Math.min(target,Math.max(0,(left-15)*.5));
+    if (!exit) {
+      const margin=r.parkingWidth ? parkingGap(c) : 15;
+      return Math.min(target,Math.max(0,(left-margin)*.5));
+    }
     if (left>110) return target;
     // At a shallow merge into a through lane, the nose of a waiting
     // truck can already be in that lane twelve metres from the join.

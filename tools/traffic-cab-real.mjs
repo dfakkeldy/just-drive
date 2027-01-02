@@ -282,3 +282,70 @@ for (const [origin, x, z, heading, exit, offset] of [
     }
   }
 }
+
+// A parked arrival used to fill the end of the street. Cars turning
+// in from the side street then filled the junction behind it.
+const granville = civicStop(searchCivics([index], '102 Granville Street', area)[0]);
+const pickup = curbsNear(net, granville, CAB_SPEC.halfWidth)[0];
+await world.load(pickup.x, pickup.z, 750);
+for (const [number, low, model] of [[54, false, 'truck'], [62, true, 'pickup'], [57, true]]) {
+  const v = car(world, CAB_SPEC, pickup.x, pickup.z, pickup.heading);
+  const driver = new CabDriver(net, CAB_SPEC, (x,z) => world.terrain.heightAt(x,z));
+  const traffic = new AmbientTraffic(world.roads, world.terrain, low);
+  traffic.regional(area, () => 16, [...mapSigns(map, world.roads), ...net.generated], net);
+  const lights = traffic.signals = TrafficSignals.forArea(area, village, world.roads, world.terrain, false, map.town.signals);
+  const signalled = (x,z) => lights.stops.some(s => Math.hypot(s.x-x,s.z-z)<32);
+  const [path, end] = [...traffic.flow.routes].find(([,r]) =>
+    !r.exits.length && r.pieces.some(p => p.road.name === 'Maclaughlin Drive'));
+  const view = heading => {
+    camera.position.set(v.x-6*Math.sin(heading),v.y+3,v.z+6*Math.cos(heading));
+    camera.lookAt(v.x+10*Math.sin(heading),v.y+1,v.z-10*Math.cos(heading));
+    camera.updateMatrixWorld();
+    traffic.update(camera,v);
+  };
+  let time = 16*3600;
+  if (!model) {
+    // Wait on Granville with the end in view before booking the ride.
+    for (let i=0;i<20*1200;i++) {
+      lights.seconds = time + i/20;
+      traffic.step(1/20,v);
+      view(-3.026);
+    }
+    time += 1200;
+    const waiting = traffic.cars.filter(c => c.active && c.speed<.2 &&
+      traffic.flow.routes.get(c.path).pieces.some(p => p.road.name === 'Maclaughlin Drive'));
+    assert.equal(waiting.length,1,'only the parked arrival should remain');
+    assert.equal(waiting[0].path,path);
+  }
+  let parked = false;
+  const goal = civicStop(searchCivics([index], number+' Maclaughlin Drive', area)[0]);
+  for (const target of [goal,granville]) {
+    const answer = driver.request(v,target,target.label);
+    assert.ok(answer.ok);
+    const booked = answer.trip.curb;
+    for (let i=0;i<120*180 && driver.state!=='arrived';i++) {
+      lights.seconds = time;
+      time += 1/120;
+      if (!(i%2)) view(v.heading);
+      const bodies = [];
+      for (const c of traffic.cars) if (c.active) {
+        if (c.path===path && model && c.model!==model && c.along<end.length-60) traffic.fleet.dress(c,model,0);
+        const {x,z,heading,half,halfWidth} = c.solid;
+        if (c.path===path && c.speed<.2 && end.length-c.along<half+1 && c.mesh.visible &&
+            Math.hypot(v.x-x,v.z-z)<30 && (!model || c.model===model)) parked = true;
+        bodies.push({x,z,heading,halfWidth,halfLength:half,vx:c.speed*Math.sin(heading),vz:-c.speed*Math.cos(heading)});
+      }
+      const input = driver.drive(1/120,v,{bodies,signal:signalGap(lights,v.x,v.z,v.heading,v.speed),held:false,signalled});
+      v.update(1/120,input,()=>{
+        traffic.step(1/120,v);
+        const {x,z}=v;
+        traffic.resolve(v);
+        assert.ok(Math.hypot(v.x-x,v.z-z)<1e-6,'contact on '+target.label);
+      });
+    }
+    assert.equal(driver.state,'arrived',target.label);
+    assert.equal(driver.result.label,target.label);
+    assert.ok(Math.hypot(v.x-booked.x,v.z-booked.z)<.5,'keep the booked curb');
+  }
+  assert.ok(parked,'saw the parked vehicle at the turn');
+}

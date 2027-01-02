@@ -283,6 +283,15 @@ export class CabDriver {
       if (!following && p.side - wide <= r.right && p.side + wide >= -r.left)
         occupied.push({ from: s - long, to: s + long, left: p.side - wide, right: p.side + wide, stopped });
     }
+    // A vehicle parked nose to the end shortens the street by its
+    // length. Leave the same turning room behind its rear bumper.
+    if (this.net.links[e.id].some(l => l.round)) {
+      for (const b of occupied) if (b.stopped && b.left >= 0 && b.from > r.s + L &&
+          Math.abs(b.to - e.length) < 1) {
+        r.room = Math.min(r.room, b.from - r.s);
+        r.backUp = clamp(TURN_ROOM - r.room, 0, Math.max(0, r.s - 4));
+      }
+    }
     // Near a dead end include the initial reverse, but never extend
     // the sweep through the end of the road.
     const swing = Math.max(0, r.s - Math.max(0, TURN_ROOM - r.room));
@@ -559,6 +568,16 @@ export class CabDriver {
     // A stop is a stop, also behind something that stands before the chosen place.
     if (this.state === 'stopping' && this.rest > REST_TIME) { this.line = null; this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }
     if (this.approach === line && this.held > PASS_AFTER) return this.giveUp(at);
+    // A long vehicle parked at the end can cover the planned turn.
+    // Start the same turn from rest behind it, keeping the return curb.
+    if (this.held > 2 && block && line.finish === 'round' && this.rest > REST_TIME &&
+        remain < KEEP_BACK + L && Math.hypot(block.body.vx, block.body.vz) < .1) {
+      const last = line.legs[line.legs.length - 1], e = this.net.graph.edges[p.edge];
+      const back = this.lines[this.index + 1].legs[0];
+      if (last.edge === e.id && back.edge === e.twin && this.net.links[e.id].some(l => l.round) &&
+          Math.abs(block.end - line.end - (e.length - last.to)) < 1.5 &&
+          back.to - back.from > remain + TURN_ROOM) return this.arrive(at);
+    }
     if (this.held > 2 && block && this.behindParked(line, block, L)) return this.hold(at);
     if (this.held > PASS_AFTER && block) {
       if (this.pass?.returningHome) this.pass = undefined;
