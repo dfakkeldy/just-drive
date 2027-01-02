@@ -17,6 +17,7 @@ export type SignedRoads = {
 type Piece = { road: Road; start: number; end: number; dir: 1 | -1 };
 type Station = { path: SceneRoad; at: number; x: number; z: number };
 type Exit = { path: SceneRoad; across?: SceneRoad; at: number; x: number; z: number; turn: number };
+type Player = {x:number;z:number;speed:number;heading:number;spec?:{halfLength:number;halfWidth?:number}};
 type Limit = { at: number; speed: number };
 type Route = {
   junction?: Set<SceneRoad>;
@@ -59,6 +60,32 @@ function locate(path: SceneRoad, roads: Set<Road>) {
     pieces.push({road, start:path.cumulative[Math.min(a,b)], end:path.cumulative[Math.max(a,b)], dir});
   }
   return pieces.sort((a,b)=>a.start-b.start);
+}
+
+// A signed street can continue through a junction without a turn.
+// Recheck the gap after a queue or red light delays the start.
+function crossingLimit(c:TrafficCar, player:Player, straight:number) {
+  const {x,z,heading,half,halfWidth}=c.solid;
+  const angle=player.heading-heading, sin=Math.sin(angle), skew=Math.abs(sin);
+  if (skew<.38) return Infinity;
+  const dx=player.x-x, dz=player.z-z, fx=Math.sin(heading), fz=-Math.cos(heading);
+  const cos=Math.cos(angle), other=(dx*fz-dz*fx)/sin, here=dx*fx+dz*fz+other*cos;
+  // Only the crossing just past the sign. A turn has its own gap check.
+  if (here<=0 || here>straight || c.along+here>c.stopAt+25) return Infinity;
+
+  // Project both widths onto the crossing paths. Once committed, clear
+  // the lane instead of stopping across it.
+  const width=player.spec?.halfWidth ?? 1;
+  const margin=half+(width+halfWidth*Math.abs(cos))/skew;
+  const room=here-margin;
+  if (room<=0 || c.speed>.5 && room<c.speed*c.speed/16) return Infinity;
+  const reach=(player.spec?.halfLength ?? 3)+(halfWidth+width*Math.abs(cos))/skew;
+  // At 2 m/s², travel = speed*t + t². Allow one extra second to clear.
+  const time=Math.sqrt(here+margin+c.speed*c.speed/4)-c.speed/2+1;
+  if (Math.abs(other)>reach && (other*player.speed<=0 || Math.abs(other)-reach>Math.abs(player.speed)*time))
+    return Infinity;
+  if (c.along+half<=c.stopAt+.6) return 0;
+  return Math.sqrt(6*Math.max(0,room-2));
 }
 
 export class TrafficFlow {
@@ -316,7 +343,7 @@ export class TrafficFlow {
     const room=Math.min(stop-trip.along-5,r.length-trip.along-16);
     return Math.min(trip.speed,Math.sqrt(6*Math.max(0,room)));
   }
-  approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:{x:number;z:number;speed:number;heading:number;spec?:{halfLength:number}},
+  approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:Player,
            others:readonly TrafficOther[],extra:readonly TrafficOther[],line:number) {
     const r=this.routes.get(c.path)!, left=r.length-c.along;
     const exit=r.exits[c.exitIndex];
@@ -341,6 +368,8 @@ export class TrafficFlow {
       if (c.stopped>.85) { c.stopAt=stop; c.stopped=0; }
       else target=Math.min(target,Math.sqrt(6*Math.max(0,gap)));
     }
+    if (c.stopAt>=0 && c.along<c.stopAt+25 && r.stops.includes(c.stopAt))
+      target=Math.min(target,crossingLimit(c,player,left-9));
     if (!exit) return Math.min(target,Math.max(0,(left-15)*.5));
     if (left>110) return target;
     // At a shallow merge into a through lane, the nose of a waiting
