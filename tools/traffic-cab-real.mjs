@@ -176,3 +176,109 @@ for (const queued of [false, true]) {
   assert.deepEqual(events, ['arrived']);
   assert.ok(driver.result.curbError < .5 && driver.result.turnsRound === 1);
 }
+
+// Time each approach without traffic. Then send a through truck to
+// the same entry just before the cab would reach it on its own.
+const destinations = {
+  19: { x: -4399.46, z: -3901.62, street: 'Highway 19' },
+  104: { x: -4172.35, z: -3376.27, street: 'Highway 104' },
+};
+for (const [origin, x, z, heading, exit, offset] of [
+  [104, -4380.13, -3374.79, 1.262, 19, -1],
+  [105, -3461.90, -3862.86, 3.054, 104, -.35],
+  [4, -3213.10, -3033.73, -1.181, 19, -.35],
+  [19, -4411.62, -3915.05, 2.590, 104, -.35],
+]) {
+  const start = { x, z, heading };
+  let solo, free;
+  const hz = 120;
+  // Stopped starts specify the cab centre's distance to the entry,
+  // then how long the circulating truck waits before it starts.
+  for (const [shift, setback, delay = 0] of [
+    [null], [offset], ['distant'], ['restart', 22], ['parked', 22],
+    ['queue', 18, .75], ['queue', 14.25, .45], ['late', 24, 1.75],
+  ]) {
+    const stopped = setback !== undefined, distant = shift === 'distant';
+    const driver = new CabDriver(net,CAB_SPEC);
+    await world.load(start.x,start.z,540);
+    const v = car(world,CAB_SPEC,start.x,start.z,start.heading);
+    v.speed=9.56; v.vx=v.speed*Math.sin(v.heading); v.vz=-v.speed*Math.cos(v.heading);
+    assert.ok(driver.request(v,{...destinations[exit],side:'same',reach:8},'rotary').ok);
+    const ring = driver.route.legs.map(l=>net.graph.edges[l.edge]).find(e=>e.roadName==='Highway 105 Rotary');
+    assert.ok(ring);
+    const [x,z]=ring.pts[0];
+    const traffic = new AmbientTraffic(world.roads,world.terrain,false);
+    traffic.regional(area,()=>16,[...mapSigns(map,world.roads),...net.generated],net);
+    const [circle,route]=[...traffic.flow.routes].find(([,r])=>r.loop);
+    const goal=circle.alongAt(x,z), from=stopped ? goal-11 : Math.max(1.5,goal-60), truck=traffic.cars[0];
+    const exitIndex=route.exits.findIndex(e=>e.from>goal+2 && e.path!==circle);
+    assert.ok(exitIndex>=0);
+    const merge = driver.line.merges.find(m => m.ring);
+    assert.ok(merge);
+    const add=()=>{
+      traffic.fleet.dress(truck,'truck',0);
+      Object.assign(truck,{active:true,path:circle,along:from,side:1.65,pace:1,speed:stopped ? 0 : 9,merging:false,exitIndex,stopAt:-1,held:0,passing:false});
+      circle.at(from,1.65,truck.solid);
+      if (distant) {
+        assert.ok(!driver.gaveWay.has(merge.at), 'truck visible before commitment');
+        truck.speed = 2;
+        truck.pace = 2 / traffic.flow.speed(circle,from);
+      }
+      truck.mesh.visible=true;
+    };
+    if (shift===null) {
+      await world.load(x,z,380);
+      add();
+      const absent={x:x+190,z:z+180,speed:0,heading:0};
+      for (free=0;free<14*hz && truck.path===circle && truck.along<goal;free++) traffic.step(1/hz,absent);
+      assert.ok(free<14*hz);
+      truck.active=truck.mesh.visible=false;
+    }
+    if (stopped) {
+      // Both vehicles are still when the cab first looks. The parked
+      // truck stays put. In the queue case the cab already accepted a gap.
+      const line = driver.line;
+      driver.along = merge.at - setback;
+      if (shift === 'queue') driver.gaveWay.add(merge.at);
+      const p = driver.point(driver.along);
+      await world.load(x,z,260);
+      v.place(p.x,p.z,line.pts[driver.at(driver.along)].heading);
+      v.vx = v.vz = v.speed = 0;
+    }
+    // Start the distant, slow truck before the last look on every arm.
+    const release = stopped ? 0 : distant ? solo - 7*hz : shift === null ? -1 : solo - free + Math.round(shift*hz);
+    let cabAt,truckAt,best=Infinity,contacts=0,cleared=false;
+    for(let tick=0;tick<120*hz;tick++){
+      if(!(tick%hz)) await world.load(v.x,v.z,500);
+      if(tick===release)add();
+      if(truck.active && (truck.along>=goal || truck.path!==circle))truckAt??=tick;
+      const gap=Math.hypot(v.x-x,v.z-z);
+      if(gap<best){best=gap;cabAt=tick;}
+      if(best<6&&gap>30&&(shift===null||shift==='parked'||truckAt!==undefined)){cleared=true;break;}
+      const {x:tx,z:tz,heading,half,halfWidth}=truck.solid;
+      const bodies=truck.active?[{x:tx,z:tz,heading,halfWidth,halfLength:half,vx:truck.speed*Math.sin(heading),vz:-truck.speed*Math.cos(heading)}]:[];
+      const input=driver.drive(1/hz,v,{bodies,held:false,signal:Infinity,signalled:()=>false});
+      if(!input)break;
+      v.update(1/hz,input,()=>{
+        if (shift !== 'parked' && tick >= delay * hz) traffic.step(1/hz,v);
+        const {x,z}=v;
+        traffic.resolve(v);
+        if(Math.hypot(v.x-x,v.z-z)>1e-6)contacts++;
+      });
+    }
+    if(shift===null)solo=cabAt;
+    const label = [area, origin, shift ?? 'empty', setback].join(' ').trim();
+    assert.ok(cleared, 'both pass the entry ' + label);
+    assert.equal(contacts, 0, 'cab and truck overlap ' + label);
+    if (shift === 'restart' || shift === 'queue' || shift === 'late') {
+      assert.ok(truckAt < cabAt && truckAt < (delay + 5)*hz, 'wait for restarting truck ' + label);
+    } else if (shift === 'parked') {
+      assert.ok(cabAt < 6*hz, 'stopped for a parked truck ' + label);
+    } else if (shift < 0) {
+      assert.ok(truckAt < cabAt, 'circulating truck first ' + label);
+      assert.ok(truckAt - release - free < hz, 'truck delayed at entry ' + label);
+    } else if (distant) {
+      assert.ok(Math.abs(cabAt - solo) < hz, 'distant truck changed arrival ' + label);
+    }
+  }
+}

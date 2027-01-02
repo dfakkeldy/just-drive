@@ -4,7 +4,7 @@
  *
  * The calls for a taxi job are `request`, `stop`, `resume`, `cancel`, `state` and `onResult` (see cab/README.md).
  */
-import { projectOnEdge, sampleEdge, tourLaneOffset } from '../tour-rules';
+import { type TourEdge, projectOnEdge, sampleEdge, tourLaneOffset } from '../tour-rules';
 import { CAB_SPEC } from './spec';
 import { Overtake } from './passing';
 import { canPass, driveLine, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
@@ -491,10 +491,22 @@ export class CabDriver {
     // the two left arrows. The separated slip has its own yield.
     for (const merge of line.merges) {
       const gap = merge.at - this.along - 20 - L;
+      // A queue can stop the cab past the yield bar but still
+      // outside the circulating lane. Check again on departure.
+      const room = (merge.ring?.bar ?? merge.at) - this.along - L;
+      if (merge.ring && room > 0 && v < .5) this.gaveWay.delete(merge.at);
       if (gap > 50 || this.gaveWay.has(merge.at)) continue;
-      // Stay behind the crossing even after a small stopping overshoot.
-      if (!this.clearWay(merge, around, 10)) { brakeTo(gap); why ||= 'Giving way'; }
-      else if (gap <= 0) this.gaveWay.add(merge.at);
+      // Keep checking the ring until another stop would need more
+      // than 7 m/s². Then clear the entry instead of braking across it.
+      if (merge.ring ? this.circulating(merge.ring.edges, around.bodies) : !this.clearWay(merge, around, 10)) {
+        // Slow early enough that drivers leaving the circle can see the gap.
+        if (merge.ring) target = Math.min(target, Math.max(0, gap + 4) / 5);
+        brakeTo(gap); why ||= 'Giving way';
+      } else if (merge.ring) {
+        // A stopped truck can restart as we release the brake. Take
+        // another look before committing.
+        if (room <= v * v / 14) this.gaveWay.add(merge.at);
+      } else if (gap <= 0) this.gaveWay.add(merge.at);
     }
     const way = line.giveWays.find(g => g.at > this.along - 2 && g.bar < this.along + Math.max(45, v * v / (2 * EASY) + 18) && !this.gaveWay.has(g.at));
     if (way && !around.signalled(way.x, way.z)) {
@@ -636,6 +648,25 @@ export class CabDriver {
   }
   /** The street that the line enters at a junction. */
   private nextEdge(at: number): number { const line = this.line!; return line.pts[Math.min(line.pts.length - 1, this.at(at + 3))].edge; }
+  // Look back along the circulating lane, including around bends.
+  // A moving vehicle can gain 2 m/s each second as the cab pulls out.
+  private circulating(ring: TourEdge[], bodies: readonly RoadBody[]): boolean {
+    const p = { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 };
+    const seconds = 4.5, [x, z] = ring[0].pts[0];
+    for (const b of bodies) {
+      const speed = Math.hypot(b.vx, b.vz);
+      const reach = b.halfLength + (speed < .1 ? 0 : seconds * (speed + seconds));
+      if (Math.hypot(x - b.x, z - b.z) > reach + 5) continue;
+      let distance = 0;
+      for (const edge of ring) {
+        projectOnEdge(edge, b.x, b.z, p);
+        if (p.dist <= edge.halfWidth + .5 && Math.cos(b.heading - p.heading) < -.7 && distance + p.s < reach) return true;
+        distance += edge.length;
+        if (distance >= reach) break;
+      }
+    }
+    return false;
+  }
   /** Nobody who moves reaches the junction before the cab is across. */
   private clearWay(way: { x: number; z: number }, around: Surroundings, seconds: number, leftFrom?: number, crossingFrom?: number): boolean | 'watch' {
     const last = this.opposing;

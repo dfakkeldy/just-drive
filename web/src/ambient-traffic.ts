@@ -323,10 +323,12 @@ export class AmbientTraffic {
       const reverse = new SceneRoad([...chain.pts].reverse(), 0, 1);
       followLanes(forward,chain.pieces);
       followLanes(reverse,chain.pieces);
-      const ahead = junctionsOn(forward, chain.pieces, roads.roads, chain.halfWidth + 4);
       this.paths.push(forward, reverse);
       this.flow?.add(forward,chain.pieces); this.flow?.add(reverse,chain.pieces);
       this.partner.set(forward, reverse); this.partner.set(reverse, forward);
+      // Drivers already on a one-way loop keep priority over waiting
+      // side roads. The normal lane and exit checks still apply.
+      const ahead = this.flow?.routes.get(forward)?.loop ? [] : junctionsOn(forward, chain.pieces, roads.roads, chain.halfWidth + 4);
       this.junctions.set(forward, ahead);
       this.junctions.set(reverse, ahead.map(j => ({ ...j, along: length - j.along })).reverse());
       const decks = deckRanges(chain.pts, forward.cumulative, chain.pieces);
