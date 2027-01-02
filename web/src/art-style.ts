@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import type { ArtStyleId } from './art-style-choice';
 import type { SceneDraw } from './finish';
 import { MAP_GRID, mapGround, mapHead, mapLines, mapModels, mapRoad, mapWater } from './art-map';
+import { DOUGH_CLOUD, doughPaint, doughSky, doughSun, doughWater } from './art-dough';
 import { ART_PART, artTags } from './art-tags';
 import { STYLES, type ArtAir, type ArtStyle } from './art-styles';
 
@@ -25,34 +26,6 @@ const vec = (hex: number, scale = 1): string => {
 const num = (v: number): string => v.toFixed(5);
 const ART_HASH = 'float artHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }';
 const nightAmount = (sunLuma: string): string => `1.0 - smoothstep(0.03, 0.55, ${sunLuma})`;
-
-/** Modelling dough: find the tub for any paint. Natural paint is dull, so its hue counts for more than its lightness,
- * and a grey is black or white. A sign's picture keeps soft letter edges: there near tubs share a pixel. */
-function tubs(paints: readonly number[]): string {
-  const own = paints.map(paint => {
-    const c = new THREE.Color(paint), eye = [c.r, c.g, c.b].map(v => Math.sqrt(v)), l = 0.3 * eye[0] + 0.59 * eye[1] + 0.11 * eye[2];
-    return { paint, grey: Math.max(...eye) - Math.min(...eye) < 0.12, key: `vec4(${[...eye.map(v => v / l), l].map(v => v.toFixed(4)).join(', ')})` };
-  });
-  const bright = own.filter(tub => !tub.grey), greys = own.filter(tub => tub.grey).map(tub => vec(tub.paint));
-  return /* glsl */ `
-const vec4 ART_KEYS[${bright.length}] = vec4[${bright.length}](${bright.map(tub => tub.key).join(', ')});
-const vec3 ART_TUBS[${bright.length}] = vec3[${bright.length}](${bright.map(tub => vec(tub.paint)).join(', ')});
-float artTubFar(vec3 hue, float l, int i) {
-  vec3 d = hue - ART_KEYS[i].xyz; float b = log(l / ART_KEYS[i].w);
-  return dot(d, d) + 0.16 * b * b;
-}
-vec3 artTub(vec3 paint) {
-  vec3 c = sqrt(max(paint, 0.0));
-  float l = dot(c, vec3(0.3, 0.59, 0.11)) + 0.002, most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
-  if (most - least < 0.10 * most + 0.006) return l > 0.50 ? ${greys[1]} : ${greys[0]};
-  if (l < 0.16) return ${greys[0]};
-  // Dull paint is read as stronger than it is. Paint that is already bright keeps its hue, so a tub gives itself back.
-  vec3 hue = 1.0 + (c / l - 1.0) * mix(1.7, 1.0, smoothstep(0.38, 0.60, (most - least) / most));
-  float near = 1e9; int pick = 0;
-  for (int i = 0; i < ${bright.length}; i++) { float d = artTubFar(hue, l, i); if (d < near) { near = d; pick = i; } }
-  return ART_TUBS[pick];
-}`;
-}
 
 /** Land paint is stored as real reflectance; this brings sunlit ground to the screen's range. */
 const LAND_GAIN = 2.6;
@@ -76,7 +49,7 @@ function glsl(s: ArtStyle): string {
   let shared = /* glsl */ `
 // ---- art style ----
 float artLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-${ART_HASH}${s.tubs ? tubs(s.tubs) : ''}${s.map ? `\n${MAP_GRID}` : ''}
+${ART_HASH}${s.tubs ? doughPaint(s.tubs, vec) : ''}${s.map ? `\n${MAP_GRID}` : ''}
 float artNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(artHash(i), artHash(i + vec2(1.0, 0.0)), f.x), mix(artHash(i + vec2(0.0, 1.0)), artHash(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -186,14 +159,7 @@ vec3 artTone(vec3 c) { c = max(c, 0.0); return mix(c, 1.0 - 0.2 * exp(-(c - 0.8)
   if (s.tubs) {
     // A sign keeps its own picture: its letters would break up.
     shared = body(shared, 'vec3 artPaint(vec3 paint, float strength) {', '  return strength < 1.0 ? paint : artTub(paint);');
-    // Three sheets of sky. Each lies over the one below it, with a wavy, rounded edge and a soft shadow under that edge.
-    shared = body(shared, 'vec3 artSkyBase(vec3 d, vec4 mood) {', `  float around = artAngle(d.z, d.x), low = 0.105 + 0.020 * sin(around * 4.0 + 0.6) + 0.010 * sin(around * 9.0);
-  float high = 0.37 + 0.034 * sin(around * 3.0 + 2.0) + 0.014 * sin(around * 8.0 + 1.0);
-  vec2 over = d.y - vec2(low, high), on = smoothstep(-0.0012, 0.0012, over);
-  vec2 lip = on * (1.0 - smoothstep(0.0, 0.020, over)), under = (1.0 - on) * exp(min(over, 0.0) / 0.016);
-  vec3 sky = mix(art_low(mood) * (1.0 - 0.20 * under.x), art_mid(mood) * (1.0 - 0.24 * under.y), on.x);
-  sky = mix(sky, art_top(mood), on.y);
-  return sky * (1.0 + 0.22 * lip.x + 0.22 * lip.y);`);
+    shared = body(shared, 'vec3 artSkyBase(vec3 d, vec4 mood) {', doughSky('art_low(mood)', 'art_mid(mood)', 'art_top(mood)'));
   }
   if (!s.print) return shared;
   const { hills, inks } = s.print;
@@ -249,24 +215,6 @@ const PRINT_CLOUD = /* glsl */ `
   }
   float bar = min(max(abs(q.y + 0.062) - 0.010, abs(q.x - 0.27) - 0.36), max(abs(q.y + 0.104) - 0.007, abs(q.x + 0.17) - 0.30));
   return max(smoothstep(-edge, edge, min(q.y + 0.022 * lip, top - q.y)), 0.63 * (1.0 - smoothstep(-edge, edge, bar))) * (0.65 + 0.35 * r);`;
-
-// Balls pressed together in a row. The nearest ball gives the light, so a crease shows between two of them.
-const DOUGH_CLOUD = /* glsl */ `
-  vec2 id = vec2(mod(floor(p.x / cell), 360.0 / cell), seed);
-  float r = artHash(id);
-  if (r < 0.22) return 0.0;
-  vec2 q = vec2(fract(p.x / cell) - 0.5, (p.y - base) / cell - 0.13 * artHash(id + 3.0)) / (0.12 + 0.13 * r);
-  float near = 1e9; vec2 lean = vec2(0.0);
-  for (int i = 0; i < 5; i++) {
-    float k = float(i) - 2.0, size = i == 2 ? 0.44 : abs(k) < 1.5 ? 0.33 : 0.24;
-    vec2 at = (q - vec2(k * 0.34 + 0.05 * sin(r * 40.0 + k), size * 0.72 - 0.22)) / size;
-    float far = (length(at) - 1.0) * size;
-    if (far < near) { near = far; lean = at; }
-  }
-  float cover = 1.0 - smoothstep(-0.014, 0.014, near);
-  float light = 0.74 + 0.30 * clamp(dot(vec3(lean, sqrt(max(1.0 - dot(lean, lean), 0.0))), vec3(-0.30, 0.74, 0.60)), -0.4, 1.0);
-  artPuff = mix(artPuff, light, cover);
-  return cover;`;
 
 const SKY_FRAG = (s: ArtStyle): string => /* glsl */ `
 #include <common>
@@ -325,16 +273,7 @@ ${s.print ? PRINT_CLOUD : s.tubs ? DOUGH_CLOUD : s.clay ? `  // Three puffs on a
   col = mix(col, art_sun(mood), ray * ${num(s.sun.rays)} * day * (1.0 - mood.z));
   float disc = 1.0 - smoothstep(${num(s.sun.size)} - 0.06, ${num(s.sun.size)} + 0.06, around);
   col = mix(col, art_sun(mood), disc * day * (1.0 - 0.75 * mood.z));
-${s.tubs ? `  // A flattened ball, with twelve pellets around it.
-  if (day > 0.0 && around < 16.0) {
-    float pellet = fract(turn * 1.9098593 + 0.5) - 0.5;
-    vec2 ball = vec2(dot(d, side), dot(d, up)) * 57.2958 / ${num(s.sun.size)};
-    vec2 roll = vec2(pellet * 0.5235988 * around, around - ${num(s.sun.size * 1.52)}) / vec2(0.62, 1.25);
-    float on = 1.0 - smoothstep(0.94, 1.0, length(roll));
-    col = mix(col, art_sun(mood) * (0.84 + 0.16 * sqrt(max(1.0 - dot(roll, roll), 0.0))), on * day * (1.0 - mood.z));
-    col *= mix(1.0, 0.80 + 0.14 * ball.y + 0.20 * sqrt(max(1.0 - dot(ball, ball), 0.0)), disc * day * (1.0 - mood.z));
-  }
-` : s.clay ? `  float radius = around / ${num(s.sun.size)};
+${s.tubs ? doughSun(s.sun.size, 'art_sun(mood)', 'day * (1.0 - mood.z)') : s.clay ? `  float radius = around / ${num(s.sun.size)};
   float rings = 0.52 * (1.0 - smoothstep(0.017, 0.045, abs(radius - 1.16))) + 0.30 * (1.0 - smoothstep(0.008, 0.031, abs(radius - 1.35)));
   col = mix(col, ${vec(s.clay.cream)}, rings * day * (1.0 - mood.z));
 ` : ''}  float clear = mood.y * smoothstep(0.02, 0.2, d.y) * ${num(s.stars)} * artStars;
@@ -423,12 +362,7 @@ const waterBody = (s: ArtStyle, mirror: boolean): string => s.print ? printWater
   float swell = artNoise(p * vec2(0.054, 0.12) + vec2(0.08 * time, pool));
   vec3 col = mix(art_deep(mood), art_water(mood), exp(-5.3 * max(v.y, 0.0)) * (0.2 + 0.8 * pool));
   col *= 1.0 + (swell - 0.5) * 0.43 * (1.0 - smoothstep(1.0, 9.0, across));`
-    : s.tubs ? `// A thin sheet lies on the deep one. Its edge is rounded: light on one side, a soft shadow on the other.
-  vec2 wide = p * vec2(0.0062, 0.0085) + 0.004 * time;
-  float field = 0.7 * artNoise(wide) + 0.3 * artNoise(wide * 2.7 + 5.0), px = clamp(across * 0.012, 0.0015, 0.25);
-  float sheet = smoothstep(0.49 - px, 0.49 + px, field), fine = 1.0 - smoothstep(0.004, 0.03, px);
-  vec3 col = mix(art_deep(mood), art_water(mood), sheet);
-  col *= 1.0 + fine * (0.16 * sheet * (1.0 - smoothstep(0.49, 0.515, field)) - 0.22 * (1.0 - sheet) * smoothstep(0.455, 0.49, field));`
+    : s.tubs ? doughWater('art_deep(mood)', 'art_water(mood)')
     : s.map ? mapWater(s.map, vec)
     : 'vec3 col = mix(art_deep(mood), art_water(mood), (1.0 - smoothstep(0.02, 0.35, v.y)) * 0.85 + 0.15);'}
   ${mirror && !(s.tubs && !s.waves.mirror) ? `#if defined(SEA_WATER) && !defined(LOW)

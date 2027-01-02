@@ -332,8 +332,8 @@ function choice(text){
   assert.deepEqual(shapes('topo'),{trees:'none',grid:true,grass:false,mirror:false},'the map has no trees');
 }
 
-/** LS5 takes these three files at a fixed commit. An import of any other file would break its build. */
-const SHARED=['art-style-list.ts','art-styles.ts','art-map.ts'];
+/** LS5 takes these files at a fixed commit. An import of any other file would break its build. */
+const SHARED=['art-style-list.ts','art-styles.ts','art-map.ts','art-dough.ts','art-dough-shapes.ts'];
 function sharedFiles(text){
   const from=[...text.matchAll(/^(?:import|export)\b[^;]*?\bfrom '([^']+)'|\bimport\('([^']+)'\)|^import '([^']+)'/gm)].map(m=>m[1]??m[2]??m[3]);
   assert.ok(from.length>=2,'the imports were found');
@@ -847,8 +847,13 @@ function tideEngine(text){
   assert.deepEqual(rgb(lit,/distance\(diffuseColor\.rgb, vec3\(([^)]+)\)/g),[...stripes,...glass,...lamps],'Tide recognises the actual stripe, pane and lens paints');
   crownLight(E,lit);
 }
+// The engine and the trees with the shared dough files in them, so that a mutant can reach both.
+const inline=(file,shared)=>{
+  const text=read(file),line=new RegExp(`^import \\{[^}]*\\} from '\\./${shared}';$`,'m');assert.match(text,line);
+  return text.replace(line,()=>read(shared+'.ts').replace(/^export /gm,''));
+};
 const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')],[clayMaterials,read('art-style.ts')],[otherMaterials,read('art-style.ts')],[clayPhone,read('art-style.ts')],[tideEngine,read('art-style.ts')],[settings,read('art-styles.ts')],
-  [doughPaints,read('art-styles.ts')],[doughSearch,read('art-style.ts')],[doughShapes,read('trees.ts')],[wideLand,read('terrain.ts')],
+  [doughPaints,read('art-styles.ts')],[doughSearch,inline('art-style.ts','art-dough')],[doughShapes,inline('trees.ts','art-dough-shapes')],[wideLand,read('terrain.ts')],
   [mapNumbers,read('topo-labels.ts')],[rockStrokes,read('art-map.ts')],[treeless,read('main.ts')],[handTrees,handMade.map(f=>`// FILE ${f}\n`+read(f)).join('\n')+'\n// FILE end\n'],
   [sharedFiles,SHARED.map(f=>`// FILE ${f}\n`+read(f)).join('\n')]];
 for(const [test,text] of parts)test(text);
