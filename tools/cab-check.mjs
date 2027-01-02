@@ -12,6 +12,7 @@ import { driveLines } from '../web/src/cab/line.ts';
 import { signalGap, signalStopDistance, SIGNAL_JUNCTIONS } from '../web/src/traffic-signal-rules.ts';
 import { areaPlaces } from '../web/src/places-areas.ts';
 import { GARAGE, isDroneVehicle, isRacingCar, pickerCar, readVehicle } from '../web/src/garage.ts';
+import { AmbientTraffic } from '../web/src/ambient-traffic.ts';
 import { pushOut } from '../web/src/parked.ts';
 import { RIDE_KINDS } from '../web/src/ride-kinds.ts';
 
@@ -614,6 +615,100 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
   await ride(cow.world, cow.driver, cow.v, () => ({ ...quiet(), held: Math.abs(cow.v.x - 90) < 8 && Math.abs(cow.v.z) < 5 && Math.cos(cow.v.heading - Math.PI / 2) > .5 && cow.driver.count.reroutes === 0 && 'animal' })); assert.ok(arrived(cow.driver).reroutes >= 1);
   assert.ok(driver.request(v, { x: -150, z: 6 }, 'towed').ok); driver.takeOver(); driver.drive(DT, v, quiet());
   v.place(0, 60, 0); driver.drive(DT, v, quiet()); assert.equal(driver.result.end, 'moved'); assert.equal(driver.trip, null);
+}
+{
+  // The gap is measured in seconds. A fast car can reach the turn
+  // from beyond the usual lookout. Start a little crooked at the curb.
+  const { world, v, driver } = start([street(1, 'Main', [[0, 0], [500, 0]])], 210, 2.2, Math.PI / 2 - .2);
+  assert.ok(driver.request(v, { x: 60, z: -6 }, 'back').ok);
+  await ride(world, driver, v, t => ({
+    ...quiet(), bodies: [body(277 - t * 12, -1.65, -Math.PI / 2, 12)],
+  }), { each(t) {
+    if (t < 5.5) assert.ok(Math.hypot(v.x - 210, v.z - 2.2) < .1, 'wait for the oncoming car');
+  } });
+  assert.equal(arrived(driver).turnsRound, 1);
+}
+{
+  // A follower starts again as the cab clears its lane. With a car
+  // parked in the return lane instead, the cab needs the full reverse.
+  for (const parked of [false, true]) {
+    const way = Math.PI / 2;
+    const { world, v, driver } = start([street(1, 'Main', [[0, 0], [400, 0]])], 200, 2.1, way);
+    assert.ok(driver.request(v, { x: 60, z: -5.5, side: 'same' }, 'return').ok);
+    const other = parked ? body(198, -2.3, -way) : body(190, 1.65, way);
+    const solid = { ...other, half: other.halfLength };
+    const run = await ride(world, driver, v, () => {
+      if (!parked && (other.vx || v.z < -.75)) {
+        other.vx = Math.min(8, other.vx + 2 * DT);
+        other.x += other.vx * DT;
+        solid.x = other.x;
+      }
+      return { ...quiet(), bodies: [other] };
+    }, { solids: [solid], limit: 80 });
+    assert.equal(run.touched, 0);
+    assert.equal(arrived(driver).turnsRound, 1);
+  }
+}
+{
+  // A truck restarting in its own lane can be close to the turning cab
+  // without blocking the return lane. Try straight and curved approaches.
+  for (const [radius, halfWidth, parked] of [[0, 3], [-60, 3.3], [60, 3.4], [-120, 3, true]]) {
+    const pts = radius ? Array.from({ length: 76 }, (_, i) => [
+      radius * Math.sin(4 * i / radius), radius * (1 - Math.cos(4 * i / radius)),
+    ]) : [[0, 0], [1400, 0]];
+    const world = flatLand([street(1, 'Main', pts, { kind: 1, halfWidth })]);
+    const driver = new CabDriver(network(world.roads, world.bounds), CAB_SPEC);
+    const traffic = new AmbientTraffic(world.roads, world.terrain, false), truck = traffic.cars[0];
+    const path = traffic.paths.find(p => { const q = {}; p.at(10, 0, q); return Math.sin(q.heading) > .5 && Math.hypot(q.x, q.z) < 60; });
+    const at = (s, side) => { const q = {}; path.at(s, side, q); return q; };
+    const start = at(150, 1.65), v = car(world, CAB_SPEC, start.x, start.z, start.heading);
+    Object.assign(truck, { path, active: true, along: 130, speed: 8, model: 'truck' });
+    const b = truck.solid;
+    path.at(truck.along, 1.65, b);
+    b.half = 4;
+    b.halfWidth = 1.16;
+    traffic.place(truck);
+    let contacts = 0;
+    // The last case also has a car parked across the street, just behind
+    // the stop. It must still veto an early finish, even with a follower.
+    const spot = at(207.5, -2.3);
+    const obstacle = { ...body(spot.x, spot.z, spot.heading + Math.PI), half: 2.25 };
+    for (const stop of [at(210, halfWidth + 2), at(90, -halfWidth - 2)]) {
+      assert.ok(driver.request(v, { x: stop.x, z: stop.z, side: 'same' }, 'truck on radius ' + radius).ok);
+      for (let i = 0; i < 60 * 60 && driver.state === 'driving'; i++) {
+        const other = { ...body(b.x, b.z, b.heading, truck.speed), halfLength: b.half, halfWidth: b.halfWidth };
+        const input = driver.drive(DT, v, { ...quiet(), bodies: parked ? [other, obstacle] : [other] });
+        v.update(DT, input, () => {
+          traffic.step(1/120, v);
+          const { x, z } = v;
+          traffic.resolve(v);
+          if (parked) pushOut(v, [obstacle]);
+          if (Math.hypot(x - v.x, z - v.z) > 1e-6) contacts++;
+        });
+      }
+      arrived(driver);
+    }
+    assert.equal(contacts, 0, 'truck on radius ' + radius);
+    assert.equal(driver.result.turnsRound, 1);
+  }
+}
+{
+  // A car behind rules out even the first reverse step at a dead end.
+  const { v, driver } = start(grid, 398.6, 86, Math.PI);
+  assert.ok(driver.request(v, { x: 340, z: -6 }, 'leave the end').ok);
+  assert.ok(driver.round?.backUp > 0);
+  const input = driver.drive(DT, v, { ...quiet(), bodies: [body(v.x, v.z - 6, v.heading)] });
+  assert.ok(input.handbrake && !input.throttle);
+}
+{
+  // Right at a bend, the return lane turns away from the local tangent.
+  const road = street(1, 'Bend', [[0, 0], [400, 0], [412, 99]], { halfWidth: 2.4 });
+  const { world, v, driver } = start([road], 399.5, 1.1, Math.PI / 2);
+  assert.ok(driver.request(v, { x: 339.5, z: -3.4 }, 'back').ok);
+  const post = { x: 398, z: -4.2, heading: 0, half: .1, halfWidth: .1 };
+  const run = await ride(world, driver, v, quiet(), { solids: [post] });
+  assert.equal(run.touched, 0);
+  arrived(driver);
 }
 {
   // The wrong way round on a narrow street: a turn in the width of the road.
