@@ -1,4 +1,5 @@
 import { DamageGroups } from './areas/destructible';
+import { artTags } from './art-tags';
 import type { PlantedTree } from './trees';
 import type { Building } from './buildings';
 import type { Solid } from './parked';
@@ -432,7 +433,7 @@ export class JudiqueVillageSite {
     }
     for (const yard of Object.values(YARDS)) {
       for (const p of yard.items) {
-        if (p.kind === 'culvert') continue;
+        if (p.kind === 'culvert' || p.kind === 'paperBirch' && artTags.treeless) continue;
         // One contact per wire span. A single long rectangle can push
         // opposite ends of a car back onto the fence.
         const first=this.solids.length;
@@ -448,13 +449,13 @@ export class JudiqueVillageSite {
         this.clear.push([a.x, a.z, b.x, b.z]);
       }
     }
-    const items = VILLAGE_ITEMS;
+    const items = VILLAGE_ITEMS, churchTrees = artTags.treeless ? [] : items.churchTrees, spruces = artTags.treeless ? [] : items.spruces;
     const fixtures=this.solids.length;
     this.solids.push(at(...items.workshopSign, 0.66, 0.13, 14 * Math.PI / 180));
     this.solids.push(this.segment(...items.garageLamps, 0.58), at(...items.hallFlag, 0.15), at(...items.hallBin, 1.05, 0.61, 81 * Math.PI / 180),
       this.segment(...items.hallBarrier, 0.14));
-    for (const [e, n] of items.churchTrees) this.solids.push(at(e, n, 0.36));
-    for (const [e, n] of items.spruces) this.solids.push(at(e, n, 0.2));
+    for (const [e, n] of churchTrees) this.solids.push(at(e, n, 0.36));
+    for (const [e, n] of spruces) this.solids.push(at(e, n, 0.2));
     this.solids.push(this.segment(...items.hedge, 0.78));
     for (const [e, n] of items.goals) for (const sign of [-1, 1]) {
       const az = 82 * Math.PI / 180;
@@ -464,7 +465,7 @@ export class JudiqueVillageSite {
       this.damage.get(key,type).bind([this.solids[first+i]]));
     link(fixtures,[
       [items.workshopSign,'sign'],[items.garageLamps,'pump'],[items.hallFlag,'pole'],[items.hallBin,'bin'],[items.hallBarrier,'fence'],
-      ...[...items.churchTrees,...items.spruces].map((p):[object,string]=>[p,'tree']),[items.hedge,'hedge'],
+      ...[...churchTrees,...spruces].map((p):[object,string]=>[p,'tree']),[items.hedge,'hedge'],
       ...items.goals.flatMap((p):[object,string][]=>[[p,'goal'],[p,'goal']]),
     ]);
     for (const x of LODGE_POSTS) this.solids.push(at(...toMap(VILLAGE_PLACES.lodge, x, 7.4), 0.09));

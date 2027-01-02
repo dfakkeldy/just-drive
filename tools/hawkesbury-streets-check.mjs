@@ -387,7 +387,7 @@ for(const month of [5,6,9,10])assert.equal(summerFoliage(month,'date'),month===6
       junction.applyGround(shader);
       const painted=restyle(shader.fragmentShader,style);
       assert.ok(!painted.includes('pavementTone') && !painted.includes('atLights('));
-      assert.ok(painted.includes(style.tubs?'vec2 outward = artWay(':'mark = smoothstep(0.14, 0.34, most)'));
+      assert.ok(painted.includes(style.tubs?'vec2 outward = artWay(':style.map?'vec2 away = artWay(':'mark = smoothstep(0.14, 0.34, most)'));
       assert.ok(painted.includes('if (curb) shoulder = 0.0;'),'retain the surveyed verge');
       assert.ok(painted.includes('vec2(32.10, -63.60)) < 33.0) sand *= vec3(0.41, 0.45, 0.51);'),
         'keep the playing surface in every style');

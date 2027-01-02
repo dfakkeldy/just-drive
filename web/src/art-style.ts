@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import type { ArtStyleId } from './art-style-choice';
 import type { SceneDraw } from './finish';
+import { MAP_GRID, mapGround, mapHead, mapLines, mapModels, mapRoad, mapWater } from './art-map';
 import { ART_PART, artTags } from './art-tags';
 import { STYLES, type ArtAir, type ArtStyle } from './art-styles';
 
@@ -75,7 +76,7 @@ function glsl(s: ArtStyle): string {
   let shared = /* glsl */ `
 // ---- art style ----
 float artLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-${ART_HASH}${s.tubs ? tubs(s.tubs) : ''}
+${ART_HASH}${s.tubs ? tubs(s.tubs) : ''}${s.map ? `\n${MAP_GRID}` : ''}
 float artNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(artHash(i), artHash(i + vec2(1.0, 0.0)), f.x), mix(artHash(i + vec2(0.0, 1.0)), artHash(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -428,6 +429,7 @@ const waterBody = (s: ArtStyle, mirror: boolean): string => s.print ? printWater
   float sheet = smoothstep(0.49 - px, 0.49 + px, field), fine = 1.0 - smoothstep(0.004, 0.03, px);
   vec3 col = mix(art_deep(mood), art_water(mood), sheet);
   col *= 1.0 + fine * (0.16 * sheet * (1.0 - smoothstep(0.49, 0.515, field)) - 0.22 * (1.0 - sheet) * smoothstep(0.455, 0.49, field));`
+    : s.map ? mapWater(s.map, vec)
     : 'vec3 col = mix(art_deep(mood), art_water(mood), (1.0 - smoothstep(0.02, 0.35, v.y)) * 0.85 + 0.15);'}
   ${mirror && !(s.tubs && !s.waves.mirror) ? `#if defined(SEA_WATER) && !defined(LOW)
   float tidal = 1.0 - smoothstep(0.6, 2.0, abs(world.y - seaLevel));   // the mirror is the sea's, not a pond's on a hill
@@ -524,6 +526,14 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
   out = body(out, 'vec3 inlandWaterColor(vec3 world, vec3 cam, float depthHint) {', waterBody(s, false));
   out = body(out, 'vec3 waterColor(vec3 world, vec3 cam, float depthHint, float footprint) {', waterBody(s, true));
   const g = s.ground;
+  if (s.map) {
+    // The paper comes right up to a road's casing and a brook's line.
+    swap('albedo = mix(albedo, gravel, shoulder * 0.85', 'albedo = mix(albedo, gravel, 0.0');
+    swap('albedo = mix(albedo, vec3(0.170, 0.125, 0.070) * (0.8 + 0.4 * fine), under * 0.55);', '');
+    swap(', rank * 0.6);', ', 0.0);');
+    swap(', wet * 0.85);', ', 0.0);');
+    swap('brookWater = (1.0 - smoothstep(bhalf - baa, bhalf + baa, bdist)) * open;', 'brookWater = (1.0 - smoothstep(max(bhalf, 1.2 * baa) - baa, max(bhalf, 1.2 * baa) + baa, bdist)) * open;');
+  }
   const stoneLight = (n: string, grain: string) => `mix(${vec(s.air.day.shade, 1.4)}, vec3(0.40), smoothstep(-0.75, 0.95, dot(${n}, sunDir) + 0.20 * (${grain})))`;
   if (s.fieldRelief) {
     // Keep the gravel's own wheel paths. At this grain the brightest stone is 0.258, above the road pass's 0.23 cut.
@@ -776,18 +786,42 @@ ${done}`);
   }
   // Roads: one clear colour each, and whole lines. The shape, the width and the lines' places are the land's own.
   // (The 1884 land has no `roadPaint`: eras/cart-programs.ts.)
-  for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (!s.tubs && out.includes(roadDone) && !out.includes('float most = max(surface.r, surface.g)')) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
+  for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (!s.tubs && !s.map && out.includes(roadDone) && !out.includes('float most = max(surface.r, surface.g)')) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
       float most = max(surface.r, surface.g), mark = smoothstep(0.14, 0.34, most);
       surface = mix(${land(s.road.asphalt)} * clamp(0.75 + 4.5 * artLum(surface), 0.6, 1.15), mix(${land(s.road.white)}, ${land(s.road.yellow)}, smoothstep(0.25, 0.5, (surface.g - surface.b) / max(most, 0.01))), mark);
 ${s.clay ? `      artStripe = mark * onRoad${roadDone.includes('roadPaint') ? ' * roadPaint' : ''};
 ` : ''}    } else if (rkind < 5.5) surface = mix(surface, ${land(s.road.gravel)} * clamp(artLum(surface) / 0.2, 0.45, 1.15), 0.85);
 ${roadDone}`);
   const mood = 'artMood(sunColor, skyColor)';
+  if (s.map) {
+    const m = s.map;
+    if (!out.includes('float artContours(')) {
+      if (out.includes('void main() {') && out.includes('vec4 nm = texture2D(tNormal, tuv);')) swap('vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {', mapHead() + 'vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {');
+      // Before any discard: a derivative after one is undefined.
+      swap('  float footprintX = length(dFdx(vWorld.xz))', `  artRise = vec2(dFdx(vGround), dFdy(vGround)) / farExag; artStep = vec4(dFdx(vWorld.xz), dFdy(vWorld.xz));
+  float footprintX = length(dFdx(vWorld.xz))`);
+    }
+    // A brook is a blue line, and a lit one at night.
+    out = body(out, 'vec3 brookColor(vec3 world, vec3 cam, vec2 flow, float mid, float fall, vec3 light) {', `  vec4 mood = ${mood};
+  return mix(${vec(m.blue)} * art_level(mood), ${vec(m.night.grid)}, mood.y);`);
+    // On snow the lines are blue.
+    if (!out.includes('artBlue = snowMix;')) swap('albedo = mix(albedo, snow, snowMix);', 'artBlue = snowMix;\n    albedo = mix(albedo, snow, snowMix);');
+    // Lots (paved-shader.ts) are printed in grey, on top of the paper.
+    const lots = '  float hardPaved=cls==4.0?', above = out.includes(lots) ? lots : '  // ---- roads: painted from a distance field';
+    if (!out.includes('float artE =')) swap(above, mapGround(m, s, land, vec) + above);
+    out = body(out, 'vec3 pavedLotAsphalt(vec2 p) {', `  return ${land(m.lot)};`);
+    out = body(out, 'vec3 pavedLotGravel(vec2 p) {', `  return ${land(m.yard)};`);
+    out = body(out, 'float pavedEdge(float v,vec2 p) {', `  float px = clamp(distance(p, cameraPosition.xz) * 0.001, 0.01, 0.4);
+  return smoothstep(0.5 - px, 0.5 + px, v);`);
+    swap('lotRim=smoothstep(0.03,0.2,lotClass.r)*', 'lotRim=0.0*');
+    swap('albedo=mix(albedo,vec3(.47,.47,.44),pavedStallPaint', `albedo=mix(albedo,${land(m.white)},pavedStallPaint`);
+    for (const done of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (out.includes(done) && !out.includes('vec2 away =')) swap(done, mapRoad(m, land, done, out.includes('float hole =')));
+  }
   const shade = (paint: string, light: string) => `artShade(${paint} * ${num(LAND_GAIN)}, ${light}, sunColor, skyColor, sunDir.y, ${mood})`;
   // Fit pale rock to the paper before the land gain clips all three channels.
   const inks = s.print?.inks;
   const chalk = (rock: string) => inks ? `mix(${land(inks.slate)}, ${land(inks.cream)}, smoothstep(0.28, 0.72, artLum(${rock})))` : rock;
-  swap('  vec3 col = albedo * light * (1.0 - 0.25 * under);', `  vec3 col = ${shade('albedo', 'light')} * (1.0 - 0.25 * under)${s.tubs ? ' * (1.0 - artDip)' : ''};${s.tubs ? `
+  swap('  vec3 col = albedo * light * (1.0 - 0.25 * under);', `  vec3 col = ${shade('albedo', 'light')}${s.map ? '' : ' * (1.0 - 0.25 * under)'}${s.tubs ? ' * (1.0 - artDip)' : ''};${s.map ? mapLines(s.map, vec, mood) : ''}${s.tubs ? `
   {
     // Dough has a soft shine. It shows the rounded edges, most of all on a black road.
     vec3 eye = normalize(cameraPosition - vWorld);
@@ -1112,7 +1146,7 @@ ${s.print ? `  float up = dot(viewMatrix[1].xyz, normal);
     artCol = mix(artCol, ${vec(s.print.inks.navy)}, smoothstep(0.82, 0.85, rim));
   }
   #endif
-  outgoingLight = artCol + totalEmissiveRadiance;` : s.clay ? clayModels(s, s.clay, phoneClay) : `  #ifdef ART_TREE
+  outgoingLight = artCol + totalEmissiveRadiance;` : s.clay ? clayModels(s, s.clay, phoneClay) : s.map ? mapModels(s.map, vec, ART_PART) : `  #ifdef ART_TREE
   vec3 artBase = artLeaf(diffuseColor.rgb);${s.fieldRelief ? `
   // The bluest needles keep a dark base beneath the pale tips.
   float frost = artM.w * smoothstep(0.008, 0.035, diffuseColor.b - diffuseColor.r);
@@ -1245,7 +1279,20 @@ artHeight = position.y * length(modelMatrix[1].xyz);
 artHousePart = artPart;
 #endif
 `;
-  } else delete artTags.wall;
+  } else {
+    delete artTags.wall;
+    // The map's houses need only the label of each part.
+    if (s.map) {
+      chunks.common += `
+#if !defined(ART_ROOM) && defined(LAMBERT) && !defined(USE_MAP) && (defined(USE_COLOR) || defined(USE_INSTANCING_COLOR) || defined(USE_BATCHING_COLOR))
+#define ART_PARTS
+varying float artHousePart;
+#endif
+`;
+      chunks.color_pars_vertex += '\n#ifdef ART_PARTS\nattribute float artPart;\n#endif\n';
+      chunks.color_vertex += '\n#ifdef ART_PARTS\nartHousePart = artPart;\n#endif\n';
+    }
+  }
   // The double-sided approach stripes face down. Bias only their shadow lookup away from the deck, as for upward paint.
   if (s.reflectors) chunks.shadowmap_vertex = chunks.shadowmap_vertex.replace('vec4 shadowWorldPosition;', `vec4 shadowWorldPosition;
   #if defined(LAMBERT) && defined(USE_COLOR) && defined(DOUBLE_SIDED) && !defined(USE_MAP) && !defined(ART_TREE)

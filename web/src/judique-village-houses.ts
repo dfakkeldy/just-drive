@@ -8,6 +8,7 @@ import { shoreHouses, wing } from './judique-village-shore';
 import { highwayHouses } from './judique-village-highway';
 import { buildGlendaleChurch, buildGlendaleHall } from './judique-village-glendale';
 import { buildKiosk, buildShelter, lookoffItem, marshMarker } from './judique-village-lookoff';
+import { artTags } from './art-tags';
 import { HALL_POLE, HOUSES, YARDS, mapPoint, type House, type Item, type YardName } from './judique-village-yards';
 
 // These small groups share the village paint material. All trim is flat, including at high detail.
@@ -859,6 +860,7 @@ function fixture(k: Paint, p: Item, bare: boolean): void {
     k.box(0.72, 0.11, 0.68, 0, 1.10, 0, 0x4767c2);
     for (const x of [-0.32, 0.32]) k.cylinder(0.12, 0.12, 0.09, x, 0.07, -0.23, 0x232328, 7, { rz: Math.PI / 2 });
   } else if (kind === 'paperBirch') {
+    if (artTags.treeless) return;
     // Two trees have white trunks that divide just above the ground. Keep the forks in winter too.
     const trunk = (x: number, y: number, z: number, height: number, lean: number, r: number) => {
       const stem = new THREE.CylinderGeometry(r * 0.4, r, height, k.low ? 4 : 6, 1, true);

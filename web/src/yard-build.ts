@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { JUMP_LOAD } from './jump-rules';
 import { parkedRow, vehicleShape, type Parked } from './parked';
 import { letters, Mesher, SignAtlas, type RGB } from './yard-kit';
+import { artTags } from './art-tags';
 import { DOOR, INVENTED_SIGN, NAMED_SIGN, SLIP_RAMP, slipLift, type YardMode } from './yard-site';
 
 /**
@@ -623,10 +624,12 @@ export function buildYard(c: Ctx, material: THREE.Material): YardSigns {
   }
 
   // The lawn's one tree, and the post fence between the lawn and the laydown yard.
-  on(c, 17, -41.5);
-  m.cyl(0, 2.2, 0, 0.22, 4.4, [0.16, 0.12, 0.09], 'y', 6, 0.14);
-  for (const [x, y, z, r] of [[0, 6.2, 0, 2.6], [1.3, 5.0, 0.6, 1.9], [-1.2, 5.3, -0.7, 2.0]]) { m.at(17 + x, c.g(17, -41.5) + y, -41.5 + z, x); m.cyl(0, 0, 0, r, r * 1.3, [0.60, 0.40, 0.06], 'y', 7, r * 0.45); m.cyl(0, -r * 0.95, 0, r * 0.5, r * 0.6, [0.52, 0.33, 0.05], 'y', 7, r); }
-  c.solid(17, -41.5, 0.35, 0.35);
+  if (!artTags.treeless) {
+    on(c, 17, -41.5);
+    m.cyl(0, 2.2, 0, 0.22, 4.4, [0.16, 0.12, 0.09], 'y', 6, 0.14);
+    for (const [x, y, z, r] of [[0, 6.2, 0, 2.6], [1.3, 5.0, 0.6, 1.9], [-1.2, 5.3, -0.7, 2.0]]) { m.at(17 + x, c.g(17, -41.5) + y, -41.5 + z, x); m.cyl(0, 0, 0, r, r * 1.3, [0.60, 0.40, 0.06], 'y', 7, r * 0.45); m.cyl(0, -r * 0.95, 0, r * 0.5, r * 0.6, [0.52, 0.33, 0.05], 'y', 7, r); }
+    c.solid(17, -41.5, 0.35, 0.35);
+  }
   const fence: [number, number][] = [[-150, -50.5], [-52, -50.5], [-34.5, -29]];
   for (let i = 0; i < fence.length - 1; i++) {
     const [au, av] = fence[i], [bu, bv] = fence[i + 1], len = Math.hypot(bu - au, bv - av), n = Math.round(len / 3);

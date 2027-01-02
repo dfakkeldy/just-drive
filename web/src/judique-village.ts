@@ -9,6 +9,7 @@ import { intactPosition, ownParts, startParts } from './areas/destructible';
  * LOW detail leaves out the small parts (tracery, louvres, quoins, rails, furniture) and keeps the masses, colours and openings.
  */
 import * as THREE from 'three';
+import { artTags } from './art-tags';
 import { addFlag, type Flag } from './flags';
 import type { Terrain } from './terrain';
 import { pushOut, type Pushable } from './parked';
@@ -204,6 +205,7 @@ function shrub(k: Kit, x: number, z: number, r: number, color: number): void {
   });
 }
 function conifer(k: Kit, x: number, z: number, h: number): void {
+  if (artTags.treeless) return;
   k.withSnow('none', () => {
     const g = k.ground(x, z);
     k.add(new THREE.ConeGeometry(h * 0.28, h, 7), C.evergreen, null, k.matrix(x, g + h / 2 + 0.15, z));
@@ -340,6 +342,7 @@ function churchGrounds(k: Kit, site: JudiqueVillageSite, bare: boolean): void {
   // The four broad crowns frame the steps, with daylight under the branches.
   k.withSnow('none', () => {
     for (const [i, [e, n]] of VILLAGE_ITEMS.churchTrees.entries()) {
+      if (artTags.treeless) break;
       const done=startParts(k,site.damage.get(VILLAGE_ITEMS.churchTrees[i]));
       k.point(e, n, 0);
       k.cylinder(0.45, 0.26, 5.8, 0, -0.2, 0, 0x66584b, 7);
@@ -891,6 +894,7 @@ function garage(k: Kit, site: JudiqueVillageSite): void {
 function kelticCorner(k: Kit, site: JudiqueVillageSite, bare: boolean): void {
   k.withSnow('none', () => {
     for (const [i, [e, n]] of VILLAGE_ITEMS.spruces.entries()) {
+      if (artTags.treeless) break;
       k.point(e, n, 0);
       ownParts(k,site.damage.get(VILLAGE_ITEMS.spruces[i]),()=>{
         const h = [11.6, 13.8, 10.4, 9.4, 7.6, 6.8][i];

@@ -424,7 +424,7 @@ async function treeFrustum(page) {
       [e[3]-e[2],e[7]-e[6],e[11]-e[10],e[15]-e[14]],[e[3]+e[2],e[7]+e[6],e[11]+e[10],e[15]+e[14]]]
       .map(p=>{const l=Math.hypot(...p.slice(0,3));return p.map(x=>x/l)});
     let calls=0,triangles=0,outsideCalls=0,outsideTriangles=0,culledCalls=0,culledTriangles=0,withoutNearCalls=0,withoutNearTriangles=0;
-    if(!m.trees.group.parent||!m.trees.group.visible) return {calls,triangles,outsideCalls,outsideTriangles};
+    if(!m.trees||!m.trees.group.parent||!m.trees.group.visible) return {calls,triangles,outsideCalls,outsideTriangles};
     for(const o of m.trees.group.children) {
       if(!o.visible||!o.count||o.material.visible===false||!(o.layers.mask&c.layers.mask)) continue;
       const t=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*o.count;

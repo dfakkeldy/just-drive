@@ -127,10 +127,10 @@ function localSolid(village: readonly [number, number], rect: readonly [number, 
 }
 
 /** Collision: the shell and its stage, the deck, the two benches, the spruce trunk and the fence. */
-export function granvilleGreenSolids(village: readonly [number, number]): Solid[] {
+export function granvilleGreenSolids(village: readonly [number, number], spruce = true): Solid[] {
   const out: Solid[] = [...localSolid(village, GRANVILLE_GREEN.shell), ...localSolid(village, GRANVILLE_GREEN.deck)];
   for (const b of GRANVILLE_GREEN.benches) out.push(...solidAt(village, b.e, b.n, 0.95, 0.4, b.az));
-  out.push(...solidAt(village, GRANVILLE_GREEN.spruce.e, GRANVILLE_GREEN.spruce.n, 0.3, 0.3, 0));
+  if (spruce) out.push(...solidAt(village, GRANVILLE_GREEN.spruce.e, GRANVILLE_GREEN.spruce.n, 0.3, 0.3, 0));
   const f = GRANVILLE_GREEN.fence;
   for (let i = 1; i < f.length; i++) {
     const [ae, an] = f[i - 1], [be, bn] = f[i];
