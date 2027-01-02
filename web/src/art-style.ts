@@ -680,11 +680,13 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
       vec2 outward = artWay(vec2(sb - sa + sd - sc, sc - sa + sd - sb)) * (rsigned < 0.0 ? -1.0 : 1.0) * (oneRoad ? 1.0 : 0.0);
       float close = 1.0 - smoothstep(0.10, 0.45, aa), lip = 1.0 - smoothstep(0.0, 0.34, rhalf - rdist), lean = 1.15 * lip * lip, dip = 0.0;
       if (rkind < 2.5 || rkind > 12.5) {
-        // Strips on top: two yellow ones in the middle and a white one along each edge, where the road has them. A runway has white paint only.
+        // Strips on top: two yellow ones in the middle and a white one along each edge, where the road has them. A runway has white
+        // lines, and the yellow ones of the drag strip.
         float mark = rkind > 12.5 ? smoothstep(0.2, 0.3, surface.r) : 0.0;
+        bool gold = rkind > 12.5 && surface.b < 0.5 * surface.r;
         vec2 from = (vec2(rdist - 0.20, rdist - rhalf + 0.36) ) / vec2(0.135, 0.12), strip = (1.0 - smoothstep(vec2(1.0) - aa * 4.0, vec2(1.0) + aa * 4.0, abs(from))) * vec2(artCentre, artEdge);
         mark = max(mark, max(strip.x, strip.y));
-        surface = mix(${black}, strip.x > strip.y ? ${yellow} : ${white}, mark);
+        surface = mix(${black}, gold || strip.x > strip.y ? ${yellow} : ${white}, mark);
         lean = mix(lean, strip.x > strip.y ? from.x * 1.2 : from.y * 1.2, max(strip.x, strip.y));
         vec2 beside = exp(-max(abs(from) - 1.0, 0.0) * 2.2) * vec2(artCentre, artEdge);
         float round = strip.x > strip.y ? from.x : from.y;
@@ -974,10 +976,10 @@ class Air extends THREE.FogExp2 {
   clone(): this { return new Air(this.live, this.renderer) as this; }
 }
 
-// modern-bridges.ts and swing-bridge.ts use the same two paints.
 /** Streets draw their lines, curbs, brick, grass strips and patches of pavement with one material (road-paint.ts).
- * Only bright yellow and white are lines. The rest keep a paint of their own. */
-const lineKind = (c: string) => `${c}.r > 0.4 && ${c}.g > 0.5 * ${c}.r && ${c}.g < 0.92 * ${c}.r && ${c}.b < 0.5 * ${c}.g ? 1 : min(${c}.r, min(${c}.g, ${c}.b)) > 0.5 ? 2 : 0`;
+ * Only yellow (1) and bright white (2) are lines. The rest keep a paint of their own: a curb is a greyer white. */
+const lineKind = (c: string) => `${c}.r > 0.4 && ${c}.g > 0.5 * ${c}.r && ${c}.g < 0.92 * ${c}.r && ${c}.b < 0.52 * ${c}.g ? 1 : min(${c}.r, min(${c}.g, ${c}.b)) > 0.6 ? 2 : 0`;
+// modern-bridges.ts and swing-bridge.ts use the same two paints.
 const bridgeStripe = (paint: string) => `min(distance(${paint}, vec3(0.55, 0.40, 0.04)), distance(${paint}, vec3(0.55, 0.55, 0.52))) <= 0.005`;
 
 /** The lit three.js materials. `directionalLights[0]` is the sun. A room has lamps and windows of its own, so its
@@ -1094,10 +1096,10 @@ ${s.print ? `  float up = dot(viewMatrix[1].xyz, normal);
   vec3 artBase = artPaint(diffuseColor.rgb, artStrength);${s.reflectors ? `
   #if defined(LAMBERT) && defined(USE_COLOR) && !defined(USE_MAP)
   // Both faces of a bridge stripe take the road's paint before light, shade and headlamps fall on it.
-  if (artKind == 5.0 || (artKind == 0.0 && dot(normal, viewMatrix[1].xyz) > 0.92 && ${bridgeStripe('diffuseColor.rgb')})) {
-    int line = ${lineKind('diffuseColor')};
-    if (line > 0) artBase = line == 1 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
-  }
+  int line = 0;   // 1 yellow, 2 white
+  if (artKind == 5.0) line = ${lineKind('diffuseColor')};
+  else if (artKind == 0.0 && dot(normal, viewMatrix[1].xyz) > 0.92 && ${bridgeStripe('diffuseColor.rgb')}) line = diffuseColor.b < 0.35 ? 1 : 2;
+  if (line > 0) artBase = line == 1 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
   #endif` : ''}
   #endif
   vec3 artCol = artShade(artBase, artLight, artSun * RECIPROCAL_PI, artSky, dot(viewMatrix[1].xyz, directionalLights[0].direction), artM);
