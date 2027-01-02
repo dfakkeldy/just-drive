@@ -730,7 +730,7 @@ ${roadDone}`);
   if (s.map) {
     const m = s.map;
     if (!out.includes('float artContours(')) {
-      if (out.includes('void main() {') && out.includes('vec4 nm = texture2D(tNormal, tuv);')) swap('vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {', mapHead() + 'vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {');
+      if (out.includes('void main() {') && out.includes('vec4 nm = texture2D(tNormal, tuv);')) swap('vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {', '\nuniform float farExag;      // the height setting: 1 is true height' + mapHead() + 'vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {');
       // Before any discard: a derivative after one is undefined.
       swap('  float footprintX = length(dFdx(vWorld.xz))', `  artRise = vec2(dFdx(vGround), dFdy(vGround)) / farExag; artStep = vec4(dFdx(vWorld.xz), dFdy(vWorld.xz));
   float footprintX = length(dFdx(vWorld.xz))`);

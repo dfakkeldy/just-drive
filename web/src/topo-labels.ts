@@ -6,10 +6,15 @@
 
 import * as THREE from 'three';
 import { STYLES } from './art-styles';
-import type { Terrain } from './terrain';
 
-/** Reads that do not hold a tile in memory: the numbers look at land all around, every few seconds. */
-type Land = Pick<Terrain, 'bareHeightAt' | 'surfaceAt'>;
+/** What the numbers ask of a land, in the world's own metres. With `keep` false a read must not hold a tile in memory: the
+ * numbers look at land all around, every few seconds. */
+export interface Land {
+  bareHeightAt(x: number, z: number): number | null;
+  surfaceAt(x: number, z: number, near?: number, keep?: boolean): { water?: boolean; roadDist: number; halfWidth: number } | null;
+}
+/** Where the sea is drawn, and the height that the map prints there. */
+export interface Sea { y: number; metres: number }
 /** One ring of cells around the camera: how far it reaches, the cell's size, the height of a figure (all in metres), and
  * which contour lines get numbers. A farther ring has larger figures, so that a number can be read from anywhere. */
 interface Ring { name: string; from: number; to: number; cell: number; size: number; every: number }
@@ -160,7 +165,7 @@ export class TopoLabels {
   private readonly view = new THREE.Vector2();
   private changed = false;
 
-  constructor(private readonly land: Land, private readonly seaLevel: number, private readonly exag: number, uniforms: Record<string, THREE.IUniform>, private readonly low: boolean) {
+  constructor(private readonly land: Land, private readonly sea: Sea, private readonly exag: number, uniforms: Record<string, THREE.IUniform>, private readonly low: boolean) {
     const paint = STYLES.topo.map!;
     this.room = low ? 500 : 1100;   // figures
     const { geometry, room } = this, set = (name: string, size: number) =>
@@ -185,8 +190,9 @@ export class TopoLabels {
 
   private metresAt = (x: number, z: number): number | null => {
     const y = this.land.bareHeightAt(x, z);
-    return y === null ? null : this.seaLevel + (y - this.seaLevel) / this.exag;
+    return y === null ? null : this.sea.metres + (y - this.sea.y) / this.exag;
   };
+  private drawnAt = (metres: number): number => this.sea.y + (metres - this.sea.metres) * this.exag;
 
   /** Look at a few cells, for at most half a millisecond. All of them are seen about once in two seconds. */
   update(camera: THREE.Vector3): void {
@@ -244,14 +250,14 @@ export class TopoLabels {
     }
     return this.write(text, (u, v) => {
       const x = place.x + ax * u * size + place.upX * v * size, z = place.z + az * u * size + place.upZ * v * size;
-      return [x, (this.land.bareHeightAt(x, z) ?? this.seaLevel + (place.metres - this.seaLevel) * this.exag) + size * 0.045, z];
+      return [x, (this.land.bareHeightAt(x, z) ?? this.drawnAt(place.metres)) + size * 0.045, z];
     });
   }
 
   private peak(camera: THREE.Vector3, i: number, j: number): Entry | null {
     const top = summitIn(this.metresAt, i * PEAKS.cell, j * PEAKS.cell, PEAKS.cell);
     if (!top) return null;
-    const y = this.seaLevel + (top.metres - this.seaLevel) * this.exag + 2;
+    const y = this.drawnAt(top.metres) + 2;
     const seen = inSight((x, z) => this.land.bareHeightAt(x, z), camera.x, camera.y, camera.z, top.x, y, top.z);
     return { ...this.write('▲' + Math.round(top.metres), null, [top.x, y, top.z]), top: { ...top, seen } };
   }
