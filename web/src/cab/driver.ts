@@ -4,11 +4,11 @@
  *
  * The calls for a taxi job are `request`, `stop`, `resume`, `cancel`, `state` and `onResult` (see cab/README.md).
  */
-import { projectOnEdge } from '../tour-rules';
+import { projectOnEdge, sampleEdge } from '../tour-rules';
 import { CAB_SPEC } from './spec';
 import { Overtake } from './passing';
 import { canPass, driveLine, driveLines, joinLine, limits, passLine, type CabBody, type DriveLine } from './line';
-import { CURB_REACH, besideEntrance, curbAt, stoppedCurb, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
+import { CURB_REACH, PULL_OVER, besideEntrance, curbAt, stoppedCurb, locate, planRoute, type CabNetwork, type Curb, type NoRoute, type Route, type StopRequest } from './route';
 import type { Guide } from '../vehicle';
 import { CrazyLine, CRAZY_SPEED, connector, continuous } from './crazy';
 
@@ -76,7 +76,7 @@ export const PASS_AFTER = 6, REROUTE_AFTER = 14, GIVE_UP_AFTER = 50;
 const clamp = (v: number, lo: number, hi: number) => v < lo ? lo : v > hi ? hi : v;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-type Round = { edge: number; heading: number; x: number; z: number; way: number; right: number; left: number; slack: number; room: number; back: boolean; time: number; still: number; moves: number; wait: number; since: number;
+type Round = { s: number; edge: number; heading: number; x: number; z: number; way: number; right: number; left: number; slack: number; room: number; back: boolean; time: number; still: number; moves: number; wait: number; since: number;
   /** Metres to back up straight first: the end of the street is too near for the turn. */
   backUp: number;
   /** Forward travel since pulling out, in metres. */
@@ -103,6 +103,8 @@ export class CabDriver {
   }
   private index = 0;
   private round: Round | null = null;
+  /** Only the short approach to a relocated turn. Never pass on it. */
+  private approach?: DriveLine;
   private next = 1;
   private rest = 0;
   private held = 0;
@@ -128,7 +130,8 @@ export class CabDriver {
   private news: TripResult[] = [];
   /** The cab stands at the requested curb already. */
   private there = false;
-  constructor(readonly net: CabNetwork, readonly spec: CabSpec) {}
+  constructor(readonly net: CabNetwork, readonly spec: CabSpec,
+    private readonly openGround?: (x: number, z: number) => number | null) {}
 
   /** A pending map lookup must not replace a newer trip or a reset. */
   get revision(): number { return this.next; }
@@ -209,7 +212,7 @@ export class CabDriver {
 
   private clear(state: TripState): void {
     this.pass = undefined; this.mergeWait = 0;
-    this.express = undefined; this.crossing = false;
+    this.express = undefined; this.approach = undefined; this.crossing = false;
     this.state = state; this.route = null; this.line = null; this.lines = []; this.index = 0; this.round = null; this.doing = ''; this.there = false;
     this.rest = this.held = this.stalled = this.heldBack = this.reverse = this.waited = this.lost = this.scrapes = 0; this.gaveWay.clear(); this.opposing = undefined;
   }
@@ -255,10 +258,74 @@ export class CabDriver {
     // Before a junction the turn also stays out of the other street.
     const end = this.net.links[edge].some(l => l.round), wide = Math.max(...this.net.graph.nodes[e.to].outEdges.map(id => id === e.twin ? 0 : this.net.graph.edges[id].halfWidth), 0);
     const room = Math.max(0, e.length - s - (end ? 0 : wide + .5));
-    this.round = { edge, backUp: clamp(TURN_ROOM - room, 0, Math.max(0, s - 4)), heading: way + Math.PI, way, x: ax + (bx - ax) * m, z: az + (bz - az) * m, right: Math.max(e.halfWidth, curbAt(e, s, this.spec.halfWidth) + this.spec.halfWidth + .1),
+    this.round = { s, edge, backUp: clamp(TURN_ROOM - room, 0, Math.max(0, s - 4)), heading: way + Math.PI, way, x: ax + (bx - ax) * m, z: az + (bz - az) * m, right: Math.max(e.halfWidth, curbAt(e, s, this.spec.halfWidth) + this.spec.halfWidth + .1),
       left: Math.max(e.halfWidth, curbAt(this.net.graph.edges[e.twin], e.length - s, this.spec.halfWidth) + this.spec.halfWidth + .1), slack: .2, room,
       back: false, pulled: 0, time: 0, still: 0, moves: 0, wait: 0, since: 0 };
     this.line = line; this.count.rounds++;
+  }
+  /** Before the first swing, check the strip the cab will turn across.
+   * A stopped car in that strip needs room for a pass on the way back. */
+  private turnSpace(at: CabMotion, around: Surroundings): Pedals | null {
+    const r = this.round!, e = this.net.graph.edges[r.edge], back = this.net.graph.edges[e.twin];
+    const { halfLength: L, halfWidth: w } = this.spec;
+    const occupied = [];
+    for (const b of around.bodies) {
+      if (Math.hypot(b.x - at.x, b.z - at.z) > LOOK + b.halfLength || Math.hypot(b.vx, b.vz) > .1) continue;
+      const p = projectOnEdge(e, b.x, b.z, { s: 0, dist: 0, side: 0, heading: 0, x: 0, z: 0 });
+      const sn = Math.abs(Math.sin(b.heading - p.heading)), cs = Math.abs(Math.cos(b.heading - p.heading));
+      const wide = b.halfWidth * cs + b.halfLength * sn, long = b.halfLength * cs + b.halfWidth * sn;
+      if (p.side - wide <= r.right && p.side + wide >= -r.left)
+        occupied.push({ from: p.s - long, to: p.s + long, left: p.side - wide, right: p.side + wide });
+    }
+    const block = occupied.find(b => b.left < 0 && b.to >= r.s - .5 && b.from <= r.s + TURN_ROOM);
+    if (!block) return null;
+
+    // Only extend the booked edge and its twin. Leave the junctions,
+    // fitted lane dividers, access spurs and every later leg alone.
+    const [first, ...rest] = this.line!.legs;
+    const to = block.to + L + KEEP_BACK + TURN_ROOM;
+    const reach = to + TURN_ROOM, rejoin = block.from - L - BESIDE - PULL_OVER;
+    const side = (at.x - r.x) * Math.cos(r.way) + (at.z - r.z) * Math.sin(r.way);
+    if (this.index || !this.route?.startRound || first.edge !== back.id || e.wrongWay || back.wrongWay ||
+        e.kind === 4 || e.bridge || e.halfWidth < 3 || e.parallelLane || e.turnLane || e.pocketSplit || e.approachLane ||
+        side + w > e.halfWidth + .1 || Math.min(side, e.halfWidth * .48) - w < block.right + .3 ||
+        Math.abs(wrap(r.way - at.heading)) > .3 || Math.abs(at.speed) > .5 ||
+        reach - r.s > Math.min(r.room, around.signal, LOOK) || rejoin < e.length - first.to ||
+        occupied.some(b => b !== block && b.to >= r.s - L && b.from <= reach)) return this.giveUp(at);
+
+    // Check both lanes through the pass, braking run and turn. Too much
+    // bend would put a full-lock turn outside the straight strip it uses.
+    const turn = sampleEdge(e, to, 0, { x: 0, z: 0, heading: 0 });
+    const p = { ...turn }, last: number[] = [];
+    for (let s = Math.floor(rejoin); s <= Math.ceil(reach); s++) {
+      sampleEdge(e, s, 0, p);
+      if (around.signalled(p.x, p.z) || e.throughLane?.(s) !== undefined || back.throughLane?.(back.length - s) !== undefined ||
+          Math.abs(wrap(p.heading - turn.heading)) > (s >= to - TURN_ROOM ? .15 : .55)) return this.giveUp(at);
+      if (!this.openGround) continue;
+      const half = Math.ceil(e.halfWidth);
+      for (let i = -half; i <= half; i++) {
+        const side = i * e.halfWidth / half;
+        const h = this.openGround(p.x + Math.cos(p.heading) * side, p.z + Math.sin(p.heading) * side);
+        if (h === null || !Number.isFinite(h) || last[i + half] !== undefined && Math.abs(h - last[i + half]) > .2 ||
+            i > -half && Math.abs(h - last[i + half - 1]) > .2) return this.giveUp(at);
+        last[i + half] = h;
+      }
+    }
+    const leg = { edge: e.id, from: r.s, to, round: true };
+    const approach = driveLine(this.net, [leg], this.spec, 'curb');
+    const returning = [{ ...first, from: back.length - to }, ...rest];
+    const line = driveLine(this.net, returning, this.spec, this.line!.finish, e.id);
+    const pass = block.right + w + .6;
+    if (pass + w > e.halfWidth - .1 || !canPass(line, to - block.to - L - BESIDE, to - block.from + L + BESIDE,
+        line.pts[0].side + pass, this.spec)) return this.giveUp(at);
+
+    // Use the normal curb approach, but this stop only changes direction.
+    this.approach = { ...approach, finish: 'round' };
+    this.lines.splice(0, 1, this.approach, line);
+    this.round = null;
+    this.count.rounds--;
+    this.take(0, at);
+    return this.hold(at);
   }
   /** Draw a short line that ends at the curb ahead. */
   private pullOver(at: CabMotion): void {
@@ -440,6 +507,7 @@ export class CabDriver {
     this.held = standing && v < .6 && !Number.isFinite(around.signal) ? this.held + dt : standing ? this.held : 0;
     // A stop is a stop, also behind something that stands before the chosen place.
     if (this.state === 'stopping' && this.rest > REST_TIME) { this.line = null; this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }
+    if (this.approach === line && this.held > PASS_AFTER) return this.giveUp(at);
     if (this.held > 2 && block && this.behindParked(line, block, L)) return this.hold(at);
     if (this.held > PASS_AFTER && block) {
       if (this.pass?.returningHome) this.pass = undefined;
@@ -709,6 +777,7 @@ export class CabDriver {
     if (this.state === 'stopping') { this.line = null; this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }
     const line = this.line!;
     if (line.finish === 'round') {
+      this.approach = undefined;
       const edge = line.legs[line.legs.length - 1].edge, next = this.lines[this.index + 1];
       this.index++;
       this.turnRound(at, next, edge);
@@ -724,6 +793,10 @@ export class CabDriver {
   /** Turn round in the width of the street: forward with full left lock, back with full right lock, until the cab faces the other way. */
   private turn(dt: number, at: CabMotion, around: Surroundings): Pedals {
     const r = this.round!, { halfWidth: w, halfLength: L, wheelbase } = this.spec;
+    if (!r.time && !r.wait && around.bodies.length) {
+      const pause = this.turnSpace(at, around);
+      if (pause) return pause;
+    }
     // The wheels stay on the road. The body ahead of and behind them may pass over the edge.
     const axle = wheelbase / 2 + .2, tyre = w - .12;
     this.doing = 'Turning round';
