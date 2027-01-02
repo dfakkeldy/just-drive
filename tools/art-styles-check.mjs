@@ -103,10 +103,13 @@ function dough(land,snow,style){
   assert.match(land,/#ifdef ROAD_PAVEMENT\n    if \(rough > 0\.5\) gravel = vec3\([^\n]*\n#endif\n    albedo = mix\(albedo, gravel/,'no stone beside a rough stretch');
   assert.ok(land.includes('artStripe *= 1.0 - dent;')||!land.includes('float hole ='),'a pothole breaks the strip');
   // Yellow in the middle of a road. White on its edges, on a runway and between parked cars.
-  const three=String.raw`vec3\(([\d.]+), ([\d.]+), ([\d.]+)\)`,strips=land.match(new RegExp('surface = mix\\('+three+', strip\\.x > strip\\.y \\? '+three+' : '+three+', mark\\);'));
+  const three=String.raw`vec3\(([\d.]+), ([\d.]+), ([\d.]+)\)`,strips=land.match(new RegExp('surface = mix\\('+three+', gold \\|\\| strip\\.x > strip\\.y \\? '+three+' : '+three+', mark\\);'));
   const stalls=land.match(new RegExp('albedo=mix\\(albedo,'+three+',min\\(1\\.0,1\\.9\\*pavedStallPaint')),isWhite=c=>c[0]>0.35&&new Set(c).size===1;
   assert.ok(strips,'road strips');const paints=strips.slice(1).map(Number);
   assert.ok(paints[5]<0.1*paints[3]&&isWhite(paints.slice(6)),'yellow in the middle, white on the edges');
+  assert.match(land,/bool gold = rkind > 12\.5 && surface\.b < 0\.5 \* surface\.r;/,'the drag strip on the runway keeps its yellow marks');
+  const marks=[...read('shaders.ts').matchAll(/surface=mix\(surface,vec3\(([\d., ]+)\),(airportPaint|max\(start,lanes\))/g)].map(m=>{const c=m[1].split(',').map(Number);return (c[2]??c[0])<0.5*c[0]?'yellow':'white';});
+  assert.deepEqual(marks,['white','yellow'],'the two paints of the runway');
   assert.ok(!land.includes('pavedStallPaint(p,stallAA)')||stalls&&isWhite(stalls.slice(1).map(Number)),'white parking lines');
 }
 /** 16 paints, and each thing in the settings is one of them. Air may be a darker tone of one. */
@@ -420,6 +423,7 @@ function clayMaterial(text,id){
   assert.match(opaque,/if \(line > 0\) outgoingLight = mix\(outgoingLight, paint \* \(0\.48 \+ 0\.62 \* pool\), artM\.y\);/,'headlights affect stripe brightness only');
   streetLines(opaque,'paint');
   assert.ok(opaque.includes('if (artKind == 0.0 || (artKind == 5.0 && line == 0)) {'),'curbs and brick take a paint of their own');
+  assert.ok(opaque.includes(`) paint = ${rgb(STYLES[id].tubs?road.yellow:road.white)};\n    else if (part == `),'house trim: yellow dough, white clay');
 }
 
 /** One material draws a street's lines, curbs, brick, grass strips and patches. Only the lines may take the line paint. */
@@ -429,8 +433,11 @@ function streetLines(opaque,name){
   const tints=Object.fromEntries([...read('hawkesbury-streets.ts').match(/^const tones = \{([\s\S]+?)\} as const;/m)[1].matchAll(/(\w+): \[([^\]]+)\]/g)].map(m=>[m[1],m[2].split(',').map(Number)]));
   const paints=[...read('road-paint.ts').matchAll(/\[(\d[\d.]*, [\d.]+, [\d.]+)\]/g)].map(m=>m[1].split(',').map(Number));
   assert.equal(paints.length,3,'worn yellow, yellow and white paint');assert.deepEqual(paints.map(line),[1,1,2],'painted lines');
-  for(const [tone,want] of Object.entries({yellow:1,faded:1,white:2,asphalt:0,concrete:0,brick:0,median:0,patch:0,stone:0,access:0,edge:0,iron:0}))assert.equal(line(tints[tone]),want,'street paint: '+tone);
-  assert.equal(line([0.39,0.24,0.115]),0,'brown boards');
+  for(const [tone,want] of Object.entries({yellow:1,faded:1,white:2,curb:0,asphalt:0,concrete:0,brick:0,median:0,patch:0,stone:0,paleStone:0,cap:0,access:0,edge:0,joint:0,iron:0,slot:0}))assert.equal(line(tints[tone]),want,'street paint: '+tone);
+  const own=(file,find)=>{const m=read(file).match(find);assert.ok(m,'paint in '+file);return m[1].split(',').map(Number);};
+  assert.equal(line(own('hawkesbury-verges.ts',/timber \? \[([^\]]+)\]/)),0,'brown boards');
+  assert.equal(line(own('hawkesbury-townlot.ts',/curb\?\[[^\]]+\]:\[([^\]]+)\]/)),1,'the faded parking lines of the Town Centre');
+  assert.equal(line(own('hawkesbury-riprap.ts',/\[(\.833,\.732,\.388)\]/)),0,'the pale stones on Water Street');
 }
 
 function clayPhone(text){ for(const id of CLAY)clayOnPhone(text,id); }
@@ -846,6 +853,9 @@ function tideEngine(text){
   assert.match(lit,/artKind == 4\.0\) \{[^{}]*float head = [^\n]*0\.005\);\s+float tail = [^\n]*0\.005\);/,'only passing traffic lights its lenses');
   const paint=lit.slice(lit.indexOf('vec3 artBase = artPaint('),lit.indexOf('vec3 artCol = artShade('));
   streetLines(paint,'diffuseColor');
+  const inkOf=h=>'vec3('+new E.Color(h).toArray().map(n=>n.toFixed(5)).join(', ')+')',{yellow,white}=STYLES.tide.road;
+  assert.ok(paint.includes(`if (line > 0) artBase = line == 1 ? ${inkOf(yellow)} : ${inkOf(white)};`),'Tide paints the lines, and only the lines');
+  assert.match(paint,/else if \(artKind == 0\.0 && [^\n]+ line = diffuseColor\.b < 0\.35 \? 1 : 2;/,'the bridges keep both stripes');
   assert.ok(!paint.includes('gl_FrontFacing')&&paint.includes('artKind == 5.0')&&paint.includes('distance(diffuseColor.rgb'),'stripe paint on either face comes before light');
   assert.match(C.shadowmap_vertex,/shadowWorldNormal.y < -0\.92 && [^\n]*vColor\.rgb[^\n]*shadowWorldNormal = -shadowWorldNormal;/,'approach stripes sample shadows above the deck');
   // Compare the shader with the paints the game actually supplies, including the single-sided swing bridge.
@@ -891,8 +901,10 @@ if(process.argv.includes('--mutations')){
     ['night sign face goes dark',6,'nightFace = 0.54','nightFace = 0.0'],
     ['sign backs glow',6,' && vColor.g > 0.80',''],
     ['measured lane colours swapped',6,'paint = line == 1 ?','paint = line == 2 ?'],
+    ['faded parking lines lose their yellow',6,'.b < 0.52 * ','.b < 0.5 * '],
+    ['a curb in line white',6,'.b)) > 0.6 ? 2','.b)) > 0.5 ? 2'],
+    ['white house trim in Play-Doh',6,'vec(s.tubs ? s.road.yellow : s.road.white)','vec(s.road.white)'],
     ['a brown board in line yellow',6,'.r > 0.4 && ','.r > 0.2 && '],
-    ['concrete in line white',6,'.b)) > 0.5 ? 2','.b)) > 0.4 ? 2'],
     ['curbs and brick left bare',6,'if (artKind == 0.0 || (artKind == 5.0 && line == 0)) {','if (artKind == 0.0) {'],
     ['lane stripe loses night response',6,'if (line > 0) outgoingLight = mix','if (line > 2) outgoingLight = mix'],
     ['bark gets foliage paint',6,'leafTint > 0.5 ? instanceColor','leafTint < 0.5 ? instanceColor'],
@@ -1027,6 +1039,8 @@ if(process.argv.includes('--mutations')){
     ['traffic misses half precision lenses',9,'0.9, 0.9, 0.82)), 0.005','0.9, 0.9, 0.82)), 0.0001'],
     ['front stripe missed',9,'artKind == 0.0 && dot(normal','!gl_FrontFacing && artKind == 0.0 && dot(normal'],
     ['stripe samples beneath bridge',9,'shadowWorldNormal = -shadowWorldNormal;','shadowWorldNormal = shadowWorldNormal;'],
+    ['Tide lines swapped',9,'artBase = line == 1 ?','artBase = line == 2 ?'],
+    ['every street surface is a line in Tide',9,'if (line > 0) artBase','artBase'],
     ['bridge paint drift',9,'vec3(0.55, 0.40, 0.04)','vec3(0.55, 0.42, 0.04)'],
     ['pane paint drift',9,'vec3(0.065, 0.105, 0.13)','vec3(0.065, 0.105, 0.12)'],
     ['traffic paint drift',9,'vec3(0.9, 0.9, 0.82)','vec3(0.9, 0.9, 0.92)'],
@@ -1047,6 +1061,7 @@ if(process.argv.includes('--mutations')){
     ['a pale tub',11,'red: 0xf2142d','red: 0xf2848d'],
     ['no white strip',11,'white: TUBS.white, yellow','white: TUBS.yellow, yellow'],
     ['a yellow edge line',1,'strip.x > strip.y ? ${yellow} : ${white}, mark','strip.x > strip.y ? ${yellow} : ${yellow}, mark'],
+    ['a white drag strip',1,'gold || strip.x','strip.x'],
     ['yellow parking lines',1,'mix(albedo,${white},min(1.0,1.9','mix(albedo,${yellow},min(1.0,1.9'],
     ['a paint from outside the tubs',11,'gravel: TUBS.sand','gravel: 0xffb35b'],
     ['sky from outside the tubs',11,'mid: TUBS.pink, low: TUBS.orange','mid: 0xff6060, low: TUBS.orange'],
