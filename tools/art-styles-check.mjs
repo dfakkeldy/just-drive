@@ -332,13 +332,21 @@ function choice(text){
   assert.deepEqual(shapes('topo'),{trees:'none',grid:true,grass:false,mirror:false},'the map has no trees');
 }
 
-/** LS5 takes these three files at a fixed commit. An import of any other file would break its build. */
+/** LS5 takes these three files at a fixed commit. An import of any other file would break its build. TypeScript finds the
+ * imports itself, in every spelling. */
 const SHARED=['art-style-list.ts','art-styles.ts','art-map.ts'];
+const {preProcessFile}=require('typescript');
 function sharedFiles(text){
-  const from=[...text.matchAll(/^(?:import|export)\b[^;]*?\bfrom '([^']+)'|\bimport\('([^']+)'\)|^import '([^']+)'/gm)].map(m=>m[1]??m[2]??m[3]);
+  const files=text.split(/^\/\/ FILE .*\n/m).slice(1);
+  assert.equal(files.length,SHARED.length,'every shared file');
+  const from=files.flatMap(file=>preProcessFile(file,true,true).importedFiles.map(f=>f.fileName));
   assert.ok(from.length>=2,'the imports were found');
   for(const f of from)assert.ok(SHARED.includes(f.replace('./','')+'.ts'),'a file that LS5 uses imports '+f);
 }
+// Each of these must be found in a shared file.
+for(const line of ["import { a, // one; two\n  b } from './mode';","import { a } from\n  './mode';","import type { ArtStyleId } from './art-style-list'; import './mode';",'import "./mode";',"  export * from './mode';",
+  "const a = import( /* late */ './mode');","import mode = require('./mode');","type A = import('./mode').Mode;"])
+  assert.throws(()=>sharedFiles(SHARED.map(f=>`// FILE ${f}\n`+read(f)+(f==='art-map.ts'?line+'\n':'')).join('\n')),/imports \.\/mode/,'not found: '+line);
 
 // three.js r170: the roller material in plant-art has instanceColor, but no vertex colour attribute.
 // Test the actual guards added to <common> with each stage's defines, including the room programs.
