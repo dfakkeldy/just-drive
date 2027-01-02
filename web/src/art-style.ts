@@ -623,7 +623,7 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
   }
   if (s.tubs) {
     const { road, clay } = s;
-    const sand = land(road.gravel), brown = land(clay!.bark), black = land(road.asphalt), yellow = land(road.yellow), snow = land(clay!.cream), pink = land(clay!.rose);
+    const sand = land(road.gravel), brown = land(clay!.bark), black = land(road.asphalt), yellow = land(road.yellow), white = land(road.white), snow = land(clay!.cream), pink = land(clay!.rose);
     // The stone beside pavement is a sheet under the road. Beside gravel it is a brown one.
     // A rough stretch has no stone beside it: the grass comes up to the wheels.
     swap('albedo = mix(albedo, gravel, smoothstep(0.22, 0.76, shoulder)', `gravel = paved > 0.5 ? ${sand} : ${brown};
@@ -634,13 +634,13 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
     swap('surface = mix(surface, vec3(0.550, 0.400, 0.040), yellow * wear * fade);', 'artCentre = 1.0 - jump;');
     swap('surface = mix(surface, vec3(0.550, 0.550, 0.520), white * wear * fade);', 'artEdge = 1.0;');
     swap('float onRoad = 0.0, artStripe = 0.0;', 'float onRoad = 0.0, artStripe = 0.0, artCentre = 0.0, artEdge = 0.0;');
-    // Lots (paved-shader.ts): a black sheet or a sand one, with a cut edge and yellow lines.
+    // Lots (paved-shader.ts): a black sheet or a sand one, with a cut edge and white lines.
     out = body(out, 'vec3 pavedLotAsphalt(vec2 p) {', `  return ${black};`);
     out = body(out, 'vec3 pavedLotGravel(vec2 p) {', `  return ${sand};`);
     out = body(out, 'float pavedEdge(float v,vec2 p) {', `  float px = clamp(distance(p, cameraPosition.xz) * 0.001, 0.01, 0.4);
   return smoothstep(0.5 - px, 0.5 + px, v);`);
     swap('lotRim=smoothstep(0.03,0.2,lotClass.r)*', 'lotRim=0.0*');
-    swap('albedo=mix(albedo,vec3(.47,.47,.44),pavedStallPaint(p,stallAA)*', `albedo=mix(albedo,${yellow},min(1.0,1.9*pavedStallPaint(p,stallAA))*`);
+    swap('albedo=mix(albedo,vec3(.47,.47,.44),pavedStallPaint(p,stallAA)*', `albedo=mix(albedo,${white},min(1.0,1.9*pavedStallPaint(p,stallAA))*`);
     // A gravel yard is a sheet too.
     if (!out.includes('artCover(gravelOverlay);')) swap('albedo=mix(albedo,stone,gravelOverlay);', 'albedo=mix(albedo,stone,gravelOverlay); artCover(gravelOverlay);');
     if (!out.includes('artHeld = max(hardPaved, lotGravel);')) swap('  canopy *= 1.0-hardPaved;\n', '  canopy *= 1.0-hardPaved;\n  artHeld = max(hardPaved, lotGravel); artCover(artHeld);\n');
@@ -680,11 +680,11 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
       vec2 outward = artWay(vec2(sb - sa + sd - sc, sc - sa + sd - sb)) * (rsigned < 0.0 ? -1.0 : 1.0) * (oneRoad ? 1.0 : 0.0);
       float close = 1.0 - smoothstep(0.10, 0.45, aa), lip = 1.0 - smoothstep(0.0, 0.34, rhalf - rdist), lean = 1.15 * lip * lip, dip = 0.0;
       if (rkind < 2.5 || rkind > 12.5) {
-        // Strips of yellow on top: two in the middle and one along each edge, where the road has them.
+        // Strips on top: two yellow ones in the middle and a white one along each edge, where the road has them. A runway has white paint only.
         float mark = rkind > 12.5 ? smoothstep(0.2, 0.3, surface.r) : 0.0;
         vec2 from = (vec2(rdist - 0.20, rdist - rhalf + 0.36) ) / vec2(0.135, 0.12), strip = (1.0 - smoothstep(vec2(1.0) - aa * 4.0, vec2(1.0) + aa * 4.0, abs(from))) * vec2(artCentre, artEdge);
         mark = max(mark, max(strip.x, strip.y));
-        surface = mix(${black}, ${yellow}, mark);
+        surface = mix(${black}, strip.x > strip.y ? ${yellow} : ${white}, mark);
         lean = mix(lean, strip.x > strip.y ? from.x * 1.2 : from.y * 1.2, max(strip.x, strip.y));
         vec2 beside = exp(-max(abs(from) - 1.0, 0.0) * 2.2) * vec2(artCentre, artEdge);
         float round = strip.x > strip.y ? from.x : from.y;
@@ -838,6 +838,7 @@ const clayModels = (s: ArtStyle, c: NonNullable<ArtStyle['clay']>, phone: boolea
   vec3 eye = geometryViewDir, key = directionalLights[0].direction, up = viewMatrix[1].xyz;
   vec3 n = normal, paint = diffuseColor.rgb;
   float pane = 0.0;
+  int line = 0;   // 1 yellow, 2 white
   #ifdef ART_TREE
 ${phone ? `  // The offset keeps black bark on the wood side of zero.
   paint.r = -artTreeHue - 0.01;
@@ -865,7 +866,8 @@ ${phone ? '  #ifndef ART_NO_TREE_SNOW\n' : ''}  float frost = min(artM.w, smooth
   if (artTreeHue < 0.0) frost *= smoothstep(-0.02, 0.05, vColor.b - vColor.r);  // pale birch bark stays warm
   paint = ${s.tubs ? `frost > 0.34 ? ${vec(c.snow)} : paint` : `mix(paint, mix(${vec(c.snow)}, vec3(0.88, 0.94, 1.0), frost), frost)`};
 ${phone ? '  #endif\n' : ''}  #else
-  if (artKind == 0.0) {
+  if (artKind == 5.0) line = ${lineKind('paint')};
+  if (artKind == 0.0 || (artKind == 5.0 && line == 0)) {
     // Parked vehicles share their material with scenery. Lift the darker paints a little together.
     paint = artPaint(paint, artStrength)${s.tubs ? '' : ' * (1.0 + 0.22 * (1.0 - smoothstep(0.08, 0.45, artLum(paint))))'};
   }
@@ -883,7 +885,7 @@ ${s.tubs ? `  #if defined(USE_MAP) && defined(LAMBERT)
     if (part == ${num(ART_PART.wall)}) {
       const vec3 walls[6] = vec3[6](${WALLS.map(name => vec(c[name])).join(', ')});
       paint = walls[clamp(int(floor(label / 8.0)), 0, 5)];
-    } else if (part == ${num(ART_PART.trim)}) paint = ${vec(s.road.white)};
+    } else if (part == ${num(ART_PART.trim)}) paint = ${vec(s.tubs ? s.road.yellow : s.road.white)};
     else if (part == ${num(ART_PART.pane)}) {
       paint = ${vec(c.glass)};
       pane = max(artM.y, 0.7 * artM.x);
@@ -913,7 +915,7 @@ ${s.tubs ? `  #if defined(USE_MAP) && defined(LAMBERT)
     else if (paint.g > 0.32) paint = ${vec(c.lemon)};
     else if (paint.g > 0.05 && paint.g < 0.08) paint = ${vec(c.mint)};
   }
-  if (artKind == 5.0) paint = paint.b < 0.5 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
+  if (line > 0) paint = line == 1 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
   #endif
   float skyward = dot(n, up), sunward = dot(n, key);
 ${phone ? `  #if defined(ART_FOLIAGE) && NUM_DIR_LIGHTS == 1 && NUM_SPOT_LIGHTS == 0 && NUM_POINT_LIGHTS == 0 && !defined(USE_SHADOWMAP)
@@ -935,7 +937,7 @@ ${phone ? '  #endif\n' : ''}  float occluded = clamp(dot(normal, key) - direct /
   vec3 sparkle = art_bright(artM) * (0.063 * sheen * (1.0 - occluded) + 0.046 * edge * edge * edge);
   outgoingLight = paint * mix(tint, ${vec(s.lamp)}, pool) + bounce * (0.25 + paint) + sparkle + totalEmissiveRadiance;
   outgoingLight = mix(outgoingLight, ${vec(s.lamp, 1.25)}, pane);
-  if (artKind == 5.0) outgoingLight = mix(outgoingLight, paint * (0.48 + 0.62 * pool), artM.y);
+  if (line > 0) outgoingLight = mix(outgoingLight, paint * (0.48 + 0.62 * pool), artM.y);
   #ifdef USE_COLOR
   // Only the front plate samples the atlas with a white vertex tint. Backs and posts stay in scene light.
   if (artKind == 6.0 && vColor.g > 0.80) {
@@ -973,6 +975,9 @@ class Air extends THREE.FogExp2 {
 }
 
 // modern-bridges.ts and swing-bridge.ts use the same two paints.
+/** Streets draw their lines, curbs, brick, grass strips and patches of pavement with one material (road-paint.ts).
+ * Only bright yellow and white are lines. The rest keep a paint of their own. */
+const lineKind = (c: string) => `${c}.r > 0.4 && ${c}.g > 0.5 * ${c}.r && ${c}.g < 0.92 * ${c}.r && ${c}.b < 0.5 * ${c}.g ? 1 : min(${c}.r, min(${c}.g, ${c}.b)) > 0.5 ? 2 : 0`;
 const bridgeStripe = (paint: string) => `min(distance(${paint}, vec3(0.55, 0.40, 0.04)), distance(${paint}, vec3(0.55, 0.55, 0.52))) <= 0.005`;
 
 /** The lit three.js materials. `directionalLights[0]` is the sun. A room has lamps and windows of its own, so its
@@ -1090,7 +1095,8 @@ ${s.print ? `  float up = dot(viewMatrix[1].xyz, normal);
   #if defined(LAMBERT) && defined(USE_COLOR) && !defined(USE_MAP)
   // Both faces of a bridge stripe take the road's paint before light, shade and headlamps fall on it.
   if (artKind == 5.0 || (artKind == 0.0 && dot(normal, viewMatrix[1].xyz) > 0.92 && ${bridgeStripe('diffuseColor.rgb')})) {
-    artBase = diffuseColor.b < 0.35 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
+    int line = ${lineKind('diffuseColor')};
+    if (line > 0) artBase = line == 1 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
   }
   #endif` : ''}
   #endif
