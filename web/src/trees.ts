@@ -183,24 +183,29 @@ function farGeometry(kind: number, variant: number, small = false) {
   return merged;
 }
 
-/** A tree rolled from dough: a pinched cone, a ball on a stick, or a low mound. One smooth body with round normals.
- * Same box: radius 1, height 1. `speck` is for trees past SPECK_FROM: 5 to 12 faces, and no trunk. `round` is for the
- * trees beside the road on a phone, which has no `near` bodies. */
-function doughGeometry(kind: number, variant: number, small: boolean, near: boolean, speck = false, round = 0) {
-  const cone = kind === 0 || kind === 3, shrub = kind === 4, fine = near && !small;
+/** Dough trees have three shapes, so a tile needs three lists at most: a pinched cone, a ball on a stick, a low mound. */
+const doughShape = (kind: number) => kind === 0 || kind === 3 ? 0 : kind === 4 ? 2 : 1;
+
+/** How fine a dough tree is. `round` is for the trees beside the road on a phone, which has no `near` bodies.
+ * `speck` is for trees past SPECK_FROM: 5 to 12 faces, and no trunk. */
+type DoughSize = 'near' | 'round' | 'middle' | 'speck';
+
+/** A tree rolled from dough: one smooth body with round normals. Same box as the others: radius 1, height 1. */
+export function doughGeometry(shape: number, size: DoughSize) {
+  const cone = shape === 0, mound = shape === 2, fine = size === 'near', speck = size === 'speck';
   // The outline from the top down: [radius, height].
-  const outline: [number, number][] = speck ? cone ? [[0, 1], [1, 0.08]] : shrub ? [[0, 0.72], [1, 0]] : [[0, 1], [0.98, 0.64], [0, 0.27]]
+  const outline: [number, number][] = speck ? cone ? [[0, 1], [1, 0.08]] : mound ? [[0, 0.72], [1, 0]] : [[0, 1], [0.98, 0.64], [0, 0.27]]
     : cone ? fine ? [[0, 1], [0.13, 0.97], [0.24, 0.87], [0.52, 0.58], [0.84, 0.28], [0.98, 0.15], [0.93, 0.07], [0.6, 0.04], [0, 0.04]]
       : [[0, 1], [0.24, 0.86], [1, 0.13], [0, 0.06]]
-    : shrub ? fine ? [[0, 0.72], [0.45, 0.66], [0.82, 0.46], [1, 0.2], [0.92, -0.02]] : [[0, 0.72], [0.8, 0.5], [1, 0]]
+    : mound ? fine ? [[0, 0.72], [0.45, 0.66], [0.82, 0.46], [1, 0.2], [0.92, -0.02]] : [[0, 0.72], [0.8, 0.5], [1, 0]]
     : fine ? [[0, 1], [0.38, 0.965], [0.72, 0.86], [0.94, 0.70], [1, 0.57], [0.90, 0.43], [0.62, 0.33], [0, 0.29]]
-      : round ? [[0, 1], [0.6, 0.92], [0.98, 0.66], [0.84, 0.4], [0, 0.29]] : [[0, 1], [0.78, 0.86], [0.96, 0.5], [0, 0.29]];
-  const sides = round || (fine ? 16 : small || speck ? cone || shrub ? 5 : 6 : cone ? 6 : 8);
+      : size === 'round' ? [[0, 1], [0.6, 0.92], [0.98, 0.66], [0.84, 0.4], [0, 0.29]] : [[0, 1], [0.78, 0.86], [0.96, 0.5], [0, 0.29]];
+  const sides = { near: 16, round: 11, middle: cone ? 6 : 8, speck: cone || mound ? 5 : 6 }[size];
   const body = new THREE.LatheGeometry(outline.slice().reverse().map(([r, y]) => new THREE.Vector2(r, y)), sides);
   body.normalizeNormals();   // the lathe leaves those of its last ring at another length
-  // Lean each variant a little, as a hand does. The lathe already gives round normals.
-  const p = body.getAttribute('position'), lean = (variant - 1) * 0.06;
-  for (let k = 0; k < p.count; k++) p.setX(k, p.getX(k) + lean * p.getY(k));
+  // Lean a little, as if set down by hand. Each tree is turned its own way, so they lean all ways.
+  const p = body.getAttribute('position');
+  for (let k = 0; k < p.count; k++) p.setX(k, p.getX(k) + 0.05 * p.getY(k));
   // A lathe leaves faces with no area where a ring closes to a point.
   const index = body.index!, whole: number[] = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (let k = 0; k < index.count; k += 3) {
@@ -210,7 +215,7 @@ function doughGeometry(kind: number, variant: number, small: boolean, near: bool
   }
   body.setIndex(whole);
   const parts = [surface(body, true)];
-  if (!speck && !shrub) {
+  if (!speck && !mound) {
     const wood = new THREE.CylinderGeometry(0.075, cone ? 0.16 : 0.1, cone ? 0.14 : 0.4, fine ? 8 : 3, 1, true).translate(0, cone ? 0.02 : 0.175, 0);
     parts.push(surface(wood, false));
   }
@@ -222,7 +227,6 @@ function doughGeometry(kind: number, variant: number, small: boolean, near: bool
 
 // Lobes share the measured envelope. The gaps reveal the forks instead of a solid oval.
 export function treeGeometry(kind: number, variant: number, small = false, near = false) {
-  if (treeLook.dough) return doughGeometry(kind, variant, small, near);
   if (!near || small) return farGeometry(kind, variant, small);
   const parts: THREE.BufferGeometry[] = [];
   const birch = kind === 2, sparse = (kind === 1 || birch) && variant === 2;
@@ -451,16 +455,16 @@ export class Trees {
     const cover = terrain.uniforms?.winterCover;
     const winterBranches = bareHardwoods ?? (Number(cover?.value) > 0);
     const shape = (kind: number, variant: number, small: boolean, near: boolean) =>
-      (winterBranches && kind !== 0 && !treeLook.dough ? winterTreeGeometry : treeGeometry)(kind, variant, small, near);
-    this.shapes = autumn?.shapes ?? Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, false));
-    this.nearShapes = autumn?.near ?? (terrain.low || !detail ? [] : Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, true)));
+      (winterBranches && kind !== 0 ? winterTreeGeometry : treeGeometry)(kind, variant, small, near);
+    const fine = !terrain.low && detail;
     if (treeLook.dough) {
-      // Close up and far off, one cone, one ball and one mound serve every kind of tree.
-      const body = (speck: boolean, round: number) => {
-        const [cone, ball, mound] = [0, 1, 4].map(kind => doughGeometry(kind, 1, false, false, speck, round));
-        return [cone, ball, ball, cone, mound].flatMap(shape => [shape, shape, shape, shape]);
-      };
-      this.sizes = [this.nearShapes.length ? this.shapes : body(false, 11), this.shapes, body(true, 0)];
+      const body = (size: DoughSize) => [0, 1, 2].map(k => doughGeometry(k, size));
+      this.shapes = body('middle');
+      this.nearShapes = fine ? body('near') : [];
+      this.sizes = [fine ? this.shapes : body('round'), this.shapes, body('speck')];
+    } else {
+      this.shapes = autumn?.shapes ?? Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, false));
+      this.nearShapes = autumn?.near ?? (fine ? Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, true)) : []);
     }
     for (const t of tiles) this.have.add(t);
     for (const tree of planting) {
@@ -684,6 +688,11 @@ export class Trees {
 
   has(key: string) { return this.have.has(key); }
 
+  /** Which of `shapes` a tree has. */
+  private listFor(kind: number, seed: number, height: number) {
+    return this.sizes.length ? doughShape(kind) : variantFor(kind, seed, height);
+  }
+
   /** A far tile of dough trees needs only a few faces for each. The places and colours stay in the same lists. */
   private coarsen(t: TreeTile, eye: THREE.Vector3) {
     const far = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - TILE), Math.max(t.z - eye.z, 0, eye.z - t.z - TILE));
@@ -810,12 +819,12 @@ export class Trees {
       }
       records.push(k);
       const kind=data.getUint8(o + 6);
-      counts[this.autumn?.species(kind) ?? variantFor(kind, data.getUint8(o + 7), data.getUint8(o + 4) * 0.2)]++;
+      counts[this.autumn?.species(kind) ?? this.listFor(kind, data.getUint8(o + 7), data.getUint8(o + 4) * 0.2)]++;
     }
     // The authored trees belong inside the same clearings that suppress stray roof and lawn returns.
 
     if (plants) for (const {kind, seed, height} of plants) {
-      counts[this.autumn?.species(kind, true) ?? variantFor(kind, seed, height)]++;
+      counts[this.autumn?.species(kind, true) ?? this.listFor(kind, seed, height)]++;
     }
     if(audit.checked)this.coastAudit.set(key,audit);
     const meshes = this.shapes.map((g, v) => counts[v] ? new THREE.InstancedMesh(g, this.material, counts[v]) : null);
@@ -850,7 +859,7 @@ export class Trees {
       else if (kind === 1) col.setRGB(0.32 + 0.17 * v, 0.095 + 0.09 * v, 0.055 + 0.025 * v);
       else if (kind === 2) col.setRGB(0.43 + 0.14 * v, 0.31 + 0.12 * v, 0.075 + 0.03 * v);
       else col.setRGB(0.22 + 0.12 * v, 0.20 + 0.07 * v, 0.075);
-      const variant = variantFor(kind, seed, h), mesh = meshes[variant];
+      const variant = this.listFor(kind, seed, h), mesh = meshes[variant];
       if (mesh) {
         mesh.setMatrixAt(at[variant], mat);
         mesh.setColorAt(at[variant]++, col);

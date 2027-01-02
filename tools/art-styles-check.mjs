@@ -130,19 +130,31 @@ function doughSearch(text){
   assert.match(lit,/#if defined\(USE_MAP\) && defined\(LAMBERT\)[^#]*vec3 under = diffuse;\n  #ifdef USE_COLOR\n  under \*= vColor\.rgb;\n  #endif\n  if \(min\(under\.r, min\(under\.g, under\.b\)\) < \(artKind == 6\.0 \? 0\.80 : 0\.97\)\) paint = artTub\(under \* texture2D\(map, vMapUv, 4\.0\)\.rgb\);/,'a textured wall is dough, and a sign can still be read');
   assert.match(lit,/if \(part == [^}]*\}[^]*else paint = artTub\(paint\);/,'doors, steps and chimneys too');
 }
-/** Smooth, simple shapes: trees have far fewer faces than today's, and the wide land keeps its edges. */
+/** Smooth, simple trees: three shapes in all, with far fewer faces than today's. */
 function doughShapes(text){
-  const {treeLook,treeGeometry}=load(text,'trees.ts'),faces=g=>(g.index?.count??g.getAttribute('position').count)/3;
-  for(let i=0;i<20;i++)for(const near of [false,true]){
-    const make=on=>{treeLook.dough=on;try{return treeGeometry(Math.floor(i/4),i%4,i%4===3,near);}finally{treeLook.dough=false;}};
-    const old=make(false),own=make(true),p=own.getAttribute('position'),n=own.getAttribute('normal');
-    assert.ok(near?faces(own)<=260:faces(own)<=Math.max(44,faces(old)),`tree ${i} ${near?'near':'far'}: ${faces(own)} faces, today ${faces(old)}`);
+  const {treeLook,treeGeometry,doughGeometry,Trees}=load(text,'trees.ts'),faces=g=>(g.index?.count??g.getAttribute('position').count)/3;
+  const limit={near:260,round:90,middle:44,speck:12},kinds=[[0,3],[1,2],[4]];
+  kinds.forEach(([kind],shape)=>{for(const size in limit){
+    const own=doughGeometry(shape,size),p=own.getAttribute('position'),n=own.getAttribute('normal');
+    assert.ok(faces(own)<=limit[size],`dough ${shape} ${size}: ${faces(own)} faces`);
+    if(size==='middle')assert.ok(faces(own)<=faces(treeGeometry(kind,1)),`dough ${shape}: not finer than today`);
     assert.ok(own.getAttribute('leafTint'),'the leaf label stays');
     for(let k=0;k<p.count;k++){
       assert.ok(Math.hypot(p.getX(k),p.getZ(k))<=1.1&&p.getY(k)<=1.001&&p.getY(k)>=-0.1,'inside the measured size');
       assert.ok(Math.abs(Math.hypot(n.getX(k),n.getY(k),n.getZ(k))-1)<0.01,'a round normal');
     }
+  }});
+  for(const low of [false,true]){
+    treeLook.dough=true;
+    let own;try{own=new Trees([],'',{low,uniforms:{}});}finally{treeLook.dough=false;}
+    assert.deepEqual([own.shapes.length,own.nearShapes.length,...own.sizes.map(s=>s.length)],[3,low?0:3,3,3,3],'three lists for a tile');
+    assert.equal(own.sizes[1],own.shapes);assert.equal(own.sizes[0]===own.shapes,!low,'a phone has rounder trees beside the road');
+    kinds.forEach((list,shape)=>{for(const kind of list)for(const [seed,height] of [[0,3],[13,9],[77,20]])assert.equal(own.listFor(kind,seed,height),shape,'kind '+kind);});
+    const batch={shape:1,far:{geometry:own.shapes[1]}},tile={x:0,z:0,batches:[batch]};
+    for(const [x,size] of [[100,0],[-100,1],[-300,2],[-100,1]]){own.coarsen(tile,{x,z:100});assert.equal(batch.far.geometry,own.sizes[size][1],'size at '+x);}
   }
+  const today=new Trees([],'',{low:true,uniforms:{}});
+  assert.equal(today.shapes.length,20);assert.equal(today.listFor(1,13,9),6,'other looks keep their own lists');
 }
 function wideLand(text){
   const {Terrain}=load(text,'terrain.ts'),land=Object.assign(Object.create(Terrain.prototype),{wideIndices:new Map(),grids:new Map()});
@@ -862,7 +874,9 @@ if(process.argv.includes('--mutations')){
     ['dull paint read too strongly',12,'mix(1.7, 1.0, smoothstep(0.38, 0.60','mix(1.7, 1.7, smoothstep(0.38, 0.60'],
     ['a sign in tubs',12,'if (min(under.r, min(under.g, under.b)) < (artKind == 6.0 ? 0.80 : 0.97)) paint','if (true) paint'],
     ['doors keep their own paint',12,'else paint = artTub(paint);','else paint = paint;'],
-    ['trees as fine as before',13,'if (treeLook.dough) return doughGeometry(','if (false) return doughGeometry('],
+    ['twenty lists of dough trees',13,'return this.sizes.length ? doughShape(kind) :','return false ? 0 :'],
+    ['far dough trees as fine as near ones',13,'far > SPECK_FROM ? 2','false ? 2'],
+    ['flat trees beside the road on a phone',13,"fine ? this.shapes : body('round')","this.shapes"],
     ['a tree wider than measured',13,': fine ? [[0, 1], [0.38, 0.965]',': fine ? [[0, 1], [1.38, 0.965]'],
     ['wide land leaves a hole',14,'axis.push(seg + 2);','','wideIndex'],
     ['wide land upside down',14,'ids.push(a, b, c, c, b, d);','ids.push(a, c, b, c, d, b);','wideIndex'],
