@@ -1,5 +1,6 @@
 name	command	mode	globs	scripts	needs	timeout	last_seconds	notes
 tsc	cd web && npx --no-install tsc --noEmit -p .	node		-	web/node_modules/.bin/tsc	600	4.67	-
+map-names	node tools/map-names-check.mjs	node	web/src/*.ts tools/map-names-check.mjs tools/map-names.tsv	map-names-check.mjs	web/node_modules/typescript/package.json	600	1	shared code asks area.ts what a map has, not which map it is; the list of old lines may only get shorter
 area	tools/check-area.sh --pure	node	tools/check-area.sh tools/area-check.mjs data/baked/*	check-area.sh area-check.mjs	data/baked/terrain/manifest.json	600	0.47	-
 bike	tools/check-bike.sh --pure	node	tools/check-bike.sh tools/bike-physics-check.mjs data/baked/*	check-bike.sh bike-physics-check.mjs	data/baked/terrain/manifest.json	600	0.43	-
 church	tools/check-church.sh	node	tools/check-church.sh tools/church-check.mjs data/baked/*	check-church.sh church-check.mjs	data/baked/terrain/manifest.json	600	0.63	-
