@@ -3840,6 +3840,10 @@ if (cabPart && cabRig && roadSigns?.network) {
     } : undefined,
     vehicle, rig: cabRig, network: roadSigns.network, village: manifest.village, touch: touchDevice,
     places: () => placesUI?.places ?? placeList, signals: trafficSignals,
+    openGround: (x, z) => {
+      const h = terrain.heightAt(x, z);
+      return h !== null && roofAt(x, z) < h + .5 ? h : null;
+    },
     cars: () => ambientTraffic?.cars ?? none,
     drivers: () => {
       others.length = 0;

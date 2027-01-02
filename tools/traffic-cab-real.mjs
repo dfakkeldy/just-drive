@@ -8,6 +8,7 @@ import { curbsNear } from '../web/src/cab/route.ts';
 import { previewRide } from '../web/src/cab/plan.ts';
 import { car, network, openLand, readMap, mapSigns } from './cab-world.mjs';
 import { CAB_SPEC } from '../web/src/cab/spec.ts';
+import { pushOut } from '../web/src/parked.ts';
 import { CabDriver } from '../web/src/cab/driver.ts';
 import { AmbientTraffic } from '../web/src/ambient-traffic.ts';
 import { projectOnEdge, sampleEdge } from '../web/src/tour-rules.ts';
@@ -132,4 +133,46 @@ for (const low of [false, true]) {
   assert.equal(contacts, 0);
   assert.equal(results.length, 3);
   assert.ok(queued && results[1].turnsRound === 1 && results.every(r => !r.reroutes));
+}
+
+// Place a solid across the first swing on the signed street. Keep it
+// there on the return. A second car in our lane rules out moving ahead.
+const drop = plan.legs[0].curb;
+const road = net.graph.edges[drop.edge], back = net.graph.edges[road.twin];
+await world.load(drop.x, drop.z, 660);
+for (const queued of [false, true]) {
+  const v = car(world, CAB_SPEC, drop.x, drop.z, drop.heading);
+  const driver = new CabDriver(net, CAB_SPEC, (x, z) => world.terrain.heightAt(x, z));
+  const solid = (edge, s) => ({ ...sampleEdge(edge, s, edge.halfWidth - 1.1, {}),
+    vx: 0, vz: 0, halfLength: 2.25, half: 2.25, halfWidth: .9 });
+  const bodies = [solid(back, road.length - drop.s - 3)];
+  if (queued) bodies.push(solid(road, drop.s + 10));
+  const answer = driver.request(v, plan.stops[1], plan.stops[1].label);
+  assert.ok(answer.ok && driver.route.startRound);
+  const events = [];
+  driver.onResult(r => events.push(r.end));
+  for (let i = 0; i < 120 * 600 && driver.state !== 'arrived'; i++) {
+    if (queued && i >= 25 * 120) {
+      // Only the car in front drives away. The opposite car stays put.
+      const t = i / 120 - 25, s = Math.min(500, t < 6 ? t*t : 12*t - 36);
+      const speed = s < 500 ? Math.min(12, 2*t) : 0;
+      const front = solid(road, drop.s + 10 + s);
+      bodies[1] = { ...front, vx: Math.sin(front.heading)*speed, vz: -Math.cos(front.heading)*speed };
+    }
+    if (i % 120 === 0) await world.load(v.x, v.z);
+    assert.equal(driver.trip, answer.trip);
+    const input = driver.drive(1/120, v, { bodies, held: false, signal: Infinity, signalled: () => false });
+    v.update(1/120, input, () => {
+      const { x, z } = v;
+      pushOut(v, bodies);
+      assert.ok(Math.hypot(x - v.x, z - v.z) < 1e-6);
+    });
+    if (queued && i < 25 * 120) {
+      assert.ok(Math.hypot(v.x - drop.x, v.z - drop.z) < .1);
+      if (i > 10 * 120) assert.equal(driver.state, 'blocked');
+    }
+  }
+  assert.equal(driver.state, 'arrived');
+  assert.deepEqual(events, ['arrived']);
+  assert.ok(driver.result.curbError < .5 && driver.result.turnsRound === 1);
 }

@@ -686,9 +686,111 @@ for (const [speed, interval] of [[12,6], [5,7.2], [3,9], [2,10], [1,18]]) {
   }
 }
 {
+  // A stopped car across the first swing. The cab can turn further
+  // along this street, then pass the same solid on its way back.
+  const way = Math.PI / 2, goal = { x: 60, z: -6, side: 'same' };
+  for (const ahead of [1, 7]) {
+    const { world, driver, v } = start([street(1, 'Main', [[0, 0], [400, 0]])], 200, 2.1, way);
+    const parked = { ...body(200 + ahead, -2.3, -way), half: 2.25 };
+    const events = [];
+    driver.onResult(r => events.push(r.end));
+    const answer = driver.request(v, goal, 'return');
+    assert.ok(answer.ok && driver.route.startRound);
+    let forward = 0, stopped = false;
+    const run = await ride(world, driver, v, { ...quiet(), bodies: [parked] }, {
+      limit: 80, solids: [parked], each(t) {
+        if (driver.trip) assert.equal(driver.trip, answer.trip);
+        forward = Math.max(forward, v.x - 200);
+        if (v.x > parked.x + 10 && Math.abs(v.speed) < .12 && Math.sin(v.heading) > .99) stopped = true;
+      },
+    });
+    assert.ok(stopped && forward < 45);
+    assert.equal(run.touched, 0);
+    assert.deepEqual(events, ['arrived']);
+    assert.equal(arrived(driver, .5).turnsRound, 1);
+    assert.equal(driver.result.id, answer.trip.id);
+  }
+
+  for (const test of ['both lanes', 'return pass', 'end', 'narrow', 'divider', 'junction', 'light', 'grade', 'building', 'take over']) {
+    const road = street(1, 'Main', [[0, 0], [test === 'end' ? 206 : 400, 0]]);
+    if (test === 'narrow') road.halfWidth = 2.6;
+    if (test === 'divider') road.throughLanes = [[0, 1.7, 1.7], [400, 1.7, 1.7]];
+    const { world, net, v } = start([road], 200, 1.6, way);
+    const driver = new CabDriver(net, CAB_SPEC, (x, z) => {
+      if (test === 'building' && x >= 224 && x <= 232 && z <= -3.6) return null;
+      return test === 'grade' ? Math.max(0, x - 215) * .4 : 0;
+    });
+    const bodies = [body(203, -2.3, -way)];
+    if (test === 'both lanes') bodies.push(body(210, 1.65, way));
+    if (test === 'return pass') bodies.push(body(195, 1.65, way));
+    const around = { ...quiet(), bodies, signal: test === 'light' ? 22 : Infinity, signalled: x => test === 'junction' && x > 220 };
+    const answer = driver.request(v, goal, test);
+    assert.ok(answer.ok && driver.route.startRound, test);
+    if (test === 'take over') {
+      await ride(world, driver, v, around, { limit: 1 });
+      assert.ok(v.x > 200 && v.speed > 0);
+      driver.takeOver();
+      assert.equal(driver.drive(DT, v, around), null);
+      assert.equal(driver.state, 'manual');
+    } else {
+      await ride(world, driver, v, around, { limit: 18, until: () => false });
+      assert.equal(driver.state, 'blocked', test);
+      assert.equal(driver.progress().rounds, 0);
+      assert.ok(Math.hypot(v.x - 200, v.z - 1.6) < .05, test);
+    }
+    assert.equal(driver.trip, answer.trip);
+    assert.equal(driver.result, null);
+  }
+}
+{
+  // A car arrives while we wait and stops in the first swing. A car
+  // beyond the dead end is outside it, even on the same heading.
+  for (const beyond of [false, true]) {
+    const way = Math.PI / 2, x = beyond ? 394 : 200;
+    const { world, v, driver } = start([street(1, 'Main', [[0, 0], [400, 0]])], x, 2.1, way);
+    const other = { ...body(x + (beyond ? 10 : 9), -2.3, -way), half: 2.25 };
+    assert.ok(driver.request(v, { x: 60, z: -6, side: 'same' }, 'return').ok);
+    const run = await ride(world, driver, v, t => {
+      if (!beyond) {
+        other.x = x + 3 + 6 * Math.max(0, 1 - t) ** 2;
+        other.vx = -12 * Math.max(0, 1 - t);
+      }
+      return { ...quiet(), bodies: [other] };
+    }, { solids: [other], limit: 100 });
+    assert.equal(run.touched, 0);
+    assert.equal(arrived(driver).turnsRound, 1);
+  }
+}
+// A creeping follower can occupy the return pass. Either the follower
+// clears the pass or the original obstruction leaves our lane free.
+for (const leaves of ['follower', 'obstruction']) {
+  const way = Math.PI / 2;
+  const { world, v, driver } = start([street(1, 'Main', [[0, 0], [400, 0]])], 200, 1.6, way);
+  const parked = { ...body(203, -2.3, -way), half: 2.25 };
+  const follower = { ...body(193, 1.65, way, .4), half: 2.25 };
+  const bodies = [parked, follower];
+  const answer = driver.request(v, { x: 60, z: -6, side: 'same' }, 'return');
+  assert.ok(answer.ok);
+  let waited = false;
+  const run = await ride(world, driver, v, t => {
+    const stop = leaves === 'obstruction' && t >= 6;
+    follower.vx = stop ? 0 : .4;
+    follower.x = 193 + .4 * (stop ? 6 : t);
+    if (driver.state === 'blocked') {
+      waited = true;
+      if (stop && bodies.length === 2) bodies.shift();
+    }
+    return { ...quiet(), bodies };
+  }, { solids: bodies, limit: 130, until: d => d.state === 'arrived' });
+  assert.ok(waited);
+  assert.equal(run.touched, 0);
+  assert.equal(arrived(driver).turnsRound, 1);
+  assert.equal(driver.result.id, answer.trip.id);
+}
+{
   // A truck restarting in its own lane can be close to the turning cab
   // without blocking the return lane. Try straight and curved approaches.
-  for (const [radius, halfWidth, parked] of [[0, 3], [-60, 3.3], [60, 3.4], [-120, 3, true]]) {
+  for (const [radius, halfWidth, parked] of [[0, 3], [-60, 3.3], [60, 3.4], [-120, 3, -2.5], [-120, 3, 2]]) {
     const pts = radius ? Array.from({ length: 76 }, (_, i) => [
       radius * Math.sin(4 * i / radius), radius * (1 - Math.cos(4 * i / radius)),
     ]) : [[0, 0], [1400, 0]];
@@ -705,9 +807,8 @@ for (const [speed, interval] of [[12,6], [5,7.2], [3,9], [2,10], [1,18]]) {
     b.halfWidth = 1.16;
     traffic.place(truck);
     let contacts = 0;
-    // The last case also has a car parked across the street, just behind
-    // the stop. It must still veto an early finish, even with a follower.
-    const spot = at(207.5, -2.3);
+    // Try a parked car just behind the stop and one in the first swing.
+    const spot = at(210 + (parked ?? 0), parked > 0 ? -1.65 : -2.3);
     const obstacle = { ...body(spot.x, spot.z, spot.heading + Math.PI), half: 2.25 };
     for (const stop of [at(210, halfWidth + 2), at(90, -halfWidth - 2)]) {
       assert.ok(driver.request(v, { x: stop.x, z: stop.z, side: 'same' }, 'truck on radius ' + radius).ok);
