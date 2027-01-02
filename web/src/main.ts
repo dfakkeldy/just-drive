@@ -1096,7 +1096,7 @@ const trees = manifest.trees && ART_SHAPES.trees !== 'none' ? new Trees(manifest
   townStreets?.addTrees, townStreets?.planting ?? villageSite?.planting.concat(verges?.planting ?? [])) : null;
 if (trees) scene.add(trees.group);
 // A printed map writes the heights on its contour lines and summits.
-const topoLabels = ART_SHAPES.grid ? new (await import('./topo-labels').catch(partFailed)).TopoLabels(terrain, SEA_LEVEL, EXAG, shared, LOW) : null;
+const topoLabels = ART_SHAPES.grid ? new (await import('./topo-labels').catch(partFailed)).TopoLabels(terrain, { y: SEA_LEVEL, metres: SEA_LEVEL }, EXAG, shared, LOW) : null;
 if (topoLabels) scene.add(topoLabels.mesh);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
