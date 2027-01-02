@@ -381,6 +381,8 @@ function variantFor(kind: number, seed: number, height: number) {
 
 interface TreeBatch {
   far: THREE.InstancedMesh; near?: THREE.InstancedMesh;
+  /** Its place in `Trees.shapes`, whichever body the far mesh has now. */
+  shape: number;
   matrices: Float32Array; colours: Float32Array;
 }
 export interface TreeTile {
@@ -453,7 +455,11 @@ export class Trees {
     this.shapes = autumn?.shapes ?? Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, false));
     this.nearShapes = autumn?.near ?? (terrain.low || !detail ? [] : Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, true)));
     if (treeLook.dough) {
-      const body = (speck: boolean, round: number) => this.shapes.map((_, i) => doughGeometry(Math.floor(i / 4), i % 4, i % 4 === 3, false, speck, round));
+      // Close up and far off, one cone, one ball and one mound serve every kind of tree.
+      const body = (speck: boolean, round: number) => {
+        const [cone, ball, mound] = [0, 1, 4].map(kind => doughGeometry(kind, 1, false, false, speck, round));
+        return [cone, ball, ball, cone, mound].flatMap(shape => [shape, shape, shape, shape]);
+      };
       this.sizes = [this.nearShapes.length ? this.shapes : body(false, 11), this.shapes, body(true, 0)];
     }
     for (const t of tiles) this.have.add(t);
@@ -652,8 +658,7 @@ export class Trees {
         }
         if (d <= this.fadeEnd + this.splitStep) {
           if (!b.near) {
-            const shape = this.shapes.indexOf(b.far.geometry);
-            b.near = new THREE.InstancedMesh(this.nearShapes[shape], this.nearMaterial, m.length / 16);
+            b.near = new THREE.InstancedMesh(this.nearShapes[b.shape], this.nearMaterial, m.length / 16);
             b.near.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(c.length), 3);
             b.near.customDepthMaterial = this.nearDepth;
             if (this.autumn) {
@@ -684,9 +689,8 @@ export class Trees {
     const far = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - TILE), Math.max(t.z - eye.z, 0, eye.z - t.z - TILE));
     const size = far > SPECK_FROM ? 2 : far > 40 ? 1 : 0;
     if (t.size === size) return;
-    const from = this.sizes[t.size ?? 1], to = this.sizes[size];
     t.size = size;
-    for (const b of t.batches) b.far.geometry = to[from.indexOf(b.far.geometry)];
+    for (const b of t.batches) b.far.geometry = this.sizes[size][b.shape];
   }
 
   /** Tree tiles still on their way; screenshots wait for this to reach zero. */
@@ -875,7 +879,7 @@ export class Trees {
       freezeLocalTransform(mesh);
       this.group.add(mesh);
     }
-    const batches: TreeBatch[] = populated.map(far => ({ far,
+    const batches: TreeBatch[] = populated.map(far => ({ far, shape: this.shapes.indexOf(far.geometry),
       matrices: this.terrain.low || !this.detail ? far.instanceMatrix.array as Float32Array : (far.instanceMatrix.array as Float32Array).slice(),
       colours: this.terrain.low || !this.detail ? far.instanceColor!.array as Float32Array : (far.instanceColor!.array as Float32Array).slice() }));
     const tile = { key, meshes: populated, batches, lastUsed: this.frame,
