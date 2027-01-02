@@ -416,8 +416,21 @@ function clayMaterial(text,id){
   const face=opaque.match(/if \(artKind == 6\.0 && vColor\.g > 0\.80\) \{[^}]*float nightFace = ([\d.]+) \+ [^;]+;\s+outgoingLight = mix\(outgoingLight, diffuseColor\.rgb, mix\(0\.92, nightFace, artM\.y\)\);/);
   assert.ok(face&&+face[1]>=0.45,'a sign face stays readable without headlights while backs and posts stay dark');
   const rgb=h=>'vec3('+new THREE.Color(h).toArray().map(n=>n.toFixed(5)).join(', ')+')',road=STYLES[id].road;
-  assert.ok(opaque.includes(`if (artKind == 5.0) paint = paint.b < 0.5 ? ${rgb(road.yellow)} : ${rgb(road.white)};`),'measured lane colours');
-  assert.match(opaque,/if \(artKind == 5\.0\) outgoingLight = mix\(outgoingLight, paint \* \(0\.48 \+ 0\.62 \* pool\), artM\.y\);/,'headlights affect stripe brightness only');
+  assert.ok(opaque.includes(`if (line > 0) paint = line == 1 ? ${rgb(road.yellow)} : ${rgb(road.white)};`),'measured lane colours');
+  assert.match(opaque,/if \(line > 0\) outgoingLight = mix\(outgoingLight, paint \* \(0\.48 \+ 0\.62 \* pool\), artM\.y\);/,'headlights affect stripe brightness only');
+  streetLines(opaque,'paint');
+  assert.ok(opaque.includes('if (artKind == 0.0 || (artKind == 5.0 && line == 0)) {'),'curbs and brick take a paint of their own');
+}
+
+/** One material draws a street's lines, curbs, brick, grass strips and patches. Only the lines may take the line paint. */
+function streetLines(opaque,name){
+  const rule=opaque.match(new RegExp('line = ('+name+'\\.r > [^;]+);'))?.[1];assert.ok(rule,'the rule for a street line');
+  const line=([r,g,b])=>Function(name,'min','return '+rule)({r,g,b},Math.min);
+  const tints=Object.fromEntries([...read('hawkesbury-streets.ts').match(/^const tones = \{([\s\S]+?)\} as const;/m)[1].matchAll(/(\w+): \[([^\]]+)\]/g)].map(m=>[m[1],m[2].split(',').map(Number)]));
+  const paints=[...read('road-paint.ts').matchAll(/\[(\d[\d.]*, [\d.]+, [\d.]+)\]/g)].map(m=>m[1].split(',').map(Number));
+  assert.equal(paints.length,3,'worn yellow, yellow and white paint');assert.deepEqual(paints.map(line),[1,1,2],'painted lines');
+  for(const [tone,want] of Object.entries({yellow:1,faded:1,white:2,asphalt:0,concrete:0,brick:0,median:0,patch:0,stone:0,access:0,edge:0,iron:0}))assert.equal(line(tints[tone]),want,'street paint: '+tone);
+  assert.equal(line([0.39,0.24,0.115]),0,'brown boards');
 }
 
 function clayPhone(text){ for(const id of CLAY)clayOnPhone(text,id); }
@@ -832,6 +845,7 @@ function tideEngine(text){
   assert.ok(ink.includes('float artNight = 1.0 - smoothstep(0.03, 0.55, luma(uSunColor));')&&ink.includes('artInk(d) * (1.0 - 0.9 * artNight)'),'ink fades with artMood through twilight');
   assert.match(lit,/artKind == 4\.0\) \{[^{}]*float head = [^\n]*0\.005\);\s+float tail = [^\n]*0\.005\);/,'only passing traffic lights its lenses');
   const paint=lit.slice(lit.indexOf('vec3 artBase = artPaint('),lit.indexOf('vec3 artCol = artShade('));
+  streetLines(paint,'diffuseColor');
   assert.ok(!paint.includes('gl_FrontFacing')&&paint.includes('artKind == 5.0')&&paint.includes('distance(diffuseColor.rgb'),'stripe paint on either face comes before light');
   assert.match(C.shadowmap_vertex,/shadowWorldNormal.y < -0\.92 && [^\n]*vColor\.rgb[^\n]*shadowWorldNormal = -shadowWorldNormal;/,'approach stripes sample shadows above the deck');
   // Compare the shader with the paints the game actually supplies, including the single-sided swing bridge.
@@ -876,8 +890,11 @@ if(process.argv.includes('--mutations')){
     ['clay inputs leak to another style',7,'if (s.clay) {\n    artTags.wall','if (true) {\n    artTags.wall'],
     ['night sign face goes dark',6,'nightFace = 0.54','nightFace = 0.0'],
     ['sign backs glow',6,' && vColor.g > 0.80',''],
-    ['measured lane colours swapped',6,'5.0) paint = paint.b <','5.0) paint = paint.b >'],
-    ['lane stripe loses night response',6,'5.0) outgoingLight = mix','4.0) outgoingLight = mix'],
+    ['measured lane colours swapped',6,'paint = line == 1 ?','paint = line == 2 ?'],
+    ['a brown board in line yellow',6,'.r > 0.4 && ','.r > 0.2 && '],
+    ['concrete in line white',6,'.b)) > 0.5 ? 2','.b)) > 0.4 ? 2'],
+    ['curbs and brick left bare',6,'if (artKind == 0.0 || (artKind == 5.0 && line == 0)) {','if (artKind == 0.0) {'],
+    ['lane stripe loses night response',6,'if (line > 0) outgoingLight = mix','if (line > 2) outgoingLight = mix'],
     ['bark gets foliage paint',6,'leafTint > 0.5 ? instanceColor','leafTint < 0.5 ? instanceColor'],
     ['frost on warm bark',6,'vColor.b - vColor.r','vColor.b + vColor.r'],
     ['unbounded clay wall array',6,'clamp(int(floor(label / 8.0)), 0, 5)','int(floor(label / 8.0))'],

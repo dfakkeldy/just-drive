@@ -904,6 +904,7 @@ const clayModels = (s: ArtStyle, c: NonNullable<ArtStyle['clay']>, phone: boolea
   vec3 eye = geometryViewDir, key = directionalLights[0].direction, up = viewMatrix[1].xyz;
   vec3 n = normal, paint = diffuseColor.rgb;
   float pane = 0.0;
+  int line = 0;   // 1 yellow, 2 white
   #ifdef ART_TREE
 ${phone ? `  // The offset keeps black bark on the wood side of zero.
   paint.r = -artTreeHue - 0.01;
@@ -931,7 +932,8 @@ ${phone ? '  #ifndef ART_NO_TREE_SNOW\n' : ''}  float frost = min(artM.w, smooth
   if (artTreeHue < 0.0) frost *= smoothstep(-0.02, 0.05, vColor.b - vColor.r);  // pale birch bark stays warm
   paint = ${s.tubs ? `frost > 0.34 ? ${vec(c.snow)} : paint` : `mix(paint, mix(${vec(c.snow)}, vec3(0.88, 0.94, 1.0), frost), frost)`};
 ${phone ? '  #endif\n' : ''}  #else
-  if (artKind == 0.0) {
+  if (artKind == 5.0) line = ${lineKind('paint')};
+  if (artKind == 0.0 || (artKind == 5.0 && line == 0)) {
     // Parked vehicles share their material with scenery. Lift the darker paints a little together.
     paint = artPaint(paint, artStrength)${s.tubs ? '' : ' * (1.0 + 0.22 * (1.0 - smoothstep(0.08, 0.45, artLum(paint))))'};
   }
@@ -979,7 +981,7 @@ ${s.tubs ? `  #if defined(USE_MAP) && defined(LAMBERT)
     else if (paint.g > 0.32) paint = ${vec(c.lemon)};
     else if (paint.g > 0.05 && paint.g < 0.08) paint = ${vec(c.mint)};
   }
-  if (artKind == 5.0) paint = paint.b < 0.5 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
+  if (line > 0) paint = line == 1 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
   #endif
   float skyward = dot(n, up), sunward = dot(n, key);
 ${phone ? `  #if defined(ART_FOLIAGE) && NUM_DIR_LIGHTS == 1 && NUM_SPOT_LIGHTS == 0 && NUM_POINT_LIGHTS == 0 && !defined(USE_SHADOWMAP)
@@ -1001,7 +1003,7 @@ ${phone ? '  #endif\n' : ''}  float occluded = clamp(dot(normal, key) - direct /
   vec3 sparkle = art_bright(artM) * (0.063 * sheen * (1.0 - occluded) + 0.046 * edge * edge * edge);
   outgoingLight = paint * mix(tint, ${vec(s.lamp)}, pool) + bounce * (0.25 + paint) + sparkle + totalEmissiveRadiance;
   outgoingLight = mix(outgoingLight, ${vec(s.lamp, 1.25)}, pane);
-  if (artKind == 5.0) outgoingLight = mix(outgoingLight, paint * (0.48 + 0.62 * pool), artM.y);
+  if (line > 0) outgoingLight = mix(outgoingLight, paint * (0.48 + 0.62 * pool), artM.y);
   #ifdef USE_COLOR
   // Only the front plate samples the atlas with a white vertex tint. Backs and posts stay in scene light.
   if (artKind == 6.0 && vColor.g > 0.80) {
@@ -1039,6 +1041,9 @@ class Air extends THREE.FogExp2 {
 }
 
 // modern-bridges.ts and swing-bridge.ts use the same two paints.
+/** Streets draw their lines, curbs, brick, grass strips and patches of pavement with one material (road-paint.ts).
+ * Only bright yellow and white are lines. The rest keep a paint of their own. */
+const lineKind = (c: string) => `${c}.r > 0.4 && ${c}.g > 0.5 * ${c}.r && ${c}.g < 0.92 * ${c}.r && ${c}.b < 0.5 * ${c}.g ? 1 : min(${c}.r, min(${c}.g, ${c}.b)) > 0.5 ? 2 : 0`;
 const bridgeStripe = (paint: string) => `min(distance(${paint}, vec3(0.55, 0.40, 0.04)), distance(${paint}, vec3(0.55, 0.55, 0.52))) <= 0.005`;
 
 /** The lit three.js materials. `directionalLights[0]` is the sun. A room has lamps and windows of its own, so its
@@ -1156,7 +1161,8 @@ ${s.print ? `  float up = dot(viewMatrix[1].xyz, normal);
   #if defined(LAMBERT) && defined(USE_COLOR) && !defined(USE_MAP)
   // Both faces of a bridge stripe take the road's paint before light, shade and headlamps fall on it.
   if (artKind == 5.0 || (artKind == 0.0 && dot(normal, viewMatrix[1].xyz) > 0.92 && ${bridgeStripe('diffuseColor.rgb')})) {
-    artBase = diffuseColor.b < 0.35 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
+    int line = ${lineKind('diffuseColor')};
+    if (line > 0) artBase = line == 1 ? ${vec(s.road.yellow)} : ${vec(s.road.white)};
   }
   #endif` : ''}
   #endif
