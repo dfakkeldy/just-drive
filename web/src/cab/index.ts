@@ -34,6 +34,8 @@ export interface CabWorld {
   readonly network: CabNetwork; readonly village: readonly [number, number];
   places(): readonly Place[];
   readonly signals: (SignalHook & { readonly stops: readonly { readonly x: number; readonly z: number }[] }) | null;
+  /** Height of loaded land clear of buildings. */
+  openGround(x: number, z: number): number | null;
   /** The highway traffic. */
   cars(): readonly MovingCar[];
   /** Every other driver: the game's own, a queue at the canal, and other players. */
@@ -113,7 +115,7 @@ export class CabRide {
   private retry: Transfer | null = null;
   constructor(private readonly world: CabWorld) {
     const { vehicle, signals } = world;
-    this.driver = new CabDriver(this.network, vehicle.spec);
+    this.driver = new CabDriver(this.network, vehicle.spec, world.openGround);
     this.map = { area: world.area, village: world.village, mid: world.mid, net: this.network };
     this.load = mapLoader(this.map, world.connected?.fit ?? (() => undefined));
     this.around = { bodies: this.bodies, signal: Infinity, held: false,
