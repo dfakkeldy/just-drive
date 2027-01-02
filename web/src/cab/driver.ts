@@ -377,7 +377,7 @@ export class CabDriver {
       const half = edges[p.edge].halfWidth, t = clamp((m - from) / Math.max(4, stop - 3 - from), 0, 1), by = (Math.max(half - this.spec.halfWidth - .3, p.side) - p.side) * t * t * (3 - 2 * t);
       p.x += Math.cos(p.heading) * by; p.z += Math.sin(p.heading) * by; p.side += by;
     }
-    this.line = { ...line, end: stop, finish: 'curb', giveWays: line.giveWays.filter(g => g.at < stop) };
+    this.line = { ...line, end: stop, finish: 'curb', giveWays: line.giveWays.filter(g => g.bar - this.spec.halfLength < stop) };
     limits(this.line.pts, this.line.along, stop);
   }
 
@@ -504,7 +504,7 @@ export class CabDriver {
       // the crossing. It can pull away just as we release the brake.
       const watch = way.stop && (gap > -1 && v < 2 || this.opposing.length > 0);
       const clear = this.clearWay(way, around, this.waited > 20 ? 3.4 : 5.5, way.left ? at.heading : undefined, watch ? at.heading : undefined);
-      if (way.stop && this.waited < .6 || !clear) {
+      if (way.stop && (this.waited < .6 || this.state === 'stopping' && way.at >= line.end) || !clear) {
         brakeTo(gap); why ||= way.left && !way.stop ? 'Waiting to turn left' : 'Giving way';
         if (gap < 1.6 && v < .4) this.waited += dt;
         if (this.waited > 60) { this.waited = 30; const other = this.reroute(at, this.nextEdge(way.at)); if (other) return other; }

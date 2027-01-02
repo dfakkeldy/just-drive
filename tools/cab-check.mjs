@@ -447,6 +447,27 @@ for (const angle of [.35, .45, .65, .85, 1.05, 1.4, Math.PI / 2]) for (const tru
   assert.ok(truck === 'none' ? rest > .5 && rest < 1 : rest > 1);
   assert.equal(arrived(driver).reroutes, 0);
 }
+// Stop is pressed when the pull-over target falls between the bar and
+// the junction. Stay behind the bar while traffic passes in either lane.
+for (const dir of [-1, 1]) {
+  const angle = .45, s = Math.sin(angle), c = Math.cos(angle);
+  const roads = [street(1, 'Side', [[0, 150], [0, 0]], { kind: 3, halfWidth: 2.6 }),
+    street(2, 'Through', [[-180*s, -180*c], [0, 0], [180*s, 180*c]], { halfWidth: 3.6 })];
+  const { world, v, driver } = start(roads, 1.2, 100, 0);
+  assert.ok(driver.request(v, { x: -110*s + 5*c, z: -110*c - 5*s }, 'stop before turn').ok);
+  const solids = [];
+  const run = await ride(world, driver, v, t => {
+    const m = dir * 12 * (t - 17);
+    const b = { ...body(m*s - dir*1.8*c, m*c + dir*1.8*s, dir > 0 ? Math.PI - angle : -angle, 12), halfLength: 4, halfWidth: 1.16 };
+    solids[0] = { ...b, half: b.halfLength };
+    return { ...quiet(), bodies: [b] };
+  }, { limit: 20, solids, until: () => false, each: () => {
+    if (driver.state === 'driving' && v.z < 20) driver.stop(v);
+  } });
+  assert.equal(driver.state, 'stopped');
+  assert.equal(run.touched, 0);
+  assert.ok(v.z > 14);
+}
 // The truck on the left starts a quarter second after the cab releases
 // the brake. The same truck staying parked must not hold up the turn.
 for (const restart of [false, true, 'pair']) {
