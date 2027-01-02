@@ -496,14 +496,25 @@ export class CabDriver {
     const way = line.giveWays.find(g => g.at > this.along - 2 && g.at < this.along + Math.max(45, v * v / (2 * EASY) + 18) && !this.gaveWay.has(g.at));
     if (way && !around.signalled(way.x, way.z)) {
       // After a long wait it takes a shorter gap, like any driver. It never goes without one.
-      const bar = this.bar(way.at), gap = bar - this.along - L, clear = this.clearWay(way, around, this.waited > 20 ? 3.4 : 5.5, way.left ? at.heading : undefined);
-      if (way.stop && this.waited < .6 || !clear) {
+      const gap = way.bar - this.along - L, clear = this.clearWay(way, around, this.waited > 20 ? 3.4 : 5.5, way.left ? at.heading : undefined);
+      // Keep looking as we pull away beside a stopped queue. A vehicle
+      // across the junction may start just as we release the brake.
+      let queue = false, starting = false;
+      if (way.stop && gap > -1 && v < 2) for (const b of around.bodies) {
+        const dx = way.x - b.x, dz = way.z - b.z, d = Math.hypot(dx, dz);
+        if (d > 12 + b.halfLength || Math.abs(Math.cos(b.heading - at.heading)) >= .7 ||
+            dx * Math.sin(b.heading) - dz * Math.cos(b.heading) < .8 * d) continue;
+        const speed = Math.hypot(b.vx, b.vz);
+        if (speed < 1) queue = true;
+        if (speed >= .1 && speed < 1 && d < b.halfLength + 8) starting = true;
+      }
+      if (way.stop && this.waited < .6 || !clear || starting) {
         brakeTo(gap); why ||= way.left && !way.stop ? 'Waiting to turn left' : 'Giving way';
         if (gap < 1.6 && v < .4) this.waited += dt;
         if (this.waited > 60) { this.waited = 30; const other = this.reroute(at, this.nextEdge(way.at)); if (other) return other; }
         // Straight over another street: slow enough to stop until the last look.
       } else if (!way.stop && gap > v * v / 7 + 1.5) { brakeTo(gap - 3, 6.5);
-      } else if (gap < 2 || !way.stop) { this.gaveWay.add(way.at); this.waited = 0; }
+      } else if (!queue && gap < 2 || !way.stop) { this.gaveWay.add(way.at); this.waited = 0; }
     }
     const look = Math.max(LOOK, v * v / (2 * EASY) + 20);
     let block = this.nearestBody(around.bodies, i, look);
@@ -626,13 +637,6 @@ export class CabDriver {
     this.out.throttle = clamp(gain > 0 ? (speed > 10 ? cruise + gain * .55 : .12 + gain * .4) : gain * .38, -.9, .75);
     this.out.handbrake = rest && Math.abs(speed) < .5;
     if (rest && Math.abs(speed) < .25) this.out.throttle = 0;
-  }
-  /** The place to wait at a junction: where the cab's nose is still outside the other street. */
-  private bar(at: number): number {
-    const line = this.line!, i = this.at(at), p = line.pts[i];
-    let wide = 3;
-    for (const id of this.net.graph.nodes[this.net.graph.edges[p.edge].from].outEdges) wide = Math.max(wide, this.net.graph.edges[id].halfWidth);
-    return Math.max(this.spec.halfLength + .5, at - Math.min(wide, 8) - 1.2);
   }
   /** The street that the line enters at a junction. */
   private nextEdge(at: number): number { const line = this.line!; return line.pts[Math.min(line.pts.length - 1, this.at(at + 3))].edge; }
