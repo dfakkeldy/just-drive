@@ -23,13 +23,13 @@ new NightShading({},false).applyGrass(grassAtNight);
 const {CAUSEWAY_BOULDER_FRAG}=load(read('causeway-riprap.ts')+'\nexport { CAUSEWAY_BOULDER_FRAG };','causeway-riprap.ts');
 // The looks with the rounded clay light. Each clay case below runs on every one of them.
 const CLAY=Object.keys(STYLES).filter(id=>STYLES[id].clay);
-assert.deepEqual(CLAY,['village','vivid'],'the clay looks');
+assert.deepEqual(CLAY,['village','vivid','playdoh'],'the clay looks');
 const accents=['fieldRelief','etchedSky','taperedWaves','rimOnly','reflectors','snow'];
 function settings(text){
   const {STYLES:s}=load(text,'art-styles.ts');
   for(const k of accents){
     assert.ok(k==='snow'?Number.isInteger(s.tide[k]):s.tide[k]===true,`Tide uses ${k}`);
-    for(const id of ['poster','village','vivid'])assert.ok(s[id][k]===undefined||k!=='snow'&&s[id][k]===false,`${id} keeps ${k} off`);
+    for(const id of ['poster','village','vivid','playdoh'])assert.ok(s[id][k]===undefined||k!=='snow'&&s[id][k]===false,`${id} keeps ${k} off`);
   }
 }
 
@@ -48,13 +48,17 @@ const claySwaps=[
   ['land','float ddx = dFdx(rsigned)','float ridges = (1.0 - step(','    if (wash > 0.5) {'],
   ['snow','vec3 snow = mix(snowLo, snowHi, fine * 0.56 + mid * 0.44);','float bank = groundCover * (1.0 - tree)'],
 ];
+// Dough has its own line for some of these.
+const doughOwn={'float onRoad = 0.0;':'float onRoad = 0.0, artStripe = 0.0, artCentre = 0.0, artEdge = 0.0;',
+  'vec3(0.170, 0.125, 0.070) * (0.8 + 0.4 * fine)':'smoothstep(0.42, 0.58, under)',
+  'albedo = mix(albedo, gravel, shoulder * 0.85':'albedo = mix(albedo, gravel, smoothstep(0.40, 0.60, shoulder)'};
 function clayShaders(restyle,style){
   const check=(kind,source)=>{
     const out=restyle(source,style);
     for(const [where,old,own,head] of claySwaps){
       if(where!=='both'&&kind!==where&&!(kind==='snow'&&where==='land'))continue;
       assert.ok((!head||source.includes(head))&&source.includes(old),'clay: missing game line '+old);
-      assert.ok(!out.includes(old)&&out.includes(own),'clay: lost substitution '+old);
+      assert.ok(!out.includes(old)&&out.includes(style.tubs&&doughOwn[old]||own),'clay: lost substitution '+old);
     }
     assert.equal(restyle(out,style),out,'clay: a second pass changed '+kind);
     return out;
@@ -63,12 +67,99 @@ function clayShaders(restyle,style){
   assert.ok(grass.includes('paint = vPaint *')&&grass.indexOf('if (tip > 0.065) discard;')<grass.indexOf('shade = sunShadow(vWorld)'),'short grass skips the shadow lookup');
   for(const source of [TERRAIN_FRAG,CART_TERRAIN_FRAG]){
     const land=check('land',source),snow=check('snow',weatherTerrainFragment(source,true,true));
-    assert.match(land,/#ifdef LOW\s+return grove [^;]+;\s+#else[^#]+crownCell\(p \/ 34.0, off\);/,'no crown cells on a phone');
+    assert.match(land,style.tubs?/#ifndef LOW\n  float close = [^#]+crownCell\(p \/ 11\.0, off\)[^#]+#endif\n  return c;/:/#ifdef LOW\s+return grove [^;]+;\s+#else[^#]+crownCell\(p \/ 34.0, off\);/,'no crown cells on a phone');
     assert.ok(land.includes('artStripe = mark * onRoad')&&land.includes('artStripe * artMood('),'reflective lane paint');
+    if(style.tubs)dough(land,snow,style);
     const cover='albedo = mix(albedo, snow, snowMix);';
     assert.ok(weatherTerrainFragment(source,true,true).includes(cover)&&snow.includes('artStripe *= 1.0 - snowMix;\n    '+cover),'snow covers reflective stripes');
     assert.ok(snow.includes('winterCover * (isGravel + isTrackOrTrail) * onRoad')&&snow.includes('bank *= 1.0 - smoothstep('),'snow on gravel and on land');
   }
+}
+
+// Play-Doh. Every surface is one of 16 paints, and the land's paint is settled before the light falls on it.
+const doughSwaps=[
+  ['yellow strips','surface = mix(surface, vec3(0.550, 0.400, 0.040), yellow * wear * fade);','artCentre = 1.0 - jump;'],
+  ['edge strips','surface = mix(surface, vec3(0.550, 0.550, 0.520), white * wear * fade);','artEdge = 1.0;'],
+  ['washboard','surface *= 1.0 - (0.14 + 0.024 * crest)','artDip += (0.10 + 0.05 * crest)'],
+  ['steep banks','  albedo = mix(albedo, soil, smoothstep(0.55, 0.9, slope) * 0.7);','if (slope > 0.90) albedo = artBeds('],
+  ['cliffs','  coastSurface(p, vGround, fine, dist, albedo, n);','? artBeds(p, h, dist,'],
+  ['one paint','  float diff = max(dot(n, sunDir), 0.0);','albedo = mix(artTub(albedo *'],
+];
+function dough(land,snow,style){
+  for(const [name,,own] of doughSwaps)assert.ok(land.includes(own),'dough: '+name);
+  const settle=land.indexOf('albedo = mix(artTub(albedo *'),light=land.indexOf('vec3 col = artShade(');
+  assert.ok(settle>0&&settle<light&&!/albedo\s*[*+]?=/.test(land.slice(land.indexOf(';\n',settle),light)),'nothing repaints the land after its paint is settled');
+  assert.ok(land.includes('vec3 pavedLotAsphalt(vec2 p) {')===false||/vec3 pavedLotAsphalt\(vec2 p\) \{\s*return vec3/.test(land),'a lot is one black sheet');
+  assert.ok(/#ifdef LOW\n  return mix\(vec3/.test(land),'a phone draws the ground without the rounded lip');
+  assert.ok(snow.indexOf('albedo = mix(albedo, snow, snowMix);')<snow.indexOf('albedo = mix(artTub(albedo *'),'snow is settled too');
+  assert.ok(land.includes('artStripe *= 1.0 - dent;')||!land.includes('float hole ='),'a pothole breaks the strip');
+}
+/** 16 paints, and each thing in the settings is one of them. Air may be a darker tone of one. */
+function doughPaints(text){
+  const {STYLES:{playdoh:s},TUBS}=load(text,'art-styles.ts'),tubs=Object.values(TUBS);
+  assert.equal(new Set(tubs).size,16,'16 paints');assert.deepEqual(s.tubs,tubs,'and the shader knows them all');
+  const {ground,road,clay,palette,lamp}=s;
+  for(const [name,hex] of Object.entries({...ground,...road,...clay,lamp,sun:s.air.day.sun}))assert.ok(tubs.includes(hex),name+' is one of the 16');
+  assert.deepEqual(palette,tubs,'models too');
+  assert.equal(road.asphalt,TUBS.black,'a black road');assert.deepEqual([road.white,road.yellow],[TUBS.yellow,TUBS.yellow],'with yellow strips only');
+  const split=hex=>[hex>>16,hex>>8&255,hex&255];
+  // Bright: the strongest channel is high and the weakest is low. Black, white, brown and sand are the plain ones.
+  for(const [name,hex] of Object.entries(TUBS)){const c=split(hex),most=Math.max(...c),least=Math.min(...c);
+    if(!['black','white','brown','sand','pink','pine'].includes(name))assert.ok(most>=170&&(most-least)/most>=0.8,name+' is highly saturated');}
+  const line=(a,b)=>{const k=split(a).reduce((t,x,i)=>t+x*split(b)[i],0)/split(b).reduce((t,x)=>t+x*x,0);return split(a).every((x,i)=>Math.abs(x-k*split(b)[i])<2)&&k<=1.001;};
+  for(const [time,air] of Object.entries(s.air))for(const k of ['top','mid','low','sun','cloud','far','deep','water','glint'])
+    assert.ok(tubs.some(t=>line(air[k],t)),`${time} ${k} is a paint, or a darker tone of one`);
+}
+/** The shader's own search, run here on every paint: each tub must give itself back, in sun and in the land's range. */
+function doughSearch(text){
+  const {common:out,opaque_fragment:lit}=installed(text,'playdoh',{}).C;
+  for(const line of ['vec3 d = hue - ART_KEYS[i].xyz; float b = log(l / ART_KEYS[i].w);','return dot(d, d) + 0.16 * b * b;','if (most - least < 0.10 * most + 0.006) return l > 0.50 ?',
+    'if (l < 0.16) return','vec3 hue = 1.0 + (c / l - 1.0) * mix(1.7, 1.0, smoothstep(0.38, 0.60, (most - least) / most));','vec3 c = sqrt(max(paint, 0.0));'])assert.ok(out.includes(line),'the search changed: '+line);
+  const rows=(name,size)=>[...out.match(new RegExp(`${name}\\[\\d+\\] = vec${size}\\[\\d+\\]\\(([^;]+)\\);`))[1].matchAll(/vec\d\(([^)]+)\)/g)].map(m=>m[1].split(',').map(Number));
+  const keys=rows('ART_KEYS',4),tubs=rows('ART_TUBS',3),greys=out.match(/return l > 0\.50 \? vec3\(([^)]+)\) : vec3\(([^)]+)\);/).slice(1).map(t=>t.split(',').map(Number));
+  assert.equal(keys.length+greys.length,16,'every paint can be found');
+  const find=paint=>{
+    const c=paint.map(Math.sqrt),l=0.3*c[0]+0.59*c[1]+0.11*c[2]+0.002,most=Math.max(...c),least=Math.min(...c);
+    if(most-least<0.10*most+0.006)return greys[l>0.5?0:1];
+    if(l<0.16)return greys[1];
+    const t=Math.min(1,Math.max(0,((most-least)/most-0.38)/0.22)),boost=1.7-0.7*t*t*(3-2*t),hue=c.map(v=>1+(v/l-1)*boost);
+    const far=k=>hue.reduce((sum,v,i)=>sum+(v-k[i])**2,0)+0.16*Math.log(l/k[3])**2;
+    return tubs[keys.reduce((best,k,i)=>far(k)<far(keys[best])?i:best,0)];
+  };
+  for(const paint of [...tubs,...greys])assert.deepEqual(find(paint),paint,'a tub gives itself back: '+paint);
+  assert.match(lit,/#if defined\(USE_MAP\) && defined\(LAMBERT\)[^#]*vec3 under = diffuse;\n  #ifdef USE_COLOR\n  under \*= vColor\.rgb;\n  #endif\n  if \(min\(under\.r, min\(under\.g, under\.b\)\) < \(artKind == 6\.0 \? 0\.80 : 0\.97\)\) paint = artTub\(under \* texture2D\(map, vMapUv, 4\.0\)\.rgb\);/,'a textured wall is dough, and a sign can still be read');
+  assert.match(lit,/if \(part == [^}]*\}[^]*else paint = artTub\(paint\);/,'doors, steps and chimneys too');
+}
+/** Smooth, simple shapes: trees have far fewer faces than today's, and the wide land keeps its edges. */
+function doughShapes(text){
+  const {treeLook,treeGeometry}=load(text,'trees.ts'),faces=g=>(g.index?.count??g.getAttribute('position').count)/3;
+  for(let i=0;i<20;i++)for(const near of [false,true]){
+    const make=on=>{treeLook.dough=on;try{return treeGeometry(Math.floor(i/4),i%4,i%4===3,near);}finally{treeLook.dough=false;}};
+    const old=make(false),own=make(true),p=own.getAttribute('position'),n=own.getAttribute('normal');
+    assert.ok(near?faces(own)<=260:faces(own)<=Math.max(44,faces(old)),`tree ${i} ${near?'near':'far'}: ${faces(own)} faces, today ${faces(old)}`);
+    assert.ok(own.getAttribute('leafTint'),'the leaf label stays');
+    for(let k=0;k<p.count;k++){
+      assert.ok(Math.hypot(p.getX(k),p.getZ(k))<=1.1&&p.getY(k)<=1.001&&p.getY(k)>=-0.1,'inside the measured size');
+      assert.ok(Math.abs(Math.hypot(n.getX(k),n.getY(k),n.getZ(k))-1)<0.01,'a round normal');
+    }
+  }
+}
+function wideLand(text){
+  const {Terrain}=load(text,'terrain.ts'),land=Object.assign(Object.create(Terrain.prototype),{wideIndices:new Map(),grids:new Map()});
+  for(const seg of [64,128])for(const step of [2,4]){
+    const ids=land.wideIndex(seg,step).array,n=seg+3,used=new Set(ids),full=(seg+2)**2*6;
+    assert.ok(ids.length<full/(step*step)*1.2,`1 of ${step} rows: ${ids.length/3} faces`);
+    for(const corner of [0,n-1,n*(n-1),n*n-1,n+1,2*n-2,n*(n-2)+1,n*(n-1)-2])assert.ok(used.has(corner),'the skirt and the corners stay');
+    let area=0;
+    for(let k=0;k<ids.length;k+=3){const [a,b,c]=[ids[k],ids[k+1],ids[k+2]].map(v=>[v%n,Math.floor(v/n)]);
+      const t=(b[0]-a[0])*(c[1]-a[1])-(c[0]-a[0])*(b[1]-a[1]);assert.ok(t<0,'every face looks up');area-=t/2;}
+    assert.equal(area,(n-1)**2,'no hole and no overlap');
+  }
+  assert.equal(land.wideIndex(64,2),land.wideIndex(64,2),'made once');
+  const set=[],tile={level:8,size:256,mesh:{geometry:{index:null,setIndex(i){this.index=i;set.push(i.count);}}}};
+  land.grid=()=>({index:{count:1e6}});
+  for(const dist of [0,80,2000,1e5,0])land.widen(tile,dist);
+  assert.ok(set.length===4&&set[0]===1e6&&set[1]>set[2]&&set[3]===1e6,'full beside the camera, wider with distance, and back: '+set);
 }
 
 function choice(text){
@@ -87,6 +178,11 @@ function choice(text){
   assert.ok(went.startsWith('mode=explore'),'a lost file keeps the rest of the address');
   assert.equal(pick(went,true,'poster'),null,'a lost file leads to today\'s look, with no loop');
   assert.deepEqual(ART_STYLES.map(s=>s.id),Object.keys(STYLES),'every style has settings');
+  // Only Play-Doh changes a shape. Today's look and the other styles keep every one.
+  const shapes=id=>{globalThis.location={search:'?mode=explore&style='+id,hostname:'localhost',pathname:'/'};globalThis.document={getElementById:()=>({}),addEventListener(){}};globalThis.addEventListener??=()=>{};
+    try{return load(text,'art-style-choice.ts').ART_SHAPES;}finally{delete globalThis.document;}};
+  for(const id of ['today','poster','tide','village','vivid'])assert.deepEqual(shapes(id),{},id+' keeps today\'s shapes');
+  assert.deepEqual(shapes('playdoh'),{trees:'dough',grass:false,mirror:false,wideLand:true},'Play-Doh is simpler');
 }
 
 // three.js r170: the roller material in plant-art has instanceColor, but no vertex colour attribute.
@@ -162,7 +258,7 @@ function clayMaterial(text,id){
   assert.ok(fallback.barn.every(c=>WALLS[artTags.wall(c)]==='melon'),'red barns');
   assert.ok(opaque.includes('part = mod(label, 8.0)')&&opaque.includes('walls[clamp(int(floor(label / 8.0)), 0, 5)]'),'bounded wall group');
   assert.match(C.color_vertex,/artTreeHue = leafTint > 0\.5 \? instanceColor\.r [^;]+ : -1\.0;/,'wood stays out of the autumn palette');
-  assert.match(opaque,/if \(artTreeHue < 0\.0\) \{\s+paint = mix\([^;]+;\s+\} else \{\s+vec3 leaf/,'wood and foliage have different paints');
+  assert.match(opaque,STYLES[id].tubs?/if \(artTreeHue < 0\.0\) \{\s+paint = paint\.r > 0\.35 \?[^;]+;\s+\} else \{\s+\/\/ One ball, one tub\.\s+paint = artTreeHue < 0\.67/:/if \(artTreeHue < 0\.0\) \{\s+paint = mix\([^;]+;\s+\} else \{\s+vec3 leaf/,'wood and foliage have different paints');
   assert.match(opaque,/float frost = min\(artM\.w,[^;]+;\s+if \(artTreeHue < 0\.0\) frost \*= smoothstep\([^;]+vColor\.b - vColor\.r\);/,'pale bark stays warm in snow');
   const face=opaque.match(/if \(artKind == 6\.0 && vColor\.g > 0\.80\) \{[^}]*float nightFace = ([\d.]+) \+ [^;]+;\s+outgoingLight = mix\(outgoingLight, diffuseColor\.rgb, mix\(0\.92, nightFace, artM\.y\)\);/);
   assert.ok(face&&+face[1]>=0.45,'a sign face stays readable without headlights while backs and posts stay dark');
@@ -236,7 +332,7 @@ function shaders(text){
       [land,'vec3 skyAt(vec3 d) {','artSkyAt'],[land,'vec3 applyFog(vec3 col, vec3 world, vec3 cam) {','artFog'],
       [land,'vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {','artNoise'],
       [land,'vec3 leafColor(float r, float v, float turned, float dull, float red, float yel) {','vec3 c = mix(vec3('],
-      [land,'vec3 farForest(vec2 p, float red, float yel, vec2 footprint) {','vec3 grove'],
+      [land,'vec3 farForest(vec2 p, float red, float yel, vec2 footprint) {',style.tubs?'float size = sqrt(footprint.x * footprint.y)':'vec3 grove'],
       [land,'float vnoise(vec2 p) {',style.grain>0?'artGrain(p)':'return 0.5;'],
     ])assert.ok(body(source,head).includes(own),`${id}: ${head} is not in the style`);
     for(const head of ['vec3 waterColor(vec3 world, vec3 cam, float depthHint) {','vec3 waterColor(vec3 world, vec3 cam, float depthHint, float footprint) {'])
@@ -248,10 +344,11 @@ function shaders(text){
     assert.match(land,/vec3 inlandWaterColor\([^)]*\) \{\s*vec4 mood/,`${id}: lakes and rivers`);
     assert.ok(land.includes('surface = mix(vec3(')&&land.includes('mark'),`${id}: road paint`);
     assert.ok(body(land,'vec3 applyFog(vec3 col, vec3 world, vec3 cam) {').includes('artMisty('),`${id}: thick fog`);
-    const shoulder=style.clay?'smoothstep(0.22, 0.76, shoulder)':'shoulder * 0.85';
-    assert.ok(/gravel = [^\n]*mix\(0\.62, 0\.52, paved\)[^\n]*\n\s*albedo = mix\(albedo, gravel, /.test(land)&&land.includes('albedo = mix(albedo, gravel, '+shoulder),`${id}: road shoulders are darker`);
+    const shoulder=style.tubs?'smoothstep(0.40, 0.60, shoulder)':style.clay?'smoothstep(0.22, 0.76, shoulder)':'shoulder * 0.85';
+    if(style.tubs)assert.match(land,/gravel = paved > 0\.5 \? vec3\([^)]+\) : vec3\([^)]+\);\n\s*albedo = mix\(albedo, gravel, smoothstep\(0\.40/,`${id}: a sheet under the road`);
+    else assert.ok(/gravel = [^\n]*mix\(0\.62, 0\.52, paved\)[^\n]*\n\s*albedo = mix\(albedo, gravel, /.test(land)&&land.includes('albedo = mix(albedo, gravel, '+shoulder),`${id}: road shoulders are darker`);
     assert.ok(/#ifdef ROAD_PAVEMENT\n\s*if \(rough < 0\.5\)[^\n]*\n#endif\n\s*gravel = [^\n]*paved/.test(land),`${id}: a rough stretch keeps its grassy verge, and only where rough exists`);
-    assert.ok(land.includes('surface = mix(gravel, gravel * 0.72, track)')&&!/gravel = [^\n]*paved[^\n]*\n[^\n]*\n[^\n]*surface = mix\(gravel/.test(land)&&land.indexOf('mix(0.62, 0.52, paved)')>land.indexOf('surface = mix(gravel, gravel * 0.72, track)'),`${id}: a gravel road's own surface is not darkened with its shoulder`);
+    if(!style.tubs)assert.ok(land.includes('surface = mix(gravel, gravel * 0.72, track)')&&!/gravel = [^\n]*paved[^\n]*\n[^\n]*\n[^\n]*surface = mix\(gravel/.test(land)&&land.indexOf('mix(0.62, 0.52, paved)')>land.indexOf('surface = mix(gravel, gravel * 0.72, track)'),`${id}: a gravel road's own surface is not darkened with its shoulder`);
     assert.ok(land.includes('vec3 col = artShade('),`${id}: land light`);
     assert.ok(!land.includes('albedo * light *'),`${id}: old land light`);
     const grass=restyle(read('grass.ts'),style),rock=restyle(COAST_BLOCK_FRAG,style),far=restyle(read('far-land.ts'),style);
@@ -261,7 +358,7 @@ function shaders(text){
     assert.ok(far.includes('vec3 silhouette = art_far('),`${id}: far land`);
     for(const [name,source,feature] of [['1884',CART_TERRAIN_FRAG,'float cartRut ='],['stunt',STUNT_TERRAIN_FRAG,'vec3 siteWorked=']]){
       const styled=restyle(source,style);
-      assert.ok(styled.includes(feature)&&styled.includes('mark = smoothstep('),`${id}: the ${name} roads`);
+      assert.ok(styled.includes(feature)&&styled.includes(style.tubs?'vec2 outward = ':'mark = smoothstep('),`${id}: the ${name} roads`);
       assert.ok(/#ifdef ROAD_PAVEMENT\n\s*if \(rough < 0\.5\)/.test(styled),`${id}: guarded ${name} verge`);
       assert.equal(restyle(styled,style),styled,`a second pass changes nothing in ${name}`);
     }
@@ -586,9 +683,10 @@ function tideEngine(text){
   assert.deepEqual(rgb(lit,/distance\(diffuseColor\.rgb, vec3\(([^)]+)\)/g),[...stripes,...glass,...lamps],'Tide recognises the actual stripe, pane and lens paints');
   crownLight(E,lit);
 }
-const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')],[clayMaterials,read('art-style.ts')],[otherMaterials,read('art-style.ts')],[clayPhone,read('art-style.ts')],[tideEngine,read('art-style.ts')],[settings,read('art-styles.ts')]];
+const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')],[clayMaterials,read('art-style.ts')],[otherMaterials,read('art-style.ts')],[clayPhone,read('art-style.ts')],[tideEngine,read('art-style.ts')],[settings,read('art-styles.ts')],
+  [doughPaints,read('art-styles.ts')],[doughSearch,read('art-style.ts')],[doughShapes,read('trees.ts')],[wideLand,read('terrain.ts')]];
 for(const [test,text] of parts)test(text);
-console.log('PASS art-styles: choice, every replaced shader line, loaded on demand, no pass on a phone');
+console.log('PASS art-styles: choice, every replaced shader line, loaded on demand, no pass on a phone, 16 dough paints and simple dough shapes');
 if(process.argv.includes('--mutations')){
   const flank=parts[9][1].match(/  float flank = [^\n]+\n  canopy = mix\([^\n]+\n/)[0];
   for(const [name,part,from,to,after=''] of [
@@ -752,7 +850,24 @@ if(process.argv.includes('--mutations')){
     ['bridge paint drift',9,'vec3(0.55, 0.40, 0.04)','vec3(0.55, 0.42, 0.04)'],
     ['pane paint drift',9,'vec3(0.065, 0.105, 0.13)','vec3(0.065, 0.105, 0.12)'],
     ['traffic paint drift',9,'vec3(0.9, 0.9, 0.82)','vec3(0.9, 0.9, 0.92)'],
-    ...['poster','village','vivid'].flatMap(id=>accents.map(k=>[`${id} acquired ${k}`,10,`  ${id}: {`,`  ${id}: { ${k}: ${k==='snow'?0:true},`])),
+    ...['poster','village','vivid','playdoh'].flatMap(id=>accents.map(k=>[`${id} acquired ${k}`,10,`  ${id}: {`,`  ${id}: { ${k}: ${k==='snow'?0:true},`])),
+    ...doughSwaps.map(([name,from])=>['dough lost '+name,1,from,'missing '+from,'  if (s.tubs) {\n    const']),
+    ['snow settled in two paints',1,'albedo, clamp(artHeld, 0.0, 1.0));','albedo, 1.0);\n  albedo *= 0.9;'],
+    ['a pothole keeps its strip',1,'artStripe *= 1.0 - dent;',''],
+    ['17 paints',11,'plum: 0xb1006f','plum: 0xb1006f, grey: 0x808080'],
+    ['a pale tub',11,'red: 0xf2142d','red: 0xf2848d'],
+    ['a white strip',11,'white: TUBS.yellow, yellow','white: TUBS.white, yellow'],
+    ['a paint from outside the tubs',11,'gravel: TUBS.sand','gravel: 0xffb35b'],
+    ['sky from outside the tubs',11,'mid: TUBS.pink, low: TUBS.orange','mid: 0xff6060, low: TUBS.orange'],
+    ['dull paint read too strongly',12,'mix(1.7, 1.0, smoothstep(0.38, 0.60','mix(1.7, 1.7, smoothstep(0.38, 0.60'],
+    ['a sign in tubs',12,'if (min(under.r, min(under.g, under.b)) < (artKind == 6.0 ? 0.80 : 0.97)) paint','if (true) paint'],
+    ['doors keep their own paint',12,'else paint = artTub(paint);','else paint = paint;'],
+    ['trees as fine as before',13,'if (treeLook.dough) return doughGeometry(','if (false) return doughGeometry('],
+    ['a tree wider than measured',13,': fine ? [[0, 1], [0.38, 0.965]',': fine ? [[0, 1], [1.38, 0.965]'],
+    ['wide land leaves a hole',14,'axis.push(seg + 2);','','wideIndex'],
+    ['wide land upside down',14,'ids.push(a, b, c, c, b, d);','ids.push(a, c, b, c, d, b);','wideIndex'],
+    ['wide land under the car',14,'dist < Math.max(90, face * 30) ? 1','dist < 0 ? 1'],
+    ['simple shapes in every style',0,'ART && SHAPES[ART] || {}','SHAPES.playdoh!'],
     ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],
   ]){
     // `after`, when given, starts the search for the anchor at that text.

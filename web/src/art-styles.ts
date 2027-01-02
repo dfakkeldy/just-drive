@@ -23,6 +23,9 @@ export interface ArtStyle {
   fieldRelief?: boolean; snow?: number;
   /** Window light, traffic lamps and reflective lane and bridge paint. */
   reflectors?: boolean;
+  /** Modelling dough. Every surface is exactly one of these paints, never a mix of two; light and shade do the rest.
+   * Roads, strips and sheets of ground get rounded edges. Needs `clay`, whose colours must come from this list. */
+  tubs?: readonly number[];
   air: { day: ArtAir; dusk: ArtAir; night: ArtAir; grey: ArtAir };
   /** A screen print uses two faces of each ink, cut clouds, short wave crests and fixed paper grain.
    * Each pair gives the near and middle hills. The far colour comes from the air. */
@@ -144,6 +147,13 @@ const FILM_STYLES = {
   },
 } satisfies Record<string, ArtStyle>;
 
+/** The sixteen tubs of dough: every paint in the Play-Doh look. */
+export const TUBS = { black: 0x1b1922, white: 0xffffff, yellow: 0xffd500, orange: 0xff7a00, red: 0xf2142d, pink: 0xff4fa8, purple: 0x7d2ff0, blue: 0x0b55ff,
+  sky: 0x22b8ff, teal: 0x00c8b0, lime: 0x93e000, green: 0x14b83a, pine: 0x007d4c, brown: 0x93491a, sand: 0xffb35a, plum: 0xb1006f } as const;
+/** The same paint with less light on it: for the sky and the water at dusk and at night. */
+const dim = (paint: number, light: number): number =>
+  [16, 8, 0].reduce((sum, at) => sum | Math.round((paint >> at & 255) * light) << at, 0);
+
 export const STYLES: Record<ArtStyleId, ArtStyle> = {
   ...FILM_STYLES,
   // The sister game LS5's look: Toy village's round light, clouds and waves in bold colours and clear air.
@@ -168,6 +178,30 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
     palette: [0xe7003d, 0xff7200, 0xffc606, 0x9c4634, 0xfff9ed, 0x00b881, 0x008ddd, 0x4150c2, 0x8a26d9, 0xd92881, 0x10213d],
     snap: 0.45, colour: 1.05, haze: 1.2,
     sun: { ...FILM_STYLES.village.sun, halo: 0 },
+    finish: { shade: 1, glow: 0, from: 1, corners: 0, grain: 0 },
+  },
+  // Modelling dough: sixteen bright paints, rolled flat and laid on top of each other. A road is a black sheet with
+  // yellow strips on it. The sky is three sheets, and each sheet of ground has a rounded edge.
+  playdoh: {
+    ...FILM_STYLES.village,
+    tubs: Object.values(TUBS),
+    clay: { melon: TUBS.red, lemon: TUBS.yellow, cream: TUBS.white, mint: TUBS.teal, rose: TUBS.pink, sky: TUBS.sky,
+      berry: TUBS.purple, glass: TUBS.blue, bark: TUBS.brown, snow: TUBS.white, winterGravel: TUBS.sand },
+    air: {
+      day: { top: TUBS.blue, mid: TUBS.sky, low: TUBS.white, sun: TUBS.yellow, cloud: TUBS.white, far: TUBS.purple, deep: TUBS.blue, water: TUBS.sky, glint: TUBS.white,
+        shade: 0xa49cc4, lit: 0xfffefa, bright: 0xffffff, level: 1.03 },
+      dusk: { top: TUBS.purple, mid: TUBS.pink, low: TUBS.orange, sun: TUBS.yellow, cloud: TUBS.white, far: TUBS.plum, deep: dim(TUBS.purple, 0.8), water: TUBS.pink, glint: TUBS.yellow,
+        shade: 0x9a74b8, lit: 0xffe0b4, bright: 0xffebc4, level: 1 },
+      night: { top: dim(TUBS.purple, 0.3), mid: dim(TUBS.blue, 0.42), low: dim(TUBS.blue, 0.66), sun: TUBS.white, cloud: dim(TUBS.sky, 0.55), far: dim(TUBS.purple, 0.46), deep: dim(TUBS.blue, 0.3), water: dim(TUBS.blue, 0.5), glint: dim(TUBS.sky, 0.8),
+        shade: 0x3c5196, lit: 0x779ce8, bright: 0x9dceff, level: 0.72 },
+      grey: { top: dim(TUBS.sky, 0.72), mid: dim(TUBS.sky, 0.84), low: TUBS.white, sun: TUBS.white, cloud: TUBS.white, far: TUBS.purple, deep: dim(TUBS.blue, 0.8), water: dim(TUBS.sky, 0.85), glint: TUBS.white,
+        shade: 0xaeb4d2, lit: 0xeef2fb, bright: 0xf7faff, level: 0.86 },
+    },
+    ground: { grass: TUBS.lime, grass2: TUBS.green, rough: TUBS.lime, forest: TUBS.green, conifer: TUBS.pine, green: TUBS.green, red: TUBS.red, gold: TUBS.orange },
+    road: { asphalt: TUBS.black, gravel: TUBS.sand, white: TUBS.yellow, yellow: TUBS.yellow },
+    palette: Object.values(TUBS),
+    snap: 1, colour: 1, haze: 0.9, lamp: TUBS.yellow,
+    sun: { size: 6, halo: 0, rays: 0 }, waves: { lines: 0.9, spacing: 12, path: 0, mirror: 0 },
     finish: { shade: 1, glow: 0, from: 1, corners: 0, grain: 0 },
   },
 };

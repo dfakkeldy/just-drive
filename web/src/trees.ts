@@ -13,14 +13,18 @@ function freezeLocalTransform(object: THREE.Object3D): void {
 
 /** Set by main.ts before the trees are made. `leafy` is a test (?leaves=1): crowns get light and dark leaf clumps, and a
  * warm glow where the sun is behind them. `art`: an art style paints the leaves. `oneSample`: the picture has one sample for each pixel (finish-choice.ts).
+ * `dough`: an art style asks for smooth, simple trees (art-style-choice.ts `ArtShapes`).
  * (Not an import of that choice: tools/art-shots.sh --stats runs this file alone.) */
-export const treeLook = { poster: false, leafy: false, oneSample: false, art: false };
+export const treeLook = { poster: false, leafy: false, oneSample: false, art: false, dough: false };
 
 const TILE = 256;   // metres: tree tiles match the level 8 terrain tiles
 const RECORD = 8;
 
 /** A test (?crowns=1): far hardwoods and birches are a few unequal leaf masses on a fork, not one ball on a stick. */
 export const crownTest = { lobed: false };
+
+/** Metres from the camera to a tile of dough trees before they become specks. */
+const SPECK_FROM = 230;
 
 /** Bounds of the populated instances, not of the unit tree at the origin. */
 function boundInstances(mesh: THREE.InstancedMesh) {
@@ -179,8 +183,46 @@ function farGeometry(kind: number, variant: number, small = false) {
   return merged;
 }
 
+/** A tree rolled from dough: a pinched cone, a ball on a stick, or a low mound. One smooth body with round normals.
+ * Same box: radius 1, height 1. `speck` is for trees past SPECK_FROM: 5 to 12 faces, and no trunk. `round` is for the
+ * trees beside the road on a phone, which has no `near` bodies. */
+function doughGeometry(kind: number, variant: number, small: boolean, near: boolean, speck = false, round = 0) {
+  const cone = kind === 0 || kind === 3, shrub = kind === 4, fine = near && !small;
+  // The outline from the top down: [radius, height].
+  const outline: [number, number][] = speck ? cone ? [[0, 1], [1, 0.08]] : shrub ? [[0, 0.72], [1, 0]] : [[0, 1], [0.98, 0.64], [0, 0.27]]
+    : cone ? fine ? [[0, 1], [0.13, 0.97], [0.24, 0.87], [0.52, 0.58], [0.84, 0.28], [0.98, 0.15], [0.93, 0.07], [0.6, 0.04], [0, 0.04]]
+      : [[0, 1], [0.24, 0.86], [1, 0.13], [0, 0.06]]
+    : shrub ? fine ? [[0, 0.72], [0.45, 0.66], [0.82, 0.46], [1, 0.2], [0.92, -0.02]] : [[0, 0.72], [0.8, 0.5], [1, 0]]
+    : fine ? [[0, 1], [0.38, 0.965], [0.72, 0.86], [0.94, 0.70], [1, 0.57], [0.90, 0.43], [0.62, 0.33], [0, 0.29]]
+      : round ? [[0, 1], [0.6, 0.92], [0.98, 0.66], [0.84, 0.4], [0, 0.29]] : [[0, 1], [0.78, 0.86], [0.96, 0.5], [0, 0.29]];
+  const sides = round || (fine ? 16 : small || speck ? cone || shrub ? 5 : 6 : cone ? 6 : 8);
+  const body = new THREE.LatheGeometry(outline.slice().reverse().map(([r, y]) => new THREE.Vector2(r, y)), sides);
+  body.normalizeNormals();   // the lathe leaves those of its last ring at another length
+  // Lean each variant a little, as a hand does. The lathe already gives round normals.
+  const p = body.getAttribute('position'), lean = (variant - 1) * 0.06;
+  for (let k = 0; k < p.count; k++) p.setX(k, p.getX(k) + lean * p.getY(k));
+  // A lathe leaves faces with no area where a ring closes to a point.
+  const index = body.index!, whole: number[] = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let k = 0; k < index.count; k += 3) {
+    const ids = [index.getX(k), index.getX(k + 1), index.getX(k + 2)];
+    a.fromBufferAttribute(p, ids[0]); b.fromBufferAttribute(p, ids[1]); c.fromBufferAttribute(p, ids[2]);
+    if (b.sub(a).cross(c.sub(a)).lengthSq() > 1e-10) whole.push(...ids);
+  }
+  body.setIndex(whole);
+  const parts = [surface(body, true)];
+  if (!speck && !shrub) {
+    const wood = new THREE.CylinderGeometry(0.075, cone ? 0.16 : 0.1, cone ? 0.14 : 0.4, fine ? 8 : 3, 1, true).translate(0, cone ? 0.02 : 0.175, 0);
+    parts.push(surface(wood, false));
+  }
+  const merged = mergeGeometries(parts);
+  if (!merged) throw new Error('Tree geometry attributes do not match');
+  for (const part of parts) part.dispose();
+  return merged;
+}
+
 // Lobes share the measured envelope. The gaps reveal the forks instead of a solid oval.
 export function treeGeometry(kind: number, variant: number, small = false, near = false) {
+  if (treeLook.dough) return doughGeometry(kind, variant, small, near);
   if (!near || small) return farGeometry(kind, variant, small);
   const parts: THREE.BufferGeometry[] = [];
   const birch = kind === 2, sparse = (kind === 1 || birch) && variant === 2;
@@ -344,6 +386,8 @@ interface TreeBatch {
 export interface TreeTile {
   key: string; meshes: THREE.InstancedMesh[]; batches: TreeBatch[]; lastUsed: number;
   x: number; z: number; splitX: number; splitY: number; splitZ: number; detail: boolean;
+  /** Which of `Trees.sizes` the far meshes have now; they start with the middle one. */
+  size?: number;
 }
 
 const TREE_SNOW_VERTEX = /* glsl */ `
@@ -375,6 +419,8 @@ export class Trees {
   private shapes: THREE.BufferGeometry[];
   private material: THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
   private nearShapes: THREE.BufferGeometry[];
+  /** Dough trees: the bodies for a tile beside the camera (phones only), for the middle distance and for far land. */
+  private sizes: THREE.BufferGeometry[][] = [];
   private eye = { value: new THREE.Vector3() };
   private farMaterial: THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
   private nearMaterial: THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
@@ -403,9 +449,13 @@ export class Trees {
     const cover = terrain.uniforms?.winterCover;
     const winterBranches = bareHardwoods ?? (Number(cover?.value) > 0);
     const shape = (kind: number, variant: number, small: boolean, near: boolean) =>
-      (winterBranches && kind !== 0 ? winterTreeGeometry : treeGeometry)(kind, variant, small, near);
+      (winterBranches && kind !== 0 && !treeLook.dough ? winterTreeGeometry : treeGeometry)(kind, variant, small, near);
     this.shapes = autumn?.shapes ?? Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, false));
     this.nearShapes = autumn?.near ?? (terrain.low || !detail ? [] : Array.from({ length: 20 }, (_, i) => shape(Math.floor(i / 4), i % 4, i % 4 === 3, true)));
+    if (treeLook.dough) {
+      const body = (speck: boolean, round: number) => this.shapes.map((_, i) => doughGeometry(Math.floor(i / 4), i % 4, i % 4 === 3, false, speck, round));
+      this.sizes = [this.nearShapes.length ? this.shapes : body(false, 11), this.shapes, body(true, 0)];
+    }
     for (const t of tiles) this.have.add(t);
     for (const tree of planting) {
       const { origin, village } = terrain.manifest;
@@ -629,6 +679,16 @@ export class Trees {
 
   has(key: string) { return this.have.has(key); }
 
+  /** A far tile of dough trees needs only a few faces for each. The places and colours stay in the same lists. */
+  private coarsen(t: TreeTile, eye: THREE.Vector3) {
+    const far = Math.hypot(Math.max(t.x - eye.x, 0, eye.x - t.x - TILE), Math.max(t.z - eye.z, 0, eye.z - t.z - TILE));
+    const size = far > SPECK_FROM ? 2 : far > 40 ? 1 : 0;
+    if (t.size === size) return;
+    const from = this.sizes[t.size ?? 1], to = this.sizes[size];
+    t.size = size;
+    for (const b of t.batches) b.far.geometry = to[from.indexOf(b.far.geometry)];
+  }
+
   /** Tree tiles still on their way; screenshots wait for this to reach zero. */
   get pending() { return this.active; }
 
@@ -659,6 +719,7 @@ export class Trees {
         continue;
       }
       t.lastUsed = this.frame;
+      if (this.sizes.length && camera) this.coarsen(t, camera);
       if (!this.terrain.low && this.detail && camera) this.split(t, camera);
       for (const m of t.meshes) m.visible = m.count > 0;
       for (const b of t.batches) this.count += b.matrices.length / 16;

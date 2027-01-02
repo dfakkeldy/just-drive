@@ -2,8 +2,8 @@
 // It is decided once, when the page's modules load, because every shader is written for one style (art-style.ts).
 // So the setting loads the page again, as Low detail does.
 //
-//   style=poster | tide | village | vivid   one style for this visit, over the saved choice
-//   style=today                             today's look for this visit
+//   style=poster | tide | village | vivid | playdoh   one style for this visit, over the saved choice
+//   style=today                                       today's look for this visit
 //
 // The mail game keeps its own look: a style needs the drive-around mode.
 
@@ -17,8 +17,25 @@ export const ART_STYLES = [
   { id: 'tide', label: 'Tide' },
   { id: 'village', label: 'Toy village' },
   { id: 'vivid', label: 'Vivid village' },
+  { id: 'playdoh', label: 'Play-Doh' },
 ] as const;
 export type ArtStyleId = typeof ART_STYLES[number]['id'];
+
+/** What a style builds with other shapes than today's. These are known before the style's own file arrives, because the
+ * land, the trees and the grass start to load first. A style that is not listed keeps every shape. */
+export interface ArtShapes {
+  /** 'dough': a smooth ball or cone with few faces. */
+  trees?: 'dough';
+  /** False leaves the blades of grass out. */
+  grass?: false;
+  /** False: the water shows no mirror of the shore, so the land is not drawn a second time for it. */
+  mirror?: false;
+  /** Land away from the car is drawn with a wider mesh. The land under the wheels does not change. */
+  wideLand?: true;
+}
+const SHAPES: Partial<Record<ArtStyleId, ArtShapes>> = {
+  playdoh: { trees: 'dough', grass: false, mirror: false, wideLand: true },
+};
 
 /** The settings panel offers the list in the drive-around mode. False hides it again: then it shows only on a page that already has a style (`?style=` or a saved choice). */
 export const ART_OFFERED = true;
@@ -49,6 +66,7 @@ const STYLE_PAGE: { drive: boolean; saved: ArtStyleId | null } = (() => {
 /** True where the list belongs: a page on which the chosen style is drawn. */
 export const ART_PAGE = STYLE_PAGE.drive;
 export const ART: ArtStyleId | null = STYLE_PAGE.saved;
+export const ART_SHAPES: ArtShapes = ART && SHAPES[ART] || {};
 
 /** The style's file did not arrive: load the page again in today's look. It never resolves, so nothing starts meanwhile. */
 export function artStyleFailed(error: unknown, go: (search: string) => void = search => { location.search = search; }): Promise<never> {

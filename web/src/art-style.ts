@@ -25,6 +25,34 @@ const num = (v: number): string => v.toFixed(5);
 const ART_HASH = 'float artHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }';
 const nightAmount = (sunLuma: string): string => `1.0 - smoothstep(0.03, 0.55, ${sunLuma})`;
 
+/** Modelling dough: find the tub for any paint. Natural paint is dull, so its hue counts for more than its lightness,
+ * and a grey is black or white. A sign's picture keeps soft letter edges: there near tubs share a pixel. */
+function tubs(paints: readonly number[]): string {
+  const own = paints.map(paint => {
+    const c = new THREE.Color(paint), eye = [c.r, c.g, c.b].map(v => Math.sqrt(v)), l = 0.3 * eye[0] + 0.59 * eye[1] + 0.11 * eye[2];
+    return { paint, grey: Math.max(...eye) - Math.min(...eye) < 0.12, key: `vec4(${[...eye.map(v => v / l), l].map(v => v.toFixed(4)).join(', ')})` };
+  });
+  const bright = own.filter(tub => !tub.grey), greys = own.filter(tub => tub.grey).map(tub => vec(tub.paint));
+  return /* glsl */ `
+const vec4 ART_KEYS[${bright.length}] = vec4[${bright.length}](${bright.map(tub => tub.key).join(', ')});
+const vec3 ART_TUBS[${bright.length}] = vec3[${bright.length}](${bright.map(tub => vec(tub.paint)).join(', ')});
+float artTubFar(vec3 hue, float l, int i) {
+  vec3 d = hue - ART_KEYS[i].xyz; float b = log(l / ART_KEYS[i].w);
+  return dot(d, d) + 0.16 * b * b;
+}
+vec3 artTub(vec3 paint) {
+  vec3 c = sqrt(max(paint, 0.0));
+  float l = dot(c, vec3(0.3, 0.59, 0.11)) + 0.002, most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
+  if (most - least < 0.10 * most + 0.006) return l > 0.50 ? ${greys[1]} : ${greys[0]};
+  if (l < 0.16) return ${greys[0]};
+  // Dull paint is read as stronger than it is. Paint that is already bright keeps its hue, so a tub gives itself back.
+  vec3 hue = 1.0 + (c / l - 1.0) * mix(1.7, 1.0, smoothstep(0.38, 0.60, (most - least) / most));
+  float near = 1e9; int pick = 0;
+  for (int i = 0; i < ${bright.length}; i++) { float d = artTubFar(hue, l, i); if (d < near) { near = d; pick = i; } }
+  return ART_TUBS[pick];
+}`;
+}
+
 /** Land paint is stored as real reflectance; this brings sunlit ground to the screen's range. */
 const LAND_GAIN = 2.6;
 
@@ -47,12 +75,23 @@ function glsl(s: ArtStyle): string {
   let shared = /* glsl */ `
 // ---- art style ----
 float artLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-${ART_HASH}
+${ART_HASH}${s.tubs ? tubs(s.tubs) : ''}
 float artNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(artHash(i), artHash(i + vec2(1.0, 0.0)), f.x), mix(artHash(i + vec2(0.0, 1.0)), artHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-// Never asked for the angle or the direction of nothing: both are undefined in GLSL.
+${s.tubs ? `// The land's rounded edges: how far its surface leans (world x and z), and how deep it lies in the shade of the sheet
+// above. artHeld marks paint that is one tub already, with a smooth edge.
+vec2 artTilt = vec2(0.0);
+float artDip = 0.0, artHeld = 0.0;
+// Rock and steep banks: rolled sheets, one on another. \`h\` is metres up.
+vec3 artBeds(vec2 p, float h, float dist, vec3 a, vec3 b, vec3 c, inout vec3 n) {
+  float q = (h + 3.4 * artNoise(p * 0.021)) / 3.6, f = fract(q), layer = mod(floor(q), 4.0), near = 1.0 - smoothstep(350.0, 1300.0, dist);
+  n = normalize(n + vec3(0.0, (f - 0.45) * 1.25 * near, 0.0));
+  artDip = 0.34 * smoothstep(0.40, 0.5, abs(f - 0.5)) * near; artTilt = vec2(0.0);
+  return layer == 0.0 ? a : layer == 2.0 ? b : c;
+}
+` : ''}// Never asked for the angle or the direction of nothing: both are undefined in GLSL.
 float artAngle(float y, float x) { return atan(y, abs(x) < 1e-6 ? 1e-6 : x); }
 vec2 artWay(vec2 v) { float l = length(v); return l > 1e-5 ? v / l : vec2(1.0, 0.0); }
 // x = dusk, y = night, z = grey weather, each 0 to 1.
@@ -105,8 +144,8 @@ vec3 artShade(vec3 paint, vec3 light, vec3 sunE, vec3 skyE, float sunY, vec4 moo
   lamp = mix(lamp, floor(lamp * 3.0 + 0.5) / 3.0, ${num(Math.max(0, 1 - s.soft * 4))});
   ${s.clay ? `// The night sky lights even the parts that the headlamps miss.
   tint = mix(tint, mix(art_shade(mood), art_lit(mood), clamp(0.12 + 0.5 * k, 0.0, 1.0)) * art_level(mood), mood.y);
-  paint = mix(paint, vec3(artLum(paint)), 0.22 * mood.z);
-  return paint * mix(tint, ${vec(s.lamp, 1.2)}, lamp) + mood.y * vec3(0.002, 0.007, 0.018);` : `return paint * mix(tint, ${vec(s.lamp, 1.15)}, lamp);`}
+${s.tubs ? '' : `  paint = mix(paint, vec3(artLum(paint)), 0.22 * mood.z);
+`}  return paint * mix(tint, ${vec(s.lamp, 1.2)}, lamp) + mood.y * vec3(0.002, 0.007, 0.018);` : `return paint * mix(tint, ${vec(s.lamp, 1.15)}, lamp);`}
 }
 vec3 artSkyBase(vec3 d, vec4 mood) {
   float h = clamp(d.y, 0.0, 1.0);
@@ -141,6 +180,18 @@ vec3 artFog(vec3 col, float amount, vec4 mood) {
 vec3 artTone(vec3 c) { c = max(c, 0.0); return mix(c, 1.0 - 0.2 * exp(-(c - 0.8) / 0.2), step(0.8, c)); }
 // ---- end of art style ----
 `;
+  if (s.tubs) {
+    // A sign keeps its own picture: its letters would break up.
+    shared = body(shared, 'vec3 artPaint(vec3 paint, float strength) {', '  return strength < 1.0 ? paint : artTub(paint);');
+    // Three sheets of sky. Each lies over the one below it, with a wavy, rounded edge and a soft shadow under that edge.
+    shared = body(shared, 'vec3 artSkyBase(vec3 d, vec4 mood) {', `  float around = artAngle(d.z, d.x), low = 0.105 + 0.020 * sin(around * 4.0 + 0.6) + 0.010 * sin(around * 9.0);
+  float high = 0.37 + 0.034 * sin(around * 3.0 + 2.0) + 0.014 * sin(around * 8.0 + 1.0);
+  vec2 over = d.y - vec2(low, high), on = smoothstep(-0.0012, 0.0012, over);
+  vec2 lip = on * (1.0 - smoothstep(0.0, 0.020, over)), under = (1.0 - on) * exp(min(over, 0.0) / 0.016);
+  vec3 sky = mix(art_low(mood) * (1.0 - 0.20 * under.x), art_mid(mood) * (1.0 - 0.24 * under.y), on.x);
+  sky = mix(sky, art_top(mood), on.y);
+  return sky * (1.0 + 0.22 * lip.x + 0.22 * lip.y);`);
+  }
   if (!s.print) return shared;
   const { hills, inks } = s.print;
   const ridge = (i: number) => ramp(vec(hills.day[i]), vec(hills.dusk[i]), vec(hills.grey[i]), vec(hills.night[i]), vec(hills.winter[i]));
@@ -196,6 +247,24 @@ const PRINT_CLOUD = /* glsl */ `
   float bar = min(max(abs(q.y + 0.062) - 0.010, abs(q.x - 0.27) - 0.36), max(abs(q.y + 0.104) - 0.007, abs(q.x + 0.17) - 0.30));
   return max(smoothstep(-edge, edge, min(q.y + 0.022 * lip, top - q.y)), 0.63 * (1.0 - smoothstep(-edge, edge, bar))) * (0.65 + 0.35 * r);`;
 
+// Balls pressed together in a row. The nearest ball gives the light, so a crease shows between two of them.
+const DOUGH_CLOUD = /* glsl */ `
+  vec2 id = vec2(mod(floor(p.x / cell), 360.0 / cell), seed);
+  float r = artHash(id);
+  if (r < 0.22) return 0.0;
+  vec2 q = vec2(fract(p.x / cell) - 0.5, (p.y - base) / cell - 0.13 * artHash(id + 3.0)) / (0.12 + 0.13 * r);
+  float near = 1e9; vec2 lean = vec2(0.0);
+  for (int i = 0; i < 5; i++) {
+    float k = float(i) - 2.0, size = i == 2 ? 0.44 : abs(k) < 1.5 ? 0.33 : 0.24;
+    vec2 at = (q - vec2(k * 0.34 + 0.05 * sin(r * 40.0 + k), size * 0.72 - 0.22)) / size;
+    float far = (length(at) - 1.0) * size;
+    if (far < near) { near = far; lean = at; }
+  }
+  float cover = 1.0 - smoothstep(-0.014, 0.014, near);
+  float light = 0.74 + 0.30 * clamp(dot(vec3(lean, sqrt(max(1.0 - dot(lean, lean), 0.0))), vec3(-0.30, 0.74, 0.60)), -0.4, 1.0);
+  artPuff = mix(artPuff, light, cover);
+  return cover;`;
+
 const SKY_FRAG = (s: ArtStyle): string => /* glsl */ `
 #include <common>
 varying vec3 ART_DIR;
@@ -206,8 +275,8 @@ uniform float time;
 uniform float fogDensity;
 ART_STARS
 ${s.etchedSky ? '' : `// A drawn cloud: round tops on a flat base. x runs around the sky, y up it, in degrees.
-float artCloudBank(vec2 p, float cell, float base, float seed) {
-${s.print ? PRINT_CLOUD : s.clay ? `  // Three puffs on a round-ended strip. The cells meet at the back of the sky.
+${s.tubs ? 'float artPuff = 0.0;   // light on the rounded cloud\n' : ''}float artCloudBank(vec2 p, float cell, float base, float seed) {
+${s.print ? PRINT_CLOUD : s.tubs ? DOUGH_CLOUD : s.clay ? `  // Three puffs on a round-ended strip. The cells meet at the back of the sky.
   vec2 id = vec2(mod(floor(p.x / cell), 360.0 / cell), seed);
   float r = artHash(id);
   if (r < 0.17) return 0.0;
@@ -253,7 +322,16 @@ ${s.print ? PRINT_CLOUD : s.clay ? `  // Three puffs on a round-ended strip. The
   col = mix(col, art_sun(mood), ray * ${num(s.sun.rays)} * day * (1.0 - mood.z));
   float disc = 1.0 - smoothstep(${num(s.sun.size)} - 0.06, ${num(s.sun.size)} + 0.06, around);
   col = mix(col, art_sun(mood), disc * day * (1.0 - 0.75 * mood.z));
-${s.clay ? `  float radius = around / ${num(s.sun.size)};
+${s.tubs ? `  // A flattened ball, with twelve pellets around it.
+  if (day > 0.0 && around < 16.0) {
+    float pellet = fract(turn * 1.9098593 + 0.5) - 0.5;
+    vec2 ball = vec2(dot(d, side), dot(d, up)) * 57.2958 / ${num(s.sun.size)};
+    vec2 roll = vec2(pellet * 0.5235988 * around, around - ${num(s.sun.size * 1.52)}) / vec2(0.62, 1.25);
+    float on = 1.0 - smoothstep(0.94, 1.0, length(roll));
+    col = mix(col, art_sun(mood) * (0.84 + 0.16 * sqrt(max(1.0 - dot(roll, roll), 0.0))), on * day * (1.0 - mood.z));
+    col *= mix(1.0, 0.80 + 0.14 * ball.y + 0.20 * sqrt(max(1.0 - dot(ball, ball), 0.0)), disc * day * (1.0 - mood.z));
+  }
+` : s.clay ? `  float radius = around / ${num(s.sun.size)};
   float rings = 0.52 * (1.0 - smoothstep(0.017, 0.045, abs(radius - 1.16))) + 0.30 * (1.0 - smoothstep(0.008, 0.031, abs(radius - 1.35)));
   col = mix(col, ${vec(s.clay.cream)}, rings * day * (1.0 - mood.z));
 ` : ''}  float clear = mood.y * smoothstep(0.02, 0.2, d.y) * ${num(s.stars)} * artStars;
@@ -279,7 +357,7 @@ ${s.clay ? `  float radius = around / ${num(s.sun.size)};
     : `vec2 p = vec2(artAngle(d.z, d.x), asin(d.y)) * 57.2958;
     p.x += time * 0.02;
     float bank = max(artCloudBank(p, 30.0, 7.0, 11.0), artCloudBank(p + vec2(13.0, 0.0), 45.0, 18.0, 47.0));`}
-    col = mix(col, art_cloud(mood), bank * ${num(s.clouds)} * 0.9);
+    col = mix(col, art_cloud(mood)${s.tubs ? ' * artPuff' : ''}, bank * ${num(s.clouds)} * ${s.tubs ? '1.0' : '0.9'});
   }
   ${s.etchedSky ? `// A low cloud ceiling covers the sun and the clear sky in grey weather.
   if (mood.z > 0.0) {
@@ -342,8 +420,14 @@ const waterBody = (s: ArtStyle, mirror: boolean): string => s.print ? printWater
   float swell = artNoise(p * vec2(0.054, 0.12) + vec2(0.08 * time, pool));
   vec3 col = mix(art_deep(mood), art_water(mood), exp(-5.3 * max(v.y, 0.0)) * (0.2 + 0.8 * pool));
   col *= 1.0 + (swell - 0.5) * 0.43 * (1.0 - smoothstep(1.0, 9.0, across));`
+    : s.tubs ? `// A thin sheet lies on the deep one. Its edge is rounded: light on one side, a soft shadow on the other.
+  vec2 wide = p * vec2(0.0062, 0.0085) + 0.004 * time;
+  float field = 0.7 * artNoise(wide) + 0.3 * artNoise(wide * 2.7 + 5.0), px = clamp(across * 0.012, 0.0015, 0.25);
+  float sheet = smoothstep(0.49 - px, 0.49 + px, field), fine = 1.0 - smoothstep(0.004, 0.03, px);
+  vec3 col = mix(art_deep(mood), art_water(mood), sheet);
+  col *= 1.0 + fine * (0.16 * sheet * (1.0 - smoothstep(0.49, 0.515, field)) - 0.22 * (1.0 - sheet) * smoothstep(0.455, 0.49, field));`
     : 'vec3 col = mix(art_deep(mood), art_water(mood), (1.0 - smoothstep(0.02, 0.35, v.y)) * 0.85 + 0.15);'}
-  ${mirror ? `#if defined(SEA_WATER) && !defined(LOW)
+  ${mirror && !(s.tubs && !s.waves.mirror) ? `#if defined(SEA_WATER) && !defined(LOW)
   float tidal = 1.0 - smoothstep(0.6, 2.0, abs(world.y - seaLevel));   // the mirror is the sea's, not a pond's on a hill
   if (reflectionOn > 0.5 && tidal > 0.0) {
     vec2 uv = vec2(gl_FragCoord.x, waterViewport.y - gl_FragCoord.y) / waterViewport;
@@ -464,7 +548,22 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
   if (s.snow !== undefined) swap('vec3 snow = mix(snowLo, snowHi, fine * 0.56 + mid * 0.44);',
     `float snowFace = smoothstep(0.01, 0.65, dot(n, sunDir));
     vec3 snow = ${land(s.snow)} * mix(snowLo, snowHi, smoothstep(0.36, 0.62, fine * 0.4 + mid * 0.6)) * (0.40 + 0.73 * snowFace);`);
-  out = body(out, 'vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {', `  float patches = smoothstep(${s.clay ? '0.14, 0.86' : s.fieldRelief ? '0.29, 0.71' : '0.47, 0.53'}, 0.65 * artNoise(p * 0.011) + 0.35 * artNoise(p * 0.037 + 9.0));
+  out = body(out, 'vec3 groundColor(vec2 p, float cls, float big, float mid, float fine) {', s.tubs ? `  // A green sheet on a lime one. \`inside\` is metres from the cut edge.
+#ifdef GROUND_CLASSES
+  if (cls == 6.0 || cls == 7.0 || cls == 10.0 || cls == 12.0) return ${land(s.road.gravel)};
+#endif
+  float px = max(distance(p, cameraPosition.xz) * 0.002, 0.015);
+  vec2 q = p * 0.011, w = p * 0.031 + 9.0;
+  float field = 0.65 * artNoise(q) + 0.35 * artNoise(w) - 0.50;
+#ifdef LOW
+  return mix(${land(g.grass)}, ${land(g.grass2)}, smoothstep(-px, px, field * 110.0));
+#else
+  vec2 rise = vec2(0.65 * artNoise(q + vec2(0.011, 0.0)) + 0.35 * artNoise(w + vec2(0.031, 0.0)), 0.65 * artNoise(q + vec2(0.0, 0.011)) + 0.35 * artNoise(w + vec2(0.0, 0.031))) - 0.50 - field;
+  float inside = field / max(length(rise), 0.005), on = smoothstep(-px, px, inside), close = 1.0 - smoothstep(0.2, 0.7, px);
+  artTilt = -artWay(rise) * 0.85 * on * (1.0 - smoothstep(0.0, 0.9, inside)) * close;
+  artDip = 0.30 * (1.0 - on) * exp(min(inside, 0.0) / 0.35) * close;
+  return mix(${land(g.grass)}, ${land(g.grass2)}, on);
+#endif` : `  float patches = smoothstep(${s.clay ? '0.14, 0.86' : s.fieldRelief ? '0.29, 0.71' : '0.47, 0.53'}, 0.65 * artNoise(p * 0.011) + 0.35 * artNoise(p * 0.037 + 9.0));
   vec3 grass = mix(${land(g.grass)}, ${land(g.grass2)}, patches), rough = mix(${land(g.rough)}, ${land(g.grass2)}, patches * 0.6);
   vec3 c = grass;
   if (cls > 4.5 || cls < 0.5) c = mix(rough, grass, ${s.clay ? '0.9' : '0.35'});
@@ -487,7 +586,24 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
   if (r < red) c = turned < 0.82 ? ${land(g.red)} : ${land(g.green)};
   else if (r < red + yel) c = turned < 0.78 ? ${land(g.gold)} : ${land(g.green)};
   return c;`);
-  out = body(out, 'vec3 farForest(vec2 p, float red, float yel, vec2 footprint) {', s.print ? `  // Broad patches within the measured mix of hardwoods and conifers.
+  out = body(out, 'vec3 farForest(vec2 p, float red, float yel, vec2 footprint) {', s.tubs ? `  // Broad sheets in the measured shares: pine with green on it, and orange, yellow or red where the hardwoods stand.
+  float size = sqrt(footprint.x * footprint.y), e = clamp(size * 0.007, 0.012, 0.3), hardwood = min(red + yel, 0.94), rust = red / max(red + yel, 0.001);
+  vec3 pick = vec3(0.7 * artNoise(p * 0.0072) + 0.3 * artNoise(p * 0.021 + 3.0), artNoise(p * 0.0061 + 31.0), artNoise(p * 0.0088 + 57.0));
+  pick = clamp((pick - 0.5) * 1.5 + 0.5, 0.0, 1.0);
+  vec3 c = mix(${land(g.conifer)}, ${land(g.green)}, smoothstep(0.62 - e, 0.62 + e, pick.z));
+  vec3 turned = mix(${land(g.gold)}, ${land(s.road.yellow)}, smoothstep(0.66 - e, 0.66 + e, pick.z));
+  turned = mix(turned, ${land(g.red)}, smoothstep(1.0 - rust - e, 1.0 - rust + e, pick.y));
+  c = mix(c, turned, smoothstep(1.0 - hardwood - e, 1.0 - hardwood + e, pick.x));
+#ifndef LOW
+  float close = 1.0 - smoothstep(1.2, 5.0, size);
+  if (close > 0.01) {
+    vec2 off;
+    float rim = crownCell(p / 11.0, off).z;
+    artTilt = -off * 1.5 * close;
+    artDip = 0.34 * smoothstep(0.42, 0.78, rim) * close;
+  }
+#endif
+  return c;` : s.print ? `  // Broad patches within the measured mix of hardwoods and conifers.
   float hardwood = red + yel, rust = red / max(hardwood, 0.001);
   vec2 pick = 0.06 + 0.88 * vec2(artNoise(p * 0.008), artNoise(p * 0.006 + 4.0));
   vec3 grove = mix(${land(s.print.autumn.gold)}, ${land(s.print.autumn.rust)}, smoothstep(pick.y - 0.06, pick.y + 0.06, rust));
@@ -559,9 +675,87 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
     if (!out.includes('artStripe *= 1.0 - snowMix;')) swap('albedo = mix(albedo, snow, snowMix);',
       'artStripe *= 1.0 - snowMix;\n    albedo = mix(albedo, snow, snowMix);');
   }
+  if (s.tubs) {
+    const { road, clay } = s;
+    const sand = land(road.gravel), brown = land(clay!.bark), black = land(road.asphalt), yellow = land(road.yellow), snow = land(clay!.cream), pink = land(clay!.rose);
+    // The stone beside pavement is a sheet under the road. Beside gravel it is a brown one.
+    swap('albedo = mix(albedo, gravel, smoothstep(0.22, 0.76, shoulder)', `gravel = paved > 0.5 ? ${sand} : ${brown};
+    albedo = mix(albedo, gravel, smoothstep(0.40, 0.60, shoulder)`);
+    swap('surface = mix(surface, vec3(0.550, 0.400, 0.040), yellow * wear * fade);', 'artCentre = 1.0 - jump;');
+    swap('surface = mix(surface, vec3(0.550, 0.550, 0.520), white * wear * fade);', 'artEdge = 1.0;');
+    swap('float onRoad = 0.0, artStripe = 0.0;', 'float onRoad = 0.0, artStripe = 0.0, artCentre = 0.0, artEdge = 0.0;');
+    // Lots (paved-shader.ts): a black sheet or a sand one, with a cut edge and yellow lines.
+    out = body(out, 'vec3 pavedLotAsphalt(vec2 p) {', `  return ${black};`);
+    out = body(out, 'vec3 pavedLotGravel(vec2 p) {', `  return ${sand};`);
+    out = body(out, 'float pavedEdge(float v,vec2 p) {', `  float px = clamp(distance(p, cameraPosition.xz) * 0.001, 0.01, 0.4);
+  return smoothstep(0.5 - px, 0.5 + px, v);`);
+    swap('lotRim=smoothstep(0.03,0.2,lotClass.r)*', 'lotRim=0.0*');
+    swap('albedo=mix(albedo,vec3(.47,.47,.44),pavedStallPaint(p,stallAA)*', `albedo=mix(albedo,${yellow},min(1.0,1.9*pavedStallPaint(p,stallAA))*`);
+    swap('  canopy *= 1.0-hardPaved;\n', '  canopy *= 1.0-hardPaved;\n  artHeld = max(hardPaved, lotGravel);\n');
+    // Winter: the far woods are pine with sheets of snow on them.
+    swap('albedo = mix(albedo, mix(vec3(0.053, 0.077, 0.066), snow, 0.44 * n.y * mid), tree * winterCover);',
+      `albedo = mix(albedo, mix(${land(g.conifer)}, ${snow}, smoothstep(0.47, 0.53, artNoise(p * 0.011) + 0.25 * (n.y - 0.9))), smoothstep(0.40, 0.60, tree) * smoothstep(0.1, 0.5, winterCover));`);
+    swap('surface *= 1.0 - (0.14 + 0.024 * crest)', 'artDip += (0.10 + 0.05 * crest)');
+    swap('  albedo = mix(albedo, mix(albedo, ' + land(g.forest) + ', 0.65), under * 0.55);', `  albedo = mix(albedo, ${land(g.green)}, smoothstep(0.42, 0.58, under));`);
+    swap('  if (tree > 0.001) albedo = mix(albedo, treeColor(p + vWorld.y * vec2(0.71, 0.37), p, big, dist, landFootprint), tree);', `  if (tree > 0.001) {
+    vec3 open = vec3(artTilt, artDip), wood = treeColor(p + vWorld.y * vec2(0.71, 0.37), p, big, dist, landFootprint);
+    open = mix(open, vec3(artTilt, artDip), tree); artTilt = open.xy; artDip = open.z;
+    albedo = mix(albedo, wood, smoothstep(0.40, 0.60, tree)); artHeld = max(artHeld, tree);
+  }`);
+    // White and pink in the gypsum; brown, orange and sand in the other beds and on steep banks.
+    swap('  albedo = mix(albedo, soil, smoothstep(0.55, 0.9, slope) * 0.7);', `  if (slope > 0.90) albedo = artBeds(p, vGround, dist, ${brown}, ${land(g.gold)}, ${sand}, n);`);
+    if (!out.includes('float cliff =')) swap('  coastSurface(p, vGround, fine, dist, albedo, n);', `  coastSurface(p, vGround, fine, dist, albedo, n);
+#ifdef CAUSEWAY_RIPRAP
+  if (vCoast.w * coastOn > 0.03) albedo = ${brown};
+#else
+  {
+    vec4 w = vCoast * coastOn;
+    float cliff = max(w.x, max(w.y, w.z)), h = seaLevel + (vGround - seaLevel) / coastExag;
+    if (w.w > 0.3) albedo = ${sand};
+    if (cliff > 0.3) albedo = w.x >= max(w.y, w.z) ? artBeds(p, h, dist, ${snow}, ${pink}, ${snow}, n) : artBeds(p, h, dist, ${brown}, ${land(g.gold)}, ${sand}, n);
+  }
+#endif`);
+    for (const done of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (out.includes(done) && !out.includes('vec2 outward =')) swap(done, `    {
+      // A sheet rolled flat, with a rounded edge. \`outward\` points away from the middle of the road.
+      vec2 outward = artWay(vec2(sb - sa + sd - sc, sc - sa + sd - sb)) * (rsigned < 0.0 ? -1.0 : 1.0) * (oneRoad ? 1.0 : 0.0);
+      float close = 1.0 - smoothstep(0.10, 0.45, aa), lip = 1.0 - smoothstep(0.0, 0.34, rhalf - rdist), lean = 1.15 * lip * lip, dip = 0.0;
+      if (rkind < 2.5 || rkind > 12.5) {
+        // Strips of yellow on top: two in the middle and one along each edge, where the road has them.
+        float mark = rkind > 12.5 ? smoothstep(0.2, 0.3, surface.r) : 0.0;
+        vec2 from = (vec2(rdist - 0.20, rdist - rhalf + 0.36) ) / vec2(0.135, 0.12), strip = (1.0 - smoothstep(vec2(1.0) - aa * 4.0, vec2(1.0) + aa * 4.0, abs(from))) * vec2(artCentre, artEdge);
+        mark = max(mark, max(strip.x, strip.y));
+        surface = mix(${black}, ${yellow}, mark);
+        lean = mix(lean, strip.x > strip.y ? from.x * 1.2 : from.y * 1.2, max(strip.x, strip.y));
+        vec2 beside = exp(-max(abs(from) - 1.0, 0.0) * 2.2) * vec2(artCentre, artEdge);
+        float round = strip.x > strip.y ? from.x : from.y;
+        dip = mix(0.5 * max(beside.x, beside.y), 0.30 * round * round - 0.06, max(strip.x, strip.y));
+        artStripe = mark * onRoad${done.includes('roadPaint') ? ' * roadPaint' : ''};
+      } else if (rkind < 3.5) {
+        // Two grooves where the wheels pressed the gravel sheet.
+        float from = clamp((rdist - rhalf * 0.5) / 0.55, -1.0, 1.0), press = 1.0 - from * from;
+        surface = ${sand};
+        lean -= 1.1 * from * press;
+        dip = 0.13 * press;
+      } else if (rkind < 4.5) surface = mix(${land(g.grass)}, ${brown}, smoothstep(0.35, 0.55, 1.0 - smoothstep(0.2, 0.45, abs(rdist - 0.75))));
+      else if (rkind < 5.5) surface = ${sand};
+      else surface = rkind > 11.5 ? ${land(g.green)} : rkind > 8.5 && rkind < 9.5 ? ${snow} : ${sand};
+${out.includes('float hole =') ? `      float dent = smoothstep(0.0, 0.03, hole) * (1.0 - smoothstep(120.0, 400.0, dist));
+      surface = mix(surface, ${brown}, dent); artStripe *= 1.0 - dent;
+      dip = mix(dip, 0.34 * smoothstep(0.02, 0.09, hole), dent);
+` : ''}      float side = smoothstep(0.40, 0.60, shoulder) * step(rkind, 11.5), sheet = max(onRoad, side);
+      vec2 tilt = outward * close * (onRoad > 0.5 ? lean : 2.6 * shoulder * (1.0 - shoulder));
+      dip = onRoad > 0.5 ? dip * close : 0.42 * exp(-max(rdist - rhalf, 0.0) / 0.13) * close;
+      artTilt = mix(artTilt, tilt, sheet); artDip = mix(artDip, dip, sheet); artHeld = max(artHeld, sheet);
+    }
+${done}`);
+    // Whatever the paint was made from, it comes out as one tub. Snow is a white sheet on top, so this comes after it.
+    if (out.includes('vec3 albedo = groundColor(')) swap('  float diff = max(dot(n, sunDir), 0.0);', `  albedo = mix(artTub(albedo * ${num(LAND_GAIN)}) * ${num(1 / LAND_GAIN)}, albedo, clamp(artHeld, 0.0, 1.0));
+  n = normalize(n + vec3(artTilt.x, 0.0, artTilt.y));
+  float diff = max(dot(n, sunDir), 0.0), artSettled = 1.0;`);
+  }
   // Roads: one clear colour each, and whole lines. The shape, the width and the lines' places are the land's own.
   // (The 1884 land has no `roadPaint`: eras/cart-programs.ts.)
-  for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (out.includes(roadDone) && !out.includes('float most = max(surface.r, surface.g)')) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
+  for (const roadDone of ['    albedo = mix(albedo, surface, onRoad * roadPaint);', '    albedo = mix(albedo, surface, onRoad);']) if (!s.tubs && out.includes(roadDone) && !out.includes('float most = max(surface.r, surface.g)')) swap(roadDone, `    if (rkind < 2.5 || rkind > 12.5) {
       float most = max(surface.r, surface.g), mark = smoothstep(0.14, 0.34, most);
       surface = mix(${land(s.road.asphalt)} * clamp(0.75 + 4.5 * artLum(surface), 0.6, 1.15), mix(${land(s.road.white)}, ${land(s.road.yellow)}, smoothstep(0.25, 0.5, (surface.g - surface.b) / max(most, 0.01))), mark);
 ${s.clay ? `      artStripe = mark * onRoad${roadDone.includes('roadPaint') ? ' * roadPaint' : ''};
@@ -572,7 +766,13 @@ ${roadDone}`);
   // Fit pale rock to the paper before the land gain clips all three channels.
   const inks = s.print?.inks;
   const chalk = (rock: string) => inks ? `mix(${land(inks.slate)}, ${land(inks.cream)}, smoothstep(0.28, 0.72, artLum(${rock})))` : rock;
-  swap('  vec3 col = albedo * light * (1.0 - 0.25 * under);', `  vec3 col = ${shade('albedo', 'light')} * (1.0 - 0.25 * under);${s.print ? `
+  swap('  vec3 col = albedo * light * (1.0 - 0.25 * under);', `  vec3 col = ${shade('albedo', 'light')} * (1.0 - 0.25 * under)${s.tubs ? ' * (1.0 - artDip)' : ''};${s.tubs ? `
+  {
+    // Dough has a soft shine. It shows the rounded edges, most of all on a black road.
+    vec3 eye = normalize(cameraPosition - vWorld);
+    float shine = pow(max(dot(n, normalize(eye + sunDir)), 0.0), 26.0) * min(diff * 3.0, 1.0), edge = 1.0 - max(dot(n, eye), 0.0);
+    edge *= edge; col += art_bright(${mood}) * (0.085 * shine + 0.030 * edge * edge * clamp(length(artTilt) * 2.0, 0.0, 1.0)) * (1.0 - ${mood}.y);
+  }` : ''}${s.print ? `
   // The raised forest joins the same ridge as the last individual trees. Leave roads and rock faces legible.
   vec4 hillMood = ${mood};
   float wood = max(tree, under);
@@ -608,6 +808,7 @@ ${roadDone}`);
   swap('applyFog(paint * light, vWorld, cameraPosition)', `applyFog(${blade}, vWorld, cameraPosition)`);
   // The dark causeway boulders use the same light line, but only the gypsum blocks have this side grain.
   const mineral = s.fieldRelief && source.includes('float side=hash(') ? `mineral * ${stoneLight('n', 'side - 0.5')}`
+    : s.tubs ? land(source.includes('float side=hash(') ? s.clay!.cream : s.clay!.bark)
     : source.includes('varying float vFoot;') ? chalk('mineral') : 'mineral';
   swap('applyFog(mineral*light,vWorld,cameraPosition)', `applyFog(${shade(mineral, 'light')}, vWorld, cameraPosition)`);
   swap('vec3 silhouette = vec3(0.19,0.25,0.30) * (skyColor * 0.8 + sunColor * 0.08);', `vec3 silhouette = art_far(${mood});`);
@@ -660,22 +861,34 @@ ${phone ? `  // The offset keeps black bark on the wood side of zero.
 ` : ''}  // leafTint marks wood independently of snow. The instance supplies the unchanging autumn colour.
   n = normalize(n + up * (2.6 * dot(n, up)));
   if (artTreeHue < 0.0) {
-    paint = mix(${vec(c.bark)}, ${vec(c.cream)} * 0.74, smoothstep(0.19, 0.56, paint.r));
+    paint = ${s.tubs ? `paint.r > 0.35 ? ${vec(c.cream)} : ${vec(c.bark)}` : `mix(${vec(c.bark)}, ${vec(c.cream)} * 0.74, smoothstep(0.19, 0.56, paint.r))`};
   } else {
-    vec3 leaf = mix(${vec(s.ground.green)}, ${vec(s.ground.gold)}, smoothstep(0.85, 1.24, artTreeHue));
+${s.tubs ? `    // One ball, one tub.
+    paint = artTreeHue < 0.67 ? ${vec(s.ground.conifer)} : artTreeHue < 1.0 ? ${vec(s.ground.green)} : artTreeHue < 1.43 ? ${vec(s.road.yellow)}
+      : artTreeHue < 2.90 ? ${vec(s.ground.gold)} : ${vec(s.ground.red)};
+    if (artM.w > 0.35 && artTreeHue >= 0.67) paint = ${vec(c.bark)};   // bare in winter
+` : `    vec3 leaf = mix(${vec(s.ground.green)}, ${vec(s.ground.gold)}, smoothstep(0.85, 1.24, artTreeHue));
     leaf = mix(leaf, ${vec(s.ground.red)}, smoothstep(1.35, 1.96, artTreeHue));
     paint = mix(${vec(s.ground.conifer)}, leaf, smoothstep(0.56, 0.78, artTreeHue));
-  }
+`}  }
   // Blue light on a spruce is a continuous layer over its needles, even below the snowy tips.
 ${phone ? '  #ifndef ART_NO_TREE_SNOW\n' : ''}  float frost = min(artM.w, smoothstep(0.09, 0.72, vColor.b));
   if (artTreeHue < 0.0) frost *= smoothstep(-0.02, 0.05, vColor.b - vColor.r);  // pale birch bark stays warm
-  paint = mix(paint, mix(${vec(c.snow)}, vec3(0.88, 0.94, 1.0), frost), frost);
+  paint = ${s.tubs ? `frost > 0.34 ? ${vec(c.snow)} : paint` : `mix(paint, mix(${vec(c.snow)}, vec3(0.88, 0.94, 1.0), frost), frost)`};
 ${phone ? '  #endif\n' : ''}  #else
   if (artKind == 0.0) {
     // Parked vehicles share their material with scenery. Lift the darker paints a little together.
-    paint = artPaint(paint, artStrength) * (1.0 + 0.22 * (1.0 - smoothstep(0.08, 0.45, artLum(paint))));
+    paint = artPaint(paint, artStrength)${s.tubs ? '' : ' * (1.0 + 0.22 * (1.0 - smoothstep(0.08, 0.45, artLum(paint))))'};
   }
-  #ifdef ART_PARTS
+${s.tubs ? `  #if defined(USE_MAP) && defined(LAMBERT)
+  // Siding, stone and shingles are a picture over a paint. A picture over plain white is a sign, and keeps its letters.
+  vec3 under = diffuse;
+  #ifdef USE_COLOR
+  under *= vColor.rgb;
+  #endif
+  if (min(under.r, min(under.g, under.b)) < (artKind == 6.0 ? 0.80 : 0.97)) paint = artTub(under * texture2D(map, vMapUv, 4.0).rgb);   // its blurred colour: no stray boards
+  #endif
+` : ''}  #ifdef ART_PARTS
   if (artKind == 1.0) {
     float label = floor(artHousePart + 0.5), part = mod(label, 8.0);
     if (part == ${num(ART_PART.wall)}) {
@@ -688,17 +901,17 @@ ${phone ? '  #endif\n' : ''}  #else
     } else if (part == ${num(ART_PART.roof)}) {
       vec3 roof = vColor.r > vColor.b * 1.09 ? ${vec(c.berry)} : ${vec(s.ground.conifer)};
       paint = mix(roof, paint, smoothstep(0.01, 0.32, artLum(paint - vColor.rgb)));
-    }
+    }${s.tubs ? '\n    else paint = artTub(paint);' : ''}
   } else if (artKind == 2.0) {
     // The triangular ends of the nave are vertical too. Only the sloped roof and spire are pine.
-    vec3 stone = abs(dot(n, up)) < 0.06 ? ${vec(c.cream, 1.18)} : ${vec(s.ground.conifer, 0.66)};
+    vec3 stone = abs(dot(n, up)) < 0.06 ? ${s.tubs ? `${vec(c.cream)} : ${vec(c.glass)}` : `${vec(c.cream, 1.18)} : ${vec(s.ground.conifer, 0.66)}`};
     paint = mix(stone, paint, smoothstep(0.01, 0.32, artLum(paint - vColor.rgb)));
   }
   #endif
   #ifdef STANDARD
   if (artKind == 3.0) {
     float trim = max(smoothstep(1.19, 1.22, artHeight), 1.0 - smoothstep(0.014, 0.025, abs(artHeight - 0.81)));
-    vec3 body = mix(${vec(c.berry)}, ${vec(c.melon)}, smoothstep(0.12, 0.78, artHeight));
+    vec3 body = ${s.tubs ? vec(c.melon) : `mix(${vec(c.berry)}, ${vec(c.melon)}, smoothstep(0.12, 0.78, artHeight))`};
     paint = mix(body, ${vec(c.cream)}, trim);
   }
   #endif
@@ -950,7 +1163,10 @@ ${phoneClay ? '  #endif\n' : ''}  #endif
 }
 #endif
 #elif defined(ART_AIR)
-// Plain unlit things: wires, posts, lit windows and smoke. Some are see-through (on desktop the wires are). At night a dark one must not be lighter than the sky behind it.
+${s.tubs ? `#if defined(OPAQUE) && !defined(USE_MAP)
+outgoingLight = artTub(outgoingLight);
+#endif
+` : ''}// Plain unlit things: wires, posts, lit windows and smoke. Some are see-through (on desktop the wires are). At night a dark one must not be lighter than the sky behind it.
 outgoingLight *= mix(1.0, 0.25, ART_NIGHT * (1.0 - smoothstep(0.03, 0.10, artLum(outgoingLight))));
 outgoingLight = artMisty(outgoingLight, vFogDepth, fogDensity, vec4(0.0, ART_NIGHT, 1.0 - ART_NIGHT, 0.0));
 #endif
