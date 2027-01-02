@@ -159,39 +159,73 @@ function checkJunction(t,low,path) {
   for (const a of approaches.values()) assert.ok(a.turns.every(n=>n>0),a.road+' missing turn');
 }
 
-// Follow each queue into the rotary and out onto a legal departure.
-// A car parked at a false dead end stays in sight of the observer.
+// Separate two rectangular footprints on either vehicle's axes.
+function apart(a,b) {
+  const dx=b.x-a.x,dz=b.z-a.z,fx=Math.sin(a.heading),fz=-Math.cos(a.heading);
+  const sin=Math.abs(Math.sin(b.heading-a.heading)),cos=Math.abs(Math.cos(b.heading-a.heading));
+  return Math.abs(dx*fx+dz*fz)>a.half+b.half*cos+b.halfWidth*sin ||
+    Math.abs(dx*fz-dz*fx)>a.halfWidth+b.halfWidth*cos+b.half*sin;
+}
+
+// Track cars from all four approaches. Look away from each queue in
+// turn so the far end can supply cars outside the field of view.
 function checkRotary(map,{roads},low) {
   const net=network(roads,map.bounds);
   const t=new AmbientTraffic(roads,flat,low);
   t.regional(map.area,()=>16,[...mapSigns(map,roads),...net.generated],net);
-  const player={x:460,z:419,y:0,speed:0,heading:1.9};
-  camera.position.set(player.x,2,player.z);
-  camera.lookAt(511,2,435);
-  camera.updateMatrixWorld();
   const inbound=new Map([39,49,34,44].map(id=>[id,0])),outbound=new Set();
+  const links=new Set([32,36,37,38,39,43,44,49,50]);
+  for(const [path,r] of t.flow.routes) {
+    const {road,dir}=r.pieces[0];
+    if(!links.has(road.id) && !(road.id===34 && road.startDirection)) continue;
+    const pose={};
+    path.at(r.length/2,1.65,pose);
+    if(dir===-1) {
+      assert.equal(t.flow.at(path,r.length/2).daily,0,'reverse demand on '+road.name);
+      assert.notEqual(t.flow.match(pose.x,pose.z,pose.heading,road.name)?.path,path,'reverse handoff on '+road.name);
+    }
+    for(const {path:to} of r.exits) {
+      const piece=t.flow.routes.get(to).pieces[0];
+      if(links.has(piece.road.id)) assert.equal(piece.dir,1,'reverse turn onto '+piece.road.name);
+    }
+  }
   const hz=20;
-  for(let tick=0;tick<600*hz;tick++) {
-    t.step(1/hz,player);
-    for(const c of t.cars) {
-      if(!c.active) continue;
-      const route=t.flow.routes.get(c.path),id=route.pieces.at(-1).road.id;
-      if(c.lastRoad!==id) {
-        if(id===38) {
+  for(const heading of [1.9,.1]) {
+    const player={x:460,z:419,y:0,speed:0,heading};
+    camera.position.set(player.x,2,player.z);
+    camera.lookAt(player.x+Math.sin(heading),2,player.z-Math.cos(heading));
+    camera.updateMatrixWorld();
+    t.reset();
+    for(let tick=0;tick<600*hz;tick++) {
+      for(const c of t.cars) {
+        if(!c.active) { c.origin=undefined; c.wait=0; continue; }
+        const r=t.flow.routes.get(c.path),id=r.pieces.at(-1).road.id;
+        c.before=id;
+        if(inbound.has(id)) c.origin=id;
+      }
+      t.step(1/hz,player);
+      for(const c of t.cars) {
+        if(!c.active) continue;
+        const r=t.flow.routes.get(c.path),{road,dir}=r.pieces.at(-1);
+        if(c.before!==38 && road.id===38) {
           assert.ok(inbound.has(c.origin),'unexpected rotary entry '+c.origin);
           inbound.set(c.origin,inbound.get(c.origin)+1);
         }
-        if(c.lastRoad===38) outbound.add(id);
-        if(inbound.has(id)) c.origin=id;
-        c.lastRoad=id;
+        if(c.before===38 && road.id!==38) outbound.add(road.id);
+        if(links.has(road.id) || road.id===34 && road.startDirection) assert.equal(dir,1);
+        if(Math.hypot(c.solid.x-player.x,c.solid.z-player.z)>200) continue;
+        c.wait=c.speed<.2 ? c.wait+1 : 0;
+        assert.ok(c.wait<120*hz,'stalled on '+road.name+' at '+tick/hz+' s');
+        for(const o of t.cars) {
+          if(o.slot>=c.slot) break;
+          if(!o.active || Math.abs(o.solid.x-c.solid.x)>10 || Math.abs(o.solid.z-c.solid.z)>10) continue;
+          assert.ok(apart(c.solid,o.solid) || apart(o.solid,c.solid),'overlap on '+road.name+' at '+tick/hz+' s');
+        }
       }
-      if(Math.hypot(c.solid.x-player.x,c.solid.z-player.z)>125) continue;
-      c.wait=c.speed<.2 ? (c.wait??0)+1 : 0;
-      assert.ok(c.wait<90*hz,'stalled on '+id+' at '+tick/hz+' s');
+      t.update(camera,player);
     }
-    t.update(camera,player);
   }
   console.log({low,inbound,outbound});
-  for(const n of inbound.values()) assert.ok(n>0,'missing rotary approach');
+  for(const n of inbound.values()) assert.ok(n>5,'missing rotary approach');
   assert.deepEqual(outbound,new Set([32,36,43]));
 }
