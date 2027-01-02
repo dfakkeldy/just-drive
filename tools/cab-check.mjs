@@ -711,17 +711,18 @@ for (const [speed, interval] of [[12,6], [5,7.2], [3,9], [2,10], [1,18]]) {
     assert.equal(driver.result.id, answer.trip.id);
   }
 
-  for (const test of ['both lanes', 'end', 'narrow', 'divider', 'junction', 'light', 'grade', 'building', 'take over']) {
+  for (const test of ['both lanes', 'return pass', 'end', 'narrow', 'divider', 'junction', 'light', 'grade', 'building', 'take over']) {
     const road = street(1, 'Main', [[0, 0], [test === 'end' ? 206 : 400, 0]]);
     if (test === 'narrow') road.halfWidth = 2.6;
     if (test === 'divider') road.throughLanes = [[0, 1.7, 1.7], [400, 1.7, 1.7]];
     const { world, net, v } = start([road], 200, 1.6, way);
     const driver = new CabDriver(net, CAB_SPEC, (x, z) => {
-      if (test === 'building' && x > 223 && z < -2) return null;
+      if (test === 'building' && x >= 224 && x <= 232 && z <= -3.6) return null;
       return test === 'grade' ? Math.max(0, x - 215) * .4 : 0;
     });
     const bodies = [body(203, -2.3, -way)];
     if (test === 'both lanes') bodies.push(body(210, 1.65, way));
+    if (test === 'return pass') bodies.push(body(195, 1.65, way));
     const around = { ...quiet(), bodies, signal: test === 'light' ? 22 : Infinity, signalled: x => test === 'junction' && x > 220 };
     const answer = driver.request(v, goal, test);
     assert.ok(answer.ok && driver.route.startRound, test);
@@ -734,11 +735,57 @@ for (const [speed, interval] of [[12,6], [5,7.2], [3,9], [2,10], [1,18]]) {
     } else {
       await ride(world, driver, v, around, { limit: 18, until: () => false });
       assert.equal(driver.state, 'blocked', test);
+      assert.equal(driver.progress().rounds, 0);
       assert.ok(Math.hypot(v.x - 200, v.z - 1.6) < .05, test);
     }
     assert.equal(driver.trip, answer.trip);
     assert.equal(driver.result, null);
   }
+}
+{
+  // A car arrives while we wait and stops in the first swing. A car
+  // beyond the dead end is outside it, even on the same heading.
+  for (const beyond of [false, true]) {
+    const way = Math.PI / 2, x = beyond ? 394 : 200;
+    const { world, v, driver } = start([street(1, 'Main', [[0, 0], [400, 0]])], x, 2.1, way);
+    const other = { ...body(x + (beyond ? 10 : 9), -2.3, -way), half: 2.25 };
+    assert.ok(driver.request(v, { x: 60, z: -6, side: 'same' }, 'return').ok);
+    const run = await ride(world, driver, v, t => {
+      if (!beyond) {
+        other.x = x + 3 + 6 * Math.max(0, 1 - t) ** 2;
+        other.vx = -12 * Math.max(0, 1 - t);
+      }
+      return { ...quiet(), bodies: [other] };
+    }, { solids: [other], limit: 100 });
+    assert.equal(run.touched, 0);
+    assert.equal(arrived(driver).turnsRound, 1);
+  }
+}
+// A creeping follower can occupy the return pass. Either the follower
+// clears the pass or the original obstruction leaves our lane free.
+for (const leaves of ['follower', 'obstruction']) {
+  const way = Math.PI / 2;
+  const { world, v, driver } = start([street(1, 'Main', [[0, 0], [400, 0]])], 200, 1.6, way);
+  const parked = { ...body(203, -2.3, -way), half: 2.25 };
+  const follower = { ...body(193, 1.65, way, .4), half: 2.25 };
+  const bodies = [parked, follower];
+  const answer = driver.request(v, { x: 60, z: -6, side: 'same' }, 'return');
+  assert.ok(answer.ok);
+  let waited = false;
+  const run = await ride(world, driver, v, t => {
+    const stop = leaves === 'obstruction' && t >= 6;
+    follower.vx = stop ? 0 : .4;
+    follower.x = 193 + .4 * (stop ? 6 : t);
+    if (driver.state === 'blocked') {
+      waited = true;
+      if (stop && bodies.length === 2) bodies.shift();
+    }
+    return { ...quiet(), bodies };
+  }, { solids: bodies, limit: 130, until: d => d.state === 'arrived' });
+  assert.ok(waited);
+  assert.equal(run.touched, 0);
+  assert.equal(arrived(driver).turnsRound, 1);
+  assert.equal(driver.result.id, answer.trip.id);
 }
 {
   // A truck restarting in its own lane can be close to the turning cab
