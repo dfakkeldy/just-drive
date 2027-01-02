@@ -63,7 +63,8 @@ export const mapGround = (m: Map, s: ArtStyle, land: Paint, vec: Paint): string 
     float rock = smoothstep(0.90, 0.99, slope) * (1.0 - wood);
     if (rock > 0.0) {
       vec2 fall = artWay(n.xz);
-      float across = dot(p, vec2(-fall.y, fall.x)) / 2.2 + 0.5 * artNoise(p * 0.3), fade = 1.0 - smoothstep(0.15, 0.7, landFootprint.x);
+      // Counted along one world axis: far from the origin, a turned axis would swing by metres with every small bend.
+      float across = (abs(fall.x) > abs(fall.y) ? p.y : p.x) / 2.2 + 0.5 * artNoise(p * 0.3), fade = 1.0 - smoothstep(0.15, 0.7, landFootprint.x);
       float stroke = (1.0 - smoothstep(0.10, 0.22, abs(fract(across) - 0.5))) * step(0.35, artNoise(vec2(floor(across) * 3.1, artE * 0.35)));
       albedo = mix(albedo, mix(${land(m.rock)}, ${land(m.casing)}, 0.55 * stroke * fade), rock);
     }

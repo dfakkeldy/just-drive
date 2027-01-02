@@ -69,7 +69,7 @@ export function summitIn(metresAt: (x: number, z: number) => number | null, x0: 
 
 /** Whether the eye at (x, y, z) sees the top of a hill, or other land stands before it. Heights are as drawn. */
 export function inSight(heightAt: (x: number, z: number) => number | null, x: number, y: number, z: number, topX: number, topY: number, topZ: number): boolean {
-  const far = Math.hypot(topX - x, topZ - z), n = Math.min(48, Math.max(8, Math.ceil(far / 60)));
+  const far = Math.hypot(topX - x, topZ - z), n = Math.min(130, Math.max(8, Math.ceil(far / 40)));
   // Not the last part: there the line meets the top itself.
   for (let k = 1; k < n && far * (1 - k / n) > 40; k++) {
     const t = k / n, land = heightAt(x + (topX - x) * t, z + (topZ - z) * t);
@@ -281,7 +281,7 @@ export class TopoLabels {
       const entry = this.cells.get(cell.key), top = entry?.top;
       if (!entry || top && !top.seen || at + entry.figures > this.room) continue;
       // Two cells can find shoulders of one hill. Only the higher one is its summit.
-      if (top && tops.some(other => (other.metres > top.metres || other.metres === top.metres && (other.x < top.x || other.x === top.x && other.z < top.z)) && Math.hypot(other.x - top.x, other.z - top.z) < PEAKS.cell)) continue;
+      if (top && tops.some((other, k) => (other.metres > top.metres || other.metres === top.metres && k < tops.indexOf(top)) && Math.hypot(other.x - top.x, other.z - top.z) < PEAKS.cell)) continue;
       for (const name of names) { const to = geometry.getAttribute(name) as THREE.BufferAttribute; (to.array as Float32Array).set(entry[name], at * 4 * to.itemSize); }
       at += entry.figures;
     }

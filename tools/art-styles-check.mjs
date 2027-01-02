@@ -235,13 +235,24 @@ function mapNumbers(text){
   const paint=STYLES.topo.map;
   for(const key of ['figure','halo'])assert.ok(Number.isInteger(paint[key])&&Number.isInteger(paint.night[key]),'the numbers have day and night ink');
 }
+/** The strokes on rock, counted with the shader's own line: a small bend in the slope must not move them by metres. */
+function rockStrokes(text){
+  const {mapGround}=load(text,'art-map.ts'),paint=()=>'vec3(0.0)',line=mapGround(STYLES.topo.map,STYLES.topo,paint,paint).match(/float across = (.+) \+ 0\.5 \* artNoise\(p \* 0\.3\)/);
+  assert.ok(line,'the strokes have a line of their own');
+  const across=new Function('p','fall','const {abs}=Math;return '+line[1].replace(/dot\(p, vec2\(([^,]+), ([^)]+)\)\)/,'(p.x*($1)+p.y*($2))'));
+  for(const turn of [0.2,1.3,2.1,4])for(const [x,y] of [[40,30],[5000,-7000]]){
+    const at=(a,dx=0,dy=0)=>across({x:x+dx,y:y+dy},{x:Math.cos(a),y:Math.sin(a)});
+    assert.ok(Math.abs(at(turn+0.02)-at(turn))<0.1,`a bend moves the strokes at ${x}, ${y}`);
+    const step=Math.hypot(at(turn,1)-at(turn),at(turn,0,1)-at(turn));assert.ok(step>0.4&&step<0.5,'one stroke about every two metres: '+step);
+  }
+}
 /** The real numbers over a made-up hill with a road, a lake and a nearer ridge. */
 function numbersOnLand(text){
   const ink=new Proxy({},{get:(_,key)=>key==='canvas'?{}:()=>{},set:()=>true}),had=globalThis.document;
   globalThis.document={createElement:()=>({getContext:()=>ink})};
   try{
     const {TopoLabels,THREE}=load(text+"\nexport { THREE };",'topo-labels.ts'),exag=1.5,seaLevel=-0.2;
-    const metres=(x,z)=>Math.max(0,290-0.16*Math.hypot(x-2000,z))+(Math.abs(x-900)<80?ridge:0);let ridge=0;const kept=[],road=(x,z)=>{const d=((z-x*0.4)%160+160)%160;return Math.min(d,160-d);};   // a road every 160 m
+    let hx=2000,hz=0;const metres=(x,z)=>Math.max(0,290-0.16*Math.hypot(x-hx,z-hz))+(Math.abs(x-900)<80?ridge:0);let ridge=0;const kept=[],road=(x,z)=>{const d=((z-x*0.4)%160+160)%160;return Math.min(d,160-d);};   // a road every 160 m
     const land={bareHeightAt:(x,z)=>seaLevel+(metres(x,z)-seaLevel)*exag,
       surfaceAt:(x,z,_y,keep=true)=>{kept.push(keep);return {roadDist:road(x,z)<12?road(x,z):99,halfWidth:4,water:z>1500};}};
     const look=()=>{const labels=new TopoLabels(land,seaLevel,exag,{sunColor:{value:0},skyColor:{value:0},fogDensity:{value:0}},false),eye=new THREE.Vector3(200,land.bareHeightAt(200,0)+2,0);
@@ -254,7 +265,8 @@ function numbersOnLand(text){
     for(const {x,z} of open.lines){assert.ok(z<1520,'none on water');assert.ok(road(x,z)>4,'no figure on a road');}
     assert.ok(open.tops.every(t=>Math.hypot(t.x-2000,t.z)<12&&t.low>=0),'the sign stands on its summit, not in it');
     assert.ok(kept.length&&kept.every(keep=>keep===false),'looking does not keep land in memory');
-    ridge=260;assert.equal(look().tops.length,0,'no sign for a summit behind a ridge');
+    for(const [x,z] of [[1950,300],[1953,300],[1946,300],[2200,650],[1950,650]]){hx=x;hz=z;assert.equal(look().tops.length,4,`one sign for a summit near the edge of a cell: ${x}, ${z}`);}
+    hx=2000;hz=0;ridge=260;assert.equal(look().tops.length,0,'no sign for a summit behind a ridge');
   }finally{globalThis.document=had;}
 }
 /** No trees: none are made, the far woods stay flat, nothing in them slows a car, and sites leave theirs out. */
@@ -829,7 +841,7 @@ function tideEngine(text){
 }
 const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')],[clayMaterials,read('art-style.ts')],[otherMaterials,read('art-style.ts')],[clayPhone,read('art-style.ts')],[tideEngine,read('art-style.ts')],[settings,read('art-styles.ts')],
   [doughPaints,read('art-styles.ts')],[doughSearch,read('art-style.ts')],[doughShapes,read('trees.ts')],[wideLand,read('terrain.ts')],
-  [mapNumbers,read('topo-labels.ts')],[treeless,read('main.ts')],[handTrees,handMade.map(f=>`// FILE ${f}\n`+read(f)).join('\n')+'\n// FILE end\n']];
+  [mapNumbers,read('topo-labels.ts')],[rockStrokes,read('art-map.ts')],[treeless,read('main.ts')],[handTrees,handMade.map(f=>`// FILE ${f}\n`+read(f)).join('\n')+'\n// FILE end\n']];
 for(const [test,text] of parts)test(text);
 console.log('PASS art-styles: choice, every replaced shader line, loaded on demand, no pass on a phone, 16 dough paints and simple dough shapes, a map with contours and no trees');
 if(process.argv.includes('--mutations')){
@@ -1033,15 +1045,16 @@ if(process.argv.includes('--mutations')){
     ['numbers upside down',15,'upX: gx / g, upZ: gz / g','upX: -gx / g, upZ: -gz / g'],
     ['a number on level ground',15,'g < 0.035 || ','g === 0 && false || '],
     ['every slope has a summit',15,'metres > best.metres - rise','false'],
-    ['trees on the map',16,"&& ART_SHAPES.trees !== 'none' ?",'?'],
-    ['far woods stand up',16,"bareLand: ART_SHAPES.trees === 'none'",'bareLand: false'],
-    ['the grid set too late',16,'shared.artGrid = {','shared.later = {'],
+    ['trees on the map',17,"&& ART_SHAPES.trees !== 'none' ?",'?'],
+    ['far woods stand up',17,"bareLand: ART_SHAPES.trees === 'none'",'bareLand: false'],
+    ['rock strokes that swing far from the origin',16,'(abs(fall.x) > abs(fall.y) ? p.y : p.x) / 2.2','dot(p, vec2(-fall.y, fall.x)) / 2.2'],
+    ['the grid set too late',17,'shared.artGrid = {','shared.later = {'],
     ['a summit cut by its hill',15,'(up + 0.05) * tall','(up - 0.3) * tall'],
     ['a sign behind a ridge',15,'top && !top.seen || ',''],
-    ['a summit written twice',15,'other.metres === top.metres && (other.x','false && (other.x'],
+    ['a summit written twice',15,'k < tops.indexOf(top)','false'],
     ['numbers keep the land',15,', undefined, false);',');'],
     ['a figure on the road',15,'for (let at = -wide / 2, n = Math.max(1, Math.ceil(wide / 12)), k = 0; k <= n; k++) {','for (let at = 0, n = 1, k = 0; k < 1; k++) {'],
-    ...handMade.filter(f=>f!=='judique-village-site.ts').map(f=>[`trees at ${f}`,17,'artTags.treeless','false','// FILE '+f+'\n']),
+    ...handMade.filter(f=>f!=='judique-village-site.ts').map(f=>[`trees at ${f}`,18,'artTags.treeless','false','// FILE '+f+'\n']),
     ['phone gets the pass',3,"asked === '1' || offered && asked !== '0'","asked !== '0'"],
   ]){
     // `after`, when given, starts the search for the anchor at that text.
