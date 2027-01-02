@@ -224,10 +224,14 @@ penalties out of the driving model. The LS5 simulator has its own build and cont
 `web/src/art-styles.ts` holds the art styles (Poster, Tide, Toy village, Vivid village, Play-Doh
 and Topographic). One entry
 draws every map in the drive-around mode. Open `?mode=explore&style=vivid` to try one for a single visit.
-LS5 keeps its own copy of the styles, so a new LS5 look does not arrive here by itself. To bring one over,
-start from the nearest style here, as `vivid` does, and put in the LS5 colours. Add dusk, night and grey
-weather, because LS5 has one time of day per look. Then add the name in `web/src/art-style-choice.ts`.
-A look can also change shapes: `ART_SHAPES` in that file gives Play-Doh smooth trees with few faces, a wider land
+The names are in `web/src/art-style-list.ts`.
+
+There is one list of styles for this game and for LS5. LS5 takes `art-style-list.ts`, `art-styles.ts` and
+`art-map.ts` at a fixed commit of this repository, and its README says how to move to a newer one. These three files
+may import only each other, and `tools/art-styles-check.mjs` checks that. LS5 uses the day colours. Its own sun, its
+own grass colours and its Golden evening stay in LS5.
+
+A look can also change shapes: `SHAPES` in `art-style-list.ts` gives Play-Doh smooth trees with few faces, a wider land
 mesh away from the car, and no grass blades or water mirror. Play-Doh paints every surface with one of 16 colours.
 Topographic has no trees at all, and `web/src/art-map.ts` draws the map: contour lines every 1, 5, 25 and 100 m,
 height tints, woods in green, the survey's kilometre grid and roads with a casing. `web/src/topo-labels.ts` writes

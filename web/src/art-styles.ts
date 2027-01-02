@@ -1,8 +1,8 @@
 // The art styles as settings. art-style.ts turns one of these into shader text; nothing here draws.
-// A new style is one more entry here and one more name in art-style-choice.ts.
+// A new style is one more entry here and one more name in art-style-list.ts.
 // Colours are screen colours (0xrrggbb): an even, sunlit surface shows exactly the colour written here.
 
-import type { ArtStyleId } from './art-style-choice';
+import type { ArtStyleId } from './art-style-list';
 
 /** The colours of the air and the water at one time of day. The same shape as the films' own colour table. */
 export interface ArtAir {
