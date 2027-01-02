@@ -218,8 +218,8 @@ stay rigid.
 
 `web/src/area.ts` selects the map and its features. Other files ask it what a map has
 (`AREA.canal`). They do not ask which map it is (`AREA.id === '…'`): `tools/map-names-check.mjs`
-fails on a new line that does. The old ones are counted in `tools/map-names.tsv`, and that list
-may only get shorter.
+fails on a new question like that. The old ones are counted in `tools/map-names.tsv`, and that
+list may only get shorter.
 
 `web/src/areas/` connects survey
 geometry to the shared rules. The Highway 19 study owns its course, scenery and stopwatch.

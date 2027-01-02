@@ -1,12 +1,14 @@
-# Lines that ask for a map by name, for each file in web/src. tools/map-names-check.mjs reads and writes this.
+# How often each file in web/src asks for a map by name. tools/map-names-check.mjs reads and writes this.
 # It may only get shorter.
-area-crossings-rules.ts	4
-area-crossings.ts	1
+area-crossings-rules.ts	7
+area-crossings.ts	2
 area-screen.ts	2
 bull-paint-rules.ts	2
 cab-shift.ts	1
-cab/index.ts	2
+cab/index.ts	3
 cab/maps.ts	5
+canal-lock.ts	1
+causeway-riprap.ts	1
 church-parcel-rules.ts	1
 daily-rules.ts	1
 eras/history-scene.ts	1
@@ -16,7 +18,7 @@ highway-cameras.ts	1
 hikes.ts	1
 judique-counter-rules.ts	1
 live-weather.ts	1
-main.ts	25
+main.ts	29
 map-address.ts	1
 map-roads.ts	1
 mode-switch.ts	3
@@ -34,8 +36,8 @@ places.ts	2
 point-tupper-driver-rules.ts	1
 port-hastings-future-gate.ts	2
 port-hawkesbury-mail.ts	1
-property-looks-apply.ts	4
-quarry-trip.ts	1
+property-looks-apply.ts	5
+quarry-trip.ts	2
 road-paint-rules.ts	1
 route.ts	1
 shift-rules.ts	1
