@@ -697,6 +697,8 @@ export function restyle(source: string, s: ArtStyle, transparent = false, ink = 
   return smoothstep(0.5 - px, 0.5 + px, v);`);
     swap('lotRim=smoothstep(0.03,0.2,lotClass.r)*', 'lotRim=0.0*');
     swap('albedo=mix(albedo,vec3(.47,.47,.44),pavedStallPaint(p,stallAA)*', `albedo=mix(albedo,${yellow},min(1.0,1.9*pavedStallPaint(p,stallAA))*`);
+    // A gravel yard is a sheet too.
+    if (!out.includes('artCover(gravelOverlay);')) swap('albedo=mix(albedo,stone,gravelOverlay);', 'albedo=mix(albedo,stone,gravelOverlay); artCover(gravelOverlay);');
     if (!out.includes('artHeld = max(hardPaved, lotGravel);')) swap('  canopy *= 1.0-hardPaved;\n', '  canopy *= 1.0-hardPaved;\n  artHeld = max(hardPaved, lotGravel); artCover(artHeld);\n');
     swap('  albedo = mix(albedo, vec3(0.240, 0.210, 0.170), (1.0 - smoothstep(0.3, 1.4, vGround - seaLevel)) * step(canopy, 1.0));', `  float beach = (1.0 - smoothstep(0.3, 1.4, vGround - seaLevel)) * step(canopy, 1.0);
   albedo = mix(albedo, vec3(0.240, 0.210, 0.170), beach); artCover(smoothstep(0.4, 0.6, beach));`);

@@ -97,7 +97,7 @@ function dough(land,snow,style){
   assert.ok(cut>0&&cut<snow.indexOf('artHeld = max(artHeld, snowMix);')&&snow.indexOf('artHeld = max(artHeld, snowMix);')<cover&&cover<snow.indexOf('albedo = mix(artTub(albedo *'),'snow is a sheet with a cut edge');
   assert.match(snow,/vec3 snow = vec3\([^;]+\);/);assert.ok(!snow.includes('float bank = groundCover'),'and no tint under it');
   // What lies on top hides the edges under it: lots, beaches, leaf litter, woods and roads.
-  for(const over of ['beach));','under));','artCover(tree);','artCover(sheet);'])assert.ok(land.includes(over),'covered: '+over);
+  for(const over of ['artCover(gravelOverlay);','beach));','under));','artCover(tree);','artCover(sheet);'])assert.ok(land.includes(over),'covered: '+over);
   assert.ok(!/artBeds\([^)]*inout/.test(land)&&land.includes('n = normalize(n + vec3(artTilt.x, artLedge, artTilt.y));'),'ledges bend the light only where they show');
   assert.match(land,/#ifdef QUARRY\n[^#]*w\.yz = vec2\(0\.0\);[^#]*#endif\n    float cliff/,'no beds round the quarry lakes');
   assert.match(land,/#ifdef ROAD_PAVEMENT\n    if \(rough > 0\.5\) gravel = vec3\([^\n]*\n#endif\n    albedo = mix\(albedo, gravel/,'no stone beside a rough stretch');
@@ -883,6 +883,7 @@ if(process.argv.includes('--mutations')){
     ['snow settled in two paints',1,'albedo, clamp(artHeld, 0.0, 1.0));','albedo, 1.0);\n  albedo *= 0.9;'],
     ['grey snow on a road',1,'snowMix = smoothstep(0.5 - cut, 0.5 + cut, ','snowMix = max(0.0, '],
     ['snow painted twice',1,'artHeld = max(artHeld, snowMix);',''],
+    ['a lip across a gravel yard',1,' artCover(gravelOverlay);\');',' \');'],
     ['a lip across a lot',1,'artCover(artHeld);',''],
     ['a lip across the woods',1,'    artCover(tree);\n',''],
     ['ledges under the woods',1,'vec3(artTilt.x, artLedge, artTilt.y)','vec3(artTilt.x, 0.0, artTilt.y)'],
