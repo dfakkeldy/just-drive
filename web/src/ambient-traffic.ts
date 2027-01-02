@@ -287,10 +287,10 @@ export class AmbientTraffic {
   }
   regional(area: string, hour: () => number, signs: readonly PlacedRoadSign[] = [], network?: SignedRoads) {
     const flow=this.flow=new TrafficFlow(area,this.roads.roads,hour);
-    const open=this.roads.roads.filter(r=>r.halfWidth>=2.3 && flow.demand.breaks(r).length);
+    const open=flow.openRoads(this.roads.roads);
     this.paths.length=0;
     this.partner.clear(); this.junctions.clear(); this.decks.clear();
-    const divided=new Set(open.filter(r=>!flow.demand.at(r,0,1,12).daily || !flow.demand.at(r,0,-1,12).daily));
+    const divided=new Set(open.filter(r=>r.startDirection || !flow.count(r,0,1).daily || !flow.count(r,0,-1).daily));
     // Split carriageways only link through their legal exits. Never let
     // a two-way chain run backwards along one half of a divided road.
     this.build([1,2,3].flatMap(kind=>chainsFor(open.filter(r=>r.kind===kind && !divided.has(r)),true))

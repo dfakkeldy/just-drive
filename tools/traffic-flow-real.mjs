@@ -15,6 +15,7 @@ for (const [area,id] of Object.entries(stations)) {
   if (run && run!==area) continue;
   const map=readMap(area,'data/baked/'+(area==='mabou'?'terrain':'areas/'+area));
   const world=openLand(map);
+  if(area==='cansocauseway') for(const low of [false,true]) checkRotary(map,world,low);
   sampleMap(map,world,id);
   if (area==='pointtupper') {
     const net=network(world.roads,map.bounds);
@@ -156,4 +157,41 @@ function checkJunction(t,low,path) {
   }
   console.log({low,approaches:[...approaches.values()].map(a=>[a.road,...a.turns])});
   for (const a of approaches.values()) assert.ok(a.turns.every(n=>n>0),a.road+' missing turn');
+}
+
+// Follow each queue into the rotary and out onto a legal departure.
+// A car parked at a false dead end stays in sight of the observer.
+function checkRotary(map,{roads},low) {
+  const net=network(roads,map.bounds);
+  const t=new AmbientTraffic(roads,flat,low);
+  t.regional(map.area,()=>16,[...mapSigns(map,roads),...net.generated],net);
+  const player={x:460,z:419,y:0,speed:0,heading:1.9};
+  camera.position.set(player.x,2,player.z);
+  camera.lookAt(511,2,435);
+  camera.updateMatrixWorld();
+  const inbound=new Map([39,49,34,44].map(id=>[id,0])),outbound=new Set();
+  const hz=20;
+  for(let tick=0;tick<600*hz;tick++) {
+    t.step(1/hz,player);
+    for(const c of t.cars) {
+      if(!c.active) continue;
+      const route=t.flow.routes.get(c.path),id=route.pieces.at(-1).road.id;
+      if(c.lastRoad!==id) {
+        if(id===38) {
+          assert.ok(inbound.has(c.origin),'unexpected rotary entry '+c.origin);
+          inbound.set(c.origin,inbound.get(c.origin)+1);
+        }
+        if(c.lastRoad===38) outbound.add(id);
+        if(inbound.has(id)) c.origin=id;
+        c.lastRoad=id;
+      }
+      if(Math.hypot(c.solid.x-player.x,c.solid.z-player.z)>125) continue;
+      c.wait=c.speed<.2 ? (c.wait??0)+1 : 0;
+      assert.ok(c.wait<90*hz,'stalled on '+id+' at '+tick/hz+' s');
+    }
+    t.update(camera,player);
+  }
+  console.log({low,inbound,outbound});
+  for(const n of inbound.values()) assert.ok(n>0,'missing rotary approach');
+  assert.deepEqual(outbound,new Set([32,36,43]));
 }
