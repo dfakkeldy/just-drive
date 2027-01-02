@@ -13,9 +13,11 @@ const SETS: readonly [every: number, half: number, strength: number][] = [[1, 0.
 /** For every shader: metres east and north of the kilometre grid at the world's origin (main.ts). Land and water read it. */
 export const MAP_GRID = 'uniform vec2 artGrid;\n';
 
-/** Functions and globals for the land, before its groundColor(). Heights are metres above the sea as surveyed. */
+/** Functions and globals for the land, before its groundColor(). Heights are metres above the sea as surveyed. The land's
+ * shader has `farExag`, the height setting: 1 is true height. It also has `seaLevel`, which is both where the sea is drawn
+ * and the height printed there. A land that prints its sea as 0 m gives heights above the sea, and 0 for `seaLevel`. Then
+ * the lines agree with the numbers in topo-labels.ts. */
 export const mapHead = (): string => /* glsl */ `
-uniform float farExag;      // the height setting: 1 is true height
 vec2 artRise = vec2(0.0);   // metres up for one pixel across and one pixel up the screen
 vec4 artStep = vec4(0.0);   // the same for world x and z: (dx.x, dx.z, dy.x, dy.z)
 float artCase = 0.0;        // 1 on a road's casing

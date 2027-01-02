@@ -260,11 +260,11 @@ function numbersOnLand(text){
   const ink=new Proxy({},{get:(_,key)=>key==='canvas'?{}:()=>{},set:()=>true}),had=globalThis.document;
   globalThis.document={createElement:()=>({getContext:()=>ink})};
   try{
-    const {TopoLabels,THREE}=load(text+"\nexport { THREE };",'topo-labels.ts'),exag=1.5,seaLevel=-0.2;
+    const {TopoLabels,THREE}=load(text+"\nexport { THREE };",'topo-labels.ts'),exag=1.5,seaLevel=-0.2;let sea={y:seaLevel,metres:seaLevel};
     let hx=2000,hz=0;const metres=(x,z)=>Math.max(0,290-0.16*Math.hypot(x-hx,z-hz))+(Math.abs(x-900)<80?ridge:0);let ridge=0;const kept=[],road=(x,z)=>{const d=((z-x*0.4)%160+160)%160;return Math.min(d,160-d);};   // a road every 160 m
     const land={bareHeightAt:(x,z)=>seaLevel+(metres(x,z)-seaLevel)*exag,
       surfaceAt:(x,z,_y,keep=true)=>{kept.push(keep);return {roadDist:road(x,z)<12?road(x,z):99,halfWidth:4,water:z>1500};}};
-    const look=()=>{const labels=new TopoLabels(land,seaLevel,exag,{sunColor:{value:0},skyColor:{value:0},fogDensity:{value:0}},false),eye=new THREE.Vector3(200,land.bareHeightAt(200,0)+2,0);
+    const look=()=>{const labels=new TopoLabels(land,sea,exag,{sunColor:{value:0},skyColor:{value:0},fogDensity:{value:0}},false),eye=new THREE.Vector3(200,land.bareHeightAt(200,0)+2,0);
       for(let k=0;k<900;k++)labels.update(eye);
       const {position,figure}=labels.mesh.geometry.attributes,out={lines:[],tops:[]};
       for(let k=0;k<labels.mesh.geometry.drawRange.count/6*4;k+=4)(figure.getZ(k)?out.tops:out.lines).push({x:(position.getX(k)+position.getX(k+3))/2,y:position.getY(k),z:(position.getZ(k)+position.getZ(k+3))/2,low:figure.getY(k)});
@@ -276,6 +276,16 @@ function numbersOnLand(text){
     assert.ok(kept.length&&kept.every(keep=>keep===false),'looking does not keep land in memory');
     for(const [x,z] of [[1950,300],[1953,300],[1946,300],[2200,650],[1950,650]]){hx=x;hz=z;assert.equal(look().tops.length,4,`one sign for a summit near the edge of a cell: ${x}, ${z}`);}
     hx=2000;hz=0;ridge=260;assert.equal(look().tops.length,0,'no sign for a summit behind a ridge');
+    // LS5 draws its sea lower down and calls it 0 m. The numbers stay true to the sea, and lie on the land.
+    ridge=0;sea={y:seaLevel,metres:12};
+    const low=new TopoLabels(land,sea,exag,{sunColor:{value:0},skyColor:{value:0},fogDensity:{value:0}},false);
+    for(let k=0;k<900;k++)low.update(new THREE.Vector3(200,land.bareHeightAt(200,0)+2,0));
+    const shown=[...low.cells.values()].filter(Boolean),high=shown.find(e=>e.top);
+    assert.ok(high&&Math.abs(Number(high.text.slice(1))-(290+12-seaLevel))<3,'a summit is measured from the sea: '+high?.text);
+    assert.ok(Math.abs(high.position[1]-land.bareHeightAt(high.top.x,high.top.z)-2)<0.01,'its sign stands 2 m above the land: '+high.position[1]);
+    const lines=shown.filter(e=>!e.top);assert.ok(lines.length>10,'lines have numbers too: '+lines.length);
+    for(const e of lines){const n=e.position.length/12,mid=[0,2].map(a=>{let s=0;for(let k=a;k<n*12;k+=3)s+=e.position[k];return s/(n*4);});
+      assert.ok(Math.abs(metres(...mid)+12-seaLevel-Number(e.text))<4,'so is a line: '+e.text);}
   }finally{globalThis.document=had;}
 }
 /** No trees: none are made, the far woods stay flat, nothing in them slows a car, and sites leave theirs out. */
@@ -341,17 +351,22 @@ function choice(text){
   assert.deepEqual(shapes('topo'),{trees:'none',grid:true,grass:false,mirror:false},'the map has no trees');
 }
 
-/** LS5 takes these three files at a fixed commit. An import of any other file would break its build. TypeScript finds the
+/** LS5 takes these files at a fixed commit. An import of any other file would break its build. TypeScript finds the
  * imports. Its quick search misses `export * as`, so the statements are read too. */
-const SHARED=['art-style-list.ts','art-styles.ts','art-map.ts'];
+const SHARED=['art-style-list.ts','art-styles.ts','art-map.ts','art-dough.ts','art-dough-shapes.ts','topo-labels.ts'];
 const ts=require('typescript');
 function sharedFiles(text){
   const files=text.split(/^\/\/ FILE .*\n/m).slice(1);
   assert.equal(files.length,SHARED.length,'every shared file');
-  const from=new Set(files.flatMap(file=>[...ts.preProcessFile(file,true,true).importedFiles.map(f=>f.fileName),
-    ...ts.createSourceFile('a.ts',file,ts.ScriptTarget.Latest).statements.flatMap(s=>s.moduleSpecifier?[s.moduleSpecifier.text]:[])]));
-  assert.ok(from.size>=2,'the imports were found');
-  for(const f of from)assert.ok(SHARED.includes(f.replace('./','')+'.ts'),'a file that LS5 uses imports '+f);
+  let found=0;
+  files.forEach((file,i)=>{
+    const from=new Set([...ts.preProcessFile(file,true,true).importedFiles.map(f=>f.fileName),
+      ...ts.createSourceFile('a.ts',file,ts.ScriptTarget.Latest).statements.flatMap(s=>s.moduleSpecifier?[s.moduleSpecifier.text]:[])]);
+    found+=from.size;
+    // Only the height numbers make meshes, so only they may use three.js. Both games have it.
+    for(const f of from)assert.ok(f==='three'&&SHARED[i]==='topo-labels.ts'||SHARED.includes(f.replace('./','')+'.ts'),'a file that LS5 uses imports '+f);
+  });
+  assert.ok(found>=2,'the imports were found');
 }
 // Each of these must be found in a shared file.
 for(const line of ["import { a, // one; two\n  b } from './mode';","import { a } from\n  './mode';","import type { ArtStyleId } from './art-style-list'; import './mode';",'import "./mode";',"  export * from './mode';",
@@ -887,8 +902,13 @@ function tideEngine(text){
   assert.deepEqual(rgb(lit,/distance\(diffuseColor\.rgb, vec3\(([^)]+)\)/g),[...stripes,...glass,...lamps],'Tide recognises the actual stripe, pane and lens paints');
   crownLight(E,lit);
 }
+// The engine and the trees with the shared dough files in them, so that a mutant can reach both.
+const inline=(file,shared)=>{
+  const text=read(file),line=new RegExp(`^import \\{[^}]*\\} from '\\./${shared}';$`,'m');assert.match(text,line);
+  return text.replace(line,()=>read(shared+'.ts').replace(/^export /gm,''));
+};
 const parts=[[choice,read('art-style-choice.ts')],[shaders,read('art-style.ts')],[onDemand,read('main.ts')],[phone,read('finish-choice.ts')],[houseParts,read('buildings.ts')],[engine,read('art-style.ts')],[clayMaterials,read('art-style.ts')],[otherMaterials,read('art-style.ts')],[clayPhone,read('art-style.ts')],[tideEngine,read('art-style.ts')],[settings,read('art-styles.ts')],
-  [doughPaints,read('art-styles.ts')],[doughSearch,read('art-style.ts')],[doughShapes,read('trees.ts')],[wideLand,read('terrain.ts')],
+  [doughPaints,read('art-styles.ts')],[doughSearch,inline('art-style.ts','art-dough')],[doughShapes,inline('trees.ts','art-dough-shapes')],[wideLand,read('terrain.ts')],
   [mapNumbers,read('topo-labels.ts')],[rockStrokes,read('art-map.ts')],[treeless,read('main.ts')],[handTrees,handMade.map(f=>`// FILE ${f}\n`+read(f)).join('\n')+'\n// FILE end\n'],
   [sharedFiles,SHARED.map(f=>`// FILE ${f}\n`+read(f)).join('\n')]];
 for(const [test,text] of parts)test(text);
@@ -1103,6 +1123,9 @@ if(process.argv.includes('--mutations')){
     ['contour numbers off the line',15,'(line - e) / g','(line - e)'],
     ['numbers upside down',15,'upX: gx / g, upZ: gz / g','upX: -gx / g, upZ: -gz / g'],
     ['a number on level ground',15,'g < 0.035 || ','g === 0 && false || '],
+    ['a sign at the height of another sea',15,'this.sea.y + (metres - this.sea.metres) * this.exag','this.sea.y + metres * this.exag'],
+    ['a sign that forgets where the sea is drawn',15,'this.sea.y + (metres - this.sea.metres) * this.exag','(metres - this.sea.metres) * this.exag'],
+    ['heights from the zero of the world, not from the sea',15,'this.sea.metres + (y - this.sea.y)','this.sea.y + (y - this.sea.y)'],
     ['every slope has a summit',15,'metres > best.metres - rise','false'],
     ['trees on the map',17,"&& ART_SHAPES.trees !== 'none' ?",'?'],
     ['far woods stand up',17,"bareLand: ART_SHAPES.trees === 'none'",'bareLand: false'],
