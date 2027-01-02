@@ -65,7 +65,7 @@ const mutants=[
  ['no property call','if (owner >= 0) this.add(DAMAGE_COMPLAINT, owner, x, z, this.elapsed);','','shift'],
  ['yard survives a new day',' this.yard?.reset(this.career.day);','','shift'],
  ['a break never slows the car','vehicle.vx *= f; vehicle.vz *= f; vehicle.speed *= f;','','yard-props'],
- ['a slow touch breaks','if (!horse && breaks(k, speed)) {','if (!horse) {','yard-props'],
+ ['a slow touch breaks','if (!horse && (breaks(k, speed) || ','if (!horse && (true || ','yard-props'],
  ['bales strike nothing','if (Math.hypot(piece.vx, piece.vz) > 1) this.strike(l, piece);','','yard-props'],
  ['bins out every day','if (!outToday(l.p, this.day) ||','if (','yard-props'],
  ['pieces never move','        } else stepPiece(piece, dt, ground);','        }','yard-props'],

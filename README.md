@@ -216,10 +216,15 @@ Keep driving rules common to all areas. The GT, cockpit, crash forces and body p
 in every area. A spring grid models the body panels. The wheels and contact footprint
 stay rigid.
 
-`web/src/area.ts` selects the map and its features. `web/src/areas/` connects survey
-geometry to the shared rules. The Highway 19 study owns its course, scenery and stopwatch.
-`web/src/mail/` connects deliveries, shifts and wear to the map and vehicle. Keep mail
-penalties out of the driving model. The LS5 simulator has its own build and controller.
+`web/src/area.ts` selects the map and its features. Other files ask it what a map has
+(`AREA.canal`). They do not ask which map it is (`AREA.id === '…'`): `tools/map-names-check.mjs`
+fails on a new question like that. The old ones are counted in `tools/map-names.tsv`, and that
+list may only get shorter.
+
+`web/src/areas/` connects survey geometry to the shared rules. The Highway 19 study owns
+its course, scenery and stopwatch. `web/src/mail/` connects deliveries, shifts and wear
+to the map and vehicle. Keep mail penalties out of the driving model. The LS5 simulator
+has its own build and controller.
 
 `web/src/art-styles.ts` holds the art styles (Poster, Tide, Toy village, Vivid village, Play-Doh
 and Topographic). One entry
