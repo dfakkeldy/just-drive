@@ -265,4 +265,41 @@ function checkRotary(map,{roads},low) {
     }
     assert.ok(c.path!==cross || c.along>75,'crossing did not clear');
   }
+  // A queue at the far end of the through lane does not own the fork.
+  const circle=lane(38);
+  const fork=t.flow.routes.get(through).exits.findIndex(e=>e.path===lane(50));
+  assert.ok(fork>=0);
+  t.reset();
+  const turn=t.cars[0],far=t.cars[1];
+  for(const c of [turn,far]) {
+    Object.assign(c,{active:true,path:through,along:c===turn?10:150,side:1.65,pace:c===turn?1:0,
+      speed:c===turn?8:0,merging:false,exitIndex:c===turn?fork:0,stopAt:-1,held:0,passing:false});
+    through.at(c.along,1.65,c.solid);
+  }
+  for(let i=0;i<12*hz;i++) t.step(1/hz,{x:0,z:0,speed:0,heading:0});
+  assert.equal(turn.path,lane(50),'fork blocked by distant queue');
+
+  // Block each departure separately. Other vehicles can still leave,
+  // including drivers who need to circle past the last exit.
+  for(const [id,at] of [[36,20],[43,15],[32,20],[36,45]]) {
+    t.reset();
+    player.speed=0;
+    lane(id).at(at,1.65,player);
+    camera.position.set(player.x,2,player.z);
+    camera.lookAt(player.x+Math.sin(player.heading),2,player.z-Math.cos(player.heading));
+    camera.updateMatrixWorld();
+    let last=0,passed=0;
+    for(let i=0;i<360*hz;i++) {
+      for(const c of t.cars) c.before=c.active && c.path;
+      t.step(1/hz,player);
+      for(const c of t.cars) if(c.active) {
+        if(c.before===circle && c.path!==c.before) last=i;
+        if(c.before===through && c.path!==through) passed++;
+        assert.ok(!touchesPlayer(c.solid,player),'blocked exit contact on '+id);
+      }
+      assert.ok(i-last<120*hz,'stalled circle at '+id);
+      t.update(camera,player);
+    }
+    if(at===45) assert.ok(passed>0,'stalled through lane before fork');
+  }
 }

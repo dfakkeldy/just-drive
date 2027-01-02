@@ -247,6 +247,12 @@ export class TrafficFlow {
     }
     this.fitForks(partners);
     this.connectBranches();
+    // A blocked last departure can carry on past the seam. Use the
+    // same curve and landing checks as for any other connection.
+    for (const [path,r] of this.routes) if (r.loop) {
+      path.at(0,1.65,p);
+      r.exits.push({from:r.length,path,at:0,x:p.x,z:p.z,turn:0});
+    }
     // Distinct approaches that all end here must take turns. A
     // through lane that continues past the node keeps its priority.
     for (const group of incoming.values()) if (group.size>1)
@@ -317,8 +323,9 @@ export class TrafficFlow {
   // plain pavement with room to get back before the next connector.
   passingWidth(c:TrafficCar,ahead:number) {
     const r=this.routes.get(c.path)!;
-    if (!r.directed || r.loop || c.merging && !c.passing ||
-        (r.exits[c.exitIndex]?.from ?? r.length)-c.along<ahead+(r.junction ? 26 : 18))
+    const end=r.exits[c.exitIndex]?.from ?? r.length;
+    const margin=r.junction && end===r.length ? 26 : 18;
+    if (!r.directed || r.loop || c.merging && !c.passing || end-c.along<ahead+margin)
       return 0;
     const road=r.pieces[0].road;
     if (road.throughLanes || road.turnLanes || r.crossing && Math.abs(c.along+ahead-r.crossing.at)<15)
@@ -475,16 +482,34 @@ export class TrafficFlow {
     const room=Math.min(stop-trip.along-5,r.length-trip.along-16);
     return Math.min(trip.speed,Math.sqrt(6*Math.max(0,room)));
   }
+  private inLane(path:SceneRoad,o:Player,start:number,end:number) {
+    const at=path.alongAt(o.x,o.z);
+    if (at<start || at>end) return false;
+    path.at(at,1.65,this.probe);
+    return Math.hypot(o.x-this.probe.x,o.z-this.probe.z)<2.4;
+  }
   approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:Player,
            others:readonly TrafficOther[],extra:readonly TrafficOther[],line:number) {
     const r=this.routes.get(c.path)!;
     let exit=r.exits[c.exitIndex];
-    // A queue at the mouth of an exit must not fill the circle.
-    // Before committing, keep circulating to the next open departure.
-    if (r.loop && !c.merging && r.exits[c.exitIndex+1] && exit.from-c.along<35 &&
-        cars.some(o=>o.active && o.path===exit.path && o.along<24 && o.speed<.2))
-      exit=r.exits[++c.exitIndex];
+    // Pick a clear exit before committing. A driver stopped just
+    // beyond the curve can close it before a queue even forms.
+    if (exit && !c.merging && exit.from-c.along<35) {
+      if (r.loop && exit.path!==c.path) {
+        const parked=(o:Player)=>Math.abs(o.speed)<.2 && Math.hypot(o.x-exit.x,o.z-exit.z)<30 &&
+          this.inLane(exit.path,o,0,25);
+        if (parked(player) || others.some(parked) || extra.some(parked) ||
+            cars.some(o=>o.active && o.path===exit.path && o.along<24 && o.speed<.2))
+          exit=r.exits[++c.exitIndex];
+      } else if (exit.from<r.length && Math.abs(player.speed)<.2 &&
+                 this.inLane(c.path,player,exit.from-20,exit.from+3)) {
+        // There is no room to pass and then take the fork.
+        c.exitIndex=0;
+        exit=r.exits[0];
+      }
+    }
     const end=exit?.from ?? r.length, left=end-c.along;
+    const junction=end===r.length ? r.junction : undefined;
     if (c.merging && left<=9) {
       // The player can close the landing too late to stop before the
       // curve. Keep braking on the connector until the lane is clear.
@@ -497,7 +522,7 @@ export class TrafficFlow {
     const sign=r.stops.find(m=>m>c.stopAt && m>c.along-1);
     // Leave room for a long truck to swing past another waiting at
     // the same junction. Stop before the yield point on a sharp turn.
-    const yieldAt=r.narrow ? 22 : r.junction ? 17 : YIELD_AT;
+    const yieldAt=junction ? (r.narrow ? 22 : 17) : YIELD_AT;
     if (r.crossing) {
       const {at,path,other}=r.crossing;
       const room=at-c.along-c.solid.half-7;
@@ -525,7 +550,7 @@ export class TrafficFlow {
       }
     }
     const stop=exit && (sign!==undefined || Math.abs(exit.turn)>.55)
-      ? Math.min(sign ?? Infinity,end-(r.junction ? 15 : 9)) : sign;
+      ? Math.min(sign ?? Infinity,end-(junction ? 15 : 9)) : sign;
     if (stop!==undefined && stop-c.along<120 && stop>c.stopAt) {
       const gap=stop-c.along-c.solid.half;
       if (gap<.6 && c.speed<.5) c.stopped+=dt;
@@ -546,7 +571,7 @@ export class TrafficFlow {
     const canRelease=left-c.speed*c.speed/16>=yieldAt-.1;
     // A red bar can be closer to the node than the yield point.
     // Wait outside and leave the junction free for the green phase.
-    if (r.junction && line<=left && left>9) {
+    if (junction && line<=left && left>9) {
       if (canRelease) c.merging=false;
       return Math.min(target,Math.sqrt(6*Math.max(0,left-hold)));
     }
@@ -575,19 +600,20 @@ export class TrafficFlow {
       for (const o of cars) {
         if (!o.active || o===c) continue;
         if (o.path===c.path) {
-          if (r.junction && o.along>c.along) { blocked=true; break; }
+          if (junction && o.along>c.along || exit.path===c.path && o.along<24) { blocked=true; break; }
           continue;
         }
         if (c.merging && (o.path!==exit.path || o.along<exit.at)) continue;
         // When both roads end at the same node, both drivers must
         // claim a connector. The first one ready at the yield point
         // goes. The other can brake there until the connector clears.
-        const shared=r.junction?.has(o.path);
+        const shared=junction?.has(o.path);
         if (o.merging) {
-          if (shared) { blocked=true; break; }
+          const other=this.routes.get(o.path)!;
+          const incoming=other.exits[o.exitIndex];
+          if (shared && incoming.from===other.length) { blocked=true; break; }
           // A vehicle turning onto the same lane just upstream can
           // reach a slip road before the next driver finishes merging.
-          const incoming=this.routes.get(o.path)!.exits[o.exitIndex];
           if (incoming.path===exit.path && incoming.at<=exit.at && exit.at-incoming.at<55) {
             blocked=true;
             break;
@@ -651,14 +677,14 @@ export class TrafficFlow {
   completeTurn(c:TrafficCar,travel:number) {
     const r=this.routes.get(c.path)!, exit=r.exits[c.exitIndex];
     if (c.along+travel>=exit.from+9) {
-      if (r.narrow && r.junction) for (const path of r.junction) this.routes.get(path)!.lastIn=c.path;
+      if (exit.from===r.length && r.narrow && r.junction) for (const path of r.junction) this.routes.get(path)!.lastIn=c.path;
       this.join(exit.path,exit.at+9);
       c.path=exit.path;
       c.exitIndex=0;
       c.along=exit.at+9-travel;
       const dest=this.routes.get(exit.path)!;
       // At a fork, share departures in proportion to the two counts.
-      if (r.loop && dest.exits.length>1) {
+      if (r.loop && !dest.loop && dest.exits.length>1) {
         const branch=dest.exits.findIndex(e=>e.from<dest.length);
         if (branch>=0) {
           const through=this.at(c.path,dest.length).daily, split=this.at(dest.exits[branch].path,0).daily;
@@ -670,7 +696,7 @@ export class TrafficFlow {
         if (landing>=dest.length) c.along=landing-dest.length-travel;
         // Pick one of the next two departures with room for the bend.
         const next=dest.exits.findIndex(e=>e.from>=c.along+travel+9);
-        if (next>=0) c.exitIndex=Math.min(next+(c.slot%2),dest.exits.length-1);
+        if (next>=0) c.exitIndex=next+(next+2<dest.exits.length ? c.slot%2 : 0);
       }
       c.stopAt=c.passAt=-1;
       // The connector ends in the new lane. Do not carry a passing
