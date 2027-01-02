@@ -209,7 +209,12 @@ start_browser() {
   fi
   acquire_browser_slot || return $?
   # --mute-audio keeps the speakers quiet. The page's audio still runs, so a sound check can measure it.
-  start_owned browser "$log" "${cmd[@]}" --headless=new --remote-debugging-port="$port" --user-data-dir="$profile" --no-first-run --mute-audio \
+  # A muted browser still opens the sound device. On a Mac, each opening can make a Bluetooth speaker
+  # report a volume change, and macOS then shows its volume banner. --disable-audio-output gives the
+  # browser a silent stand-in device, so it opens no real one. The page's audio still runs.
+  local audio=(--mute-audio)
+  if [[ $mac == 1 ]]; then audio+=(--disable-audio-output); fi
+  start_owned browser "$log" "${cmd[@]}" --headless=new --remote-debugging-port="$port" --user-data-dir="$profile" --no-first-run "${audio[@]}" \
     "${gl[@]}" --disable-extensions --disable-background-networking --disable-default-apps \
     --window-size="$w,$h" --hide-scrollbars about:blank || return 2
   BROWSER_PID="$OWNED_PID"; BROWSER_WATCHDOG_PID="$OWNED_WATCHDOG_PID"
