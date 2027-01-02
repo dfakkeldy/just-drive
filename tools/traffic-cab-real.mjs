@@ -196,6 +196,8 @@ for (const [origin, x, z, heading, exit, offset] of [
   // then how long the circulating truck waits before it starts.
   for (const [shift, setback, delay = 0] of [
     [null], [offset], ['distant'], ['restart', 22], ['parked', 22],
+    // A truck already on the loop restarts as the cab releases.
+    ...(origin === 19 ? [['queue', 11, 1]] : []),
     ['queue', 18, .75], ['queue', 14.25, .45], ['late', 24, 1.75],
   ]) {
     const stopped = setback !== undefined, distant = shift === 'distant';

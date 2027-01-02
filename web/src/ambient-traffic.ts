@@ -616,8 +616,11 @@ export class AmbientTraffic {
         const across = (player.x - p.x) * Math.cos(p.heading) + (player.z - p.z) * Math.sin(p.heading);   // right of the centre line
         // A car turning across us can reach the lane before its centre
         // does. Brake for its nose as it swings in at walking speed.
-        if (this.flow && ahead>0 && ahead<20 && player.spec && Math.abs(player.speed)<4 &&
-            c.along+ahead < (this.flow.routes.get(c.path)!.exits[c.exitIndex]?.from ?? Infinity)) {
+        // Keep circulating priority and the normal parked-car pass.
+        const route=this.flow?.routes.get(c.path);
+        if (route && !route.loop && !c.passing && ahead>0 && ahead<20 && player.spec &&
+            Math.abs(player.speed)>.1 && Math.abs(player.speed)<4 &&
+            c.along+ahead < (route.exits[c.exitIndex]?.from ?? Infinity)) {
           const angle=player.heading-p.heading, sin=Math.sin(angle);
           const width=player.spec.halfLength*Math.abs(sin)+player.spec.halfWidth*Math.abs(Math.cos(angle));
           const off=across-c.side, toward=player.speed*sin;

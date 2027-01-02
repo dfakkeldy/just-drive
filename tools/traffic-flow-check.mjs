@@ -110,6 +110,18 @@ for (const offset of [-6,4.7,6]) {
   for (let i=0;i<10*120;i++) t.step(step,bystander);
   assert.ok(c.along>530);
 }
+// A driver waiting just outside our lane is not swinging across it.
+// Leave the ordinary courtesy pause and move on once it expires.
+{
+  const t=make([vertical,street(2,[[300,0],[0,0]])]);
+  const c=start(t,t.paths[0],400);
+  const player={x:5.15,z:0,heading:-Math.PI/2,speed:0,spec:{halfLength:2.25,halfWidth:.9}};
+  for (let i=0;i<30*120;i++) {
+    t.step(step,player);
+    assert.ok(c.solid.x+c.solid.halfWidth<player.x-player.spec.halfLength);
+  }
+  assert.ok(c.along>550,'continue beside the waiting car');
+}
 // A parked truck beyond a T junction does not cross the right turn.
 {
   const t=make([street(1,[[0,500],[0,0]]),street(2,[[-500,0],[500,0]],1)],false,
