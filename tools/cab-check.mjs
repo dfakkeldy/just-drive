@@ -419,19 +419,22 @@ const grid = [street(1, 'First Street', [[-200, 0], [0, 0], [200, 0], [400, 0]])
 }
 // A side street meets a through road at an angle. A truck passes the
 // cab's front corner while it waits. Keep the same stop on an empty road.
-for (const angle of [.65, .85, 1.05]) for (const truck of [false, true]) {
+for (const angle of [.35, .45, .65, .85, 1.05, 1.4, Math.PI / 2]) for (const truck of ['none', 'moving', 'restart']) {
   const s = Math.sin(angle), c = Math.cos(angle);
   const roads = [street(1, 'Side', [[0, 150], [0, 0]], { kind: 3, halfWidth: 2.6 }),
     street(2, 'Through', [[-180*s, -180*c], [0, 0], [180*s, 180*c]], { halfWidth: 3.6 })];
   const { world, v, driver } = start(roads, 1.2, 100, 0);
   assert.ok(driver.request(v, { x: -110*s + 5*c, z: -110*c - 5*s }, 'skew').ok);
-  let rest = 0, clearance = Infinity;
+  let rest = 0, clearance = Infinity, ready;
   const solids = [];
   const traffic = t => {
-    const m = 12 * (t - 14);
-    const b = { ...body(m*s - 1.8*c, m*c + 1.8*s, Math.PI - angle, 12), halfLength: 4, halfWidth: 1.16 };
-    if (truck) solids[0] = { ...b, half: b.halfLength };
-    return { ...quiet(), bodies: truck ? [b] : [] };
+    if (ready === undefined && driver.waited >= .6) ready = t;
+    const elapsed = ready === undefined ? 0 : Math.max(0, t - ready - .25);
+    const m = truck === 'restart' ? elapsed * elapsed - 10 : 12 * (t - 14);
+    const b = { ...body(m*s - 1.8*c, m*c + 1.8*s, Math.PI - angle, truck === 'restart' ? 2 * elapsed : 12), halfLength: 4, halfWidth: 1.16 };
+    if (truck === 'none') return quiet();
+    solids[0] = { ...b, half: b.halfLength };
+    return { ...quiet(), bodies: [b] };
   };
   const run = await ride(world, driver, v, traffic, { limit: 55, solids, each: () => {
     if (driver.doing !== 'Giving way' || Math.abs(v.speed) > .4) return;
@@ -441,15 +444,15 @@ for (const angle of [.65, .85, 1.05]) for (const truck of [false, true]) {
   } });
   assert.equal(run.touched, 0);
   assert.ok(clearance > 3.6 && clearance < 5.5);
-  assert.ok(truck ? rest > 1 : rest > .5 && rest < 1);
+  assert.ok(truck === 'none' ? rest > .5 && rest < 1 : rest > 1);
   assert.equal(arrived(driver).reroutes, 0);
 }
 // The truck on the left starts a quarter second after the cab releases
 // the brake. The same truck staying parked must not hold up the turn.
-for (const restart of [false, true]) {
+for (const restart of [false, true, 'pair']) {
   const { world, v, driver } = start(grid, 1.6, 100, 0);
   assert.ok(driver.request(v, { x: 150, z: 6 }, 'right across a queue').ok);
-  let released, cleared = false;
+  let released, moved, cleared = false;
   const solids = [];
   const traffic = t => {
     if (released === undefined && driver.waited >= .6) released = t;
@@ -458,12 +461,16 @@ for (const restart of [false, true]) {
     if (x > 6) cleared = true;
     const b = { ...body(x, 1.6, Math.PI / 2, 2 * elapsed), halfLength: 4, halfWidth: 1.16 };
     solids[0] = { ...b, half: b.halfLength };
-    return { ...quiet(), bodies: [b] };
+    const bodies = [b];
+    if (restart === 'pair') bodies.unshift(body(8 - .4 * elapsed, -1.6, -Math.PI / 2, .4));
+    return { ...quiet(), bodies };
   };
   const run = await ride(world, driver, v, traffic, { limit: 45, solids, each: () => {
-    if (restart && !cleared) assert.ok(v.z > 4, 'turn across the restarting truck');
+    if (released !== undefined && moved === undefined && v.speed > 1) moved = driver.clock;
+    if (restart && !cleared) assert.ok(v.z > 5, 'turn across the restarting truck');
   } });
   assert.ok(released !== undefined && (!restart || cleared));
+  if (!restart) assert.ok(moved - released < 1, 'leave a parked truck behind');
   assert.equal(run.touched, 0);
   assert.equal(arrived(driver).reroutes, 0);
 }

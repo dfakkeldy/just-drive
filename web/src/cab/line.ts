@@ -116,7 +116,7 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
       i = Math.min(i, along.length - 1);
       const wide = Math.max(3, ...net.graph.nodes[way.node].outEdges.map(id => edges[id].halfWidth));
       const bar = Math.max(body.halfLength + .5, along[i] - Math.min(wide, 8) - 1.2);
-      return { ...way, at: along[i], bar: way.stop && crossing.length ? stopBar(pts, along, i, bar, body, crossing) : bar };
+      return { ...way, at: along[i], bar: way.stop ? stopBar(pts, along, i, bar, body, crossing) : bar };
     }) };
 }
 
@@ -124,7 +124,9 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
 // before the centre of the bumper. Find room along the actual approach.
 function stopBar(pts: LinePoint[], along: number[], i: number, bar: number, body: CabBody, crossing: TourEdge[]): number {
   const projection = { x: 0, z: 0, s: 0, dist: 0, heading: 0, side: 0 };
-  const first = Math.max(.5, along[i] - 18);
+  // Bound the search to the approach. At a very short start there
+  // may be no room left, so take the earliest available stop.
+  const first = Math.max(.5, along[i] - 32);
   while (i > 0 && along[i - 1] >= bar - body.halfLength) i--;
   for (; i >= 0 && along[i] >= first; i--) {
     const p = pts[i], s = Math.sin(p.heading), c = Math.cos(p.heading);
@@ -145,10 +147,7 @@ function priority(net: CabNetwork, from: TourEdge, to: TourEdge, turn: number): 
   // A through road crosses here, and the cab comes from a smaller street or from the end of one.
   const crossing = [to, ...others].filter((a, i, all) => !same(a, from) && a.kind <= from.kind && all.some((b, j) => j !== i && same(a, b)));
   const through = crossing.length > 0, left = turn < -.5;
-  if (through && (from.kind > main || !same(from, to))) {
-    // On a square approach the usual setback already covers the road width.
-    return { stop: true, left, crossing: crossing.filter(e => Math.abs(Math.cos(e.startHeading - from.endHeading)) > .35) };
-  }
+  if (through && (from.kind > main || !same(from, to))) return { stop: true, left, crossing };
   // Straight on over a street of the same rank: no stop, but look first. A left turn lets the other lane go.
   return left || through ? { stop: false, left, crossing } : null;
 }
