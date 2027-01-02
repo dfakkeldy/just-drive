@@ -426,6 +426,8 @@ export interface TerrainOptions {
   night?: NightShading | null; cartRoads?: boolean; split?: number; low?: boolean; lazyRange?: number; shadows?: boolean;
   /** The ground class file, already being read with the other boot reads (main.ts). Without it, readGroundCover fetches it. */
   ground?: EarlyRead<ArrayBuffer> | null;
+  /** An art style with smooth, simple land (art-style-choice.ts `wideLand`): see `widen`. */
+  wideLand?: boolean;
 }
 
 export class Terrain {
@@ -521,7 +523,9 @@ export class Terrain {
   readonly drawnFine = new Set<string>();
   private maxLevel = 0;
   private grids = new Map<number, Grid>();
-  private mirrorIndices = new Map<number, THREE.BufferAttribute>();
+  /** Meshes that skip vertices, by `mesh intervals * 8 + step`. */
+  private wideIndices = new Map<number, THREE.BufferAttribute>();
+  private readonly wideLand: boolean;
   private readonly mirrorFocus = { value: new THREE.Vector2() };
   private readonly maskScene = new THREE.Scene();
   private noRoad: THREE.DataTexture;
@@ -852,6 +856,7 @@ export class Terrain {
     this.night = options.night ?? this.night; this.cartRoads = options.cartRoads ?? this.cartRoads; this.split = options.split ?? this.split;
     this.low = options.low ?? this.low; this.lazyRange = options.lazyRange ?? this.lazyRange; this.shadows = options.shadows ?? this.shadows;
     this.groundEarly = options.ground ?? null;
+    this.wideLand = options.wideLand ?? false;
   }
 
   /** Tiny derived row runs on phones too. No full RGBA readback or extra GPU texture. */
@@ -932,6 +937,32 @@ export class Terrain {
       }
     }
     return cls;
+  }
+
+  /** The same vertices with every second (or fourth) row and column left out. The skirts stay, and hide the joins. */
+  private wideIndex(seg: number, step: 2 | 4): THREE.BufferAttribute {
+    const key = seg * 8 + step, have = this.wideIndices.get(key);
+    if (have) return have;
+    const n = seg + 3, axis = [0], ids: number[] = [];
+    for (let i = 1; i <= seg + 1; i += step) axis.push(i);
+    axis.push(seg + 2);
+    for (let y = 0; y < axis.length - 1; y++) for (let x = 0; x < axis.length - 1; x++) {
+      const a = axis[y] * n + axis[x], b = axis[y + 1] * n + axis[x], c = axis[y] * n + axis[x + 1], d = axis[y + 1] * n + axis[x + 1];
+      ids.push(a, b, c, c, b, d);
+    }
+    const index = new THREE.BufferAttribute(new Uint32Array(ids), 1);
+    this.wideIndices.set(key, index);
+    return index;
+  }
+
+  /** Smooth land needs fewer faces. Past the land near the camera, a tile skips vertices, so that a face keeps about
+   * the same size in the picture. Nothing is loaded or built again, and contact still reads every vertex. */
+  private widen(t: Tile, dist: number): void {
+    const seg = segFor(t.level), face = t.size / seg;
+    const step = dist < Math.max(90, face * 30) ? 1 : dist < face * 120 ? 2 : 4;
+    const index = step === 1 ? this.grid(seg).index : this.wideIndex(seg, step);
+    const geometry = t.mesh!.geometry;
+    if (geometry.index !== index) geometry.setIndex(index);
   }
 
   /** One grid per mesh density, with an extra ring that hangs down as a skirt to hide gaps between detail levels. */
@@ -2135,7 +2166,7 @@ export class Terrain {
         if (keep&&(this.cartRoads||inView)) {
           hide.set(keep & 1 ? 0 : 1, keep & 2 ? 0 : 1, keep & 4 ? 0 : 1, keep & 8 ? 0 : 1);
           if(!mirror)this.noteSelection(t,keep);
-          if(inView){t.mesh!.visible=true;this.drawn++;}
+          if(inView){t.mesh!.visible=true;this.drawn++;if(this.wideLand&&!mirror)this.widen(t,dist);}
         }
         return true;
       }
@@ -2143,7 +2174,7 @@ export class Terrain {
     hide.set(0, 0, 0, 0);
     if(!mirror&&this.sidewalks)this.noteWalkCoverage(t,0);
     if(!mirror)this.noteSelection(t,0);
-    if (this.frustum.intersectsBox(t.box)) { t.mesh!.visible = true; this.drawn++; }
+    if (this.frustum.intersectsBox(t.box)) { t.mesh!.visible = true; this.drawn++; if (this.wideLand && !mirror) this.widen(t, dist); }
     if (!mirror && level === 8 && !this.tileSources.has(`${level}/${i}_${j}`)) this.drawnFine.add(`${i}_${j}`);   // also when off screen: its trees may still reach into view
     return true;
   }
@@ -2186,17 +2217,7 @@ export class Terrain {
         if (!state.mesh.visible) continue;
         if (!t.mirror) {
           // One coarser grid step, without moving the tile or changing its LOD boundaries.
-          const seg = segFor(t.level), n = seg + 3;
-          let index = this.mirrorIndices.get(seg);
-          if (!index) {
-            const axis = [0]; for (let i = 1; i <= seg + 1; i += 2) axis.push(i); axis.push(seg + 2);
-            const ids: number[] = [];
-            for (let y = 0; y < axis.length - 1; y++) for (let x = 0; x < axis.length - 1; x++) {
-              const a = axis[y] * n + axis[x], b = axis[y + 1] * n + axis[x], c = axis[y] * n + axis[x + 1], d = axis[y + 1] * n + axis[x + 1];
-              ids.push(a, b, c, c, b, d);
-            }
-            index = new THREE.BufferAttribute(new Uint32Array(ids), 1); this.mirrorIndices.set(seg, index);
-          }
+          const index = this.wideIndex(segFor(t.level), 2);
           const geometry = new THREE.BufferGeometry();
           for (const [name, attribute] of Object.entries(state.geometry.attributes)) geometry.setAttribute(name, attribute);
           geometry.setIndex(index);

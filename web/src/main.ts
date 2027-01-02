@@ -75,7 +75,7 @@ import { savePicture } from './save-picture';
 import { EdgeSamples, Finish, type CloudLight } from './finish';
 import { FINISH, finishSetting } from './finish-choice';
 import { cloudReflections } from './finish-shaders';
-import { ART, ART_OFFERED, ART_PAGE, artStyleFailed, artStyleSetting } from './art-style-choice';
+import { ART, ART_OFFERED, ART_PAGE, ART_SHAPES, artStyleFailed, artStyleSetting } from './art-style-choice';
 import { startHere, placeAtStart } from './start-here';
 import { startKey } from './start-key';
 import { startTouchQuality } from './touch-quality';
@@ -272,6 +272,7 @@ treeLook.leafy = params.get('leaves') === '1';
 treeLook.oneSample = FINISH.oneSample;
 treeLook.art = ART !== null;
 treeLook.poster = ART === 'poster';
+treeLook.dough = ART_SHAPES.trees === 'dough';
 artTags.on = ART !== null;
 const ERA = readEra(params, baseArea.id, SITE.era);
 const AREA = areaInEra(baseArea, ERA);
@@ -474,7 +475,7 @@ const initialPrecipAmount = liveReading
   ? liveReading.precipAmount
   : falling === 'rain' ? rainAmount(initialRain) : falling === 'snow' ? 1 : 0;
 const wetness = falling === 'rain' ? rainAmount(initialRain) : 0;
-const grassEnabled = !LOW && !winter;
+const grassEnabled = !LOW && !winter && ART_SHAPES.grass !== false;
 const grassChunk = grassEnabled ? early(import('./grass')) : null;
 const ptInfrastructureChunk = ERA.modern && AREA.ptInfrastructure && !LOW
   ? early(Promise.all([import('./pt-infrastructure'), import('./pt-infrastructure-source')])) : null;
@@ -936,7 +937,7 @@ const summerLeaves = (!!hawkesburySite || AREA.id === 'judique') && summerFoliag
 const terrain = new Terrain(manifest, base, shared, EXAG, SEA_LEVEL, clear, { ground: groundRead, night: nightShading, cartRoads: ERA.cartRoads,
   summerLeaves: autumn && summerLeaves,
   judiqueRoads: AREA.id === 'judique' && ERA.modern,
-  ...(LOW ? { split: AREA.quarry ? 1 : 1.15, low: true, lazyRange: 600 } : {}), shadows: !LOW && params.get('shadows') !== '0' && !nightLook });
+  ...(LOW ? { split: AREA.quarry ? 1 : 1.15, low: true, lazyRange: 600 } : {}), shadows: !LOW && params.get('shadows') !== '0' && !nightLook, wideLand: ART_SHAPES.wideLand });
 const crossingArrival = ERA.modern && !mailMode && !tourConfig && !droneVehicle ? readCrossingHandoff(AREA.id, params) : null;
 if (crossingArrival && !params.has('at') && params.has('driveAt')) {
   const parts = params.get('driveAt')?.split(',').map(Number);
@@ -1131,7 +1132,7 @@ const landmarks = AREA.landmarks ? new Landmarks(landmarkList, manifest.village,
 if (landmarks) scene.add(landmarks.group);
 const harbourLights = ERA.modern ? new HarbourLights(AREA.id, manifest.village, EXAG, nightLook !== null, SEA_LEVEL) : null;
 if (harbourLights) scene.add(harbourLights.group);
-const waterReflections = LOW ? null : new WaterReflections(renderer, scene, sea, SEA_LEVEL,
+const waterReflections = LOW || ART_SHAPES.mirror === false ? null : new WaterReflections(renderer, scene, sea, SEA_LEVEL,
   new Set([terrain.group, ...(landmarks ? [landmarks.group] : []), ...(buildings ? [buildings.mesh] : []), ...(trees ? [trees.group] : [])]),
   terrain, trees?.group ?? null, params.get('reflections'));
 if (coast) waterReflections?.include(coast.group);
