@@ -192,9 +192,10 @@ for (const [origin, x, z, heading, exit, offset] of [
   const start = { x, z, heading };
   let solo, free;
   const hz = 120;
-  for (const shift of [null, offset, 'distant', 'restart', 'parked', 'queue']) {
-    const stopped = shift === 'restart' || shift === 'parked' || shift === 'queue';
+  for (const shift of [null, offset, 'distant', 'restart', 'parked', 'queue', 'late']) {
+    const stopped = typeof shift === 'string' && shift !== 'distant';
     const distant = shift === 'distant';
+    const delay = shift === 'queue' ? .75 : shift === 'late' ? 1.75 : 0;
     const driver = new CabDriver(net,CAB_SPEC);
     await world.load(start.x,start.z,540);
     const v = car(world,CAB_SPEC,start.x,start.z,start.heading);
@@ -234,7 +235,7 @@ for (const [origin, x, z, heading, exit, offset] of [
       // Both vehicles are still when the cab first looks. The parked
       // truck stays put. In the queue case the cab already accepted a gap.
       const line = driver.line;
-      driver.along = merge.at - (shift === 'queue' ? 19 : 22);
+      driver.along = merge.at - (shift === 'queue' ? 18 : shift === 'late' ? 24 : 22);
       if (shift === 'queue') driver.gaveWay.add(merge.at);
       const p = driver.point(driver.along);
       await world.load(x,z,260);
@@ -256,7 +257,7 @@ for (const [origin, x, z, heading, exit, offset] of [
       const input=driver.drive(1/hz,v,{bodies,held:false,signal:Infinity,signalled:()=>false});
       if(!input)break;
       v.update(1/hz,input,()=>{
-        if (shift !== 'parked') traffic.step(1/hz,v);
+        if (shift !== 'parked' && tick >= delay * hz) traffic.step(1/hz,v);
         const {x,z}=v;
         traffic.resolve(v);
         if(Math.hypot(v.x-x,v.z-z)>1e-6)contacts++;
@@ -266,8 +267,8 @@ for (const [origin, x, z, heading, exit, offset] of [
     const label = [area, origin, shift ?? 'empty'].join(' ');
     assert.ok(cleared, 'both pass the entry ' + label);
     assert.equal(contacts, 0, 'cab and truck overlap ' + label);
-    if (shift === 'restart' || shift === 'queue') {
-      assert.ok(truckAt < cabAt && truckAt < 5*hz, 'wait for restarting truck ' + label);
+    if (shift === 'restart' || shift === 'queue' || shift === 'late') {
+      assert.ok(truckAt < cabAt && truckAt < (delay + 5)*hz, 'wait for restarting truck ' + label);
     } else if (shift === 'parked') {
       assert.ok(cabAt < 6*hz, 'stopped for a parked truck ' + label);
     } else if (shift < 0) {

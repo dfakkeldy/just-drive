@@ -491,9 +491,10 @@ export class CabDriver {
     // the two left arrows. The separated slip has its own yield.
     for (const merge of line.merges) {
       const gap = merge.at - this.along - 20 - L;
-      // A queue can stop us beyond the bar but still outside the ring.
-      // Check the circulating lane again before leaving that queue.
-      if (merge.ring && gap > -5 && v < .5) this.gaveWay.delete(merge.at);
+      // Keep 12 metres clear for the turn. A queue can stop the cab
+      // past the yield bar while there is still room to brake.
+      const room = merge.at - this.along - L - 12;
+      if (merge.ring && room > 0 && v < .5) this.gaveWay.delete(merge.at);
       if (gap > 50 || this.gaveWay.has(merge.at)) continue;
       // Keep checking the ring until another stop would need more
       // than 7 m/s². Then clear the entry instead of braking across it.
@@ -504,7 +505,7 @@ export class CabDriver {
       } else if (merge.ring) {
         // A stopped truck can restart as we release the brake. Take
         // another look before committing.
-        if (gap <= v * v / 14 && (v > 2.5 || gap <= -5)) this.gaveWay.add(merge.at);
+        if (room <= v * v / 14) this.gaveWay.add(merge.at);
       } else if (gap <= 0) this.gaveWay.add(merge.at);
     }
     const way = line.giveWays.find(g => g.at > this.along - 2 && g.bar < this.along + Math.max(45, v * v / (2 * EASY) + 18) && !this.gaveWay.has(g.at));
