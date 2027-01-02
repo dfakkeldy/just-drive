@@ -1,5 +1,5 @@
 import { targetOf, type Destructible } from '../areas/destructible';
-import { Mesh, type Scene } from 'three';
+import { Mesh, type Scene, type Vector3 } from 'three';
 import type { Vehicle } from '../vehicle';
 import type { CrashResponse, TrafficCar } from '../ambient-traffic';
 import { parkedSlots, type Pushable, type Solid } from '../parked';
@@ -289,10 +289,12 @@ export class CrashDrive implements CrashResponse {
       syncSpeed(this.vehicle);
     }
   }
-  draw(visible: boolean) {
+  /** `visible` shows the card. `eye` is the camera that sees the fire, or null to hide it.
+   * `held` means that no physics step runs now. */
+  draw(visible: boolean, eye?:Vector3|null, held=false) {
     const count=this.strikes+(this.sites?.count??0);
     this.panel?.show(visible && (this.trial || this.invincible || this.damage>0 || this.notice>0),this.damage,count,this.message,this.invincible);
-    this.flames.draw(this.vehicle,visible && this.invincible && !this.wrecked);
+    this.flames.draw(this.vehicle,(eye===undefined ? visible : !!eye) && this.invincible && !this.wrecked,eye ?? undefined,held);
     if(!visible)return;
     for(const f of this.falling)f.target.showFall(.08+.92*(f.time/.34)**2,f.ground);
     this.effects.draw(this.vehicle.reducedMotion);

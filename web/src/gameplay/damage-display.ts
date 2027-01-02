@@ -37,13 +37,17 @@ export class DamageDisplay {
       body.tcOn #phoneStatus:has(>#crashStatus:not([hidden])){gap:2px}
       body.tcOn #phoneStatus:has(>#crashStatus:not([hidden]))>#phoneLine{line-height:13px;padding:1px 5px}
       @media(orientation:portrait){body.tcOn #phoneStatus:has(>#crashStatus:not([hidden])){max-height:none;overflow:visible}}
-      /* Sideways, the top row keeps its height. The card stands beside the other readouts. */
+      /* Sideways, the top row keeps its height. The card takes one line under the readout. */
       @media(orientation:landscape){
-        body.tcOn #phoneStatus:has(>#crashStatus:not([hidden])){display:grid;grid-template-columns:minmax(0,max-content) auto;
+        body.tcOn #phoneStatus>#crashStatus[data-invincible]{white-space:nowrap;text-overflow:ellipsis;line-height:12px;padding:2px 6px 3px}
+        /* With more readouts there is no line left, so the card stands beside them. */
+        body.tcOn #phoneStatus:has(>#crashStatus:not([hidden])):has(>:is(#firedLine,#bikeJump,#churchParcelHud,#tripHud):not([hidden])){
+          display:grid;grid-template-columns:minmax(0,max-content) minmax(84px,max-content);
           grid-auto-flow:row dense;justify-content:start;align-items:start;column-gap:6px}
-        body.tcOn #phoneStatus:has(>#crashStatus:not([hidden]))>*{grid-column:1}
-        body.tcOn #phoneStatus>#crashStatus[data-invincible]{grid-column:2;grid-row:1/span 3;max-width:150px;text-align:left}
-        body.tcOn #phoneStatus>#crashStatus span{display:block;margin-left:0}
+        body.tcOn #phoneStatus:has(>#crashStatus:not([hidden])):has(>:is(#firedLine,#bikeJump,#churchParcelHud,#tripHud):not([hidden]))>*{grid-column:1}
+        body.tcOn #phoneStatus:has(>:is(#firedLine,#bikeJump,#churchParcelHud,#tripHud):not([hidden]))>#crashStatus[data-invincible]{
+          grid-column:2;grid-row:1/span 3;max-width:130px;max-height:56px;white-space:normal}
+        body.tcOn #phoneStatus:has(>:is(#firedLine,#bikeJump,#churchParcelHud,#tripHud):not([hidden]))>#crashStatus span{display:block;margin-left:0}
       }
       body.indoorOn #crashStatus{display:none}
     `;
@@ -75,15 +79,19 @@ export class DamageDisplay {
     this.fill.style.width=(shield?100:percent)+'%';
     this.element.style.setProperty('--paint',shield?'#ffab45':percent>=75?'#ff977e':percent>=35?'#ffd075':'#a3e6c9');
   }
-  /** In a narrow window the help text reaches across the top. Sit below it there. */
+  /** Sit below the help text in a narrow window, and below an evidence photo. */
   private dodge() {
     const now=performance.now();
     if (now-this.checked<500) return;
     this.checked=now;
-    const el=this.element, help=document.getElementById('hud')?.getBoundingClientRect();
+    const el=this.element;
     el.style.top='';
-    if (!help?.height) return;
-    const box=el.getBoundingClientRect();
-    if (help.right>box.left-6 && help.bottom>box.top-6) el.style.top=Math.ceil(help.bottom+8)+'px';
+    for (const id of ['hud','photoTag']) {
+      const other=document.getElementById(id)?.getBoundingClientRect();
+      if (!other?.height) continue;
+      const box=el.getBoundingClientRect();
+      if (other.right>box.left-6 && other.left<box.right+6 && other.bottom>box.top-6 && other.top<box.bottom+6)
+        el.style.top=Math.ceil(other.bottom+8)+'px';
+    }
   }
 }

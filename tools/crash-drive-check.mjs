@@ -289,18 +289,24 @@ for(const low of [false,true])for(const reducedMotion of [false,true]){
     fire.getMatrixAt(i,m);at.setFromMatrixPosition(m);
     assert.ok(Math.abs(at.x)<2 && Math.abs(at.z)<3 && at.y>0 && at.y<4,'the fire stays on the body');
   }
-  // Seen from the seat, only a few flames remain.
-  const eye=new THREE.PerspectiveCamera();
-  eye.position.set(0,1.1,0).applyMatrix4(root.matrixWorld);eye.updateMatrixWorld();
-  fire.onBeforeRender(null,scene,eye);
+  // Seen from the seat, only a few flames remain, in the same frame.
+  const seat=new THREE.Vector3(0,1.1,0).applyMatrix4(root.matrixWorld), chase=new THREE.Vector3(0,3,8).applyMatrix4(root.matrixWorld);
+  d.draw(true,seat);
   assert.ok(fire.count>0 && fire.count<full);
-  eye.position.set(0,3,8).applyMatrix4(root.matrixWorld);eye.updateMatrixWorld();
-  fire.onBeforeRender(null,scene,eye);
+  d.draw(true,chase);
   assert.equal(fire.count,full);
-  d.draw(false);assert.ok(!fire.visible,'a replay or a map hides the fire');
+  d.draw(false,chase,true);assert.ok(fire.visible,'a pause or a drone flight hides the card and keeps the fire');
+  d.draw(false,null);assert.ok(!fire.visible,'a replay hides the fire');
+  // On its roof, the fire still climbs.
+  root.rotation.z=Math.PI;d.draw(true,chase);
+  let high=-Infinity;
+  for(let i=0;i<full;i++){fire.getMatrixAt(i,m);high=Math.max(high,at.setFromMatrixPosition(m).applyMatrix4(fire.matrixWorld).y);}
+  assert.ok(high>v.y,'fire climbs from a rolled car');
+  root.rotation.z=0;
   d.draw(true);assert.ok(fire.visible);
   d.invincible=false;d.draw(true);assert.ok(!fire.visible);
   d.invincible=true;run();d.reset();assert.ok(!fire.visible);
+  d.draw(false,chase,true);assert.ok(fire.visible,'fire switched on while paused shows at once');
   run();assert.ok(fire.visible,'the fire comes back after a reset');
   d.replaceVehicle({...v,spec:{...GT_SPEC,locomotion:'horse'}});run();
   assert.ok(!fire.visible,'a horse does not burn');

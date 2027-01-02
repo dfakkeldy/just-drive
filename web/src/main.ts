@@ -4710,7 +4710,7 @@ function frame(now: number) {
   if (!import.meta.env.DEV || !ferry?.ride) gamepad.poll(now);
   const pauseFrame = pause.frame(now, !!multiplayer?.choice.on);
   if (pauseFrame.paused) {
-    vehicle.crashDrive?.draw(false);
+    vehicle.crashDrive?.draw(false, started && !shift.ended && !replay.active && !sunSeeker && !interiors.busy && !bullPaint?.busy ? camera.position : null, true);
     highway19?.sprint?.display(false);
     syncRoadScenePause(true);
     engineSound?.update(1 / 60, null);   // the pause screen is quiet (paused frames carry no clock: count one display frame)
@@ -4987,7 +4987,9 @@ function frame(now: number) {
   // The replay recorder reads the ride and its drawn rig once the frame's motion (and any mailbox knock) is final.
   // The clock's own step (not the 0.1 s physics cap): a long frame on a busy phone still follows the one before it.
   if (dt > 0 && driving) replay.record(vehicle, car, horse ? 'horse' : ride.kind, now / 1000, clockDt, quietGround);
-  vehicle.crashDrive?.draw(playing && !replay.active && !placesUI?.busy && !bigMap?.busy && !bullPaint?.busy && !driveIn?.screenView);
+  // The fire on an Invincible ride belongs to the world. It stays when only the HUD goes, as in a drone flight.
+  vehicle.crashDrive?.draw(playing && !replay.active && !placesUI?.busy && !bigMap?.busy && !bullPaint?.busy && !driveIn?.screenView,
+    clockRuns && !replay.active && !bullPaint?.busy ? camera.position : null, !driving);
   // Read the same completed physics step as the instruments and the drift meter.
   highway19?.sprint?.display(playing && !replay.active && garageEntry.id === 'car' && !placesUI?.busy &&
     !bigMap?.busy && !interiors.busy && !endings.busy && !bullPaint?.busy && !driveIn?.screenView);

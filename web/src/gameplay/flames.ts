@@ -82,6 +82,7 @@ export class Flames {
   private readonly pose=new THREE.Object3D();
   private readonly aim=new THREE.Vector3();
   private readonly eye=new THREE.Vector3();
+  private readonly up=new THREE.Vector3(0,1,0);
   private readonly inverse=new THREE.Matrix4();
   private readonly tint=new THREE.Color();
   private readonly puffs:number;
@@ -93,14 +94,6 @@ export class Flames {
     this.mesh.frustumCulled=false;
     this.mesh.matrixAutoUpdate=false;
     this.mesh.setColorAt(0,fire[0]);
-    // The camera is known only when the frame is drawn. From the seat, keep the road clear.
-    this.mesh.onBeforeRender=(_r,_s,camera)=>{
-      const s=this.shape;
-      if(!s)return;
-      const e=this.eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(this.inverse);
-      const inside=Math.abs(e.x)<s.halfWidth+.3 && e.z>s.front && e.z<s.back && e.y<s.floor+2.6;
-      if(inside!==this.inside){this.inside=inside;this.fill();}
-    };
     this.reset();
   }
   /** A hit feeds the fire for a moment. */
@@ -146,14 +139,23 @@ export class Flames {
       list.push({x:side*w*(1-.12*i),y:s.top(z)-.16,z,ox:side*.6,oz:-.3,size:.34,seat:true});
     });
   }
-  draw(v:Vehicle,on:boolean) {
-    if(!on || !this.heat || v.spec.locomotion==='horse' || v.car.root?.visible===false){this.hide();return;}
+  draw(v:Vehicle,on:boolean,eye?:THREE.Vector3,held=false) {
+    if(!on || v.spec.locomotion==='horse' || v.car.root?.visible===false){this.hide();return;}
+    // Switched on in Settings while the game holds still: show the fire at once.
+    if(held)this.heat=1;
+    if(!this.heat){this.hide();return;}
     if(this.fitted!==v)this.fit(v);
+    const s=this.shape!;
     const root=v.car.root, m=this.mesh.matrix;
     if(root){root.updateWorldMatrix(true,false);m.copy(root.matrixWorld);}
     else m.makeRotationY(-v.heading).setPosition(v.x,v.y,v.z);
     this.inverse.copy(m).invert();
     this.mesh.matrixWorld.copy(m);
+    // Fire climbs to the sky, also from a car on its roof.
+    this.up.copy(UP).transformDirection(this.inverse);
+    // From the seat, keep the road clear.
+    const e=eye && this.eye.copy(eye).applyMatrix4(this.inverse);
+    this.inside=!!e && Math.abs(e.x)<s.halfWidth+.3 && e.z>s.front && e.z<s.back && e.y<s.floor+2.6;
     this.fill();
   }
   private bit(r:number,stretch:number,turn:number,t:number) {
@@ -181,16 +183,16 @@ export class Flames {
         const r=(this.low?.23:.24)*k*Math.min(1,.45+t*5)*(1-t*t*.92);
         const rise=(.15+t*1.05)*k*(1-.35*Math.min(1,Math.abs(lean)));
         const out=(.16-.12*t)*k, sway=.07*k*t;
-        this.aim.set(f.ox*.35,1,f.oz*.3+lean*1.8).normalize();
-        p.set(f.x+f.ox*out+Math.cos(turn)*sway,f.y+rise,f.z+f.oz*out+Math.sin(turn)*sway+t*lean*1.5*k);
+        this.aim.set(f.ox*.35,0,f.oz*.3+lean*1.8).add(this.up).normalize();
+        p.set(f.x+f.ox*out+Math.cos(turn)*sway,f.y,f.z+f.oz*out+Math.sin(turn)*sway+t*lean*1.5*k).addScaledVector(this.up,rise);
         this.bit(r,1.05+.5*t+.5*Math.abs(lean),turn+t*2,.08+t*.95);
       }
     }
     if(!calm && !this.inside)for(let i=0;i<this.embers;i++){
       const f=this.sources[(i*7)%(this.sources.length-4)];
       const t=(clock*.9+i*.618)%1;
-      this.aim.set(f.ox*.3,1,.2+lean*2.5).normalize();
-      p.set(f.x+f.ox*t*.6,f.y+(.5+t*1.3)*grow,f.z+t*(.2+lean*3.4));
+      this.aim.set(f.ox*.3,0,.2+lean*2.5).add(this.up).normalize();
+      p.set(f.x+f.ox*t*.6,f.y,f.z+t*(.2+lean*3.4)).addScaledVector(this.up,(.5+t*1.3)*grow);
       this.bit(.055*grow*(1-t*.7),1.6+Math.abs(lean)*1.5,i,.2+t*.5);
     }
     mesh.visible=mesh.count>0;

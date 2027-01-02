@@ -1,8 +1,8 @@
 // Real woods off Highway 19 in Mabou, real keys and touch: Smash scenery with Invincible off and on, the control, and reset.
-// Use yard-shots.sh's temporary browser profile. CASES=desktop, phone, rules, impacts or cab runs one part.
+// Use yard-shots.sh's temporary browser profile. CASES=desktop, phone, looks, rules, impacts or cab runs one part.
 import assert from 'node:assert/strict';
 import { open, sleep } from './cdp.mjs';
-const [out, first]=process.argv.slice(2), cases=(process.env.CASES ?? 'desktop phone rules impacts').split(/[ ,]+/);
+const [out, first]=process.argv.slice(2), cases=(process.env.CASES ?? 'desktop phone looks rules impacts').split(/[ ,]+/);
 const base=new URL(first).origin+'/?test=1&style=today&view=chase&res=1&radio=0&playerDate=2026-10-09&playerTime=16:55&traffic=0&mode=explore&at=623516.58,5102686.28,120';
 const start=phone=>base+(phone?'&q=low&touch=1':'');
 const page=await open(start(cases[0]!=='desktop')), {send,read}=page;
@@ -96,6 +96,42 @@ try {
     assert.ok((await state()).on,'reset keeps the choice');
     await press('gear');await sleep(350);await press('invincible');now=await state();
     assert.ok(!now.smash && !now.on && !now.flames && now.saved==='0' && !/INVINCIBLE/.test(now.hud),'off restores Smash off');
+  }
+  if(cases.includes('looks')) {
+    await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await send('Emulation.clearDeviceMetricsOverride');
+    await read('localStorage.clear()');
+    const road=base.replace(/&at=[^&]*/,'')+'&q=low';
+    const press=async code=>{await key(code,true);await sleep(60);await key(code,false);await sleep(300);};
+    const fire="mmm.scene.getObjectByName('Invincible flames')", card="document.getElementById('crashStatus')";
+    const lit=`${fire}.visible && ${fire}.count>0`, bare=`${card}.hidden && ${lit}`;
+    await load(road);
+    // Switched on behind the pause screen, the fire shows at once.
+    await read("document.getElementById('pauseButton').click();true");
+    await until("!document.getElementById('pauseScreen').hidden");
+    await read("document.getElementById('invincible').click();true");
+    await until(bare);
+    await read("document.getElementById('resumeGame').click();true");
+    await until(`!${card}.hidden && ${lit}`);
+    const full=await read(`${fire}.count`);
+    await press('KeyV');await until(`${lit} && ${fire}.count<${full}`);
+    await press('KeyV');await until(`${fire}.count===${full}`);
+    await press('KeyF');await until(`mmm.drone.active && ${bare}`);
+    await key('KeyS',true);await sleep(1500);await key('KeyS',false);await page.shot(`${out}/looks-drone.png`);
+    assert.ok(await read(bare),'the fire burns on under the drone');
+    await press('KeyF');await until(`!mmm.drone.active && !${card}.hidden && ${lit}`);
+    // Sideways on a small phone, the card leaves the mail readout whole.
+    await send('Emulation.setDeviceMetricsOverride',{mobile:true,width:667,height:375,deviceScaleFactor:1});
+    await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+    await load(road.replace('mode=explore','mode=mail')+'&touch=1&invincible=1');
+    await until(`!${card}.hidden && !!document.getElementById('phoneLine')`);
+    await read(`(()=>{const d=mmm.vehicle.crashDrive;Object.defineProperty(d.player,'damage',{get:()=>.12});d.strikes=12;return true;})()`);
+    await until(`${card}.innerText.includes('12%')`);
+    await sleep(300);await page.shot(`${out}/looks-sideways.png`);
+    const fit=await read(`(()=>{const c=${card}.getBoundingClientRect(),h=document.getElementById('phoneStatus'),l=document.getElementById('phoneLine'),g=document.getElementById('gear').getBoundingClientRect();
+      return {home:${card}.parentElement.id,cut:l.scrollWidth>l.clientWidth+1,spill:h.scrollHeight>h.clientHeight+1,clear:c.right<=g.left && c.width>=80,text:l.innerText};})()`);
+    console.log('Sideways card',fit);
+    assert.ok(fit.home==='phoneStatus' && !fit.cut && !fit.spill && fit.clear,JSON.stringify(fit));
   }
   if(cases.includes('rules')) {
     await send('Emulation.setTouchEmulationEnabled',{enabled:false});
