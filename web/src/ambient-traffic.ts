@@ -287,10 +287,10 @@ export class AmbientTraffic {
   }
   regional(area: string, hour: () => number, signs: readonly PlacedRoadSign[] = [], network?: SignedRoads) {
     const flow=this.flow=new TrafficFlow(area,this.roads.roads,hour);
-    const open=this.roads.roads.filter(r=>r.halfWidth>=2.3 && flow.demand.breaks(r).length);
+    const open=flow.openRoads(this.roads.roads);
     this.paths.length=0;
     this.partner.clear(); this.junctions.clear(); this.decks.clear();
-    const divided=new Set(open.filter(r=>!flow.demand.at(r,0,1,12).daily || !flow.demand.at(r,0,-1,12).daily));
+    const divided=new Set(open.filter(r=>r.startDirection || !flow.count(r,0,1).daily || !flow.count(r,0,-1).daily));
     // Split carriageways only link through their legal exits. Never let
     // a two-way chain run backwards along one half of a divided road.
     this.build([1,2,3].flatMap(kind=>chainsFor(open.filter(r=>r.kind===kind && !divided.has(r)),true))
@@ -609,18 +609,22 @@ export class AmbientTraffic {
       if (ahead > -8 && ahead < sight) {
         const p = this.probe; c.path.at(c.along + Math.max(0, ahead), 0, p);
         const across = (player.x - p.x) * Math.cos(p.heading) + (player.z - p.z) * Math.sin(p.heading);   // right of the centre line
-        // No pass for a player less than EASE - LANE (0.95 m) right of the centre line.
+        // On an undivided street the pass borrows the opposite lane.
+        // On a one-way approach keep the whole car inside the pavement.
+        const width=this.flow?.passingWidth(c,ahead) ?? 0;
+        const room=width-c.solid.halfWidth;
         const passSide = Math.min(LANE, across - EASE), clear = this.oncomingClear(c, ahead + ZONE);
-        // The ordinary pass borrows the other lane. It must not cut
-        // through a painted divider or a reserved turning lane.
-        const canPass = passSide >= -LANE && c.path.laneShift?.(c.along) === undefined &&
-          c.path.laneShift?.(c.along+ZONE) === undefined;
+        const passingLine = width ? Math.max(LANE-room,passSide) : passSide;
+        const canPass = width ? across-passingLine>=Math.max(CLEAR,c.solid.halfWidth+(player.spec?.halfWidth ?? 1)+.2) &&
+          Math.cos(player.heading-c.solid.heading)>.9 :
+          passingLine >= -LANE && c.path.laneShift?.(c.along) === undefined && c.path.laneShift?.(c.along+ZONE) === undefined;
         // Finish the pass only if the car cannot drop back: unable to stop (8 m/s², at the closing speed) 2 m short of the
         // player's tail, clear across or beside, and (unless the player is still) 8 m past within FINISH seconds.
         const unstoppable = ahead < TAIL || closing > .5 && Math.abs(across - c.side) >= APART && ahead - TAIL - 2 < closing * closing / 16;
         const finish = unstoppable && (!rolling || closing > 0 && ahead + 8 < closing * FINISH);
         if (c.passing && !finish && (!canPass || !clear || rolling)) { c.passing = false; c.held = 0; }
-        if (c.passing) side = finish ? Math.max(-EDGE, passSide) : passSide;
+        if (c.passing && width && ahead<0) side=Math.min(c.side,passingLine);
+        else if (c.passing) side = finish ? Math.max(-EDGE, passingLine) : passingLine;
         // A car that ended a pass beside the player holds its line (never toward them) until it has dropped back.
         else if (ahead < TAIL + 1 && c.side < LANE - .05) side = Math.min(LANE, c.side);
         // In the car's line, or (not passing) in its lane: a car that ended a pass brakes behind the player.

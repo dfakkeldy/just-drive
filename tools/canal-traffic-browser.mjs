@@ -23,7 +23,7 @@ for (const url of urls) {
     assert.equal(pending, 0, 'land around the causeway loaded');
     const result = await page.read(`(async () => {
       const m=mmm,c=m.canal,t=m.ambientTraffic,T=await import('/node_modules/three/build/three.module.js');
-      const {canalState}=await import('/src/canal-timer.ts');
+      const {canalState,CANAL_CYCLE}=await import('/src/canal-timer.ts');
       // A still bystander 60 m off the road: cars spawn 100-600 m from it, and the camera looks at the sky (out of view).
       const off=c.point(0,60),player={x:off.x,z:off.y,vx:0,vz:0,speed:0,heading:0};
       const cam=new T.PerspectiveCamera(60,16/9,.1,3000);cam.position.set(player.x,600,player.z);cam.lookAt(player.x+1,2000,player.z);
@@ -64,9 +64,10 @@ for (const url of urls) {
         check(canalState(c.seconds));seen.frames++;
         if(bad.length>5)break;
       }
-      // A picture: run on to a transit with cars waiting behind a full queue, then hold that moment.
+      // An arriving vehicle can occupy a stand-in's slot. Allow up to
+      // twelve more cycles for a full queue. Keep checking every frame.
       let held=false;
-      for(let frame=0;frame<400*60&&!held;frame++){
+      for(let frame=0;frame<12*CANAL_CYCLE*60&&!held;frame++){
         t.step(1/120,player);c.advance(1/120,player);t.step(1/120,player);c.advance(1/120,player);c.update(0,player);t.update(cam,player);
         const s=canalState(c.seconds);check(s);
         held=s.passing&&c.queueCount===6&&waiting.size>0&&s.progress>.3&&s.progress<.7;
