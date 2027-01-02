@@ -122,7 +122,10 @@ export class TrafficFlow {
         const lane=directed(part);
         if (!counted && (lane===road || !lane.startDirection)) continue;
         if (lane!==road) this.source.set(lane,{road,offset});
-        (counted && !offset ? open : links).push(lane);
+        // Route order seeds the arrival streams. Append newly separated
+        // links after the existing roads, including counted ones.
+        const split=lane.startDirection && !road.startDirection && this.demand.at(road,0,-1,12).daily;
+        (counted && !offset && !split ? open : links).push(lane);
         if (part!==parts[parts.length-1]) for (let i=1;i<part.pts.length;i++) {
           const [x,z]=part.pts[i-1];
           offset+=Math.hypot(x-part.pts[i][0],z-part.pts[i][1]);
@@ -205,8 +208,8 @@ export class TrafficFlow {
         const dest=this.routes.get(to)!;
         let at=to.alongAt(p.x,p.z);
         if (!dest.directed && !this.at(to,at).daily) return;
-        // A short ramp needs nine metres to land and eighteen to yield.
-        if (!dest.loop && dest.length-at<(dest.directed ? 9+18 : 30)) return;
+        // Leave room to land before the next yield point.
+        if (!dest.loop && dest.length-at<(dest.directed ? 9+YIELD_AT : 30)) return;
         // A turn that ends on the circle's seam continues at station zero.
         if (dest.loop && Math.abs(dest.length-at-9)<1) at=dest.length-9;
         to.at(at,1.65,q);
@@ -243,7 +246,7 @@ export class TrafficFlow {
       r.limits.sort((a,b)=>a.at-b.at);
     }
     this.fitForks(partners);
-    this.findCrossings();
+    this.connectBranches();
     // Distinct approaches that all end here must take turns. A
     // through lane that continues past the node keeps its priority.
     for (const group of incoming.values()) if (group.size>1)
@@ -279,13 +282,20 @@ export class TrafficFlow {
       }
     }
   }
-  private findCrossings() {
+  private connectBranches() {
     const p=pose(), q=pose();
     // A road can cross an exit from the circle before joining an
     // entrance. Wait outside the crossing until there is room beyond it.
     for (const ring of this.routes.values()) if (ring.loop) for (const {path:out} of ring.exits) {
       for (const [path,r] of this.routes) {
         if (path===out || !r.directed || !r.exits.length || r.loop) continue;
+        // A slip road may leave the outbound lane before its end.
+        path.at(0,1.65,p);
+        const from=out.alongAt(p.x,p.z);
+        out.at(from,1.65,q);
+        const turn=Math.atan2(Math.sin(p.heading-q.heading),Math.cos(p.heading-q.heading));
+        if (from>30 && length(out)-from>30 && Math.hypot(p.x-q.x,p.z-q.z)<3 && Math.abs(turn)<.55)
+          this.routes.get(out)!.exits.push({from,path,at:0,x:p.x,z:p.z,turn});
         for (const [x,z] of path.points) {
           const other=out.alongAt(x,z);
           if (other<20 || other>length(out)-20) continue;
@@ -302,6 +312,18 @@ export class TrafficFlow {
   at(path:SceneRoad,m:number):TrafficDemand {
     const p=pieceAt(this.routes.get(path)!,m);
     return this.count(p.road,station(p,m),p.dir);
+  }
+  // A signed one-way centre is not a painted divider. Only pass on
+  // plain pavement with room to get back before the next connector.
+  passingWidth(c:TrafficCar,ahead:number) {
+    const r=this.routes.get(c.path)!;
+    if (!r.directed || r.loop || c.merging && !c.passing ||
+        (r.exits[c.exitIndex]?.from ?? r.length)-c.along<ahead+(r.junction ? 26 : 18))
+      return 0;
+    const road=r.pieces[0].road;
+    if (road.throughLanes || road.turnLanes || r.crossing && Math.abs(c.along+ahead-r.crossing.at)<15)
+      return 0;
+    return road.halfWidth;
   }
   speed(path:SceneRoad,m:number) {
     const r=this.routes.get(path)!, road=pieceAt(r,m).road;
@@ -410,7 +432,7 @@ export class TrafficFlow {
         if (next.daily) {
           r.mix=(r.mix+.61803398875)%1;
           const model=r.mix<demand.truckShare ? 'truck' : r.mix<demand.truckShare+demand.workShare ? 'pickup' : 'car';
-          const exitIndex=r.exits.length>1 && r.seed%4===0 ? 1 : 0;
+          const exitIndex=r.exits.length>1 && r.exits[1].from===r.length && r.seed%4===0 ? 1 : 0;
           this.waiting.push({path,along,exitIndex,speed:this.speed(path,along)*(.89+.1*random(r)),model,paint:Math.floor(random(r)*6)});
         }
         r.due+=.48+1.04*random(r);
@@ -455,7 +477,13 @@ export class TrafficFlow {
   }
   approach(c:TrafficCar,target:number,dt:number,cars:readonly TrafficCar[],player:Player,
            others:readonly TrafficOther[],extra:readonly TrafficOther[],line:number) {
-    const r=this.routes.get(c.path)!, exit=r.exits[c.exitIndex];
+    const r=this.routes.get(c.path)!;
+    let exit=r.exits[c.exitIndex];
+    // A queue at the mouth of an exit must not fill the circle.
+    // Before committing, keep circulating to the next open departure.
+    if (r.loop && !c.merging && r.exits[c.exitIndex+1] && exit.from-c.along<35 &&
+        cars.some(o=>o.active && o.path===exit.path && o.along<24 && o.speed<.2))
+      exit=r.exits[++c.exitIndex];
     const end=exit?.from ?? r.length, left=end-c.along;
     if (c.merging && left<=9) {
       // The player can close the landing too late to stop before the
@@ -475,6 +503,16 @@ export class TrafficFlow {
       const room=at-c.along-c.solid.half-7;
       if (room>=-.1 && room<100 && room+.1>=c.speed*c.speed/16) {
         const seconds=Math.sqrt(at-c.along+10+c.speed*c.speed/4)-c.speed/2+1;
+        path.at(other,1.65,this.probe);
+        const crosses=(o:Player)=>{
+          const dx=this.probe.x-o.x, dz=this.probe.z-o.z;
+          const h=Math.sin(o.heading), k=-Math.cos(o.heading);
+          const gap=dx*h+dz*k;
+          return Math.hypot(dx,dz)<9 || gap>0 && gap<10+o.speed*seconds &&
+            Math.abs(dx*k-dz*h)<4+.18*gap && Math.cos(this.probe.heading-o.heading)>.8;
+        };
+        if (crosses(player) || others.some(crosses) || extra.some(crosses))
+          target=Math.min(target,Math.sqrt(6*Math.max(0,room)));
         for (const o of cars) {
           if (!o.active || o===c) continue;
           const gap=other-o.along;
@@ -596,9 +634,11 @@ export class TrafficFlow {
   turn(c:TrafficCar,travel:number,out:ReturnType<typeof pose>) {
     const r=this.routes.get(c.path)!, exit=r.exits[c.exitIndex];
     const m=c.along+travel-exit.from;
-    if (m<-9) { c.path.at(c.along+travel,1.65,out); return; }
+    // Finish returning from a pass without snapping to the lane centre.
+    const side=r.directed ? c.side : 1.65;
+    if (m<-9) { c.path.at(c.along+travel,side,out); return; }
     const a=this.from,b=this.to;
-    c.path.at(exit.from-9,1.65,a);
+    c.path.at(exit.from-9,side,a);
     exit.path.at(exit.at+9,1.65,b);
     const t=Math.min(1,(m+9)/18), u=1-t;
     const x1=a.x+6*Math.sin(a.heading), z1=a.z-6*Math.cos(a.heading);
@@ -617,6 +657,14 @@ export class TrafficFlow {
       c.exitIndex=0;
       c.along=exit.at+9-travel;
       const dest=this.routes.get(exit.path)!;
+      // At a fork, share departures in proportion to the two counts.
+      if (r.loop && dest.exits.length>1) {
+        const branch=dest.exits.findIndex(e=>e.from<dest.length);
+        if (branch>=0) {
+          const through=this.at(c.path,dest.length).daily, split=this.at(dest.exits[branch].path,0).daily;
+          if (random(r)*(split+through)<split) c.exitIndex=branch;
+        }
+      }
       if (dest.loop) {
         const landing=exit.at+9;
         if (landing>=dest.length) c.along=landing-dest.length-travel;

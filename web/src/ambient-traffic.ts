@@ -609,18 +609,22 @@ export class AmbientTraffic {
       if (ahead > -8 && ahead < sight) {
         const p = this.probe; c.path.at(c.along + Math.max(0, ahead), 0, p);
         const across = (player.x - p.x) * Math.cos(p.heading) + (player.z - p.z) * Math.sin(p.heading);   // right of the centre line
-        // No pass for a player less than EASE - LANE (0.95 m) right of the centre line.
-        const passSide = Math.min(LANE, across - EASE), clear = this.oncomingClear(c, ahead + ZONE);
-        // The ordinary pass borrows the other lane. It must not cut
-        // through a painted divider or a reserved turning lane.
-        const canPass = passSide >= -LANE && c.path.laneShift?.(c.along) === undefined &&
-          c.path.laneShift?.(c.along+ZONE) === undefined;
+        // On an undivided street the pass borrows the opposite lane.
+        // On a one-way approach keep the whole car inside the pavement.
+        const width=this.flow?.passingWidth(c,ahead) ?? 0;
+        const room=width-c.solid.halfWidth;
+        const desired = Math.min(LANE, across - EASE), clear = this.oncomingClear(c, ahead + ZONE);
+        const passSide = width ? Math.max(LANE-room,desired) : desired;
+        const canPass = width ? across-passSide>=Math.max(CLEAR,c.solid.halfWidth+(player.spec?.halfWidth ?? 1)+.2) &&
+          Math.cos(player.heading-c.solid.heading)>.9 :
+          passSide >= -LANE && c.path.laneShift?.(c.along) === undefined && c.path.laneShift?.(c.along+ZONE) === undefined;
         // Finish the pass only if the car cannot drop back: unable to stop (8 m/s², at the closing speed) 2 m short of the
         // player's tail, clear across or beside, and (unless the player is still) 8 m past within FINISH seconds.
         const unstoppable = ahead < TAIL || closing > .5 && Math.abs(across - c.side) >= APART && ahead - TAIL - 2 < closing * closing / 16;
         const finish = unstoppable && (!rolling || closing > 0 && ahead + 8 < closing * FINISH);
         if (c.passing && !finish && (!canPass || !clear || rolling)) { c.passing = false; c.held = 0; }
-        if (c.passing) side = finish ? Math.max(-EDGE, passSide) : passSide;
+        if (c.passing && width && ahead<0) side=Math.min(c.side,passSide);
+        else if (c.passing) side = finish ? Math.max(-EDGE, passSide) : passSide;
         // A car that ended a pass beside the player holds its line (never toward them) until it has dropped back.
         else if (ahead < TAIL + 1 && c.side < LANE - .05) side = Math.min(LANE, c.side);
         // In the car's line, or (not passing) in its lane: a car that ended a pass brakes behind the player.

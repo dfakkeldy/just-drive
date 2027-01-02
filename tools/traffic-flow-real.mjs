@@ -2,6 +2,7 @@
 // signal phases on level ground. Browser checks exercise the loaded tiles.
 import assert from 'node:assert/strict';
 import * as T from '../web/node_modules/three/build/three.module.js';
+import { touchesPlayer } from '../web/src/road-scene-rules.ts';
 import { AmbientTraffic } from '../web/src/ambient-traffic.ts';
 import { readMap, openLand, mapSigns, network } from './cab-world.mjs';
 import { TrafficSignals } from '../web/src/traffic-signals.ts';
@@ -174,7 +175,8 @@ function checkRotary(map,{roads},low) {
   const t=new AmbientTraffic(roads,flat,low);
   t.regional(map.area,()=>16,[...mapSigns(map,roads),...net.generated],net);
   const inbound=new Map([39,49,34,44].map(id=>[id,0])),outbound=new Set();
-  const links=new Set([32,36,37,38,39,43,44,49,50]);
+  const links=new Set([32,36,37,38,39,43,44,47,49,50]);
+  let eastbound=0;
   for(const [path,r] of t.flow.routes) {
     const {road,dir}=r.pieces[0];
     if(!links.has(road.id) && !(road.id===34 && road.startDirection)) continue;
@@ -212,6 +214,7 @@ function checkRotary(map,{roads},low) {
           inbound.set(c.origin,inbound.get(c.origin)+1);
         }
         if(c.before===38 && road.id!==38) outbound.add(road.id);
+        if(c.before===36 && road.id===50) eastbound++;
         if(links.has(road.id) || road.id===34 && road.startDirection) assert.equal(dir,1);
         if(Math.hypot(c.solid.x-player.x,c.solid.z-player.z)>200) continue;
         c.wait=c.speed<.2 ? c.wait+1 : 0;
@@ -228,4 +231,38 @@ function checkRotary(map,{roads},low) {
   console.log({low,inbound,outbound});
   for(const n of inbound.values()) assert.ok(n>5,'missing rotary approach');
   assert.deepEqual(outbound,new Set([32,36,43]));
+  assert.ok(eastbound>0,'no eastbound traffic on Highway 4');
+
+  // A stopped driver on the wide approach leaves room on the left.
+  // A moving driver leaving the rotary has priority at the crossing.
+  const lane=id=>t.paths.find(p=>t.flow.routes.get(p).pieces[0].road.id===id);
+  const through=lane(36),cross=lane(49),player={speed:0,y:0};
+  for(const [path,at] of [[through,200],[lane(39),150],[cross,90]]) {
+    t.reset();
+    path.at(at,1.65,player);
+    const c=t.cars[0];
+    t.fleet.dress(c,'truck',0);
+    Object.assign(c,{active:true,path,along:at-45,side:1.65,pace:1,speed:10,merging:false,
+      exitIndex:0,stopAt:-1,held:0,passing:false});
+    path.at(c.along,1.65,c.solid);
+    for(let i=0;i<30*hz && c.path===path && c.along<at+12;i++) {
+      t.step(1/hz,player);
+      assert.ok(!touchesPlayer(c.solid,player),'pass clipped stopped driver');
+    }
+    assert.ok(c.path!==path || c.along>=at+12,'queue behind stopped driver');
+  }
+  for(const speed of [9.56,14]) for(const start of [40,60,80]) {
+    t.reset();
+    const c=t.cars[0];
+    Object.assign(c,{active:true,path:cross,along:10,side:1.65,pace:1,speed:12,merging:false,
+      exitIndex:0,stopAt:-1,held:0,passing:false});
+    cross.at(c.along,1.65,c.solid);
+    player.speed=speed;
+    for(let tick=0;tick<15*hz;tick++) {
+      through.at(133-start+tick/hz*speed,1.65,player);
+      t.step(1/hz,player);
+      assert.ok(!touchesPlayer(c.solid,player),'truck crossed in front of driver');
+    }
+    assert.ok(c.path!==cross || c.along>75,'crossing did not clear');
+  }
 }
