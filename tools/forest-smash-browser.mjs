@@ -1,8 +1,8 @@
 // Real woods off Highway 19 in Mabou, real keys and touch: Smash scenery with Invincible off and on, the control, and reset.
-// Use yard-shots.sh's temporary browser profile. CASES=desktop, phone, rules, impacts or cab runs one part.
+// Use yard-shots.sh's temporary browser profile. CASES=desktop, phone, looks, rules, impacts or cab runs one part.
 import assert from 'node:assert/strict';
 import { open, sleep } from './cdp.mjs';
-const [out, first]=process.argv.slice(2), cases=(process.env.CASES ?? 'desktop phone rules impacts').split(/[ ,]+/);
+const [out, first]=process.argv.slice(2), cases=(process.env.CASES ?? 'desktop phone looks rules impacts').split(/[ ,]+/);
 const base=new URL(first).origin+'/?test=1&style=today&view=chase&res=1&radio=0&playerDate=2026-10-09&playerTime=16:55&traffic=0&mode=explore&at=623516.58,5102686.28,120';
 const start=phone=>base+(phone?'&q=low&touch=1':'');
 const page=await open(start(cases[0]!=='desktop')), {send,read}=page;
@@ -30,7 +30,11 @@ async function until(test,limit=12000) {
 const state=()=>read(`(()=>{const v=mmm.vehicle,d=v.crashDrive,b=document.getElementById('invincible');return {x:v.x,z:v.z,kmh:v.speed*3.6,smash:!!d,
   on:!!d?.invincible,trees:d?.smashed??0,damage:d?.damage??0,checked:b.checked,disabled:b.disabled,note:document.getElementById('invincibleHelp').textContent,
   hud:document.getElementById('crashStatus').hidden?'':document.getElementById('crashStatus').innerText,saved:localStorage.getItem('mmm.invincible'),
+  flames:mmm.scene.getObjectByName('Invincible flames').visible,
   gl:mmm.renderer.getContext().getError()};})()`);
+// The Invincible card keeps to a top corner: right on a desktop, left on a touch screen.
+const cornered=phone=>read(`(()=>{const r=document.getElementById('crashStatus').getBoundingClientRect();
+  return r.width>0 && r.top<innerHeight*.2 && (${phone} ? r.right<innerWidth*.6 && r.top<70 : r.right>innerWidth-30 && r.left>innerWidth*.6);})()`);
 // Drop the last page's land before the next load, so a long run stays inside a small memory budget.
 const load=async url=>{await send('Page.navigate',{url:'about:blank'});await sleep(300);await send('HeapProfiler.collectGarbage');await page.navigate(url);};
 const far=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -66,7 +70,7 @@ try {
     const first=await state();
     assert.ok(first.smash && !first.on && !first.checked && !first.disabled && first.saved===null,'Invincible starts off');
     const ordinary=await drive();
-    assert.ok(ordinary.damage>0 && !/INVINCIBLE/.test(ordinary.hud),'ordinary smashing wears the car');
+    assert.ok(ordinary.damage>0 && !ordinary.flames && !/INVINCIBLE/.test(ordinary.hud),'ordinary smashing wears the car');
     // The control sits right under Smash scenery. Switching it on mends nothing.
     await press('gear');await sleep(350);
     assert.ok(await read(`(()=>{const a=document.getElementById('smashScenery').getBoundingClientRect(),b=document.getElementById('invincible').getBoundingClientRect();return b.top>a.top && b.top-a.top<150;})()`),'beside Smash scenery');
@@ -84,12 +88,50 @@ try {
     // The choice outlives a page load, as on a map or ride change.
     const shielded=await drive();
     assert.ok(shielded.on && shielded.damage===0 && /INVINCIBLE/.test(shielded.hud),'no damage, and the state is on the screen');
+    assert.ok(shielded.flames,'the Invincible car burns');
+    assert.ok(await cornered(phone),'the Invincible card is in a corner');
     const fallen='[...mmm.vehicle.crashDrive.roadside.broken].length';
     assert.ok(await read(fallen)>=3);
     await reset();await until(`mmm.vehicle.crashDrive.smashed===0 && ${fallen}===0`);
     assert.ok((await state()).on,'reset keeps the choice');
     await press('gear');await sleep(350);await press('invincible');now=await state();
-    assert.ok(!now.smash && !now.on && now.saved==='0' && !/INVINCIBLE/.test(now.hud),'off restores Smash off');
+    assert.ok(!now.smash && !now.on && !now.flames && now.saved==='0' && !/INVINCIBLE/.test(now.hud),'off restores Smash off');
+  }
+  if(cases.includes('looks')) {
+    await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    await send('Emulation.clearDeviceMetricsOverride');
+    await read('localStorage.clear()');
+    const road=base.replace(/&at=[^&]*/,'')+'&q=low';
+    const press=async code=>{await key(code,true);await sleep(60);await key(code,false);await sleep(300);};
+    const fire="mmm.scene.getObjectByName('Invincible flames')", card="document.getElementById('crashStatus')";
+    const lit=`${fire}.visible && ${fire}.count>0`, bare=`${card}.hidden && ${lit}`;
+    await load(road);
+    // Switched on behind the pause screen, the fire shows at once.
+    await read("document.getElementById('pauseButton').click();true");
+    await until("!document.getElementById('pauseScreen').hidden");
+    await read("document.getElementById('invincible').click();true");
+    await until(bare);
+    await read("document.getElementById('resumeGame').click();true");
+    await until(`!${card}.hidden && ${lit}`);
+    const full=await read(`${fire}.count`);
+    await press('KeyV');await until(`${lit} && ${fire}.count<${full}`);
+    await press('KeyV');await until(`${fire}.count===${full}`);
+    await press('KeyF');await until(`mmm.drone.active && ${bare}`);
+    await key('KeyS',true);await sleep(1500);await key('KeyS',false);await page.shot(`${out}/looks-drone.png`);
+    assert.ok(await read(bare),'the fire burns on under the drone');
+    await press('KeyF');await until(`!mmm.drone.active && !${card}.hidden && ${lit}`);
+    // Sideways on a small phone, the card leaves the mail readout whole.
+    await send('Emulation.setDeviceMetricsOverride',{mobile:true,width:667,height:375,deviceScaleFactor:1});
+    await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+    await load(road.replace('mode=explore','mode=mail')+'&touch=1&invincible=1');
+    await until(`!${card}.hidden && !!document.getElementById('phoneLine')`);
+    await read(`(()=>{const d=mmm.vehicle.crashDrive;Object.defineProperty(d.player,'damage',{get:()=>.12});d.strikes=12;return true;})()`);
+    await until(`${card}.innerText.includes('12%')`);
+    await sleep(300);await page.shot(`${out}/looks-sideways.png`);
+    const fit=await read(`(()=>{const c=${card}.getBoundingClientRect(),h=document.getElementById('phoneStatus'),l=document.getElementById('phoneLine'),g=document.getElementById('gear').getBoundingClientRect();
+      return {home:${card}.parentElement.id,cut:l.scrollWidth>l.clientWidth+1,spill:h.scrollHeight>h.clientHeight+1,clear:c.right<=g.left && c.width>=80,text:l.innerText};})()`);
+    console.log('Sideways card',fit);
+    assert.ok(fit.home==='phoneStatus' && !fit.cut && !fit.spill && fit.clear,JSON.stringify(fit));
   }
   if(cases.includes('rules')) {
     await send('Emulation.setTouchEmulationEnabled',{enabled:false});
