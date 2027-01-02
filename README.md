@@ -221,10 +221,10 @@ stay rigid.
 fails on a new question like that. The old ones are counted in `tools/map-names.tsv`, and that
 list may only get shorter.
 
-`web/src/areas/` connects survey
-geometry to the shared rules. The Highway 19 study owns its course, scenery and stopwatch.
-`web/src/mail/` connects deliveries, shifts and wear to the map and vehicle. Keep mail
-penalties out of the driving model. The LS5 simulator has its own build and controller.
+`web/src/areas/` connects survey geometry to the shared rules. The Highway 19 study owns
+its course, scenery and stopwatch. `web/src/mail/` connects deliveries, shifts and wear
+to the map and vehicle. Keep mail penalties out of the driving model. The LS5 simulator
+has its own build and controller.
 
 `web/src/art-styles.ts` holds the art styles (Poster, Tide, Toy village, Vivid village, Play-Doh
 and Topographic). One entry
