@@ -11,6 +11,7 @@ import { pushOut, type Pushable, type Solid } from './parked';
 import { GRANVILLE_GREEN, granvilleGreenRoofAt, granvilleGreenSolids, greenToMap } from './granville-green-data';
 import { Kit, canvas, mergeKit, v } from './site-kit';
 import type { Terrain } from './terrain';
+import { artTags } from './art-tags';
 import { snowRoof } from './weather-surfaces';
 
 // Colours from the drives past the stage: light grey walls, a warm grey roof, white trim, a dark stage mouth and a
@@ -115,7 +116,7 @@ export class GranvilleGreen {
     private readonly low: boolean,
   ) {
     this.group.name = 'granville-green';
-    this.solids = granvilleGreenSolids(village);
+    this.solids = granvilleGreenSolids(village, !artTags.treeless);
     const f = GRANVILLE_GREEN.frame;
     this.centre = { x: f.e - village[0], z: village[1] - f.n };
     const pt = ([e, n]: readonly [number, number]) => ({ x: e - village[0], z: village[1] - n });
@@ -178,12 +179,14 @@ export class GranvilleGreen {
     }
     kit.withSnow('none', () => {
       // The spruce: a trunk and five stacked cones, narrowing to the top.
-      const sp = G.spruce;
-      kit.point(sp.e, sp.n, 0);
-      kit.cylinder(0.22, 0.15, sp.h * 0.4, 0, -0.1, 0, C.bark, 8);
-      for (let i = 0; i < 5; i++) {
-        const y = 0.9 + i * (sp.h - 1.6) / 5, r = 2.1 * (1 - i / 5.6);
-        kit.cylinder(r, 0, sp.h - y - (4 - i) * 0.9, 0, y, 0, i % 2 ? C.spruceB : C.spruceA, 10);
+      if (!artTags.treeless) {
+        const sp = G.spruce;
+        kit.point(sp.e, sp.n, 0);
+        kit.cylinder(0.22, 0.15, sp.h * 0.4, 0, -0.1, 0, C.bark, 8);
+        for (let i = 0; i < 5; i++) {
+          const y = 0.9 + i * (sp.h - 1.6) / 5, r = 2.1 * (1 - i / 5.6);
+          kit.cylinder(r, 0, sp.h - y - (4 - i) * 0.9, 0, y, 0, i % 2 ? C.spruceB : C.spruceA, 10);
+        }
       }
       for (const [e, n] of posts) { kit.point(e, n, 0); kit.cylinder(0.045, 0.045, G.fenceHeight + 0.05, 0, -0.05, 0, C.fencePost, 8); }
       for (let i = 1; i < posts.length; i++) {

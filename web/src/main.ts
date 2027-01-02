@@ -274,6 +274,7 @@ treeLook.art = ART !== null;
 treeLook.poster = ART === 'poster';
 treeLook.dough = ART_SHAPES.trees === 'dough';
 artTags.on = ART !== null;
+artTags.treeless = ART_SHAPES.trees === 'none';
 const ERA = readEra(params, baseArea.id, SITE.era);
 const AREA = areaInEra(baseArea, ERA);
 const tourRaw = params.get('tour')?.trim().toLowerCase() ?? '';
@@ -932,12 +933,15 @@ const fullTrees = params.get('trees') !== 'far';
 const autumn = ERA.modern && !ART && !calendarWinter && !nightLook && !lightStudy.active &&
   !treeLook.leafy && !crownTest.lobed && fullTrees;
 const summerLeaves = (!!hawkesburySite || AREA.id === 'judique') && summerFoliage(monthNumber, weather.season);
+// The kilometre grid of the survey, for a style that draws it: eastings and northings at the world's origin, within one kilometre.
+// The land copies `shared` when it is made, so this comes first.
+if (ART_SHAPES.grid) shared.artGrid = { value: new THREE.Vector2(manifest.village[0] % 1000, manifest.village[1] % 1000) };
 // Known before the first tile. Phones: fine tiles and single trees reach less far, and past 600 m, land outside the view is
 // read later, in the background (terrain.ts lazyRange). Desktop: sun shadows, unless ?shadows=0 or a night (it has no sun).
 const terrain = new Terrain(manifest, base, shared, EXAG, SEA_LEVEL, clear, { ground: groundRead, night: nightShading, cartRoads: ERA.cartRoads,
   summerLeaves: autumn && summerLeaves,
   judiqueRoads: AREA.id === 'judique' && ERA.modern,
-  ...(LOW ? { split: AREA.quarry ? 1 : 1.15, low: true, lazyRange: 600 } : {}), shadows: !LOW && params.get('shadows') !== '0' && !nightLook, wideLand: ART_SHAPES.wideLand });
+  ...(LOW ? { split: AREA.quarry ? 1 : 1.15, low: true, lazyRange: 600 } : {}), shadows: !LOW && params.get('shadows') !== '0' && !nightLook, wideLand: ART_SHAPES.wideLand, bareLand: ART_SHAPES.trees === 'none' });
 const crossingArrival = ERA.modern && !mailMode && !tourConfig && !droneVehicle ? readCrossingHandoff(AREA.id, params) : null;
 if (crossingArrival && !params.has('at') && params.has('driveAt')) {
   const parts = params.get('driveAt')?.split(',').map(Number);
@@ -1087,10 +1091,13 @@ const treeExcludes = (novemberRoads || stockpiles || waterTowers || causewaySite
   : undefined;
 const verges = villageSite && manifest.trees ? judiqueHighways?.judiqueVerges(roadData.roads, manifest.village, terrain.clear, terrain.streams) : null;
 if (verges) for (const box of verges.clear) terrain.addTreeClear(box);
-const trees = manifest.trees ? new Trees(manifest.trees.tiles, base, terrain, fullTrees, treeExcludes, calendarWinter,
+const trees = manifest.trees && ART_SHAPES.trees !== 'none' ? new Trees(manifest.trees.tiles, base, terrain, fullTrees, treeExcludes, calendarWinter,
   autumn ? autumnTrees(LOW, sunColor, skyColor, summerLeaves, !!villageSite || !!townStreets) : undefined,
   townStreets?.addTrees, townStreets?.planting ?? villageSite?.planting.concat(verges?.planting ?? [])) : null;
 if (trees) scene.add(trees.group);
+// A printed map writes the heights on its contour lines and summits.
+const topoLabels = ART_SHAPES.grid ? new (await import('./topo-labels').catch(partFailed)).TopoLabels(terrain, SEA_LEVEL, EXAG, shared, LOW) : null;
+if (topoLabels) scene.add(topoLabels.mesh);
 scene.add(terrain.group);
 const [VE, VN] = manifest.village;
 const toWorld = (e: number, n: number) => new THREE.Vector3(e - VE, 0, VN - n);
@@ -4022,6 +4029,7 @@ const worldUpdates: Array<{ name: string; segment: WorldSegment; ending: boolean
   { name: 'quarry', segment: 'landscape', ending: true, update: () => quarry?.update(camera.position, vehicle) },
   ...(stuntPark ? [{ name: 'stuntPark', segment: 'landscape' as const, ending: true, update: (dt:number) => stuntPark.update(dt,vehicle,camera.position) }] : []),
   { name: 'trees', segment: 'landscape', ending: true, endingAfter: 'novemberRoads', update: () => trees?.update(terrain.drawnFine, camera.position) },
+  ...(topoLabels ? [{ name: 'topoLabels', segment: 'landscape' as const, ending: true, update: () => topoLabels.update(camera.position) }] : []),
   { name: 'culvertMouths', segment: 'landscape', ending: false, update: () => culvertMouths?.update(camera.position) },
   { name: 'roadSigns', segment: 'landscape', ending: false, update: () => roadSigns?.update(camera.position) },
   ...(streetLanterns ? [{ name: 'streetLanterns', segment: 'landscape' as const, ending: true, update: () => streetLanterns.update(camera.position) }] : []),

@@ -26,6 +26,14 @@ export interface ArtStyle {
   /** Modelling dough. Every surface is exactly one of these paints, never a mix of two; light and shade do the rest.
    * Roads, strips and sheets of ground get rounded edges. Needs `clay`, whose colours must come from this list. */
   tubs?: readonly number[];
+  /** A printed map (art-map.ts). `ground.grass` is the paper at the sea's height; open land turns to `mid` and `high` as
+   * it climbs, and `wood` is laid over it. Roads have a casing. The lines and windows have their own night colours. */
+  map?: { mid: number; high: number; wood: number; sand: number; rock: number; lot: number; yard: number;
+    contour: number; grid: number; blue: number; casing: number; white: number; highway: number; local: number;
+    wall: number; roof: number; glass: number; church: number;
+    /** The heights written on the land (topo-labels.ts), and the pale edge around a figure. */
+    figure: number; halo: number;
+    night: { contour: number; grid: number; window: number; casing: number; figure: number; halo: number } };
   air: { day: ArtAir; dusk: ArtAir; night: ArtAir; grey: ArtAir };
   /** A screen print uses two faces of each ink, cut clouds, short wave crests and fixed paper grain.
    * Each pair gives the near and middle hills. The far colour comes from the air. */
@@ -203,5 +211,32 @@ export const STYLES: Record<ArtStyleId, ArtStyle> = {
     snap: 1, colour: 1, haze: 0.9, lamp: TUBS.yellow,
     sun: { size: 6, halo: 0, rays: 0 }, waves: { lines: 0.9, spacing: 12, path: 0, mirror: 0 },
     finish: { shade: 1, glow: 0, from: 1, corners: 0, grain: 0 },
+  },
+  // A survey map you can drive on: no trees, contour lines, layer tints, a kilometre grid and roads with a casing. At
+  // night the paper is dark and the lines glow.
+  topo: {
+    print: null, clay: null,
+    map: { mid: 0xf7eabf, high: 0xe3bd86, wood: 0xc9e3b4, sand: 0xf9ecbe, rock: 0xb9aa9c, lot: 0xcfcdcb, yard: 0xe9e4d8,
+      contour: 0xa5642f, grid: 0x3f78b0, blue: 0x2c83c4, casing: 0x4b3f3c, white: 0xffffff, highway: 0xf59d76, local: 0xffd45e,
+      wall: 0xfff8ea, roof: 0x4a4d5a, glass: 0x8fc1dd, church: 0x2f3340, figure: 0x7d4013, halo: 0xfdf8e6,
+      night: { contour: 0x4fb9c9, grid: 0x2f6fa8, window: 0xffdf8f, casing: 0x8fa9c4, figure: 0x9fe8f0, halo: 0x0c1c2e } },
+    air: {
+      day: { top: 0x8cc4e6, mid: 0xc4e2ef, low: 0xfbf7ea, sun: 0xfff3c4, cloud: 0xffffff, far: 0xb4cad6, deep: 0xa4d3ee, water: 0xbfe2f4, glint: 0xffffff,
+        shade: 0xaab6d2, lit: 0xfffefa, bright: 0xffffff, level: 1 },
+      dusk: { top: 0x6f78a8, mid: 0xe0a694, low: 0xffdba6, sun: 0xfff0c0, cloud: 0xffe2c0, far: 0xb698a8, deep: 0x8a9cc4, water: 0xc9b3c4, glint: 0xffe9c0,
+        shade: 0x8d82ab, lit: 0xffe3c2, bright: 0xfff0d2, level: 0.96 },
+      night: { top: 0x050b18, mid: 0x0b1a30, low: 0x14304e, sun: 0xe9f3ff, cloud: 0x1f3b5a, far: 0x10243c, deep: 0x06111f, water: 0x0a1a2d, glint: 0x4fb9c9,
+        shade: 0x16263e, lit: 0x2a4464, bright: 0x35557a, level: 0.8 },
+      grey: { top: 0xb9c6ce, mid: 0xd6dee0, low: 0xf3f2eb, sun: 0xfffbe8, cloud: 0xf2f4f2, far: 0xb8c5cb, deep: 0xa6c6d8, water: 0xbdd6e2, glint: 0xffffff,
+        shade: 0xbcc4d2, lit: 0xf3f4f2, bright: 0xfafaf7, level: 0.97 },
+    },
+    ground: { grass: 0xeff3da, grass2: 0xeff3da, rough: 0xeff3da, forest: 0xc2d9a8, conifer: 0x8fb58a, green: 0xa9cf94, red: 0xd9673f, gold: 0xf0b64f },
+    road: { asphalt: 0xffd45e, gravel: 0xffffff, white: 0xffffff, yellow: 0x4b3f3c },
+    palette: [0xfff8ea, 0xffffff, 0x4b3f3c, 0xf0744f, 0xffd45e, 0x2c83c4, 0x8fb58a, 0x4a4d5a, 0xd33c34],
+    snap: 0.55, grain: 0, soft: 0.5, colour: 1.05, layers: 0, haze: 1.6,
+    sun: { size: 4, halo: 0.25, rays: 0 }, clouds: 0, stars: 0.5,
+    waves: { lines: 0, spacing: 12, path: 0, mirror: 0 },
+    ink: { colour: 0x4b3f3c, near: 0.75, far: 0.30, trees: 0, land: 0.5, width: 1 }, lamp: 0xffe2a0,
+    finish: { shade: 0.55, glow: 0, from: 1, corners: 0, grain: 0 },
   },
 };

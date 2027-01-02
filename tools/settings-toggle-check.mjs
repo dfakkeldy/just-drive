@@ -140,7 +140,7 @@ function compare(d, s, factory, gated) {
 // winter cover. A normal desktop start still begins the download early.
 assert.match(main, /\nconst grassEnabled = !LOW && !winter && ART_SHAPES\.grass !== false;/);
 assert.match(main, /\nconst grassChunk = grassEnabled \? early\(import\('\.\/grass'\)\) : null;/);
-assert.match(main, /\.\.\.\(LOW \? \{ split: AREA\.quarry \? 1 : 1\.15, low: true, lazyRange: 600 \} : \{\}\), shadows: !LOW && params\.get\('shadows'\) !== '0' && !nightLook, wideLand: ART_SHAPES\.wideLand \}\);/);
+assert.match(main, /\.\.\.\(LOW \? \{ split: AREA\.quarry \? 1 : 1\.15, low: true, lazyRange: 600 \} : \{\}\), shadows: !LOW && params\.get\('shadows'\) !== '0' && !nightLook, wideLand: ART_SHAPES\.wideLand, bareLand: ART_SHAPES\.trees === 'none' \}\);/);
 assert.match(main, /const sunShadows = terrain\.shadows \? new SunShadows\(renderer, scene, sunLight, sunDir, params\.get\('shadows'\) === '1'\) : null;/);
 assert.match(main, /const grass = grassEnabled \? new \(await grassChunk!\.take\(\)\.catch\(partFailed\)\)\.Grass\(terrain, params\.get\('grass'\), grassExcludes\) : null;/);
 assert.match(main, /const waterReflections = LOW \|\| ART_SHAPES\.mirror === false \? null : new WaterReflections\(/);

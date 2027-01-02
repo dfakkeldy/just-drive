@@ -7,6 +7,7 @@ import type { HandBuiltPlace } from './place';
 import type { Terrain } from './terrain';
 import type { VehicleSpec } from './vehicle-spec';
 import { Mesher, seeded, type RGB } from './yard-kit';
+import { artTags } from './art-tags';
 import { snowRoof } from './weather-surfaces';
 
 /**
@@ -364,7 +365,7 @@ export class DrLaneHouse implements HandBuiltPlace {
 
   private yard(m: Mesher, rnd: () => number): void {
     // Two pines between the house and the lane, the larger one in front of the shed.
-    PINES.forEach(([u, v, height, radius, from], i) => this.pine(m, u, v, height, radius, from, rnd, i === 1));
+    if (!artTags.treeless) PINES.forEach(([u, v, height, radius, from], i) => this.pine(m, u, v, height, radius, from, rnd, i === 1));
     // The garden bed: stones along both its edges, then its plants.
     for (let i = 0; i < BED.length; i++) {
       const [au, av] = BED[i], [bu, bv] = BED[(i + 1) % BED.length], len = Math.hypot(bu - au, bv - av);

@@ -1,3 +1,4 @@
+import { artTags } from './art-tags';
 import { joined, ownParts, type Destructible } from './areas/destructible';
 import { drawPartsDisplay } from './hawkesbury-motorvan';
 import { drawFleet } from './hawkesbury-haulage';
@@ -212,7 +213,7 @@ function woodLamp(k: Kit, e: number, n: number, az: number, h = 9): void {
   });
 }
 function youngTree(k: Kit, x: number, z: number, h: number): void {
-  if (k.low) return;
+  if (k.low || artTags.treeless) return;   // the curbed bed stays
   k.withSnow('none', () => {
     const g = k.ground(x, z);
     k.cylinder(0.07, 0.05, h * 0.55, x, g, z, C.trunk, 6);

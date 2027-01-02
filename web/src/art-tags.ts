@@ -8,6 +8,8 @@ export const artTags: {
   on: boolean;
   /** A style may sort wall paints into up to six groups (0 to 5) from the original colour, before any shading. */
   wall?: (paint: readonly number[]) => number;
+  /** A style without trees (art-style-choice.ts): a site leaves its own trees out too, with their collisions. */
+  treeless?: boolean;
 } = { on: false };
 /** buildings.ts: what each corner of a house is, in the attribute `artPart` (a byte, not normalized). Only in a style.
  * A wall corner is ART_PART.wall + 8 * its paint group from `artTags.wall` (0 when a style has no groups). */

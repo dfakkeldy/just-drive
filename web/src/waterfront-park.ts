@@ -11,6 +11,7 @@ import { pushOut, type Pushable, type Solid } from './parked';
 import { canvas, Kit, mergeKit, v } from './site-kit';
 import type { Terrain } from './terrain';
 import { WATERFRONT_PARK, waterfrontParkSolids, type ParkPt } from './waterfront-park-data';
+import { artTags } from './art-tags';
 import { snowRoof } from './weather-surfaces';
 
 export { WATERFRONT_PARK, waterfrontParkSolids };
@@ -804,7 +805,9 @@ export class WaterfrontPark {
         [627206.5, 5053159.8, 0.85, 0.65, C.shrub],
         [627202.4, 5053163.2, 1.15, 0.76, C.brush],
       ];
-      for (const [e, n, h, r, col] of bankClumps) addEvergreen(kit, e, n, h, r, col);
+      // The brush stays in a look without trees.
+      const trees: readonly number[] = [C.spruceA, C.spruceB, C.spruceC];
+      for (const [e, n, h, r, col] of bankClumps) if (!artTags.treeless || !trees.includes(col)) addEvergreen(kit, e, n, h, r, col);
     });
 
     const paintMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });

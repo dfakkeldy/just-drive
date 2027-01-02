@@ -5,6 +5,7 @@ import type { HandBuiltPlace } from './place';
 import type { PrinceSite } from './prince-site';
 import type { Terrain } from './terrain';
 import { Mesher, seeded, type RGB } from './yard-kit';
+import { artTags } from './art-tags';
 import { snowRoof } from './weather-surfaces';
 
 /**
@@ -539,48 +540,52 @@ export class PrinceHouse implements HandBuiltPlace {
     this.hedge(m, 10.2, 17.2, -14.8, 1.24, 1.0, rnd);
 
     // Copper-russet ornamental small tree in front of the NW corner of the house (airy multi-clump crown).
-    const ou = -6.5, ov = -9.4, oy = this.g(ou, ov);
-    for (let i = 0; i < 3; i++) {
-      m.at(ou, oy, ov, i * 2.1 + 0.4, 0, 0.22);
-      m.cyl(0, 0.95, 0, 0.06, 1.9, BARK, 'y', 5, 0.025);
-    }
-    const oClumps = this.low ? 5 : 14;
-    for (let i = 0; i < oClumps; i++) {
-      const a = rnd() * 6.3, d = i < 2 ? 0.25 : 0.45 + rnd() * 1.05, ch = 1.65 + rnd() * 1.45, cr = 0.45 + rnd() * 0.3;
-      const k = i % 2 ? RUSSET_LIGHT : RUSSET;
-      m.at(ou + Math.cos(a) * d, oy, ov + Math.sin(a) * d, rnd() * 6.3);
-      m.cyl(0, ch, 0, cr, cr * 0.95, shade(k, 0.9 + rnd() * 0.22), 'y', this.low ? 5 : 6, cr * 0.55);
+    if (!artTags.treeless) {
+      const ou = -6.5, ov = -9.4, oy = this.g(ou, ov);
+      for (let i = 0; i < 3; i++) {
+        m.at(ou, oy, ov, i * 2.1 + 0.4, 0, 0.22);
+        m.cyl(0, 0.95, 0, 0.06, 1.9, BARK, 'y', 5, 0.025);
+      }
+      const oClumps = this.low ? 5 : 14;
+      for (let i = 0; i < oClumps; i++) {
+        const a = rnd() * 6.3, d = i < 2 ? 0.25 : 0.45 + rnd() * 1.05, ch = 1.65 + rnd() * 1.45, cr = 0.45 + rnd() * 0.3;
+        const k = i % 2 ? RUSSET_LIGHT : RUSSET;
+        m.at(ou + Math.cos(a) * d, oy, ov + Math.sin(a) * d, rnd() * 6.3);
+        m.cyl(0, ch, 0, cr, cr * 0.95, shade(k, 0.9 + rnd() * 0.22), 'y', this.low ? 5 : 6, cr * 0.55);
+      }
     }
 
     // Bright golden-yellow low spirea shrub on the SE side of the driveway.
     this.bush(m, 10.2, -8.6, 1.15, 1.05, GOLD, GOLD_LIGHT, rnd, 8);
 
     // Large multi-stemmed deciduous tree on the SE lawn (LiDAR height ~6.5 m): spreading bare limbs with airy late-autumn clusters.
-    const start1=m.pos.length/3;
-    const tu = 13.2, tv = -7.8, ty = this.g(tu, tv);
-    m.at(tu, ty, tv);
-    m.cyl(0, 1.1, 0, 0.24, 2.2, BARK, 'y', 7, 0.16);
-    const limbs: [number, number, number, number][] = [
-      [0.2, 0.34, 3.8, 0.095], [1.45, 0.38, 3.6, 0.09], [2.7, 0.32, 3.9, 0.095],
-      [3.95, 0.36, 3.5, 0.085], [5.15, 0.35, 3.7, 0.09],
-      [0.85, 0.5, 2.9, 0.06], [2.1, 0.48, 3.0, 0.06], [4.55, 0.52, 2.8, 0.055],
-    ];
-    for (const [ang, tilt, len, rad] of limbs) {
-      m.at(tu, ty + 1.45, tv, ang, 0, tilt);
-      m.cyl(0, len / 2, 0, rad, len, BARK, 'y', 5, rad * 0.38);
+    if (!artTags.treeless) {
+      const start1=m.pos.length/3;
+      const tu = 13.2, tv = -7.8, ty = this.g(tu, tv);
+      m.at(tu, ty, tv);
+      m.cyl(0, 1.1, 0, 0.24, 2.2, BARK, 'y', 7, 0.16);
+      const limbs: [number, number, number, number][] = [
+        [0.2, 0.34, 3.8, 0.095], [1.45, 0.38, 3.6, 0.09], [2.7, 0.32, 3.9, 0.095],
+        [3.95, 0.36, 3.5, 0.085], [5.15, 0.35, 3.7, 0.09],
+        [0.85, 0.5, 2.9, 0.06], [2.1, 0.48, 3.0, 0.06], [4.55, 0.52, 2.8, 0.055],
+      ];
+      for (const [ang, tilt, len, rad] of limbs) {
+        m.at(tu, ty + 1.45, tv, ang, 0, tilt);
+        m.cyl(0, len / 2, 0, rad, len, BARK, 'y', 5, rad * 0.38);
+      }
+      const tClumps = this.low ? 5 : 13;
+      for (let i = 0; i < tClumps; i++) {
+        const [ang, tilt, len] = limbs[i % limbs.length];
+        const frac = i < limbs.length ? 0.85 : 0.65 + rnd() * 0.25;
+        const reach = len * frac * Math.sin(tilt), ch = 1.45 + len * frac * Math.cos(tilt) + (rnd() - 0.5) * 0.45;
+        const a = ang + (rnd() - 0.5) * 0.35, cr = 0.48 + rnd() * 0.3;
+        const k = i % 2 === 0 ? TREE_GOLD : TREE_GREEN;
+        m.at(tu + Math.sin(a) * reach, ty, tv + Math.cos(a) * reach, rnd() * 6.3);
+        m.cyl(0, ch, 0, cr, cr * 0.72, shade(k, 0.9 + rnd() * 0.22), 'y', 5, cr * 0.58);
+      }
+      this.solid(tu - 0.32, tu + 0.32, tv - 0.32, tv + 0.32);
+      this.yardParts.record(this.solids.length-1,'tree',start1,m.pos.length/3);
     }
-    const tClumps = this.low ? 5 : 13;
-    for (let i = 0; i < tClumps; i++) {
-      const [ang, tilt, len] = limbs[i % limbs.length];
-      const frac = i < limbs.length ? 0.85 : 0.65 + rnd() * 0.25;
-      const reach = len * frac * Math.sin(tilt), ch = 1.45 + len * frac * Math.cos(tilt) + (rnd() - 0.5) * 0.45;
-      const a = ang + (rnd() - 0.5) * 0.35, cr = 0.48 + rnd() * 0.3;
-      const k = i % 2 === 0 ? TREE_GOLD : TREE_GREEN;
-      m.at(tu + Math.sin(a) * reach, ty, tv + Math.cos(a) * reach, rnd() * 6.3);
-      m.cyl(0, ch, 0, cr, cr * 0.72, shade(k, 0.9 + rnd() * 0.22), 'y', 5, cr * 0.58);
-    }
-    this.solid(tu - 0.32, tu + 0.32, tv - 0.32, tv + 0.32);
-    this.yardParts.record(this.solids.length-1,'tree',start1,m.pos.length/3);
 
     // Tall deciduous hedgerow along the SE property line (u ≈ +14.5, v = -2.5 .. +12.5).
     for (const [bu, bv, r, h] of [

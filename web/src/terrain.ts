@@ -428,6 +428,8 @@ export interface TerrainOptions {
   ground?: EarlyRead<ArrayBuffer> | null;
   /** An art style with smooth, simple land (art-style-choice.ts `wideLand`): see `widen`. */
   wideLand?: boolean;
+  /** An art style without trees (art-style-choice.ts `trees: 'none'`): far woods stay flat, and nothing in them slows a car. */
+  bareLand?: boolean;
 }
 
 export class Terrain {
@@ -526,6 +528,7 @@ export class Terrain {
   /** Meshes that skip vertices, by `mesh intervals * 8 + step`. */
   private wideIndices = new Map<number, THREE.BufferAttribute>();
   private readonly wideLand: boolean;
+  private readonly bareLand: boolean;
   private readonly mirrorFocus = { value: new THREE.Vector2() };
   private readonly maskScene = new THREE.Scene();
   private noRoad: THREE.DataTexture;
@@ -857,6 +860,7 @@ export class Terrain {
     this.low = options.low ?? this.low; this.lazyRange = options.lazyRange ?? this.lazyRange; this.shadows = options.shadows ?? this.shadows;
     this.groundEarly = options.ground ?? null;
     this.wideLand = options.wideLand ?? false;
+    this.bareLand = options.bareLand ?? false;
   }
 
   /** Tiny derived row runs on phones too. No full RGBA readback or extra GPU texture. */
@@ -1269,7 +1273,7 @@ export class Terrain {
     const zero = this.zero;
     if (this.cartRoads && road) eraRoadField(road, wScale);
     // Where single trees exist, the terrain shows bare ground and the trees stand on it.
-    const hull = !(t.level === 8 && this.hasTrees.has(`${t.i}_${t.j}`));
+    const hull = !this.bareLand && !(t.level === 8 && this.hasTrees.has(`${t.i}_${t.j}`));
     const mpp = t.size / T;
     const walkMask=this.sidewalks?.terrainMask?.(t.level,t.i,t.j);
     const ground = new Float32Array(S * S);
@@ -1886,8 +1890,9 @@ export class Terrain {
     return site.quarryFloorAllowsMineral(x,z,h);
   }
 
-  surfaceAt(x: number, z: number, referenceY?:number): Surface | null {
-    const t = this.find(x, z);
+  /** `keep`: false for a look from far away, which must not hold the tile in memory. */
+  surfaceAt(x: number, z: number, referenceY?:number, keep = true): Surface | null {
+    const t = this.find(x, z, keep);
     if (!t) return null;
     const fa = ((x - t.x0) / t.size) * T, fb = ((z - t.z0) / t.size) * T;
     const a = Math.min(Math.floor(fa), T - 1), b = Math.min(Math.floor(fb), T - 1);
@@ -1895,7 +1900,9 @@ export class Terrain {
     const lerp = (arr: ArrayLike<number>, stride: number, off: number) =>
       (arr[(b * S + a) * stride + off] * (1 - u) + arr[(b * S + a + 1) * stride + off] * u) * (1 - v) +
       (arr[((b + 1) * S + a) * stride + off] * (1 - u) + arr[((b + 1) * S + a + 1) * stride + off] * u) * v;
-    const out: Surface = { ground: lerp(t.ground!, 1, 0), canopy: lerp(t.contactCanopy??t.canopy!, 1, 0), roadDist: 99, halfWidth: 0, kind: 0, bridge: false, washboard: false, brook: 99, level: t.level };
+    // Without trees, canopy still says that the map's water stops here (over 1.5), but it is no brush (over 1.6).
+    const canopy = lerp(t.contactCanopy??t.canopy!, 1, 0);
+    const out: Surface = { ground: lerp(t.ground!, 1, 0), canopy: this.bareLand ? Math.min(canopy, 1.55) : canopy, roadDist: 99, halfWidth: 0, kind: 0, bridge: false, washboard: false, brook: 99, level: t.level };
     if (t.brook) {
       const k = Math.min(Math.round(fb), T) * S + Math.min(Math.round(fa), T);
       if (t.brook[k * 4 + 2] > 0) out.brook = Math.min(99, brookBlend(t.brook, S, t.size / T, fa, fb) - t.brook[k * 4 + 2] * 0.02);

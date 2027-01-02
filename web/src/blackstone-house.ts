@@ -5,6 +5,7 @@ import { pushOut, type Pushable, type Solid } from './parked';
 import type { HandBuiltPlace } from './place';
 import type { Terrain } from './terrain';
 import { Mesher, seeded, type RGB } from './yard-kit';
+import { artTags } from './art-tags';
 import { snowRoof } from './weather-surfaces';
 
 /**
@@ -156,7 +157,7 @@ export class BlackstoneHouse implements HandBuiltPlace {
     this.solid(18.0, 24.5, 4.4, 6.6);                                          // lumber stack
     this.solid(-15.0, -12.0, 5.2, 7.8);                                        // west backyard playset
     this.solid(PARCEL_BOX.u - 0.5, PARCEL_BOX.u + 0.5, PARCEL_BOX.v - 0.4, PARCEL_BOX.v + 0.4);
-    for (const [u, v, r] of [[-14.8, -13.2, 0.24], [-18.8, -12.4, 0.21], [-13.6, -5.8, 0.18], [-21.6, -9.2, 0.23]]) {
+    if (!artTags.treeless) for (const [u, v, r] of [[-14.8, -13.2, 0.24], [-18.8, -12.4, 0.21], [-13.6, -5.8, 0.18], [-21.6, -9.2, 0.23]]) {
       this.solid(u - r - 0.12, u + r + 0.12, v - r - 0.12, v + r + 0.12);
     }
   }
@@ -626,29 +627,24 @@ export class BlackstoneHouse implements HandBuiltPlace {
 
     this.yardParts.record(8,'playset',start2,m.pos.length/3);
     // 5. West lawn mature deciduous trees (maple/birch cluster between house, small blue shed and road).
-    const start3=m.pos.length/3;
-    this.autumnTree(m, -14.8, -13.2, 8.6, 0.24, rnd);
-    this.yardParts.record(10,'tree',start3,m.pos.length/3);
-    const start4=m.pos.length/3;
-    this.autumnTree(m, -18.8, -12.4, 8.2, 0.21, rnd);
-    this.yardParts.record(11,'tree',start4,m.pos.length/3);
-    const start5=m.pos.length/3;
-    this.autumnTree(m, -13.6, -5.8, 7.6, 0.18, rnd);
-    this.yardParts.record(12,'tree',start5,m.pos.length/3);
-    const start6=m.pos.length/3;
-    this.autumnTree(m, -21.6, -9.2, 9.2, 0.23, rnd);
-    this.yardParts.record(13,'tree',start6,m.pos.length/3);
+    if (!artTags.treeless) ([[-14.8, -13.2, 8.6, 0.24], [-18.8, -12.4, 8.2, 0.21], [-13.6, -5.8, 7.6, 0.18], [-21.6, -9.2, 9.2, 0.23]] as const).forEach(([u, v, h, r], i) => {
+      const start=m.pos.length/3;
+      this.autumnTree(m, u, v, h, r, rnd);
+      this.yardParts.record(10+i,'tree',start,m.pos.length/3);
+    });
 
     // 6. Bushy autumn shrub beside the east roadside edge of the front lawn island (u = 17.5, v = -16.2).
     this.bush(m, 17.5, -16.2, 1.35, 1.65, rnd);
 
     // 7. Staked young sapling on the wide east lawn (u = 32.0, v = -11.5).
-    const tgy = this.g(32.0, -11.5);
-    m.at(32.0, tgy, -11.5);
-    m.cyl(0, 0.9, 0, 0.024, 1.8, BARK, 'y', 5, 0.012);
-    m.cyl(0, 0.25, 0, 0.048, 0.5, DOOR_WHITE, 'y', 5);
-    m.cyl(0, 1.65, 0, 0.24, 0.42, TREE_GOLD, 'y', 5, 0.12);
-    for (const s of [-0.32, 0.32]) m.box(s, 0.68, 0, 0.032, 1.36, 0.032, LUMBER_DARK);
+    if (!artTags.treeless) {
+      const tgy = this.g(32.0, -11.5);
+      m.at(32.0, tgy, -11.5);
+      m.cyl(0, 0.9, 0, 0.024, 1.8, BARK, 'y', 5, 0.012);
+      m.cyl(0, 0.25, 0, 0.048, 0.5, DOOR_WHITE, 'y', 5);
+      m.cyl(0, 1.65, 0, 0.24, 0.42, TREE_GOLD, 'y', 5, 0.12);
+      for (const s of [-0.32, 0.32]) m.box(s, 0.68, 0, 0.032, 1.36, 0.032, LUMBER_DARK);
+    }
     m.at(0, 0, 0);
   }
 }

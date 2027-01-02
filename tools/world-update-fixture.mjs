@@ -116,6 +116,7 @@ export function spy(source, ending = false, dev = true, absent = false, override
   };
   for (const name of ['tall', 'deckhand', 'yard', 'yardDog', 'home', 'porch', 'porchDog', 'church', 'village', 'hawkesbury', 'mabouMain', 'stockpiles', 'cemeteries', 'trees', 'coast', 'lotProps', 'airport', 'quarry', 'culvertMouths', 'roadSigns', 'landmarks', 'history', 'roads', 'edge', 'mineSite', 'roadScene', 'sidewalks', 'schoolBus', 'ambientTraffic', 'roadAnimals', 'props', 'yardProps', 'grass', 'waterReflections', 'harbourLights']) context[name] = update(name);
   context.stuntPark=null;
+  context.topoLabels=null;
   context.roadScene.setPaused = trace('roadScene.pause');
   context.waterReflections.settle = trace('water.settle'); context.waterReflections.afterRender = trace('water.afterRender');
   if (absent) for (const name of ['tall', 'stuntPark', 'deckhand', 'yard', 'yardDog', 'home', 'porch', 'porchDog', 'church', 'village', 'hawkesbury', 'mabouMain', 'stockpiles', 'cemeteries', 'trees', 'coast', 'lotProps', 'airport', 'quarry', 'culvertMouths', 'roadSigns', 'landmarks', 'history', 'edge', 'mineSite', 'roadScene', 'sidewalks', 'schoolBus', 'ambientTraffic', 'roadAnimals', 'props', 'yardProps', 'grass', 'waterReflections', 'fishing', 'harbourLights']) context[name] = null;
@@ -222,16 +223,18 @@ function run(source, s, dev = true) {
       farVisibility: { update: trace('farVisibility'), settle() {} }, aiDriverOn: () => true, garageEntry: { id: 'car' }, aiCars: [] });
   });
 }
-// Optional ending entries: the fleet sits in the landscape segment after terrain, the stunt park after the quarry.
-// Neither may move trees off the terrain updates or props off roads and the canal (grok-bots#1308 C1).
+// Optional ending entries: the fleet sits in the landscape segment after terrain, the stunt park and the map numbers after the quarry.
+// None may move trees off the terrain updates or props off roads and the canal (grok-bots#1308 C1).
 const optionalEnding = {
   fleet: { after: 'trees', calls: [call('fleet.refresh', 0), call('fleet.draw', '@camera.position'), call('fleet.hud')],
     give: (context, trace) => { context.fleet = { busy: false, refresh: trace('fleet.refresh'), draw: trace('fleet.draw') }; context.updateFleetHud = trace('fleet.hud'); } },
   stuntPark: { after: 'quarry', calls: [call('stuntPark', 0, '@vehicle', '@camera.position')],
     give: (context, trace) => { context.stuntPark = { update: trace('stuntPark') }; } },
+  topoLabels: { after: 'quarry', calls: [call('topoLabels', '@camera.position')],
+    give: (context, trace) => { context.topoLabels = { update: trace('topoLabels') }; } },
 };
 export function verifyOptionalEnding(source) {
-  for (const names of [['fleet'], ['stuntPark'], ['fleet', 'stuntPark']]) for (const dev of [true, false]) {
+  for (const names of [['fleet'], ['stuntPark'], ['topoLabels'], ['fleet', 'stuntPark']]) for (const dev of [true, false]) {
     const result = spy(source, true, dev, false, (context, trace) => { for (const name of names) optionalEnding[name].give(context, trace); });
     const expected = expectedEnding().filter(x => !x.quiet);
     for (const name of names) {

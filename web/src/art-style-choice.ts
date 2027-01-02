@@ -2,8 +2,8 @@
 // It is decided once, when the page's modules load, because every shader is written for one style (art-style.ts).
 // So the setting loads the page again, as Low detail does.
 //
-//   style=poster | tide | village | vivid | playdoh   one style for this visit, over the saved choice
-//   style=today                                       today's look for this visit
+//   style=poster | tide | village | vivid | playdoh | topo   one style for this visit, over the saved choice
+//   style=today                                              today's look for this visit
 //
 // The mail game keeps its own look: a style needs the drive-around mode.
 
@@ -18,14 +18,18 @@ export const ART_STYLES = [
   { id: 'village', label: 'Toy village' },
   { id: 'vivid', label: 'Vivid village' },
   { id: 'playdoh', label: 'Play-Doh' },
+  { id: 'topo', label: 'Topographic' },
 ] as const;
 export type ArtStyleId = typeof ART_STYLES[number]['id'];
 
 /** What a style builds with other shapes than today's. These are known before the style's own file arrives, because the
  * land, the trees and the grass start to load first. A style that is not listed keeps every shape. */
 export interface ArtShapes {
-  /** 'dough': a smooth ball or cone with few faces. */
-  trees?: 'dough';
+  /** 'dough': a smooth ball or cone with few faces. 'none': no trees at all, and far woods do not rise above the land.
+   * Then nothing stands in the woods, and driving there is like driving on grass. */
+  trees?: 'dough' | 'none';
+  /** The land draws the map's kilometre grid. */
+  grid?: true;
   /** False leaves the blades of grass out. */
   grass?: false;
   /** False: the water shows no mirror of the shore, so the land is not drawn a second time for it. */
@@ -35,6 +39,7 @@ export interface ArtShapes {
 }
 const SHAPES: Partial<Record<ArtStyleId, ArtShapes>> = {
   playdoh: { trees: 'dough', grass: false, mirror: false, wideLand: true },
+  topo: { trees: 'none', grid: true, grass: false, mirror: false },
 };
 
 /** The settings panel offers the list in the drive-around mode. False hides it again: then it shows only on a page that already has a style (`?style=` or a saved choice). */

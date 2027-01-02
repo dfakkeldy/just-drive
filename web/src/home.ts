@@ -5,6 +5,7 @@ import { BROOK, BROOK_BED, COTTAGE, HOUSE, RIPRAP, SHED, type HomeSite } from '.
 import { ParkedVehicles, pushOut, type Pushable, type Solid } from './parked';
 import type { Terrain } from './terrain';
 import { Mesher, seeded, type RGB } from './yard-kit';
+import { artTags } from './art-tags';
 import { snowRoof } from './weather-surfaces';
 
 /**
@@ -102,7 +103,7 @@ export class Home {
     m.noSnow();
     this.yard(m, rnd);
     this.riprap(m, rnd);
-    this.snags(m, rnd);
+    if (!artTags.treeless) this.snags(m, rnd);
     const geometry=m.geometry();
     this.yardParts.attach(geometry,this.solids);
     this.structure.replace(geometry,0,end);
