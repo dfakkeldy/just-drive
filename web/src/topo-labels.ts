@@ -11,7 +11,7 @@ import { STYLES } from './art-styles';
  * numbers look at land all around, every few seconds. */
 export interface Land {
   bareHeightAt(x: number, z: number): number | null;
-  surfaceAt(x: number, z: number, near?: number, keep?: boolean): { water?: boolean; roadDist: number; halfWidth: number } | null;
+  surfaceAt(x: number, z: number, referenceY?: number, keep?: boolean): { water?: boolean; roadDist: number; halfWidth: number } | null;
 }
 /** Where the sea is drawn, and the height that the map prints there. */
 export interface Sea { y: number; metres: number }
@@ -126,6 +126,7 @@ void main() {
   gl_Position.xy += figure.xy * 2.0 / view * gl_Position.w * figure.z;
   #include <logdepthbuf_vertex>
 }`;
+/** art-style.ts puts artMood, art_level and artMisty before this text. Another game must do so too. */
 const FRAG = /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_fragment>

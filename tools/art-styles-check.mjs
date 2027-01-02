@@ -279,7 +279,9 @@ function numbersOnLand(text){
     for(let k=0;k<900;k++)low.update(new THREE.Vector3(200,land.bareHeightAt(200,0)+2,0));
     const shown=[...low.cells.values()].filter(Boolean),high=shown.find(e=>e.top);
     assert.ok(high&&Math.abs(Number(high.text.slice(1))-(290+12-seaLevel))<3,'a summit is measured from the sea: '+high?.text);
-    for(const e of shown.filter(e=>!e.top)){const n=e.position.length/12,mid=[0,2].map(a=>{let s=0;for(let k=a;k<n*12;k+=3)s+=e.position[k];return s/(n*4);});
+    assert.ok(Math.abs(high.position[1]-land.bareHeightAt(high.top.x,high.top.z)-2)<0.01,'its sign stands 2 m above the land: '+high.position[1]);
+    const lines=shown.filter(e=>!e.top);assert.ok(lines.length>10,'lines have numbers too: '+lines.length);
+    for(const e of lines){const n=e.position.length/12,mid=[0,2].map(a=>{let s=0;for(let k=a;k<n*12;k+=3)s+=e.position[k];return s/(n*4);});
       assert.ok(Math.abs(metres(...mid)+12-seaLevel-Number(e.text))<4,'so is a line: '+e.text);}
   }finally{globalThis.document=had;}
 }
@@ -1106,6 +1108,8 @@ if(process.argv.includes('--mutations')){
     ['contour numbers off the line',15,'(line - e) / g','(line - e)'],
     ['numbers upside down',15,'upX: gx / g, upZ: gz / g','upX: -gx / g, upZ: -gz / g'],
     ['a number on level ground',15,'g < 0.035 || ','g === 0 && false || '],
+    ['a sign at the height of another sea',15,'this.sea.y + (metres - this.sea.metres) * this.exag','this.sea.y + metres * this.exag'],
+    ['a sign that forgets where the sea is drawn',15,'this.sea.y + (metres - this.sea.metres) * this.exag','(metres - this.sea.metres) * this.exag'],
     ['heights from the zero of the world, not from the sea',15,'this.sea.metres + (y - this.sea.y)','this.sea.y + (y - this.sea.y)'],
     ['every slope has a summit',15,'metres > best.metres - rise','false'],
     ['trees on the map',17,"&& ART_SHAPES.trees !== 'none' ?",'?'],

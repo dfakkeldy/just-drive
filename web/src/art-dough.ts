@@ -1,5 +1,6 @@
 // Shader text for the Play-Doh look: the paint, the sky, the sun and the water. Each game puts it into its own shaders.
-// It needs artHash, artNoise, artAngle and, for the paint, the `vec` that writes a screen colour as linear light.
+// It needs artHash, artNoise, artAngle and, for the paint, the `vec` that writes a screen colour as linear light. The cloud
+// also needs a global float, artPuff: it puts the light on the ball there.
 
 const linear = (v: number): number => v < 0.04045 ? v * 0.0773993808 : Math.pow(v * 0.9478672986 + 0.0521327014, 2.4);
 
