@@ -132,7 +132,7 @@ const suites = {
       ['fast over a crossroads', 'gap > v * v / 7 + 1.5) { brakeTo(gap - 3, 6.5);', 'gap > 6) {', 'cab/driver.ts'],
       ['a short look before a pass', 'return toward > 0 && d - road < Math.hypot(b.vx, b.vz) * (road / 4 + 2.5);', 'return toward > 0 && d < 30;', 'cab/driver.ts'],
       ['a curb out of reach', 'if (curb.distance > (want.reach ?? CURB_REACH)) continue;', '', 'cab/route.ts'],
-      ['pulls out after a long wait', 'if (way.stop && this.waited < .6 || !clear) {', 'if (way.stop && this.waited < .6 || !clear && this.waited < 25) {', 'cab/driver.ts'],
+      ['pulls out after a long wait', '|| !clear) {\n        brakeTo(gap);', '|| !clear && this.waited < 25) {\n        brakeTo(gap);', 'cab/driver.ts'],
       ['a held car backs up', "if (around.held) return this.wait(around.held === 'animal' ? dt : 0, at);", '', 'cab/driver.ts'],
       ['an arrival on the move', 'if (this.rest > REST_TIME) return this.arrive(at);', 'return this.arrive(at);', 'cab/driver.ts'],
       ['a refusal ends the trip', "if (typeof route === 'string') return { ok: false, reason: route, text: REFUSAL[route] };\n    if (this.trip) this.finish('replaced', at);", "if (this.trip) this.finish('replaced', at);\n    if (typeof route === 'string') return { ok: false, reason: route, text: REFUSAL[route] };", 'cab/driver.ts'],

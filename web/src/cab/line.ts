@@ -3,7 +3,7 @@
  * A route (route.ts) becomes one line for each stretch between two turns round. No DOM and no three.js.
  */
 import { fitReeves } from './lanes';
-import { TourPlanner, sampleEdge, type Pose2D, type TourEdge } from '../tour-rules';
+import { TourPlanner, projectOnEdge, sampleEdge, type Pose2D, type TourEdge } from '../tour-rules';
 import { cruiseSpeed } from '../speed-profile';
 import { approachSpeed, curbAt, type CabNetwork, type Leg, type Route } from './route';
 
@@ -17,7 +17,7 @@ export interface LinePoint {
   readonly across?: number;
 }
 /** A junction where the cab gives way. `stop`: it comes to rest first (a stop sign, or the end of a side street). */
-export interface GiveWay { readonly at: number; readonly x: number; readonly z: number; readonly stop: boolean; readonly left: boolean; readonly node: number }
+export interface GiveWay { readonly bar: number; readonly at: number; readonly x: number; readonly z: number; readonly stop: boolean; readonly left: boolean; readonly node: number }
 export interface DriveLine {
   readonly pts: LinePoint[];
   /** Metres from the start of the line to each point. */
@@ -67,7 +67,7 @@ export function driveLines(net: CabNetwork, route: Route, body: CabBody): DriveL
 export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, finish: 'curb' | 'round' | 'exit', previous = -1): DriveLine {
   const { edges } = net.graph, ids = legs.map(l => l.edge), planner = new LanePlanner(net, ids);
   let pts: LinePoint[] = [];
-  const giveWays: { i: number; way: Omit<GiveWay, 'at'> }[] = [];
+  const giveWays: { i: number; crossing: TourEdge[]; way: Omit<GiveWay, 'at' | 'bar'> }[] = [];
   // First point index of each leg, moved when a corner is cut short.
   for (let k = 0; k < legs.length; k++) {
     const leg = legs[k], e = edges[leg.edge], start = pts.length;
@@ -92,7 +92,7 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
     if (k) {
       const before = edges[legs[k - 1].edge], turn = wrap(e.startHeading - before.endHeading);
       const way = priority(net, before, e, turn);
-      if (way) giveWays.push({ i: start, way: { ...way, x: e.pts[0][0], z: e.pts[0][1], node: e.from } });
+      if (way) giveWays.push({ i: start, crossing: way.crossing, way: { stop: way.stop, left: way.left, x: e.pts[0][0], z: e.pts[0][1], node: e.from } });
       if (start > 1 && pts.length > start + 1) {
         const size = pts.length, kept = roundCorner(pts, start, turn, before, e, body);
         for (const g of giveWays) if (g.i > kept) g.i += pts.length - size;
@@ -112,21 +112,44 @@ export function driveLine(net: CabNetwork, legs: readonly Leg[], body: CabBody, 
   const merges = slips.map(({ index }) => ({ at: along[index], x: pts[index].x, z: pts[index].z }));
   const ordinary = giveWays.filter(g => !slips.some(s => s.node === g.way.node));
   return { pts, along, end: through ? stop + OVERRUN : stop, finish, legs, merges,
-    giveWays: ordinary.map(g => ({ ...g.way, at: along[Math.min(g.i, along.length - 1)] })) };
+    giveWays: ordinary.map(({ i, crossing, way }) => {
+      i = Math.min(i, along.length - 1);
+      const wide = Math.max(3, ...net.graph.nodes[way.node].outEdges.map(id => edges[id].halfWidth));
+      const bar = Math.max(body.halfLength + .5, along[i] - Math.min(wide, 8) - 1.2);
+      return { ...way, at: along[i], bar: way.stop ? stopBar(pts, along, i, bar, body, crossing) : bar };
+    }) };
+}
+
+// At a skew junction the front corner can reach the through lane well
+// before the centre of the bumper. Find room along the actual approach.
+function stopBar(pts: LinePoint[], along: number[], i: number, bar: number, body: CabBody, crossing: TourEdge[]): number {
+  const projection = { x: 0, z: 0, s: 0, dist: 0, heading: 0, side: 0 };
+  // Bound the search to the approach. At a very short start there
+  // may be no room left, so take the earliest available stop.
+  const first = Math.max(.5, along[i] - 32);
+  while (i > 0 && along[i - 1] >= bar - body.halfLength) i--;
+  for (; i >= 0 && along[i] >= first; i--) {
+    const p = pts[i], s = Math.sin(p.heading), c = Math.cos(p.heading);
+    const x = p.x + s * body.halfLength, z = p.z - c * body.halfLength;
+    const clear = crossing.every(e => [-body.halfWidth, body.halfWidth].every(w =>
+      projectOnEdge(e, x + c * w, z + s * w, projection).dist >= e.halfWidth + .5));
+    if (clear) return Math.min(bar, along[i] + body.halfLength);
+  }
+  return Math.min(bar, first + body.halfLength);
 }
 
 /** Who goes first where the route leaves `from` for `to`. Null: the cab has the road. */
-function priority(net: CabNetwork, from: TourEdge, to: TourEdge, turn: number): { stop: boolean; left: boolean } | null {
+function priority(net: CabNetwork, from: TourEdge, to: TourEdge, turn: number): { stop: boolean; left: boolean; crossing: TourEdge[] } | null {
   const others = net.graph.nodes[to.from].outEdges.map(id => net.graph.edges[id]).filter(e => e.id !== to.id && e.id !== from.twin);
   if (!others.length) return null;
   const same = (a: TourEdge, b: TourEdge) => a.roadId === b.roadId || a.roadName !== null && a.roadName === b.roadName;
   const main = Math.min(to.kind, ...others.map(e => e.kind));
   // A through road crosses here, and the cab comes from a smaller street or from the end of one.
-  const through = [to, ...others].some((a, i, all) => !same(a, from) && a.kind <= from.kind && all.some((b, j) => j !== i && same(a, b)));
-  const left = turn < -.5;
-  if (from.kind > main && through || through && !same(from, to)) return { stop: true, left };
+  const crossing = [to, ...others].filter((a, i, all) => !same(a, from) && a.kind <= from.kind && all.some((b, j) => j !== i && same(a, b)));
+  const through = crossing.length > 0, left = turn < -.5;
+  if (through && (from.kind > main || !same(from, to))) return { stop: true, left, crossing };
   // Straight on over a street of the same rank: no stop, but look first. A left turn lets the other lane go.
-  return left || through ? { stop: false, left } : null;
+  return left || through ? { stop: false, left, crossing } : null;
 }
 
 export const heading = (pts: readonly LinePoint[], i: number): number => {

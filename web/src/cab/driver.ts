@@ -119,7 +119,7 @@ export class CabDriver {
   private scrapes = 0;
   private gaveWay = new Set<number>();
   private waited = 0;
-  private opposing?: { x: number; z: number; speed: number };
+  private opposing: { x: number; z: number; speed: number }[] = [];
   private lost = 0;
   private last: { x: number; z: number } | null = null;
   private avoid = new Map<number, number>();
@@ -215,7 +215,7 @@ export class CabDriver {
     this.pass = undefined; this.mergeWait = 0;
     this.express = undefined; this.approach = undefined; this.returnPass = undefined; this.crossing = false;
     this.state = state; this.route = null; this.line = null; this.lines = []; this.index = 0; this.round = null; this.doing = ''; this.there = false;
-    this.rest = this.held = this.stalled = this.heldBack = this.reverse = this.waited = this.lost = this.scrapes = 0; this.gaveWay.clear(); this.opposing = undefined;
+    this.rest = this.held = this.stalled = this.heldBack = this.reverse = this.waited = this.lost = this.scrapes = 0; this.gaveWay.clear(); this.opposing = [];
   }
   private finish(end: TripEnd, at: CabMotion): void {
     const trip = this.trip!;
@@ -244,7 +244,7 @@ export class CabDriver {
   }
   private take(index: number, at: CabMotion): void {
     this.pass = undefined; this.mergeWait = 0;
-    this.index = index; this.line = this.lines[index]; this.gaveWay.clear(); this.opposing = undefined; this.waited = 0; this.lost = 0;
+    this.index = index; this.line = this.lines[index]; this.gaveWay.clear(); this.opposing = []; this.waited = 0; this.lost = 0;
     this.along = joinLine(this.line, at.x, at.z);
   }
   /** Turn the street's own way, then `line` begins. `edge` is the street as the cab faces it now. */
@@ -365,8 +365,11 @@ export class CabDriver {
     const need = at.speed * at.speed / (2 * 1.5) + 14;
     // The stop keeps clear of the next junction when the street allows it.
     let stop = Math.min(line.end, this.along + need);
-    const way = line.giveWays.find(g => g.at > this.along + 4 && g.at < stop + 10);
-    if (way && way.at - 9 > this.along + need * .6) stop = way.at - 9;
+    const way = line.giveWays.find(g => g.at > this.along + 4 && (g.at < stop + 10 || g.bar < stop + this.spec.halfLength));
+    if (way) {
+      const before = Math.min(way.at - 9, way.bar - this.spec.halfLength);
+      if (before > this.along + need * .6) stop = before;
+    }
     const from = Math.max(this.along, stop - 18);
     for (let i = 0; i < line.pts.length; i++) {
       const m = line.along[i], p = line.pts[i];
@@ -374,7 +377,7 @@ export class CabDriver {
       const half = edges[p.edge].halfWidth, t = clamp((m - from) / Math.max(4, stop - 3 - from), 0, 1), by = (Math.max(half - this.spec.halfWidth - .3, p.side) - p.side) * t * t * (3 - 2 * t);
       p.x += Math.cos(p.heading) * by; p.z += Math.sin(p.heading) * by; p.side += by;
     }
-    this.line = { ...line, end: stop, finish: 'curb', giveWays: line.giveWays.filter(g => g.at < stop) };
+    this.line = { ...line, end: stop, finish: 'curb', giveWays: line.giveWays.filter(g => g.bar - this.spec.halfLength < stop) };
     limits(this.line.pts, this.line.along, stop);
   }
 
@@ -493,17 +496,21 @@ export class CabDriver {
       if (!this.clearWay(merge, around, 10)) { brakeTo(gap); why ||= 'Giving way'; }
       else if (gap <= 0) this.gaveWay.add(merge.at);
     }
-    const way = line.giveWays.find(g => g.at > this.along - 2 && g.at < this.along + Math.max(45, v * v / (2 * EASY) + 18) && !this.gaveWay.has(g.at));
+    const way = line.giveWays.find(g => g.at > this.along - 2 && g.bar < this.along + Math.max(45, v * v / (2 * EASY) + 18) && !this.gaveWay.has(g.at));
     if (way && !around.signalled(way.x, way.z)) {
       // After a long wait it takes a shorter gap, like any driver. It never goes without one.
-      const bar = this.bar(way.at), gap = bar - this.along - L, clear = this.clearWay(way, around, this.waited > 20 ? 3.4 : 5.5, way.left ? at.heading : undefined);
-      if (way.stop && this.waited < .6 || !clear) {
+      const gap = way.bar - this.along - L;
+      // Keep looking during the first metre if a stopped vehicle faces
+      // the crossing. It can pull away just as we release the brake.
+      const watch = way.stop && v < 2 && gap > (this.opposing.length ? -1.5 : -1);
+      const clear = this.clearWay(way, around, this.waited > 20 ? 3.4 : 5.5, way.left ? at.heading : undefined, watch ? at.heading : undefined);
+      if (way.stop && (this.waited < .6 || this.state === 'stopping' && way.at >= line.end) || !clear) {
         brakeTo(gap); why ||= way.left && !way.stop ? 'Waiting to turn left' : 'Giving way';
         if (gap < 1.6 && v < .4) this.waited += dt;
         if (this.waited > 60) { this.waited = 30; const other = this.reroute(at, this.nextEdge(way.at)); if (other) return other; }
         // Straight over another street: slow enough to stop until the last look.
       } else if (!way.stop && gap > v * v / 7 + 1.5) { brakeTo(gap - 3, 6.5);
-      } else if (gap < 2 || !way.stop) { this.gaveWay.add(way.at); this.waited = 0; }
+      } else if (clear === true && gap < 2 || !way.stop) { this.gaveWay.add(way.at); this.waited = 0; this.opposing = []; }
     }
     const look = Math.max(LOOK, v * v / (2 * EASY) + 20);
     let block = this.nearestBody(around.bodies, i, look);
@@ -627,42 +634,43 @@ export class CabDriver {
     this.out.handbrake = rest && Math.abs(speed) < .5;
     if (rest && Math.abs(speed) < .25) this.out.throttle = 0;
   }
-  /** The place to wait at a junction: where the cab's nose is still outside the other street. */
-  private bar(at: number): number {
-    const line = this.line!, i = this.at(at), p = line.pts[i];
-    let wide = 3;
-    for (const id of this.net.graph.nodes[this.net.graph.edges[p.edge].from].outEdges) wide = Math.max(wide, this.net.graph.edges[id].halfWidth);
-    return Math.max(this.spec.halfLength + .5, at - Math.min(wide, 8) - 1.2);
-  }
   /** The street that the line enters at a junction. */
   private nextEdge(at: number): number { const line = this.line!; return line.pts[Math.min(line.pts.length - 1, this.at(at + 3))].edge; }
   /** Nobody who moves reaches the junction before the cab is across. */
-  private clearWay(way: { x: number; z: number }, around: Surroundings, seconds: number, leftFrom?: number): boolean {
+  private clearWay(way: { x: number; z: number }, around: Surroundings, seconds: number, leftFrom?: number, crossingFrom?: number): boolean | 'watch' {
     const last = this.opposing;
-    if (leftFrom !== undefined) this.opposing = undefined;
-    let nearest = Infinity;
+    let queue = false;
+    const track = leftFrom !== undefined || crossingFrom !== undefined;
+    if (track) this.opposing = [];
+    let starting = false;
     for (const b of around.bodies) {
       const speed = Math.hypot(b.vx, b.vz);
-      if (speed < .1) continue;
       const dx = way.x - b.x, dz = way.z - b.z, d = Math.hypot(dx, dz);
       if (d > Math.max(90, speed * seconds)) continue;
+      const across = crossingFrom !== undefined && d < b.halfLength + 12 && Math.abs(Math.cos(b.heading - crossingFrom)) < .96;
+      if (speed < .1) {
+        if (across && dx * Math.sin(b.heading) - dz * Math.cos(b.heading) > .8 * d) queue = true;
+        continue;
+      }
       const toward = (dx * b.vx + dz * b.vz) / (d * speed || 1);
-      // A driver starting opposite us can cover 16 m in four seconds.
+      // A driver starting near us can cover 16 m in four seconds.
       // Track the acceleration near the stop so a slow, steady stream
       // still gets the usual gap, including after a long wait.
-      if (leftFrom !== undefined && Math.cos(b.heading - leftFrom) < -.8 && toward > .8 &&
-          d < b.halfLength + 16 && speed < 4 && d < nearest) {
-        nearest = d;
-        this.opposing = { x: b.x, z: b.z, speed };
+      const opposite = leftFrom !== undefined && Math.cos(b.heading - leftFrom) < -.8;
+      if ((across || opposite) && toward > .8 && d < b.halfLength + 16 && speed < 4) {
+        // Each frame supplies new bodies. Track both directions so a slow
+        // car cannot hide a second vehicle pulling away behind it.
+        const prior = last.find(p => Math.hypot(p.x - b.x, p.z - b.z) < 2);
+        if (!prior || speed > prior.speed + .001) starting = true;
+        this.opposing.push({ x: b.x, z: b.z, speed });
       }
-      if (speed >= 1 && (toward > .6 && d / speed < seconds || d < 9)) return false;
+      // A longer run to the turn needs the whole gap. An opposing car
+      // moving away can release it earlier once its tail has cleared.
+      const room = opposite && toward < -.8 ? Math.min(9, b.halfLength + 4) : 9;
+      if (speed >= 1 && (toward > .6 && d / speed < seconds || d < room)) return false;
     }
-    const next = this.opposing;
-    if (leftFrom !== undefined && next) {
-      // The bodies are rebuilt each step. Take a second look at a new car.
-      if (!last || Math.hypot(last.x - next.x, last.z - next.z) > 2 || next.speed > last.speed + .001) return false;
-    }
-    return true;
+    if (starting) return false;
+    return queue ? 'watch' : true;
   }
   /** The first body that the cab's own width would touch along the line. */
   private nearestBody(bodies: readonly RoadBody[], from: number, look: number): { gap: number; speed: number; start: number; end: number; lean: number; body: RoadBody } | null {
