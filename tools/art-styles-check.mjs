@@ -17,6 +17,7 @@ const {CART_TERRAIN_FRAG,STUNT_TERRAIN_FRAG}=load("export { CART_TERRAIN_FRAG } 
 const {FAR_LAND_FRAG}=load(read('far-land.ts')+'\nexport { FAR_LAND_FRAG };','far-land.ts');
 const {FRAG:TALL_FRAG}=load(read('tall.ts')+'\nexport { FRAG };','tall.ts');
 const {weatherTerrainFragment}=load(read('weather-surfaces.ts'),'weather-surfaces.ts');
+const {pavedGroundShader}=load(read('paved-shader.ts'),'paved-shader.ts');
 const {NightShading}=load(read('night.ts'),'night.ts');
 const grassAtNight={fragmentShader:load(read('grass.ts')+'\nexport {FRAG};','grass.ts').FRAG,uniforms:{}};
 new NightShading({},false).applyGrass(grassAtNight);
@@ -51,7 +52,8 @@ const claySwaps=[
 // Dough has its own line for some of these.
 const doughOwn={'float onRoad = 0.0;':'float onRoad = 0.0, artStripe = 0.0, artCentre = 0.0, artEdge = 0.0;',
   'vec3(0.170, 0.125, 0.070) * (0.8 + 0.4 * fine)':'smoothstep(0.42, 0.58, under)',
-  'albedo = mix(albedo, gravel, shoulder * 0.85':'albedo = mix(albedo, gravel, smoothstep(0.40, 0.60, shoulder)'};
+  'albedo = mix(albedo, gravel, shoulder * 0.85':'albedo = mix(albedo, gravel, smoothstep(0.40, 0.60, shoulder)',
+  'vec3 snow = mix(snowLo, snowHi, fine * 0.56 + mid * 0.44);':'vec3 snow = vec3('};
 function clayShaders(restyle,style){
   const check=(kind,source)=>{
     const out=restyle(source,style);
@@ -65,14 +67,14 @@ function clayShaders(restyle,style){
   };
   const grass=check('grass',grassAtNight.fragmentShader);
   assert.ok(grass.includes('paint = vPaint *')&&grass.indexOf('if (tip > 0.065) discard;')<grass.indexOf('shade = sunShadow(vWorld)'),'short grass skips the shadow lookup');
-  for(const source of [TERRAIN_FRAG,CART_TERRAIN_FRAG]){
+  for(const source of [TERRAIN_FRAG,CART_TERRAIN_FRAG,pavedGroundShader(TERRAIN_FRAG),pavedGroundShader(STUNT_TERRAIN_FRAG)]){
     const land=check('land',source),snow=check('snow',weatherTerrainFragment(source,true,true));
     assert.match(land,style.tubs?/#ifndef LOW\n  float close = [^#]+crownCell\(p \/ 11\.0, off\)[^#]+#endif\n  return c;/:/#ifdef LOW\s+return grove [^;]+;\s+#else[^#]+crownCell\(p \/ 34.0, off\);/,'no crown cells on a phone');
     assert.ok(land.includes('artStripe = mark * onRoad')&&land.includes('artStripe * artMood('),'reflective lane paint');
     if(style.tubs)dough(land,snow,style);
     const cover='albedo = mix(albedo, snow, snowMix);';
     assert.ok(weatherTerrainFragment(source,true,true).includes(cover)&&snow.includes('artStripe *= 1.0 - snowMix;\n    '+cover),'snow covers reflective stripes');
-    assert.ok(snow.includes('winterCover * (isGravel + isTrackOrTrail) * onRoad')&&snow.includes('bank *= 1.0 - smoothstep('),'snow on gravel and on land');
+    if(!style.tubs)assert.ok(snow.includes('winterCover * (isGravel + isTrackOrTrail) * onRoad')&&snow.includes('bank *= 1.0 - smoothstep('),'snow on gravel and on land');
   }
 }
 
@@ -80,7 +82,6 @@ function clayShaders(restyle,style){
 const doughSwaps=[
   ['yellow strips','surface = mix(surface, vec3(0.550, 0.400, 0.040), yellow * wear * fade);','artCentre = 1.0 - jump;'],
   ['edge strips','surface = mix(surface, vec3(0.550, 0.550, 0.520), white * wear * fade);','artEdge = 1.0;'],
-  ['washboard','surface *= 1.0 - (0.14 + 0.024 * crest)','artDip += (0.10 + 0.05 * crest)'],
   ['steep banks','  albedo = mix(albedo, soil, smoothstep(0.55, 0.9, slope) * 0.7);','if (slope > 0.90) albedo = artBeds('],
   ['cliffs','  coastSurface(p, vGround, fine, dist, albedo, n);','? artBeds(p, h, dist,'],
   ['one paint','  float diff = max(dot(n, sunDir), 0.0);','albedo = mix(artTub(albedo *'],
@@ -89,9 +90,17 @@ function dough(land,snow,style){
   for(const [name,,own] of doughSwaps)assert.ok(land.includes(own),'dough: '+name);
   const settle=land.indexOf('albedo = mix(artTub(albedo *'),light=land.indexOf('vec3 col = artShade(');
   assert.ok(settle>0&&settle<light&&!/albedo\s*[*+]?=/.test(land.slice(land.indexOf(';\n',settle),light)),'nothing repaints the land after its paint is settled');
-  assert.ok(land.includes('vec3 pavedLotAsphalt(vec2 p) {')===false||/vec3 pavedLotAsphalt\(vec2 p\) \{\s*return vec3/.test(land),'a lot is one black sheet');
+  assert.ok(!land.includes('vec3 pavedLotAsphalt(vec2 p) {')||land.split('artHeld = max(hardPaved, lotGravel); artCover(artHeld);').length===2&&/vec3 pavedLotAsphalt\(vec2 p\) \{\s*return vec3/.test(land),'a lot is one black sheet');
   assert.ok(/#ifdef LOW\n  return mix\(vec3/.test(land),'a phone draws the ground without the rounded lip');
-  assert.ok(snow.indexOf('albedo = mix(albedo, snow, snowMix);')<snow.indexOf('albedo = mix(artTub(albedo *'),'snow is settled too');
+  // Snow on a road, a lot or a field: white in the shape of a sheet, so no grey mix is left for the last step to find.
+  const cover=snow.indexOf('albedo = mix(albedo, snow, snowMix);'),cut=snow.indexOf('snowMix = smoothstep(0.5 - cut, 0.5 + cut, ');
+  assert.ok(cut>0&&cut<snow.indexOf('artHeld = max(artHeld, snowMix);')&&snow.indexOf('artHeld = max(artHeld, snowMix);')<cover&&cover<snow.indexOf('albedo = mix(artTub(albedo *'),'snow is a sheet with a cut edge');
+  assert.match(snow,/vec3 snow = vec3\([^;]+\);/);assert.ok(!snow.includes('float bank = groundCover'),'and no tint under it');
+  // What lies on top hides the edges under it: lots, beaches, leaf litter, woods and roads.
+  for(const over of ['beach));','under));','artCover(tree);','artCover(sheet);'])assert.ok(land.includes(over),'covered: '+over);
+  assert.ok(!/artBeds\([^)]*inout/.test(land)&&land.includes('n = normalize(n + vec3(artTilt.x, artLedge, artTilt.y));'),'ledges bend the light only where they show');
+  assert.match(land,/#ifdef QUARRY\n[^#]*w\.yz = vec2\(0\.0\);[^#]*#endif\n    float cliff/,'no beds round the quarry lakes');
+  assert.match(land,/#ifdef ROAD_PAVEMENT\n    if \(rough > 0\.5\) gravel = vec3\([^\n]*\n#endif\n    albedo = mix\(albedo, gravel/,'no stone beside a rough stretch');
   assert.ok(land.includes('artStripe *= 1.0 - dent;')||!land.includes('float hole ='),'a pothole breaks the strip');
 }
 /** 16 paints, and each thing in the settings is one of them. Air may be a darker tone of one. */
@@ -133,7 +142,7 @@ function doughSearch(text){
 /** Smooth, simple trees: three shapes in all, with far fewer faces than today's. */
 function doughShapes(text){
   const {treeLook,treeGeometry,doughGeometry,Trees}=load(text,'trees.ts'),faces=g=>(g.index?.count??g.getAttribute('position').count)/3;
-  const limit={near:260,round:90,middle:44,speck:12},kinds=[[0,3],[1,2],[4]];
+  const limit={near:260,round:90,middle:44,speck:20},kinds=[[0,3],[1,2],[4]];
   kinds.forEach(([kind],shape)=>{for(const size in limit){
     const own=doughGeometry(shape,size),p=own.getAttribute('position'),n=own.getAttribute('normal');
     assert.ok(faces(own)<=limit[size],`dough ${shape} ${size}: ${faces(own)} faces`);
@@ -153,6 +162,13 @@ function doughShapes(text){
     const batch={shape:1,far:{geometry:own.shapes[1]}},tile={x:0,z:0,batches:[batch]};
     for(const [x,size] of [[100,0],[-100,1],[-300,2],[-100,1]]){own.coarsen(tile,{x,z:100});assert.equal(batch.far.geometry,own.sizes[size][1],'size at '+x);}
   }
+  // Winter without snow: every tree but the spruces is bare, whatever its autumn colour.
+  for(const winter of [true,false]){
+    treeLook.dough=true;
+    let own;try{own=new Trees([],'',{low:true,uniforms:{}},true,undefined,winter);}finally{treeLook.dough=false;}
+    assert.equal(own.bare,winter,'bare with the calendar');
+  }
+  assert.ok(text.includes('if (this.bare && kind !== 0) col.setRGB(0.2, 0.01, 0.01);')&&read('art-style.ts').includes('paint = artTreeHue > 9.0 ?'),'and the shader knows that hue');
   const today=new Trees([],'',{low:true,uniforms:{}});
   assert.equal(today.shapes.length,20);assert.equal(today.listFor(1,13,9),6,'other looks keep their own lists');
 }
@@ -270,7 +286,7 @@ function clayMaterial(text,id){
   assert.ok(fallback.barn.every(c=>WALLS[artTags.wall(c)]==='melon'),'red barns');
   assert.ok(opaque.includes('part = mod(label, 8.0)')&&opaque.includes('walls[clamp(int(floor(label / 8.0)), 0, 5)]'),'bounded wall group');
   assert.match(C.color_vertex,/artTreeHue = leafTint > 0\.5 \? instanceColor\.r [^;]+ : -1\.0;/,'wood stays out of the autumn palette');
-  assert.match(opaque,STYLES[id].tubs?/if \(artTreeHue < 0\.0\) \{\s+paint = paint\.r > 0\.35 \?[^;]+;\s+\} else \{\s+\/\/ One ball, one tub\.\s+paint = artTreeHue < 0\.67/:/if \(artTreeHue < 0\.0\) \{\s+paint = mix\([^;]+;\s+\} else \{\s+vec3 leaf/,'wood and foliage have different paints');
+  assert.match(opaque,STYLES[id].tubs?/if \(artTreeHue < 0\.0\) \{\s+paint = paint\.r > 0\.35 \?[^;]+;\s+\} else \{\s+\/\/ One ball, one tub\.\s+paint = artTreeHue > 9\.0 \? vec3\([^)]+\) : artTreeHue < 0\.67/:/if \(artTreeHue < 0\.0\) \{\s+paint = mix\([^;]+;\s+\} else \{\s+vec3 leaf/,'wood and foliage have different paints');
   assert.match(opaque,/float frost = min\(artM\.w,[^;]+;\s+if \(artTreeHue < 0\.0\) frost \*= smoothstep\([^;]+vColor\.b - vColor\.r\);/,'pale bark stays warm in snow');
   const face=opaque.match(/if \(artKind == 6\.0 && vColor\.g > 0\.80\) \{[^}]*float nightFace = ([\d.]+) \+ [^;]+;\s+outgoingLight = mix\(outgoingLight, diffuseColor\.rgb, mix\(0\.92, nightFace, artM\.y\)\);/);
   assert.ok(face&&+face[1]>=0.45,'a sign face stays readable without headlights while backs and posts stay dark');
@@ -357,7 +373,7 @@ function shaders(text){
     assert.ok(land.includes('surface = mix(vec3(')&&land.includes('mark'),`${id}: road paint`);
     assert.ok(body(land,'vec3 applyFog(vec3 col, vec3 world, vec3 cam) {').includes('artMisty('),`${id}: thick fog`);
     const shoulder=style.tubs?'smoothstep(0.40, 0.60, shoulder)':style.clay?'smoothstep(0.22, 0.76, shoulder)':'shoulder * 0.85';
-    if(style.tubs)assert.match(land,/gravel = paved > 0\.5 \? vec3\([^)]+\) : vec3\([^)]+\);\n\s*albedo = mix\(albedo, gravel, smoothstep\(0\.40/,`${id}: a sheet under the road`);
+    if(style.tubs)assert.match(land,/gravel = paved > 0\.5 \? vec3\([^)]+\) : vec3\([^)]+\);\n#ifdef ROAD_PAVEMENT\n    if \(rough > 0\.5\) gravel = vec3\([^\n]*\n#endif\n\s*albedo = mix\(albedo, gravel, smoothstep\(0\.40/,`${id}: a sheet under the road`);
     else assert.ok(/gravel = [^\n]*mix\(0\.62, 0\.52, paved\)[^\n]*\n\s*albedo = mix\(albedo, gravel, /.test(land)&&land.includes('albedo = mix(albedo, gravel, '+shoulder),`${id}: road shoulders are darker`);
     assert.ok(/#ifdef ROAD_PAVEMENT\n\s*if \(rough < 0\.5\)[^\n]*\n#endif\n\s*gravel = [^\n]*paved/.test(land),`${id}: a rough stretch keeps its grassy verge, and only where rough exists`);
     if(!style.tubs)assert.ok(land.includes('surface = mix(gravel, gravel * 0.72, track)')&&!/gravel = [^\n]*paved[^\n]*\n[^\n]*\n[^\n]*surface = mix\(gravel/.test(land)&&land.indexOf('mix(0.62, 0.52, paved)')>land.indexOf('surface = mix(gravel, gravel * 0.72, track)'),`${id}: a gravel road's own surface is not darkened with its shoulder`);
@@ -865,6 +881,14 @@ if(process.argv.includes('--mutations')){
     ...['poster','village','vivid','playdoh'].flatMap(id=>accents.map(k=>[`${id} acquired ${k}`,10,`  ${id}: {`,`  ${id}: { ${k}: ${k==='snow'?0:true},`])),
     ...doughSwaps.map(([name,from])=>['dough lost '+name,1,from,'missing '+from,'  if (s.tubs) {\n    const']),
     ['snow settled in two paints',1,'albedo, clamp(artHeld, 0.0, 1.0));','albedo, 1.0);\n  albedo *= 0.9;'],
+    ['grey snow on a road',1,'snowMix = smoothstep(0.5 - cut, 0.5 + cut, ','snowMix = max(0.0, '],
+    ['snow painted twice',1,'artHeld = max(artHeld, snowMix);',''],
+    ['a lip across a lot',1,'artCover(artHeld);',''],
+    ['a lip across the woods',1,'    artCover(tree);\n',''],
+    ['ledges under the woods',1,'vec3(artTilt.x, artLedge, artTilt.y)','vec3(artTilt.x, 0.0, artTilt.y)'],
+    ['a rim round the quarry lakes',1,'    w.yz = vec2(0.0);\n',''],
+    ['stone beside a rough stretch',1,'if (rough > 0.5) gravel = ','if (false) gravel = '],
+    ['lots painted twice',1,"if (!out.includes('artHeld = max(hardPaved, lotGravel);')) ",''],
     ['a pothole keeps its strip',1,'artStripe *= 1.0 - dent;',''],
     ['17 paints',11,'plum: 0xb1006f','plum: 0xb1006f, grey: 0x808080'],
     ['a pale tub',11,'red: 0xf2142d','red: 0xf2848d'],
@@ -876,6 +900,8 @@ if(process.argv.includes('--mutations')){
     ['doors keep their own paint',12,'else paint = artTub(paint);','else paint = paint;'],
     ['twenty lists of dough trees',13,'return this.sizes.length ? doughShape(kind) :','return false ? 0 :'],
     ['far dough trees as fine as near ones',13,'far > SPECK_FROM ? 2','false ? 2'],
+    ['leaves in winter',13,'this.bare = winterBranches;',''],
+    ['a bare tree in leaf colour',13,'if (this.bare && kind !== 0) col','if (false) col'],
     ['flat trees beside the road on a phone',13,"fine ? this.shapes : body('round')","this.shapes"],
     ['a tree wider than measured',13,': fine ? [[0, 1], [0.38, 0.965]',': fine ? [[0, 1], [1.38, 0.965]'],
     ['wide land leaves a hole',14,'axis.push(seg + 2);','','wideIndex'],

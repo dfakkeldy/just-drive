@@ -187,20 +187,20 @@ function farGeometry(kind: number, variant: number, small = false) {
 const doughShape = (kind: number) => kind === 0 || kind === 3 ? 0 : kind === 4 ? 2 : 1;
 
 /** How fine a dough tree is. `round` is for the trees beside the road on a phone, which has no `near` bodies.
- * `speck` is for trees past SPECK_FROM: 5 to 12 faces, and no trunk. */
+ * `speck` is for trees past SPECK_FROM: 5 to 20 faces, and no trunk. */
 type DoughSize = 'near' | 'round' | 'middle' | 'speck';
 
 /** A tree rolled from dough: one smooth body with round normals. Same box as the others: radius 1, height 1. */
 export function doughGeometry(shape: number, size: DoughSize) {
   const cone = shape === 0, mound = shape === 2, fine = size === 'near', speck = size === 'speck';
   // The outline from the top down: [radius, height].
-  const outline: [number, number][] = speck ? cone ? [[0, 1], [1, 0.08]] : mound ? [[0, 0.72], [1, 0]] : [[0, 1], [0.98, 0.64], [0, 0.27]]
+  const outline: [number, number][] = speck ? cone ? [[0, 1], [1, 0.08]] : mound ? [[0, 0.72], [1, 0]] : [[0, 1], [0.86, 0.84], [0.86, 0.44], [0, 0.27]]
     : cone ? fine ? [[0, 1], [0.13, 0.97], [0.24, 0.87], [0.52, 0.58], [0.84, 0.28], [0.98, 0.15], [0.93, 0.07], [0.6, 0.04], [0, 0.04]]
       : [[0, 1], [0.24, 0.86], [1, 0.13], [0, 0.06]]
     : mound ? fine ? [[0, 0.72], [0.45, 0.66], [0.82, 0.46], [1, 0.2], [0.92, -0.02]] : [[0, 0.72], [0.8, 0.5], [1, 0]]
     : fine ? [[0, 1], [0.38, 0.965], [0.72, 0.86], [0.94, 0.70], [1, 0.57], [0.90, 0.43], [0.62, 0.33], [0, 0.29]]
       : size === 'round' ? [[0, 1], [0.6, 0.92], [0.98, 0.66], [0.84, 0.4], [0, 0.29]] : [[0, 1], [0.78, 0.86], [0.96, 0.5], [0, 0.29]];
-  const sides = { near: 16, round: 11, middle: cone ? 6 : 8, speck: cone || mound ? 5 : 6 }[size];
+  const sides = { near: 16, round: 11, middle: cone ? 6 : 8, speck: 5 }[size];
   const body = new THREE.LatheGeometry(outline.slice().reverse().map(([r, y]) => new THREE.Vector2(r, y)), sides);
   body.normalizeNormals();   // the lathe leaves those of its last ring at another length
   // Lean a little, as if set down by hand. Each tree is turned its own way, so they lean all ways.
@@ -427,6 +427,8 @@ export class Trees {
   private nearShapes: THREE.BufferGeometry[];
   /** Dough trees: the bodies for a tile beside the camera (phones only), for the middle distance and for far land. */
   private sizes: THREE.BufferGeometry[][] = [];
+  /** Dough trees in winter, with snow or without: all but the spruces are brown. */
+  private bare = false;
   private eye = { value: new THREE.Vector3() };
   private farMaterial: THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
   private nearMaterial: THREE.MeshLambertMaterial | THREE.MeshBasicMaterial;
@@ -458,6 +460,7 @@ export class Trees {
       (winterBranches && kind !== 0 ? winterTreeGeometry : treeGeometry)(kind, variant, small, near);
     const fine = !terrain.low && detail;
     if (treeLook.dough) {
+      this.bare = winterBranches;
       const body = (size: DoughSize) => [0, 1, 2].map(k => doughGeometry(k, size));
       this.shapes = body('middle');
       this.nearShapes = fine ? body('near') : [];
@@ -851,7 +854,8 @@ export class Trees {
       q.setFromAxisAngle(up, v * 6.283);
       mat.compose(new THREE.Vector3(x, y - 0.25, z), q, new THREE.Vector3(rr * (0.9 + 0.2 * v2), h, rr * (0.9 + 0.2 * v)));
       // Mid-October: most hardwoods have turned, some are still green, a few are already brown.
-      if (colour !== undefined) col.setHex(colour);
+      if (this.bare && kind !== 0) col.setRGB(0.2, 0.01, 0.01);   // a hue no leaf has (art-style.ts artTreeHue)
+      else if (colour !== undefined) col.setHex(colour);
       else if (kind === 0) col.setRGB(0.045 + 0.03 * v, 0.11 + 0.045 * v, 0.065 + 0.018 * v);
       else if (kind === 3) col.setRGB(0.40 + 0.10 * v, 0.31 + 0.09 * v, 0.075 + 0.025 * v);
       else if (v2 > 0.85) col.setRGB(0.16 + 0.05 * v, 0.20 + 0.045 * v, 0.065);
