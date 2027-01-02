@@ -110,6 +110,18 @@ for (const offset of [-6,4.7,6]) {
   for (let i=0;i<10*120;i++) t.step(step,bystander);
   assert.ok(c.along>530);
 }
+// A driver waiting just outside our lane is not swinging across it.
+// Leave the ordinary courtesy pause and move on once it expires.
+{
+  const t=make([vertical,street(2,[[300,0],[0,0]])]);
+  const c=start(t,t.paths[0],400);
+  const player={x:5.15,z:0,heading:-Math.PI/2,speed:0,spec:{halfLength:2.25,halfWidth:.9}};
+  for (let i=0;i<30*120;i++) {
+    t.step(step,player);
+    assert.ok(c.solid.x+c.solid.halfWidth<player.x-player.spec.halfLength);
+  }
+  assert.ok(c.along>550,'continue beside the waiting car');
+}
 // A parked truck beyond a T junction does not cross the right turn.
 {
   const t=make([street(1,[[0,500],[0,0]]),street(2,[[-500,0],[500,0]],1)],false,
@@ -183,6 +195,42 @@ const separate=(a,b)=>{
   return Math.abs(dx*fx+dz*fz)>a.half+b.half*cos+b.halfWidth*sin ||
     Math.abs(dx*fz-dz*fx)>a.halfWidth+b.halfWidth*cos+b.half*sin;
 };
+// A shallow left turn crosses the opposite lane before the connector.
+// Do not accept a gap six metres past the point where a truck must wait.
+for (const hz of [20,120]) for (const [speed,gap,restart] of [
+  [0,50], [6,100], [6,110], [19,135], [0,27,true], [6,55,true],
+]) {
+  const t=make([street(1,[[0,600],[0,-600]],1),street(2,[[-196,349],[0,0]])]);
+  const [main,opposite,side]=t.paths, r=t.flow.routes.get(side);
+  const turn=r.exits[0];
+  assert.ok(turn.path===main && turn.across===opposite);
+  const a=start(t,side,r.length-(restart ? 18 : 35)), b=start(t,opposite,1200-turn.at-gap,1);
+  if (restart) a.speed=0;
+  for (const c of [a,b]) t.fleet.dress(c,'truck',0);
+  b.speed=speed;
+  for (let i=0;i<22*hz;i++) {
+    t.step(1/hz,bystander);
+    assert.ok(separate(a.solid,b.solid) || separate(b.solid,a.solid),'shallow turn contact at '+gap);
+  }
+  assert.ok(a.path===main && b.along>1200-turn.at+25,'both clear the shallow turn at '+gap);
+}
+// On a shallower on-ramp the two lanes overlap at 18 m. Leave a
+// truck outside the through lane, including a start from rest.
+for (const hz of [20,120]) for (const rolling of [false,true]) {
+  const t=make([street(1,[[0,600],[0,-600]],1),street(2,[[102,593],[0,0]])]);
+  const [main,,ramp]=t.paths, r=t.flow.routes.get(ramp), turn=r.exits[0];
+  assert.ok(turn.path===main && turn.waitAt>18);
+  const distance=rolling ? 60 : turn.waitAt;
+  const a=start(t,ramp,r.length-distance), b=start(t,main,turn.at-(rolling ? 116 : 44),1);
+  for (const c of [a,b]) t.fleet.dress(c,'truck',0);
+  a.speed=rolling ? 12 : 0;
+  b.speed=rolling ? 6 : 0;
+  for (let i=0;i<35*hz;i++) {
+    t.step(1/hz,bystander);
+    assert.ok(separate(a.solid,b.solid) || separate(b.solid,a.solid),'on-ramp contact');
+  }
+  assert.ok(a.path===main && a.along>turn.at+25 && b.along>turn.at+25,'both clear the on-ramp');
+}
 // A left turn must leave room for a queue restarting in the lane
 // it crosses. Check both rectangles on each truck's two axes.
 for (const hz of [10,120]) {

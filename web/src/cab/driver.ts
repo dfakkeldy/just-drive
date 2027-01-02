@@ -283,6 +283,17 @@ export class CabDriver {
       if (!following && p.side - wide <= r.right && p.side + wide >= -r.left)
         occupied.push({ from: s - long, to: s + long, left: p.side - wide, right: p.side + wide, stopped });
     }
+    // A vehicle parked nose to the end shortens the street by its
+    // length. Leave the same turning room behind its rear bumper.
+    if (this.net.links[e.id].some(l => l.round)) {
+      for (const b of occupied) if (b.stopped && b.left >= 0 && b.from > r.s + L &&
+          Math.abs(b.to - e.length) < 1 && b.from - r.s < r.room) {
+        r.room = b.from - r.s;
+        // A passing car can make us check again after backing up.
+        const forward = (at.x - r.x) * Math.sin(r.way) - (at.z - r.z) * Math.cos(r.way);
+        r.backUp = clamp(TURN_ROOM - r.room + forward, 0, Math.max(0, r.s + forward - 4));
+      }
+    }
     // Near a dead end include the initial reverse, but never extend
     // the sweep through the end of the road.
     const swing = Math.max(0, r.s - Math.max(0, TURN_ROOM - r.room));
@@ -559,6 +570,16 @@ export class CabDriver {
     // A stop is a stop, also behind something that stands before the chosen place.
     if (this.state === 'stopping' && this.rest > REST_TIME) { this.line = null; this.state = 'stopped'; this.doing = 'Stopped'; return this.hold(at); }
     if (this.approach === line && this.held > PASS_AFTER) return this.giveUp(at);
+    // A long vehicle parked at the end can cover the planned turn.
+    // Start the same turn from rest behind it, keeping the return curb.
+    if (this.held > 2 && block && line.finish === 'round' && this.rest > REST_TIME &&
+        remain < KEEP_BACK + L && Math.hypot(block.body.vx, block.body.vz) < .1) {
+      const last = line.legs[line.legs.length - 1], e = this.net.graph.edges[p.edge];
+      const back = this.lines[this.index + 1].legs[0];
+      if (last.edge === e.id && back.edge === e.twin && this.net.links[e.id].some(l => l.round) &&
+          Math.abs(block.end - line.end - (e.length - last.to)) < 1.5 &&
+          back.to - back.from > remain + TURN_ROOM) return this.arrive(at);
+    }
     if (this.held > 2 && block && this.behindParked(line, block, L)) return this.hold(at);
     if (this.held > PASS_AFTER && block) {
       if (this.pass?.returningHome) this.pass = undefined;
@@ -937,10 +958,15 @@ export class CabDriver {
       const dx = b.x - at.x, dz = b.z - at.z, d = Math.hypot(dx, dz), speed = Math.hypot(b.vx, b.vz);
       // Take a gap before pulling out. A distant approach is no reason
       // to stop broadside once the turn is under way.
-      if (!r.moves && r.pulled < .5 && speed > 1.5 && dx * b.vx + dz * b.vz < 0) {
+      if (!r.moves && r.pulled < .5 && speed > .1 && dx * b.vx + dz * b.vz < 0) {
+        // A driver restarting opposite a dead end can reach the swing
+        // before the cab gets round, even at walking speed.
+        if (speed <= 1.5 && b.vx * lx + b.vz * lz < -.8 * speed &&
+            d < TURN_ROOM + L + b.halfLength + 2 && Math.abs(dx * b.vz - dz * b.vx) < TURN_ROOM * speed)
+          return true;
         // Leave a full turn plus braking room for traffic in the return lane.
         const braking = b.vx * lx + b.vz * lz < 0 ? speed * speed / (2 * EASY) : 0;
-        if (d < speed * 6.5 + braking && (d < LOOK || Math.abs(dx * b.vz - dz * b.vx) < TURN_ROOM * speed)) return true;
+        if (speed > 1.5 && d < speed * 6.5 + braking && (d < LOOK || Math.abs(dx * b.vz - dz * b.vx) < TURN_ROOM * speed)) return true;
       }
       const fore = (dx * fx + dz * fz) * go, side = Math.abs(dx * rx + dz * rz);
       return fore > 0 && fore < L + b.halfLength + 1.2 && side < w + b.halfWidth + .6;

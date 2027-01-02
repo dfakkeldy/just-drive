@@ -7,7 +7,7 @@ import { SceneRoad } from './road-scene-rules';
 import { signalGap, type SignalHook } from './traffic-signal-rules';
 import type { Road, Roads } from './roads';
 import type { Terrain } from './terrain';
-import { TrafficFlow, type SignedRoads, type TrafficTrip } from './traffic-flow';
+import { TrafficFlow, parkingGap, type SignedRoads, type TrafficTrip } from './traffic-flow';
 import { TrafficFleet, DRAW, type Model } from './traffic-fleet';
 import type { PlacedRoadSign } from './road-signs';
 import type { Vehicle } from './vehicle';
@@ -32,6 +32,7 @@ export interface CrashResponse {
 type Junction = { along: number; x: number; z: number; sx: number; sz: number };
 
 const LANE = 1.65, CRUISE = 12, JOIN = 5, PATIENCE = 6, QUEUE = 40;
+const parkingSide = (width:number, c:Car) => Math.max(LANE,width-c.solid.halfWidth-.2);
 // Passing a stopped player: a car closer than CLEAR (centre to centre, across the road) is blocked. After HOLD seconds
 // stopped behind a stopped player, with no oncoming car within ONCOMING (a pass takes about 6 s), it eases to EASE metres
 // from the player (toward the centre line, at most to the oncoming lane's centre), creeping at CREEP, and passes at
@@ -396,12 +397,14 @@ export class AmbientTraffic {
     if (camera && !route.exits.length) {
       // Test where the lead car will park. Beyond draw range or
       // behind the camera it can leave unseen before it parks.
-      const end=this.probe;
-      path.at(route.length-15,LANE,end);
-      if (Math.hypot(end.x-player.x,end.z-player.z)<=60 ||
-          Math.hypot(end.x-camera.position.x,end.z-camera.position.z)<=DRAW+10 &&
-          this.inView(end.x,player.y ?? 0,end.z,DRIFT_MAX)) {
-        if (this.cars.some(o=>o.active && o.path===path && o.along>=along && route.length-o.along<650)) return;
+      for (const o of this.cars) {
+        if (!o.active || o.path!==path || o.along<along || route.length-o.along>=650) continue;
+        const end=this.probe;
+        if (route.parkingWidth) path.at(route.length-parkingGap(o),parkingSide(route.parkingWidth,o),end);
+        else path.at(route.length-15,LANE,end);
+        if (Math.hypot(end.x-player.x,end.z-player.z)<=60 ||
+            Math.hypot(end.x-camera.position.x,end.z-camera.position.z)<=DRAW+10 &&
+            this.inView(end.x,player.y ?? 0,end.z,DRIFT_MAX)) return;
       }
     }
     // A car already taking a turn accepted the gap before this spawn.
@@ -611,6 +614,19 @@ export class AmbientTraffic {
       if (ahead > -8 && ahead < sight) {
         const p = this.probe; c.path.at(c.along + Math.max(0, ahead), 0, p);
         const across = (player.x - p.x) * Math.cos(p.heading) + (player.z - p.z) * Math.sin(p.heading);   // right of the centre line
+        // A car turning across us can reach the lane before its centre
+        // does. Brake for its nose as it swings in at walking speed.
+        // Keep circulating priority and the normal parked-car pass.
+        const route=this.flow?.routes.get(c.path);
+        if (route && !route.loop && !c.passing && ahead>0 && ahead<20 && player.spec &&
+            Math.abs(player.speed)>.1 && Math.abs(player.speed)<4 &&
+            c.along+ahead < (route.exits[c.exitIndex]?.from ?? Infinity)) {
+          const angle=player.heading-p.heading, sin=Math.sin(angle);
+          const width=player.spec.halfLength*Math.abs(sin)+player.spec.halfWidth*Math.abs(Math.cos(angle));
+          const off=across-c.side, toward=player.speed*sin;
+          if (Math.abs(sin)>.4 && Math.abs(off)<width+c.solid.halfWidth+.5+(toward*off<0 ? Math.abs(toward) : 0))
+            target=Math.min(target,Math.sqrt(6*Math.max(0,ahead-12)));
+        }
         // On an undivided street the pass borrows the opposite lane.
         // On a one-way approach keep the whole car inside the pavement.
         const width=this.flow?.passingWidth(c,ahead) ?? 0;
@@ -707,8 +723,16 @@ export class AmbientTraffic {
       const line = signalGap(this.signals, c.solid.x, c.solid.z, c.solid.heading, c.speed);
       if (line < Infinity) target = Math.min(target, Math.sqrt(6 * Math.max(0, line - c.solid.half - .75)));
       // Stop before the path end. It recycles there once out of the camera.
-      if (this.flow) target=this.flow.approach(c,target,dt,this.cars,player,this.others,this.extraOthers,line);
-      else target = Math.min(target, Math.max(0, (c.path.cumulative[c.path.cumulative.length - 1] - 15 - c.along) * .5));
+      if (this.flow) {
+        target=this.flow.approach(c,target,dt,this.cars,player,this.others,this.extraOthers,line);
+        // Ease to the curb over the last few car lengths. Leave the
+        // centre clear for a car turning back out of the street.
+        const r=this.flow.routes.get(c.path)!;
+        if (r.parkingWidth && !r.exits.length && !c.passing && side===LANE) {
+          const pull=Math.max(0,Math.min(1,(c.along-r.length+23)/16));
+          side+=(parkingSide(r.parkingWidth,c)-LANE)*pull;
+        }
+      } else target = Math.min(target, Math.max(0, (c.path.cumulative[c.path.cumulative.length - 1] - 15 - c.along) * .5));
       c.speed += Math.max(-8 * dt, Math.min(2 * dt, target - c.speed));
       c.side += Math.max(-SIDE_RATE * dt, Math.min(SIDE_RATE * dt, side - c.side));
       const next = this.next;
